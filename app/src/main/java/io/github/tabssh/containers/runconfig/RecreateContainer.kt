@@ -59,8 +59,8 @@ object RecreateContainer {
 
     /** The forward step sequence; [RecreateStep.ROLLBACK] is not part of it. */
     val PLAN = listOf(
-        RecreateStep.PULL_IMAGE,
         RecreateStep.STOP_OLD,
+        RecreateStep.PULL_IMAGE,
         RecreateStep.RENAME_OLD,
         RecreateStep.CREATE_NEW,
         RecreateStep.VERIFY_NEW,

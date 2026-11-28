@@ -105,11 +105,11 @@ class RecreateContainerTest {
     }
 
     @Test
-    fun `step plan runs pull stop rename create verify remove in order`() {
+    fun `step plan runs stop pull rename create verify remove in order`() {
         assertEquals(
             listOf(
-                RecreateContainer.RecreateStep.PULL_IMAGE,
                 RecreateContainer.RecreateStep.STOP_OLD,
+                RecreateContainer.RecreateStep.PULL_IMAGE,
                 RecreateContainer.RecreateStep.RENAME_OLD,
                 RecreateContainer.RecreateStep.CREATE_NEW,
                 RecreateContainer.RecreateStep.VERIFY_NEW,

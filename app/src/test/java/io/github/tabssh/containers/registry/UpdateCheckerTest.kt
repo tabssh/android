@@ -395,6 +395,7 @@ private open class FakeTransport : ContainerTransport {
     override suspend fun removeNetwork(id: String): ContainerResult<Unit> = unsupported()
     override suspend fun pruneNetworks(): ContainerResult<Unit> = unsupported()
     override suspend fun engineInfo(): ContainerResult<ContainerEngineInfo> = unsupported()
+    override suspend fun hostFreeBytes(): ContainerResult<Long> = ContainerResult.Success(Long.MAX_VALUE)
     override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = unsupported()
     override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> = unsupported()
     override suspend fun composeUp(stackDir: String): ContainerResult<String> = unsupported()

@@ -279,6 +279,8 @@ class CliExecTransport(
             DockerCliParsers.parseCliInfo(out)
         }.flatMapNotNull("Engine info was unparsable")
 
+    override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
+
     override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> =
         cli("Failed to read engine version", "version --format '{{json .}}'") { out ->
             DockerCliParsers.parseCliVersion(out)

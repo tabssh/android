@@ -510,6 +510,8 @@ class IncusCliTransport(
         )
     }
 
+    override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
+
     override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> =
         cli("Failed to read engine version", " query ${q(API_ROOT)}") {
             IncusCliParsers.parseServerVersion(it)

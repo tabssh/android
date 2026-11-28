@@ -471,6 +471,8 @@ class EngineApiTransport(
         }
     }
 
+    override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
+
     override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = withContext(Dispatchers.IO) {
         try {
             fetchVersionUnversioned()?.let { ContainerResult.Success(it) }

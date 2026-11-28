@@ -26,7 +26,7 @@ import io.github.tabssh.containers.transport.failureSummary
  * Execution half of the pull-and-recreate flow — walks
  * [RecreateContainer.PLAN] against a [ContainerTransport]:
  *
- * pull → stop → rename to `{name}_old` → create+start under the original
+ * stop → pull → rename to `{name}_old` → create+start under the original
  * name (API tier: verbatim create body; CLI tier: `docker run` argv) →
  * health-verify → remove the old container. Any failure after the rename
  * rolls back: remove the new container, rename the old one back, restart it.
@@ -68,6 +68,7 @@ class UpdateApplier(
         /** Label compose stamps on every container it creates. */
         const val COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
         const val COMPOSE_WORKDIR_LABEL = "com.docker.compose.project.working_dir"
+        private const val MINIMUM_UPDATE_FREE_BYTES = 1L shl 30
 
         /** True when the inspected container was created by compose (carries the project label). */
         fun isComposeManaged(inspect: JSONObject): Boolean =
@@ -139,6 +140,13 @@ class UpdateApplier(
     }
 
     private fun applyPlan(policyId: Long, transport: ContainerTransport): Flow<ApplyEvent> = flow {
+        val freeBytes = when (val result = transport.hostFreeBytes()) {
+            is ContainerResult.Success -> result.value
+            else -> return@flow emit(failNoRollback("Could not verify available host storage; update skipped"))
+        }
+        if (freeBytes < MINIMUM_UPDATE_FREE_BYTES) {
+            return@flow emit(failNoRollback("At least 1 GiB of free host storage is required; update skipped"))
+        }
         val policy = policyDao.getById(policyId)
         if (policy == null) {
             emit(ApplyEvent.Failed(RecreateStep.PULL_IMAGE, "Policy $policyId no longer exists", false))
@@ -185,18 +193,6 @@ class UpdateApplier(
             return@flow emit(failNoRollback(e.message ?: "Recreate plan failed"))
         }
 
-        // PULL_IMAGE — before any disruptive step, so a pull failure is free.
-        emit(ApplyEvent.StepStarted(RecreateStep.PULL_IMAGE))
-        var pullError: String? = null
-        transport.pullImage(image).collect { event ->
-            emit(ApplyEvent.PullProgress(event))
-            if (event.error != null && pullError == null) pullError = event.error
-        }
-        val capturedPullError = pullError
-        if (capturedPullError != null) {
-            return@flow emit(ApplyEvent.Failed(RecreateStep.PULL_IMAGE, capturedPullError, false))
-        }
-
         var currentStep = RecreateStep.STOP_OLD
         var stopAttempted = false
         var renameAttempted = false
@@ -211,6 +207,22 @@ class UpdateApplier(
                     stopAttempted = false
                     return@flow emit(ApplyEvent.Failed(RecreateStep.STOP_OLD, failureMessage(r), false))
                 }
+            }
+
+            // Pull only after stopping, so updates follow down, pull, up.
+            currentStep = RecreateStep.PULL_IMAGE
+            emit(ApplyEvent.StepStarted(currentStep))
+            var pullError: String? = null
+            transport.pullImage(image).collect { event ->
+                emit(ApplyEvent.PullProgress(event))
+                if (event.error != null && pullError == null) pullError = event.error
+            }
+            pullError?.let { message ->
+                val restarted = transport.containerAction(name, ContainerAction.START)
+                stopAttempted = false
+                return@flow emit(
+                    ApplyEvent.Failed(RecreateStep.PULL_IMAGE, message, restarted is ContainerResult.Success)
+                )
             }
 
             // RENAME_OLD — from here on, failure means full rollback.

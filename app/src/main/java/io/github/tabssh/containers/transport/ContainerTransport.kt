@@ -263,6 +263,10 @@ interface ContainerTransport {
 
     suspend fun engineInfo(): ContainerResult<ContainerEngineInfo>
 
+    /** Available bytes on the host filesystem used as the container-storage baseline. */
+    suspend fun hostFreeBytes(): ContainerResult<Long> =
+        ContainerResult.Error("Could not verify available host storage")
+
     suspend fun engineVersion(): ContainerResult<ContainerEngineVersion>
 
     /** Disk usage rows for the host dashboard (/system/df or `system df`). */

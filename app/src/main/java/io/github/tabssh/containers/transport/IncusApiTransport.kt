@@ -768,6 +768,8 @@ class IncusApiTransport(
         )
     }
 
+    override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
+
     override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> =
         get("Failed to read engine version", API_ROOT) { IncusApiParsers.parseServerVersion(it) }
             .flatMapNotNull("Engine version was unparsable")

@@ -272,6 +272,24 @@ class RemoteExecOps(
         }
     }
 
+    /** Free bytes on the remote host's root filesystem, where container storage normally resides. */
+    suspend fun hostFreeBytes(): ContainerResult<Long> {
+        return try {
+            val result = runner.run("df -Pk / | awk 'END { if (NR > 1) printf \"%.0f\\n\", $4 * 1024 }'", FILE_TIMEOUT_MS)
+            if (!result.isSuccess) {
+                failureWithOutput("Could not check available host storage", result)
+            } else {
+                val bytes = result.stdout.trim().toLongOrNull()
+                if (bytes == null) ContainerResult.Error("Could not parse available host storage")
+                else ContainerResult.Success(bytes)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ContainerResult.Error("Could not check available host storage", e.message)
+        }
+    }
+
     /** Show the exact shell command before its output in stack-action results. */
     private fun commandOutput(command: String, result: ExecResult): String = buildString {
         append("\$ ").append(command)
