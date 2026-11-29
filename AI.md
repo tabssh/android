@@ -323,10 +323,10 @@ Update these when their subject changes:
 ## Licensing & Attribution
 
 - License: **MIT** by default, stored at `LICENSE.md`. IDEA.md may override.
-- Third-party licenses: every bundled dependency's license must be compatible with the project license and listed in the app's About/Licenses screen (Gradle license-report plugin or a maintained static `NOTICE` section).
-- Bundled assets (fonts, icons, sounds) must carry redistribution-compatible licenses (OFL, Apache-2.0, CC0); record source + license per asset in IDEA.md.
-- Any third-party dataset or content the app bundles (word lists, quote collections, place data, images, fonts, icons, translations) needs documented provenance BEFORE it is embedded: exact source and retrieval date, terms that allow redistribution under the app's license, the attribution notice the terms require, a record in the third-party notices and the About screen, and a per-record `source` key when records come from several sources. Content with no stated license, a license that forbids redistribution or an unknown origin is not bundled; ask the user instead of guessing. Strings the project translates itself (AI or human, through the localization process) are its own work and need no source record; a translation copied from another project, a service or a third-party catalogue is third-party content and follows this rule.
-- No copyleft (GPL) dependencies in a non-GPL app unless IDEA.md explicitly accepts relicensing.
+- Third-party licenses: list every bundled dependency and content license in the app's About/Licenses screen (Gradle license-report plugin or a maintained static `NOTICE` section). Attribution does not itself grant permission; check the exact license and integration. Separate independent works may retain their own licenses when redistribution is permitted and all conditions are met.
+- Bundled assets (fonts, icons, sounds) must have terms that permit the exact redistribution; they may remain separately licensed. Record source, version, license, required notices, and modifications per asset in IDEA.md and the user-visible notices.
+- Any third-party dataset or content the app bundles (word lists, quote collections, place data, images, fonts, icons, translations) needs documented provenance BEFORE it is embedded: exact source, version and retrieval date; the license and terms permitting the exact copying and redistribution; required notices and attribution; and item-level license metadata. Independent content may remain under its own license and be distributed alongside the app when it remains separate and all conditions are met; do not label it MIT merely because the app is MIT. Content with no stated license, a license that forbids redistribution or an unknown origin is not bundled; ask the user instead of guessing. Strings the project translates itself (AI or human, through the localization process) are its own work and need no source record; a translation copied from another project, a service or a third-party catalogue is third-party content and follows this rule.
+- GPL-family code dependencies are denied by default for an MIT app and require the documented license review and exception path. This does not automatically prohibit separate manuals, datasets, or assets distributed under their own licenses. LGPL use may leave application code under MIT when all LGPL conditions are met; GPL/AGPL integration may require broader copyleft obligations depending on the work and use.
 - Free & open source: no paid tiers, no feature gating, no activation gates, no telemetry-based licensing enforcement.
 
 ## Reading discipline
@@ -387,7 +387,8 @@ Getting code correct on the first try is much harder than iterating with feedbac
 | Room schema change | Run the migration test (`MigrationTestHelper` against committed schemas) — never ship an untested migration |
 | Bug fix | Reproduce the bug FIRST so you have a failing signal, then verify the fix makes it disappear; add a regression test where feasible |
 | Configuration / preferences | Exercise defaults on first run; verify validation rejects bad input with a useful error |
-| Build / Gradle / Docker change | `make check` + `make build`; confirm APKs land in `./binaries/` |
+| Build / Gradle / Docker change | `make check` + `make build`; confirm APKs land under `$PROJECT_TMP_DIR/android/build/` |
+| Temp/cache layout | Confirm one stable `${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/` root, one reused Gradle cache, build outputs under `android/build/`, and run data removed after use |
 | CI/CD workflow | `act --list -W {file}` passes; run on a branch where possible; verify each job's exit status, not just YAML validity |
 | Security-sensitive change (crypto, Keystore, input validation, exported components) | Test both the success path AND attempted bypass paths; never assume a guard works without exercising it |
 | Documentation / README | Render markdown; verify links, code samples, and example commands actually work |
@@ -414,8 +415,8 @@ Getting code correct on the first try is much harder than iterating with feedbac
 | Goal | Command |
 |------|---------|
 | Compile + lint + JVM unit-test gate | `make check` |
-| Debug APKs → `./binaries/` | `make build` |
-| Release APKs → `./releases/` (local verification only) | `make release` |
+| Debug APKs → `$PROJECT_TMP_DIR/android/build/` | `make build` |
+| Release APKs → `$PROJECT_TMP_DIR/android/build/` (local verification only) | `make release` |
 | `check` plus instrumented/UI tests when an emulator/device is reachable | `make test` |
 | Install universal APK to device | `make install` |
 | Clean | `make clean` |
@@ -562,14 +563,13 @@ Every non-trivial user flow (onboarding, primary task, import/export) is documen
 ├── scripts/                      # build/install/emulator/release helpers
 ├── deps/                         # optional: committed, project-specific support files not part of the build/release output (e.g. scripts or Dockerfiles for building a dependency) — never a cache or temp/output dir
 ├── metadata/                     # F-Droid metadata ({app_id}.yml)
-├── binaries/                     # debug APK output (gitignored)
-├── releases/                     # release APK output (gitignored)
+
 ├── Makefile
 ├── .github/                      # workflows, CODEOWNERS, SECURITY.md, dependency-check-suppressions.xml, trufflehog-exclude.txt
 ├── .gitea/workflows/  .forgejo/workflows/  .gitlab-ci.yml  Jenkinsfile
 ├── renovate.json
 ├── release.txt                   # optional local-build version (Makefile only; empty = devel rule)
-├── .gitignore                    # required; must cover binaries/, releases/, .gradle/, keystore.jks, .env*
+├── .gitignore                    # required; cover `.gradle/`, local secret/key files, and runtime artifacts; APK outputs stay outside the checkout at `$PROJECT_TMP_DIR/android/build/`
 ├── AI.md                         # this spec (read-only)
 ├── IDEA.md                       # project variables + business decisions
 ├── SPEC.md                       # optional rule overrides; may be empty
@@ -605,7 +605,7 @@ Feature-specific packages (the app's actual domain) sit alongside these; documen
 ## Root-file rules
 
 - `keystore.jks` is dev-only, generated locally on demand by `scripts/generate-keystore.sh`, listed in `.gitignore`, and **never committed** (`.jks` is a globally forbidden extension); production signing comes from CI secrets (PART 13).
-- Temp/output paths: all temp files under `${TMPDIR:-/tmp}/{project_org}/{internal_name}-XXXXXX/` (never a bare `/tmp`, never a bare `mktemp -d`); never in the project tree.
+- Use the one stable project temp root `${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/`; never create a per-run project root or put caches/build outputs in the checkout. Use `$PROJECT_TMP_DIR/android/gradle` for `GRADLE_USER_HOME`, `$PROJECT_TMP_DIR/android/build` for every module's build directory, and `$PROJECT_TMP_DIR/runs/{run-id}/` for temporary test/runtime output. Unique run directories may exist only under that root and must be removed after use.
 
 ---
 
@@ -675,38 +675,56 @@ ABI splits ON for release. Rename outputs with simplified arch tags:
 |---|---|---|
 | `help` | list targets | stdout |
 | `check` | compile + `ktlint`/`detekt` lint + JVM unit tests inside Docker (fast, device-free gate) | stdout |
-| `build` | debug APKs inside Docker | `./binaries/` |
-| `release` | release APKs inside Docker (local verification only — real releases are CI) | `./releases/` |
+| `build` | debug APKs inside Docker | `$PROJECT_TMP_DIR/android/build/` |
+| `release` | release APKs inside Docker (local verification only — real releases are CI) | `$PROJECT_TMP_DIR/android/build/` |
 | `test` | everything in `check` plus instrumented/UI tests when an emulator/device is reachable | report |
 | `install` | `adb install -r` universal APK (device path — skip when adb absent) | device |
-| `clean` | remove `.gradle/`, `app/build`, `binaries/` | — |
+| `clean` | remove `$PROJECT_TMP_DIR/android/build/` only; cache cleanup is separate | — |
+
+Every Android module must set its Gradle build directory outside the checkout. In the root `build.gradle.kts`, configure the root and subprojects before tasks are realized:
+
+```kotlin
+val projectTmpDir = System.getenv("PROJECT_TMP_DIR")
+    ?: error("PROJECT_TMP_DIR must point to the project temp root")
+
+allprojects {
+    layout.buildDirectory.set(file("$projectTmpDir/android/build/${path.replace(':', '/') }"))
+}
+```
 
 ## Docker run pattern
 
 ```make
 DOCKER_IMAGE ?= casjaysdev/android:latest
+PROJECT_NAME ?= {project_name}
+PROJECT_ORG ?= {project_org}
+INTERNAL_NAME ?= {internal_name}
 DOCKER_MEM   ?= 4g
 DOCKER_CPUS  ?= 2
 
 # CPU weight under contention (Docker's default is 1024): a build never starves the host's other work
 DOCKER_CPU_SHARES ?= 256
+TMP_ROOT ?= $(if $(TMPDIR),$(TMPDIR),$(HOME)/.local/tmp)
+INTERNAL_NAME ?= $(PROJECT_NAME)
+PROJECT_TMP_DIR ?= $(TMP_ROOT)/$(PROJECT_ORG)/$(INTERNAL_NAME)
 # Local builds only: VERSION env > non-empty release.txt > devel rule (short commit id, devel outside git)
 VERSION      ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
 BUILD_EPOCH  := $(shell date -u +%s)
 
 build:
+	@mkdir -p $(PROJECT_TMP_DIR)/android/gradle $(PROJECT_TMP_DIR)/android/build
 	docker run --rm --name {project_name}-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	  --memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=$(DOCKER_CPU_SHARES) \
-	  -v $(PWD):/workspace -w /workspace \
-	  -e GRADLE_USER_HOME=/workspace/.gradle \
+	  -v $(PWD):/workspace -v $(PROJECT_TMP_DIR):/project-tmp -w /workspace \
+	  -e PROJECT_TMP_DIR=/project-tmp -e GRADLE_USER_HOME=/project-tmp/android/gradle \
 	  -e VERSION=$(VERSION) -e BUILD_EPOCH=$(BUILD_EPOCH) \
 	  $(DOCKER_IMAGE) \
-	  sh -c 'mkdir -p /workspace/.gradle; [ -d /workspace/.gradle/wrapper ] || cp -a /root/.gradle/wrapper /workspace/.gradle/; ./gradlew assembleDebug'
+	  sh -c 'mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/; ./gradlew assembleDebug'
 ```
 
 Rules:
-- Source tree → `/workspace`; Gradle cache → `GRADLE_USER_HOME=/workspace/.gradle` (project-scoped, safe for concurrent projects).
-- That override bypasses the image's pre-warmed wrapper dist at `/root/.gradle` — seed it once so `./gradlew` never re-downloads Gradle: `mkdir -p /workspace/.gradle; [ -d /workspace/.gradle/wrapper ] || cp -a /root/.gradle/wrapper /workspace/.gradle/` as the first step of the containerized command (shown in the sample above).
+- Source tree → `/workspace`; the single project Gradle cache → `GRADLE_USER_HOME=/project-tmp/android/gradle`; all module build outputs → `/project-tmp/android/build` (configure each module's `layout.buildDirectory` from `PROJECT_TMP_DIR`).
+- The image's pre-warmed wrapper distribution lives at `/root/.gradle`; seed it once into the canonical Gradle cache: `mkdir -p /project-tmp/android/gradle; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/` as the first container step.
 - **Never volume-mount `/opt/android-sdk`** — it overlays the baked SDK. `ANDROID_HOME` is preset in the image.
 - `--rm --name {project_name}-XXXXXX` on every run; resource limits always set; never `-it` for batch commands.
 - Native (JNI/NDK) projects: `cmake`/`ndk` versions are pinned in `app/build.gradle` AND pre-baked into the toolchain image at those same versions — Gradle must never lazily download SDK components mid-build (nondeterministic, and corrupt mid-build `sdkmanager` downloads are a known CI flake).
@@ -1216,7 +1234,7 @@ Driven by `store_targets:` in IDEA.md. **Default: `fdroid, provider-releases`** 
 
 Every channel runs the same skeleton — only the context differs (trigger, tag, version identity, build variant, prerelease flag):
 
-build (`VERSION` per the channel rule and `BUILD_EPOCH` captured once, both passed to Gradle as environment variables) → stage APK splits (PART 4 naming) + `mapping.txt` → `version.txt` (version, commit id, build epoch) → source archive (`git archive` → `{project_name}-{version}-source.tar.gz`) → SBOM (CycloneDX Gradle plugin → `{project_name}-sbom.cdx.json`) → aggregate `sha256.txt` + `sha512.txt` over every staged asset, computed LAST — never per-artifact `.sha256` sidecars → provenance attestation of every asset (GitHub only) → publish provider release.
+build (`VERSION` per the channel rule and `BUILD_EPOCH` captured once, both passed to Gradle as environment variables) → stage APK splits (PART 4 naming) + `mapping.txt` → `version.txt` (version, commit id, build epoch) → source archive (`git archive` → `{project_name}-{version}-source.tar.gz`) → SBOM (CycloneDX Gradle plugin → `{project_name}-sbom.cdx.json`) → aggregate `sha256.txt` + `sha512.txt` over every other staged asset, computed LAST from the same pre-captured asset list; neither manifest includes itself or the other manifest — never per-artifact `.sha256` sidecars → provenance attestation of every asset (GitHub only) → publish provider release.
 
 | Channel | Workflow | Trigger | Tag | Version identity | Variant | Prerelease |
 |---|---|---|---|---|---|---|
