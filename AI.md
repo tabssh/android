@@ -699,7 +699,8 @@ DOCKER_IMAGE ?= casjaysdev/android:latest
 PROJECT_NAME ?= {project_name}
 PROJECT_ORG ?= {project_org}
 INTERNAL_NAME ?= {internal_name}
-DOCKER_MEM   ?= 4g
+# 6g, not 4g: a full test run with the complete DNS provider validation is killed (exit 137) at 4g and passes at 6g
+DOCKER_MEM   ?= 6g
 DOCKER_CPUS  ?= 2
 
 # CPU weight under contention (Docker's default is 1024): a build never starves the host's other work
