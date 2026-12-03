@@ -223,6 +223,19 @@ Load PARTs on demand with `grep -n "^# PART N" AI.md` — never read this file e
   read-only, deployed only via `claudemgr/config`'s `install.sh`; `.claude/memory/`
   here is read/write in this repo directly
 
+## ⚠️ CRITICAL: Always Work From the Newest Spec Files
+
+**`AI.md`, `IDEA.md` and `SPEC.md` (and `TODO.AI.md`, `TODO.md` and `PLAN.AI.md`) can change while a session is open:** the user edits them, a `git pull` or merge brings new versions, the template is copied over `AI.md`, another tool or session writes them. Whatever was read earlier in the session, or remembered after the context was compacted or cleared, is a cache and may be stale. The assistant never works from that cache without checking it. When the copy in memory and the file on disk disagree, the file on disk wins.
+
+| Step | Rule |
+|------|------|
+| **Fingerprint when reading** | Every time one of these files (or a PART of it) is read, note its fingerprint: its size and modification time (`stat -c '%s %Y' {file}`) and, in a git repository, the last commit that touched it (`git log -1 --format=%h -- {file}`) |
+| **Check before acting** | Compare the fingerprints, and run `git status --porcelain -- AI.md IDEA.md SPEC.md`, at each of these moments: before starting each new user request, before starting to implement a PART or a TODO item, after any `git pull`, checkout, merge or `git stash pop`, after the context is compacted or cleared, and before writing a commit message. This is a status check, not a re-read: it costs one short command |
+| **Re-read only what changed** | A changed, new or missing file counts as changed (a newly created `SPEC.md` or `IDEA.md` can override what was assumed). Read the difference (`git diff` against the version that was read, or the headings that moved) and then only the affected PARTs or sections, never the whole file. A fingerprint that was never recorded counts as changed |
+| **Say what changed** | State in one line which file changed and which part of the work in progress it affects, update the task list or plan to match, then continue. A change that contradicts work already done is fixed before more work is built on it |
+| **If it cannot be checked** | When the files cannot be read or the fingerprint command fails, say so and do not guess from memory |
+| **What this never allows** | Re-reading the whole specification after every edit, or editing `AI.md` in a project (it stays a read-only copy of the template): the check above is the only recurring cost |
+
 ## ⚠️ CRITICAL: Immutable Application Identity
 
 `{app_id}` (`applicationId`) can NEVER change after first release — changing it publishes a different app, orphans every install, and breaks updates. For a shipped app, the value in `app/build.gradle` wins over the derived default and is frozen in IDEA.md.
