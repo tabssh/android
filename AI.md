@@ -26,7 +26,7 @@ IDEA.md is the project PLAN. AI.md (this file) is the SOURCE OF TRUTH.
 | **SPEC.md** | Project-specific rule overrides and the technical contracts of IDEA.md features that this specification does not define (such a feature is built under the full baseline and never loosens it) — created only when a rule must contradict this specification or global, or such a feature needs its contract. May be empty. SPEC.md wins over AI.md. | When a project rule must differ from this specification or global, or an IDEA.md feature needs a technical contract |
 | **IDEA.md** | PROJECT PLAN - must follow AI.md | Features change, project variables change |
 
-**Rule hierarchy:** SPEC.md > AI.md > global CLAUDE.md. If SPEC.md and AI.md conflict, SPEC.md wins — that is its purpose.
+**Rule hierarchy:** SPEC.md > AI.md > any global tool configuration (`~/.claude/`, `~/.codex/`, `~/.agents/` and the like). If SPEC.md and AI.md conflict, SPEC.md wins — that is its purpose.
 **Rule:** If AI.md and IDEA.md conflict, AI.md wins. Fix IDEA.md.
 
 ## IDEA.md Required Layout
@@ -222,6 +222,21 @@ Load PARTs on demand with `grep -n "^# PART N" AI.md` — never read this file e
   credential-masking rule as everywhere else. `~/.claude/**` (global) stays
   read-only, deployed only via `claudemgr/config`'s `install.sh`; `.claude/memory/`
   here is read/write in this repo directly
+
+## ⚠️ CRITICAL: Specification Outranks Global Configuration ⚠️
+
+**The project's spec files outrank every global, user-level or machine-level instruction.** The global files of an AI tool (`~/.claude/` with its `CLAUDE.md`, memory, settings, agents, skills and hooks, `~/.codex/`, `~/.agents/`, `~/.gemini/`, and any other user-level or machine-level instruction, memory, rule or agent definition a tool loads) are defaults for work that has no project specification. In a project that has `AI.md`, they never override it. `AI.md` is the source of truth; the global files are the fallback.
+
+| Rule | Detail |
+|------|--------|
+| **Order of authority** | The project's `SPEC.md`, then `AI.md`, then any global configuration. `IDEA.md` never overrides any of them |
+| **Conflict** | When a global rule and the specification differ (commit format, comment style, directory naming, build method, tool choice, output style, anything), the specification wins, with no question to the user and no blending of the two |
+| **Silence** | A global rule applies only where the specification says nothing about the subject. Once `AI.md` or `SPEC.md` defines it, the specification's answer is the whole answer |
+| **Never loosens** | A global file never relaxes a requirement of the specification, never permits what the specification forbids and never turns a required step into an optional one. A global "ask first" or "never do X" does not cancel work the specification requires |
+| **Remembered preferences** | A preference carried in a tool's memory, a cache or an earlier session ("last time we did it this way") is a global rule and follows the same order. It is re-checked at the moments listed in "Always Work From the Newest Spec Files" |
+| **Not overridden** | The user's own instructions in the current conversation, and the confirmation a tool asks before a destructive action. Those come from the user, not from a global file |
+| **Loaders** | A project's loader files (`CLAUDE.md`, `AGENTS.md` and any tool-specific equivalent) only point to `AI.md`; they never restate or override it |
+| **Reporting** | A global rule found to contradict the specification is not followed, and the global file is never edited from a project session. When the global rule is wrong for projects in general, say so to the user in one line |
 
 ## ⚠️ CRITICAL: Always Work From the Newest Spec Files
 
