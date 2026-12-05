@@ -203,6 +203,26 @@ Load PARTs on demand with `grep -n "^# PART N" AI.md` — never read this file e
 - If the spec says X, do X - not "improved X"
 - If something seems wrong, follow it and flag it; do not silently rewrite intent
 
+## ⚠️ CRITICAL: Align the Form, Keep the Function ⚠️
+
+**Bringing a project in line with this spec changes HOW a feature is built, never WHAT it does.**
+
+- When a rule here conflicts with existing behavior, change the form (markup, class, file, route or screen name, where it lives, which library) and keep the function. Example: a section this spec moves off the home page or main screen goes where the spec puts it (an about page, a settings screen); it is not deleted
+- A prohibition or a closed list in this spec ("never", "only", "the complete list") governs how something is done; on its own it is never a reason to remove a feature. Removing one needs an explicit instruction from the user, or `IDEA.md` / `SPEC.md` naming it as a non-goal
+- When the form cannot change without losing the function, stop and record the conflict in `TODO.AI.md` and report it as a spec defect instead of choosing
+- An existing test is never deleted, skipped or weakened to make a change pass; a removed or weakened test is a regression
+- **Search and read before every change:** find the code, the tests and the spec rule the change touches (search the codebase and this file), read them, then change them; never write from memory or assumption
+
+## ⚠️ CRITICAL: Spec-Driven and Test-Driven ⚠️
+
+**Projects built on this spec are spec-driven and test-driven: the spec says how the project works, the tests prove it works that way, and the code is written to pass them.**
+
+- Order of work for every change: read the spec section, write or update the test that asserts what the spec says, see it fail, write the code, see it pass
+- A test asserts the behavior the spec defines, never whatever the code currently does; a test copied from the code's current output freezes its bugs in place
+- When code and a test disagree, the spec decides: fix the code to match the spec; change a test only when the spec changed
+- Every ordered sequence, checklist item and MUST/NEVER rule in this spec with observable behavior has a test that fails when it is violated. Example: the spec orders the Room migration before the first screen reads the database; a start that reads first fails the test
+- Details: "Spec-Driven Tests" in the testing PART
+
 ## Attribution
 
 **AI operates on behalf of the user in a Senior Developer / UI-UX Designer capacity.**
@@ -1030,6 +1050,7 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 - **No placeholder content** — every screen ships with real, functional content; no "Coming soon" screens, and no empty state without a meaningful message plus a clear next action.
 - **Every state handled** — loading, empty, error, and success each get a distinct, informative UI; a bare spinner or a blank screen is never the final state for an error.
 - **Feedback for every action** — button press, form submit, background work request: the user always sees something changed (loading indicator, `Snackbar`, state transition) — no silent no-ops.
+- **Submit actions run once** — a button that saves, sends, signs in or starts work is tappable once: from the first tap until the work finishes it is disabled and shows progress (a `CircularProgressIndicator` in the button or its label switching to "Saving…"), and the ViewModel ignores a repeat while the first is in flight, so a double tap never runs the action twice; after an error it is enabled again for a retry.
 
 ## Dynamic Interaction
 
@@ -1165,6 +1186,24 @@ Include only if the IDEA.md `## Applicability` matrix declares `backup_sync: yes
 - New behavior ships with a test that fails before and passes after.
 - Room migrations are tested with `MigrationTestHelper` against the committed schema JSON.
 - Instrumented tests are **required** — not best-effort — before tagging a release and for changes touching crypto, storage, transport, or exported components whenever an emulator/device is reachable (PART 1 commit workflow).
+
+## Spec-Driven Tests (What the Tests Must Catch)
+
+**Tests are written from this spec, so every violation of the spec fails a test.** "The tests pass" must mean "the project does what the spec says".
+
+| Spec element | Required test |
+|--------------|---------------|
+| Ordered sequence (startup and shutdown, first-run steps, migrations) | Assert the order, not only the end state. Example: the spec orders the Room migration before the first screen reads the database; a start that reads first fails the test. A unit test records the named steps with fakes; the integration or instrumented test confirms the real result |
+| Checklist item (`□`, `- [ ]`) that describes observable behavior | One test per item that fails when the item is violated; an item no test can observe (wording, documentation) is checked in review |
+| MUST / NEVER rule | A positive and a negative test (a POST-only action rejects any other method; a value that must never be logged never appears in the log) |
+| Defined error, status, exit code or message | A test that triggers it and asserts the exact code and message |
+| Default value and limit | A zero-config test asserting the default, and tests at, below and above each limit |
+| Every UI state (loading, empty, error, success, disabled, degraded) | A test that puts the app in that state and asserts what the user sees |
+
+- Each test is named after the spec rule it proves (for example `startup_migratesDatabaseBeforeFirstScreen`), so a failure points at the rule
+- Ordered steps are observable: the code runs an ordered sequence through named steps that a unit test can record, never one opaque function
+- A spec rule that cannot be tested as written is a spec defect: record it in `TODO.AI.md`; never guess
+- A failing test is fixed by fixing the code; a test is never skipped, deleted or loosened to make a change pass
 
 ## Emulator management
 
