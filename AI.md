@@ -874,6 +874,23 @@ never bolt a silent-delete TTL onto `ENCRYPTED`.
 
 # PART 7: UI, THEMING, ACCESSIBILITY, I18N
 
+## UI/UX When a Detail Is Not Defined
+
+**This PART defines the UI in detail; no project spells out every screen. When a UI detail is not defined, do not ask and do not invent a new style: find the closest thing this specification already defines, follow it as the example, and stay consistent with the app's own existing screens.** Asking covers behavior and data (what a feature does, what it shows, who may use it); how a screen looks and behaves is decided from this table.
+
+| When you need… | Model it on |
+|---|---|
+| A new screen | "Screens", "Layout rules", "Form factors" and the project's nearest existing screen |
+| A visual element | "Reuse Before Creating" (Material 3 components first), "Theming" |
+| Loading, empty, error and success states | "Content & Feedback States", "Error surfaces" |
+| Gestures, motion and interaction | "Dynamic Interaction" |
+| Wording, numbers, dates, sizes | "Human-Readable Values (User-Facing Output)", "I18N" |
+| Accessibility | "Accessibility (required, not optional)" |
+
+**When nothing similar exists,** decide in this order: (1) the project's own existing screens and components, (2) the closest pattern in the table above, (3) the Material 3 and Android design guidelines (what users already know from well-made Android apps), (4) the user's main task first and most prominent, content before chrome, no decorative block, (5) every state handled (loading, empty, error, success). Accessibility, the theme's color tokens and support for every form factor are never traded away.
+
+**Ask only product questions** (what a feature does, which data it shows, who may use it). Never ask about spacing, placement, wording style or which component to use: decide, and turn a new pattern that will repeat into a reusable component.
+
 ## Theming
 
 - Material 3, dark mode default, `dark`/`light`/`auto` selectable. The user's choice is stored in the preference wrapper (PART 5) and always wins over the system setting; `auto` follows the system dark-mode setting live, with no restart.
