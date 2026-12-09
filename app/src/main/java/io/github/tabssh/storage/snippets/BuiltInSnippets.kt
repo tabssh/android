@@ -80,6 +80,34 @@ object BuiltInSnippets {
     /** Fresh copies of every built-in snippet. */
     fun all(): List<Snippet> = definitions
 
+    /**
+     * Commands that earlier releases seeded under random ids for built-ins whose command has since changed. A row
+     * with one of these exact name and command pairs is an old copy of the built-in, not the user's own snippet.
+     */
+    private val legacyCommands: Map<String, Set<String>> = mapOf(
+        "Memory usage" to setOf("free -h"),
+        "Top processes" to setOf("top -o %CPU"),
+        "Listening ports" to setOf("ss -tulnp"),
+        "Public IP" to setOf("curl -s ifconfig.me"),
+        "DNS lookup" to setOf("dig +short {host}"),
+        "Tail log" to setOf("tail -f {?path|/var/log/syslog}"),
+        "Disk usage by dir" to setOf("du -sh */ | sort -rh"),
+        "Service status" to setOf("systemctl status {?service}"),
+        "Restart service" to setOf("sudo systemctl restart {?service}")
+    )
+
+    /**
+     * The identity two snippet rows are compared by when merging duplicates: name plus command, except that an old
+     * seeded copy of a built-in is compared as the built-in's current command so it merges into it.
+     */
+    fun dedupeKey(name: String, command: String): Pair<String, String> {
+        val n = name.trim()
+        val c = command.trim()
+        if (legacyCommands[n]?.contains(c) != true) return n to c
+        val current = definitions.firstOrNull { it.name == n } ?: return n to c
+        return n to current.command.trim()
+    }
+
     /** Ids of the built-in snippets. */
     val ids: Set<String> = definitions.map { it.id }.toSet()
 

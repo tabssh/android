@@ -3,6 +3,8 @@
 ## Wave 80 — container updates, trackers, and polish
 
 - Container updates no longer fail on slow healthchecks and now say why they failed. The new container gets as long as its own healthcheck needs, a failure shows the engine's error, exit code, last healthcheck output and last log lines, and recreated containers keep their TTY and healthcheck. Commands run on your hosts now find `docker` and `composemgr` in `/usr/local/bin` and `~/.local/bin`.
+- Cluster Commands now use each host's current jump host, route and identity, and a failed connect shows the real error.
+- Duplicate starter snippets (Listening ports, DNS lookup, Public IP and others) are merged into one.
 
 - The three Monitoring threshold sliders (CPU, memory, disk) now show their value.
 - Container Updates has an Update all button next to Check all now. It updates every listed container in turn, shows live output (host, the exact command selected—composemgr when installed, otherwise docker compose or docker-compose—steps, pull output, and a result per container) with a progress bar, updates a compose project once instead of once per container, and ends with how many updated and how many failed. An update that exits 0 is done and leaves the list straight away.

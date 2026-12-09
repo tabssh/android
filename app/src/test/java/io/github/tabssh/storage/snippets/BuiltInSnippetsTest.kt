@@ -28,4 +28,26 @@ class BuiltInSnippetsTest {
         val update = BuiltInSnippets.all().first { it.name == "System update" }
         assertFalse(update.command.contains("{"))
     }
+
+    @Test
+    fun `an old seeded copy shares the dedupe key of its built-in`() {
+        val builtIn = BuiltInSnippets.all().first { it.name == "Listening ports" }
+        assertEquals(
+            BuiltInSnippets.dedupeKey(builtIn.name, builtIn.command),
+            BuiltInSnippets.dedupeKey("Listening ports", "ss -tulnp")
+        )
+        assertEquals(
+            BuiltInSnippets.dedupeKey("DNS lookup", BuiltInSnippets.all().first { it.name == "DNS lookup" }.command),
+            BuiltInSnippets.dedupeKey(" DNS lookup ", "dig +short {host}")
+        )
+    }
+
+    @Test
+    fun `a user edited snippet with a built-in name keeps its own dedupe key`() {
+        val builtIn = BuiltInSnippets.all().first { it.name == "Listening ports" }
+        assertTrue(
+            BuiltInSnippets.dedupeKey("Listening ports", "netstat -an | grep LISTEN") !=
+                BuiltInSnippets.dedupeKey(builtIn.name, builtIn.command)
+        )
+    }
 }

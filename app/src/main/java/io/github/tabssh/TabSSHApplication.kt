@@ -323,8 +323,8 @@ class TabSSHApplication : Application() {
             migrateContainerHostAliases()
             migrateDockerNamingToContainer()
             migrateVpsRenewalCycles()
-            dedupeSnippets()
             seedDefaultSnippets()
+            dedupeSnippets()
             // Re-register periodic sync work on every cold start. WorkManager's
             // DB survives process death but can be wiped by reinstall or system
             // maintenance. Re-registering is idempotent when
@@ -492,7 +492,7 @@ class TabSSHApplication : Application() {
             val dao = database.snippetDao()
             val starterIds = BuiltInSnippets.ids
             val groups = dao.getAllSnippetsOnce()
-                .groupBy { it.name.trim() to it.command.trim() }
+                .groupBy { BuiltInSnippets.dedupeKey(it.name, it.command) }
                 .values
                 .filter { it.size > 1 }
             for (group in groups) {

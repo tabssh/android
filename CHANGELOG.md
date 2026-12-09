@@ -63,6 +63,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Cluster Commands use each host's current settings.** Each selected host is reloaded before connecting, so a jump host, network route or identity saved after the host list was opened is used, and a failed connect reports its real error.
+- **Duplicate starter snippets are merged.** Copies seeded by older versions under random ids and old commands (Listening ports, DNS lookup, Public IP, Memory usage and others) are folded into the built-in row, keeping usage count and favorite. Snippets you edited are left alone.
 - **Container updates no longer fail on slow healthchecks or hide why.** A replacement container is now given as long as its own healthcheck needs (start period, retries, interval and timeout; at least 90 seconds, at most 15 minutes) instead of a fixed 90 seconds. A failed update shows the real error: the engine's own message, the container's exit code, the last healthcheck output and its last log lines. Recreating a standalone container through the CLI now keeps its TTY, open stdin and healthcheck, so a container created with `-it` no longer exits at once.
 - **Remote commands find `docker` and `composemgr`.** Every command run over SSH, including container updates and stack actions, now has `/usr/local/bin`, `~/.local/bin` and the usual bin and sbin directories on its `PATH`.
 

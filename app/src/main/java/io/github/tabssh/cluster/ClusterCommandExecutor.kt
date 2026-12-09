@@ -126,11 +126,19 @@ class ClusterCommandExecutor(private val app: TabSSHApplication) {
     }
 
     private suspend fun executeOnSingleServer(
-        profile: ConnectionProfile,
+        selected: ConnectionProfile,
         command: String,
         timeoutMs: Long
     ): ExecutionResult {
         val startTime = System.currentTimeMillis()
+        // The picker holds the profile as it was when the list was built. Reload it so the route, jump host,
+        // identity and other settings saved since then apply, exactly as for a normal connect.
+        val profile = try {
+            app.database.connectionDao().getConnectionById(selected.id) ?: selected
+        } catch (e: Exception) {
+            Logger.w("ClusterCommand", "Could not reload ${selected.name}: ${e.message}")
+            selected
+        }
         
         // Hoist connection + scope so the finally{} block guarantees teardown
         // even if connect()/executeCommand() throws (network error, auth, timeout).
@@ -154,7 +162,10 @@ class ClusterCommandExecutor(private val app: TabSSHApplication) {
                 c.newHostKeyCallback = app.sshSessionManager.newHostKeyCallback
                 // Connecting has its own budget. The command is limited only by silence (timeoutMs),
                 // so a long command that keeps printing is never cut off while it is working.
-                withTimeout(CONNECT_BUDGET_MS) { c.connect() }
+                val connected = withTimeout(CONNECT_BUDGET_MS) { c.connect() }
+                if (!connected) {
+                    throw IllegalStateException(c.errorMessage.value ?: "Could not connect")
+                }
                 app.recordConnection(profile.id)
                 val output = c.executeCommand(command, timeoutMs, onOutput = { chunk ->
                     _live.update { current ->
