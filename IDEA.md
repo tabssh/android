@@ -206,6 +206,7 @@ New entity checklist: decide sync inclusion, then update
 - Full keyboard navigation
 - 23 built-in terminal themes; user-created custom themes; dark/light/auto per OS preference
 - Mobile-responsive; supports both phone and tablet layouts
+- Swipe (glide) typing is not supported in terminal sessions: terminal tabs take raw key input from the keyboard (Ctrl, Esc, arrows), which keyboards such as Gboard answer by turning swipe typing off. This is a deliberate non-goal, documented under Known Limitations in the README
 - Supported locales: English (default), German, Spanish, French — additional `values-xx/` folders added as translations arrive
 
 ### Issue reporting and pastes
