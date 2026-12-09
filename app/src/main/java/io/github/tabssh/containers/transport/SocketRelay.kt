@@ -344,7 +344,7 @@ class SocketRelay(
             )
         }
         return try {
-            ch.setCommand(command)
+            ch.setCommand(SshExecRunner.withRemotePath(command))
             // JSch requires the streams to be obtained BEFORE connect().
             val input = ch.inputStream
             val output = ch.outputStream

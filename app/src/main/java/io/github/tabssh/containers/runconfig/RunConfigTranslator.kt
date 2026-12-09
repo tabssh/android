@@ -194,9 +194,46 @@ object RunConfigTranslator {
             capAdd = jsonStringList(hostConfig, "CapAdd"),
             capDrop = jsonStringList(hostConfig, "CapDrop"),
             devices = devices,
-            tmpfs = tmpfs
+            tmpfs = tmpfs,
+            extraArgs = terminalAndHealthArgs(config)
         )
     }
+
+    /**
+     * `docker run` flags for what the schema does not model but a recreate must keep: a TTY and open
+     * stdin (without them a container created with `-it` exits at once, "the input device is not a
+     * TTY"), and the effective HEALTHCHECK (without it the replacement is judged by uptime alone and a
+     * check defined at run time is silently dropped).
+     */
+    private fun terminalAndHealthArgs(config: JSONObject): List<String> {
+        val args = ArrayList<String>()
+        if (config.optBoolean("Tty", false)) args += "-t"
+        if (config.optBoolean("OpenStdin", false)) args += "-i"
+        val health = config.optJSONObject("Healthcheck") ?: return args
+        val test = jsonStringList(health, "Test")
+        when (test.firstOrNull()) {
+            null -> Unit
+            "NONE" -> args += "--no-healthcheck"
+            "CMD-SHELL" -> if (test.size > 1) args += listOf("--health-cmd", test[1])
+            "CMD" -> if (test.size > 1) args += listOf("--health-cmd", test.drop(1).joinToString(" ") { shellWord(it) })
+        }
+        if (test.firstOrNull() == "NONE") return args
+        healthDuration(health, "Interval")?.let { args += listOf("--health-interval", it) }
+        healthDuration(health, "Timeout")?.let { args += listOf("--health-timeout", it) }
+        healthDuration(health, "StartPeriod")?.let { args += listOf("--health-start-period", it) }
+        healthDuration(health, "StartInterval")?.let { args += listOf("--health-start-interval", it) }
+        health.optInt("Retries", 0).takeIf { it > 0 }?.let { args += listOf("--health-retries", it.toString()) }
+        return args
+    }
+
+    /** A healthcheck duration field (nanoseconds in inspect) as a `docker run` duration, or null when unset. */
+    private fun healthDuration(health: JSONObject, key: String): String? =
+        health.optLong(key, 0L).takeIf { it > 0L }?.let { "${it}ns" }
+
+    /** [token] as one shell word of an exec-form healthcheck command, quoted only when it needs it. */
+    private fun shellWord(token: String): String =
+        if (token.isNotEmpty() && token.all { it.isLetterOrDigit() || it in "_-./:=@%+," }) token
+        else "'" + token.replace("'", "'\\''") + "'"
 
     // Read an optional JSON array of strings; JSON null and a missing key
     // both mean an empty list (docker emits null for unset array fields).

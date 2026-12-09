@@ -56,6 +56,18 @@ class SshExecRunner(
          */
         fun shQuote(value: String): String =
             "'" + value.replace("'", "'\\''") + "'"
+
+        /**
+         * Directories every remote command must be able to resolve binaries from. A non-interactive
+         * SSH exec gets the daemon's minimal PATH, which often lacks /usr/local/bin and the user's own
+         * bin directories, so `docker`, `composemgr` and the helpers they call are not found.
+         */
+        private const val REMOTE_PATH_DIRS = "/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin:" +
+            "/opt/bin:/opt/local/bin:/snap/bin:\$HOME/.local/bin:\$HOME/bin:\$HOME/go/bin"
+
+        /** [command] preceded by an export that appends [REMOTE_PATH_DIRS] to the remote PATH. */
+        fun withRemotePath(command: String): String =
+            "PATH=\"\${PATH:+\$PATH:}$REMOTE_PATH_DIRS\"; export PATH; $command"
     }
 
     /** The live session, or a [TransportUnavailableException] when gone. */
@@ -77,7 +89,7 @@ class SshExecRunner(
         try {
             val channel = sess.openChannel("exec") as ChannelExec
             ch = channel
-            channel.setCommand(command)
+            channel.setCommand(withRemotePath(command))
             channel.setInputStream(null)
             // Streams must be obtained BEFORE connect() (JSch requirement).
             val stdout = channel.inputStream
@@ -134,7 +146,7 @@ class SshExecRunner(
         val sess = requireSession()
         val channel = sess.openChannel("exec") as ChannelExec
         try {
-            channel.setCommand(command)
+            channel.setCommand(withRemotePath(command))
             channel.setInputStream(null)
             val stdout = channel.inputStream
             channel.connect(CHANNEL_CONNECT_TIMEOUT_MS)

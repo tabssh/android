@@ -83,8 +83,40 @@ class UpdateApplier(
         /** Poll cadence while verifying the replacement container. */
         private const val VERIFY_POLL_MS = 2_000L
 
-        /** Upper bound for a HEALTHCHECK to reach a terminal state. */
+        /** Shortest wait for a HEALTHCHECK to reach a terminal state; a slower check widens it. */
         private const val HEALTH_WINDOW_MS = 90_000L
+
+        /** Longest wait for a HEALTHCHECK, however slow its configured timing is. */
+        private const val MAX_HEALTH_WINDOW_MS = 15 * 60_000L
+
+        /** Docker's own defaults for the healthcheck fields an image leaves unset. */
+        private const val DEFAULT_HEALTH_INTERVAL_MS = 30_000L
+        private const val DEFAULT_HEALTH_TIMEOUT_MS = 30_000L
+        private const val DEFAULT_HEALTH_RETRIES = 3
+
+        /** Healthcheck runs, output length, log lines and fetch time kept as evidence in a failure. */
+        private const val HEALTH_LOG_ENTRIES = 3
+        private const val HEALTH_OUTPUT_CHARS = 1_000
+        private const val LOG_TAIL_LINES = 20
+        private const val LOG_FETCH_TIMEOUT_MS = 5_000L
+
+        /**
+         * How long a replacement may take to reach a terminal health state: its own HEALTHCHECK timing
+         * (start period, then the retries each taking an interval plus a timeout, plus one more interval
+         * for the first run) when that is longer than the default window, capped so a bad config cannot
+         * hold the update forever.
+         */
+        internal fun healthWindowMs(inspect: JSONObject): Long {
+            val check = inspect.optJSONObject("Config")?.optJSONObject("Healthcheck") ?: return HEALTH_WINDOW_MS
+            fun millis(key: String, default: Long): Long =
+                check.optLong(key, 0L).takeIf { it > 0L }?.let { it / 1_000_000L } ?: default
+            val interval = millis("Interval", DEFAULT_HEALTH_INTERVAL_MS)
+            val timeout = millis("Timeout", DEFAULT_HEALTH_TIMEOUT_MS)
+            val retries = check.optInt("Retries", 0).takeIf { it > 0 } ?: DEFAULT_HEALTH_RETRIES
+            val startPeriod = millis("StartPeriod", 0L)
+            val needed = startPeriod + retries * (interval + timeout) + interval
+            return needed.coerceIn(HEALTH_WINDOW_MS, MAX_HEALTH_WINDOW_MS)
+        }
     }
 
     /** Terminal outcome of one verify poll. */
@@ -168,7 +200,7 @@ class UpdateApplier(
                     failNoRollback("Container $name no longer exists on this host; its pending update was cleared")
                 )
             }
-            else -> return@flow emit(failNoRollback(failureMessage(r)))
+            else -> return@flow emit(failNoRollback(failureMessage(r), failureDetail(r)))
         }
         // A container created by compose is only ever updated through compose, and a
         // standalone container only through the recreate flow below — never mixed.
@@ -205,7 +237,9 @@ class UpdateApplier(
                 is ContainerResult.Success -> Unit
                 else -> {
                     stopAttempted = false
-                    return@flow emit(ApplyEvent.Failed(RecreateStep.STOP_OLD, failureMessage(r), false))
+                    return@flow emit(
+                        ApplyEvent.Failed(RecreateStep.STOP_OLD, failureMessage(r), false, failureDetail(r))
+                    )
                 }
             }
 
@@ -237,7 +271,7 @@ class UpdateApplier(
                     stopAttempted = false
                     return@flow emit(ApplyEvent.Failed(
                         RecreateStep.RENAME_OLD, failureMessage(r),
-                        restarted is ContainerResult.Success
+                        restarted is ContainerResult.Success, failureDetail(r)
                     ))
                 }
             }
@@ -251,7 +285,7 @@ class UpdateApplier(
                 else -> {
                     val event = rollback(
                         transport, currentStep, failureMessage(r), name, oldName,
-                        removeNew = true
+                        removeNew = true, output = failureDetail(r)
                     )
                     stopAttempted = false
                     renameAttempted = false
@@ -267,7 +301,8 @@ class UpdateApplier(
             val verifyError = verifyNew(transport, name)
             if (verifyError != null) {
                 val event = rollback(
-                    transport, currentStep, verifyError, name, oldName, removeNew = true
+                    transport, currentStep, verifyError.message, name, oldName,
+                    removeNew = true, output = verifyError.output
                 )
                 stopAttempted = false
                 renameAttempted = false
@@ -385,34 +420,49 @@ class UpdateApplier(
         names.forEach { policyDao.clearPendingForContainer(policy.containerHostId, it) }
     }
 
+    /** Why the replacement was rejected: a one-line [message] and the evidence behind it in [output]. */
+    private data class VerifyFailure(val message: String, val output: String = "")
+
     /**
      * Watch the replacement container until it proves healthy or fails.
-     * Returns null on success, a failure message otherwise.
+     * Returns null on success, the failure with its evidence otherwise.
      */
-    private suspend fun verifyNew(transport: ContainerTransport, name: String): String? {
+    private suspend fun verifyNew(transport: ContainerTransport, name: String): VerifyFailure? {
         val start = System.nanoTime()
         var sawHealthcheck = false
         while (true) {
             delay(VERIFY_POLL_MS)
             val inspect = when (val r = transport.inspectContainer(name)) {
                 is ContainerResult.Success -> UpdateChecker.normalizeInspect(r.value)
-                    ?: return "Unparseable inspect output during verify"
-                else -> return "Replacement container disappeared: ${failureMessage(r)}"
+                    ?: return VerifyFailure("Unparseable inspect output during verify")
+                else -> return VerifyFailure(
+                    "Replacement container disappeared: ${failureMessage(r)}", failureDetail(r)
+                )
             }
             val state = inspect.optJSONObject("State")
             if (state == null || !state.optBoolean("Running", false)) {
-                return "Replacement container is not running"
+                return VerifyFailure(
+                    "Replacement container is not running",
+                    stateEvidence(state) + recentLogs(transport, name)
+                )
             }
             val health = state.optJSONObject("Health")?.optString("Status").orEmpty()
             val elapsed = (System.nanoTime() - start) / 1_000_000L
+            val window = healthWindowMs(inspect)
             when {
                 health == "healthy" -> return null
-                health == "unhealthy" -> return "Replacement container reported unhealthy"
+                health == "unhealthy" -> return VerifyFailure(
+                    "Replacement container reported unhealthy",
+                    healthEvidence(state) + recentLogs(transport, name)
+                )
                 health.isNotEmpty() && health != "none" -> {
                     // "starting" — keep waiting inside the health window.
                     sawHealthcheck = true
-                    if (elapsed >= HEALTH_WINDOW_MS) {
-                        return "Healthcheck did not pass within ${HEALTH_WINDOW_MS / 1000}s"
+                    if (elapsed >= window) {
+                        return VerifyFailure(
+                            "Healthcheck did not pass within ${window / 1000}s",
+                            healthEvidence(state) + recentLogs(transport, name)
+                        )
                     }
                 }
                 // No HEALTHCHECK: sustained uptime is the success signal.
@@ -421,11 +471,49 @@ class UpdateApplier(
                 // then vanishes (image swapped, healthcheck disabled mid-run)
                 // matches no branch above, so without this the loop would
                 // never end.
-                elapsed >= HEALTH_WINDOW_MS ->
-                    return "Replacement container did not verify within " +
-                        "${HEALTH_WINDOW_MS / 1000}s"
+                elapsed >= window ->
+                    return VerifyFailure("Replacement container did not verify within ${window / 1000}s")
             }
         }
+    }
+
+    /** Exit code, engine error and OOM flag of a container that is not running, as readable lines. */
+    private fun stateEvidence(state: JSONObject?): String {
+        if (state == null) return ""
+        return buildString {
+            append("Status: ").append(state.optString("Status").ifEmpty { "unknown" })
+            append(", exit code ").append(state.optInt("ExitCode", -1)).append('\n')
+            state.optString("Error").takeIf { it.isNotBlank() }?.let { append("Error: ").append(it.trim()).append('\n') }
+            if (state.optBoolean("OOMKilled", false)) append("The container was killed for running out of memory\n")
+        }
+    }
+
+    /** The most recent healthcheck runs (exit code and what the check printed), newest last. */
+    private fun healthEvidence(state: JSONObject): String {
+        val log = state.optJSONObject("Health")?.optJSONArray("Log") ?: return ""
+        return buildString {
+            for (i in maxOf(0, log.length() - HEALTH_LOG_ENTRIES) until log.length()) {
+                val entry = log.optJSONObject(i) ?: continue
+                append("Healthcheck exit ").append(entry.optInt("ExitCode", -1)).append(": ")
+                append(entry.optString("Output").trim().take(HEALTH_OUTPUT_CHARS)).append('\n')
+            }
+        }
+    }
+
+    /** The last lines the container logged, which usually name why it stopped; empty when unreadable. */
+    private suspend fun recentLogs(transport: ContainerTransport, name: String): String {
+        val lines = ArrayList<String>()
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(LOG_FETCH_TIMEOUT_MS) {
+                transport.streamLogs(name, LOG_TAIL_LINES).collect { lines += it }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(TAG, "could not read logs of $name: ${e.message}")
+        }
+        if (lines.isEmpty()) return ""
+        return "Last log lines:\n" + lines.takeLast(LOG_TAIL_LINES).joinToString("\n")
     }
 
     /**
@@ -438,7 +526,8 @@ class UpdateApplier(
         message: String,
         name: String,
         oldName: String,
-        removeNew: Boolean
+        removeNew: Boolean,
+        output: String = ""
     ): ApplyEvent.Failed = withContext(NonCancellable) {
         Logger.w(TAG, "recreate of $name failed at $step ($message) — rolling back")
         var ok = true
@@ -464,12 +553,15 @@ class UpdateApplier(
             ok = false
             Logger.e(TAG, "Could not restart restored container $name", e)
         }
-        ApplyEvent.Failed(step, message, ok)
+        ApplyEvent.Failed(step, message, ok, output)
     }
 
     /** Pre-plan failure — nothing was touched, so nothing to roll back. */
-    private fun failNoRollback(message: String): ApplyEvent.Failed =
-        ApplyEvent.Failed(RecreateStep.PULL_IMAGE, message, false)
+    private fun failNoRollback(message: String, output: String = ""): ApplyEvent.Failed =
+        ApplyEvent.Failed(RecreateStep.PULL_IMAGE, message, false, output)
+
+    /** The engine's own error text for a failed [result] (stderr or stdout), shown to the user in full. */
+    private fun failureDetail(result: ContainerResult<*>): String = result.detailOrNull().orEmpty().trim()
 
     /** Human-readable message for any ContainerResult failure; the full summary goes to the log. */
     private fun failureMessage(result: ContainerResult<*>): String {

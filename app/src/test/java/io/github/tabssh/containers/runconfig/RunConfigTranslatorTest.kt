@@ -1,5 +1,6 @@
 package io.github.tabssh.containers.runconfig
 
+import org.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -183,5 +184,61 @@ class RunConfigTranslatorTest {
             argv.takeLast(5)
         )
         assertTrue(argv.containsAll(listOf("--name", "web", "--restart", "on-failure:3")))
+    }
+
+    @Test
+    fun `tty and open stdin survive the reverse translation`() {
+        val inspect = InspectFixtures.nginx()
+        inspect.getJSONObject("Config").put("Tty", true).put("OpenStdin", true)
+        val argv = RunConfigTranslator.toRunArgv(RunConfigTranslator.fromInspect(inspect))
+        assertTrue("-t" in argv)
+        assertTrue("-i" in argv)
+        assertTrue(argv.indexOf("-t") < argv.indexOf("--"))
+    }
+
+    @Test
+    fun `healthcheck survives the reverse translation as docker run flags`() {
+        val inspect = InspectFixtures.nginx()
+        inspect.getJSONObject("Config").put(
+            "Healthcheck",
+            JSONObject(
+                """{"Test":["CMD-SHELL","curl -f http://localhost/ || exit 1"],
+                    "Interval":30000000000,"Timeout":5000000000,"StartPeriod":60000000000,"Retries":4}"""
+            )
+        )
+        val extra = RunConfigTranslator.fromInspect(inspect).extraArgs
+        assertEquals(
+            listOf(
+                "--health-cmd", "curl -f http://localhost/ || exit 1",
+                "--health-interval", "30000000000ns",
+                "--health-timeout", "5000000000ns",
+                "--health-start-period", "60000000000ns",
+                "--health-retries", "4"
+            ),
+            extra
+        )
+    }
+
+    @Test
+    fun `exec form healthcheck is joined into one shell command`() {
+        val inspect = InspectFixtures.nginx()
+        inspect.getJSONObject("Config").put(
+            "Healthcheck",
+            JSONObject("""{"Test":["CMD","pg_isready","-U","app user"]}""")
+        )
+        assertEquals(
+            listOf("--health-cmd", "pg_isready -U 'app user'"),
+            RunConfigTranslator.fromInspect(inspect).extraArgs
+        )
+    }
+
+    @Test
+    fun `disabled healthcheck stays disabled`() {
+        val inspect = InspectFixtures.nginx()
+        inspect.getJSONObject("Config").put(
+            "Healthcheck",
+            JSONObject("""{"Test":["NONE"],"Interval":30000000000}""")
+        )
+        assertEquals(listOf("--no-healthcheck"), RunConfigTranslator.fromInspect(inspect).extraArgs)
     }
 }

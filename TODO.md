@@ -1,3 +1,4 @@
+[x] ok, we have an issue with the container updating as they are all failing to update due to a healthcheck issue and a no tty issue as well: the output does not show the actual error, and for docker stacks ensure we use composemgr if installed, we need to ensure PATH is set to include /usr/local/bin and ~/.local/bin along with usual /bin,/sbin,/usr/bin,/usr/sbin,etc
 [x] fix the renewal notifications not working.
 [x] fix past due items as there is no way to mark it as renewed or canceled
 [x] fix/add renewed to the VPS and Domain trackers
