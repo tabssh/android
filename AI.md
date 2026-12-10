@@ -18,11 +18,11 @@
 
 **See `IDEA.md` for features, data models, and business rules.**
 
-IDEA.md is the project PLAN. AI.md (this file) is the SOURCE OF TRUTH.
+IDEA.md is the project PLAN. AI.md (this file) is authoritative for every rule, except where a project SPEC.md overrides it.
 
 | File | Role | Update When |
 |------|------|-------------|
-| **AI.md** | SOURCE OF TRUTH - implementation rules (readonly) | No — use SPEC.md for project-specific rule overrides |
+| **AI.md** | Authoritative implementation rules (readonly), except where SPEC.md overrides | No — use SPEC.md for project-specific rule overrides |
 | **SPEC.md** | Project-specific rule overrides and the technical contracts of IDEA.md features that this specification does not define (such a feature is built under the full baseline and never loosens it) — created only when a rule must contradict this specification or global, or such a feature needs its contract. May be empty. SPEC.md wins over AI.md. | When a project rule must differ from this specification or global, or an IDEA.md feature needs a technical contract |
 | **IDEA.md** | PROJECT PLAN - must follow AI.md | Features change, project variables change |
 
@@ -173,23 +173,23 @@ AI reads AI.md for the first time
 
 Load PARTs on demand with `grep -n "^# PART N" AI.md` — never read this file end to end.
 
-| PART | Title | ~Line |
-|------|-------|-------|
-| 0 | CRITICAL RULES - READ FIRST | 196 |
-| 1 | PROJECT FILES & GOVERNANCE | 344 |
-| 2 | ANDROID APPLICATION MODEL | 465 |
-| 3 | PROJECT STRUCTURE | 530 |
-| 4 | TOOLCHAIN, BUILD & DOCKER | 605 |
-| 5 | STORAGE & DATABASE | 709 |
-| 6 | SECURITY & CRYPTO | 744 |
-| 7 | UI, THEMING, ACCESSIBILITY, I18N | 798 |
-| 8 | NOTIFICATIONS, SERVICES, BACKGROUND WORK | 1001 |
-| 9 | NETWORK & CONNECTIVITY | 1036 |
-| 10 | BACKUP, RESTORE & SYNC | 1075 |
-| 11 | TESTING & EMULATORS | 1098 |
-| 12 | CI/CD WORKFLOWS | 1126 |
-| 13 | RELEASE, SIGNING & F-DROID | 1191 |
-| 14 | IDEA.md REFERENCE | 1315 |
+| PART | Title |
+|------|-------|
+| 0 | CRITICAL RULES - READ FIRST |
+| 1 | PROJECT FILES & GOVERNANCE |
+| 2 | ANDROID APPLICATION MODEL |
+| 3 | PROJECT STRUCTURE |
+| 4 | TOOLCHAIN, BUILD & DOCKER |
+| 5 | STORAGE & DATABASE |
+| 6 | SECURITY & CRYPTO |
+| 7 | UI, THEMING, ACCESSIBILITY, I18N |
+| 8 | NOTIFICATIONS, SERVICES, BACKGROUND WORK |
+| 9 | NETWORK & CONNECTIVITY |
+| 10 | BACKUP, RESTORE & SYNC |
+| 11 | TESTING & EMULATORS |
+| 12 | CI/CD WORKFLOWS |
+| 13 | RELEASE, SIGNING & F-DROID |
+| 14 | IDEA.md REFERENCE |
 
 ---
 
@@ -227,7 +227,7 @@ Load PARTs on demand with `grep -n "^# PART N" AI.md` — never read this file e
 
 **AI operates on behalf of the user in a Senior Developer / UI-UX Designer capacity.**
 
-## ⚠️ CRITICAL: AI.md is the Source of Truth
+## ⚠️ CRITICAL: AI.md is authoritative (except where SPEC.md overrides)
 
 - `AI.md` is read-only during routine work
 - `IDEA.md` is where project-specific values and product rules live
@@ -326,7 +326,7 @@ Update these when their subject changes:
 
 - **ALWAYS resolve placeholders from `IDEA.md ## Project variables`** — `AI.md` is read-only; never edit placeholders in place
 - **ALWAYS load PARTs by slice** — `grep -n "^# PART N" AI.md`, read only that slice; cross-refs inside a slice: finish the slice first, then follow
-- **ALWAYS check the IDEA.md `## Applicability` matrix before applying a conditional PART** (5 database, 8 notifications/services/background/media, 9 network, 10 backup/sync) — an app that doesn't use the capability skips the PART entirely
+- **ALWAYS check the IDEA.md `### Applicability` matrix before applying a conditional PART** (5 database, 8 notifications/services/background/media, 9 network, 10 backup/sync) — an app that doesn't use the capability skips the PART entirely
 - **ALWAYS treat `{app_id}` as immutable** — never change `applicationId` in an app that has shipped (a fork is a different app: it resets `{app_id}` at first setup)
 - **ALWAYS build inside Docker** using `casjaysdev/android:latest` (PART 4) — never install the Android SDK, Gradle, or a JDK on the host
 - **ALWAYS ship a Room migration with any schema change** (PART 5) — never destructive-migrate
@@ -359,7 +359,7 @@ Update these when their subject changes:
 5. **First run works with zero config.** No mandatory sign-in, no required server, no feature gating. Telemetry is opt-in only — default OFF.
 6. **Dark mode is the default**; support dark/light/auto. Never hardcode colors — Material theme attributes and a central theme definition only.
 7. **Threading discipline:** `lifecycleScope.launch {}` defaults to `Dispatchers.Main` — never call Keystore, database, or filesystem ops in a bare launch. Room suspend DAOs switch dispatchers automatically; direct Keystore/cipher calls do not — wrap in `withContext(Dispatchers.IO)`. Guard `withContext(Dispatchers.Main)` blocks in fragments with `if (!isAdded) return@withContext`.
-8. **Activity composition over inheritance.** New screens are activities/fragments hosted by container patterns — never subclasses of existing screens.
+8. **Activity composition over inheritance.** New screens are composables hosted by the single activity's `NavHost` (`ui_toolkit: compose`) or fragments hosted by container activities (`ui_toolkit: views`) — never subclasses of existing screens.
 9. **Reuse existing notification channels** (PART 8) — never create a channel for a one-off event.
 10. **Every text file ends with a single trailing newline.** Indentation: 4 spaces for Kotlin/Gradle (ecosystem standard), 2 for XML/YAML/JSON.
 11. **Scripts, Makefile recipes and CI steps follow the shared stream and exit-code rules:** every error, warning and usage message goes to stderr (`>&2`), requested output to stdout, and every non-zero exit has a one-line reason on stderr. Exit codes: `0` success, `1` general error, `2` usage, `65` bad input, `66` not found, `69` a required tool, device or emulator is unavailable, `75` temporary failure, `77` permission denied, `78` invalid configuration (sysexits.h for `65`-`78`; `126`, `127` and `128+n` belong to the shell). The app's own error surfaces (PART 2) are UI, not streams.
@@ -397,7 +397,7 @@ This file cannot be fully read in one pass and must not be. Navigate with the PA
 
 | File | Purpose | Update When |
 |------|---------|-------------|
-| **AI.md** | Implementation spec (HOW) - SOURCE OF TRUTH, readonly | No — use SPEC.md for project-specific rule overrides |
+| **AI.md** | Implementation spec (HOW) - authoritative except where SPEC.md overrides, readonly | No — use SPEC.md for project-specific rule overrides |
 | **SPEC.md** | Project-specific rule overrides (optional, may be empty) | When a project rule must contradict this specification or global |
 | **IDEA.md** | Project plan (WHAT) | Features or variables change |
 | **TODO.AI.md** | Task tracking (AI-owned) | Tasks added/completed |
@@ -729,14 +729,16 @@ ABI splits ON for release. Rename outputs with simplified arch tags:
 | `install` | `adb install -r` universal APK (device path — skip when adb absent) | device |
 | `clean` | remove `$PROJECT_TMP_DIR/android/build/` only; cache cleanup is separate | — |
 
-Every Android module must set its Gradle build directory outside the checkout. In the root `build.gradle.kts`, configure the root and subprojects before tasks are realized:
+Every Android module must set its Gradle build directory outside the checkout. In the root `build.gradle`, configure the root and subprojects before tasks are realized:
 
-```kotlin
-val projectTmpDir = System.getenv("PROJECT_TMP_DIR")
-    ?: error("PROJECT_TMP_DIR must point to the project temp root")
+```groovy
+def projectTmpDir = System.getenv('PROJECT_TMP_DIR')
+if (projectTmpDir == null) {
+    throw new GradleException('PROJECT_TMP_DIR must point to the project temp root')
+}
 
 allprojects {
-    layout.buildDirectory.set(file("$projectTmpDir/android/build/${path.replace(':', '/') }"))
+    layout.buildDirectory.set(file("${projectTmpDir}/android/build/${path.replace(':', '/')}"))
 }
 ```
 
@@ -785,7 +787,7 @@ Rules:
 
 # PART 5: STORAGE & DATABASE
 
-The Room/database sections apply only if the IDEA.md `## Applicability` matrix declares `database: yes`. The Preferences and Files sections apply to every app.
+The Room/database sections apply only if the IDEA.md `### Applicability` matrix declares `database: yes`. The Preferences and Files sections apply to every app.
 
 ## Room
 
@@ -808,7 +810,7 @@ The Room/database sections apply only if the IDEA.md `## Applicability` matrix d
 
 - A single typed preference wrapper owns all keys and defaults — no raw store access outside it.
 - **New apps:** Preferences DataStore behind that wrapper (Flow-based reads, suspend writes). **Existing apps:** keep `SharedPreferences` — migrate only as a declared IDEA.md task, one-way via DataStore's `SharedPreferencesMigration`; never read the same key from both stores.
-- Preference keys are stable identifiers: never rename a shipped key; migrate values if semantics change.
+- Preference keys are stable identifiers: never rename a shipped key; migrate values if semantics change. The one exception is the one-time migration to the key scheme below: an app whose shipped keys do not follow it renames them all once, in one versioned migration that copies each value to its new key, deletes the old key and is covered by a test with a fixture of the old keys; after it, the never-rename rule applies again.
 - Key names follow the template scheme: `{section}.{key}` or `{section}.{group}.{key}`, up to four levels when a group is well named, short singular sections (`ui`, `net`, `sync`), lower-case words, `_` only inside one setting's name. Every key, its type and its default is defined ONCE in the wrapper and listed ONCE in the IDEA.md `### Preferences` table; a wrapper test asserts each default against the table, and a key outside the table is a defect.
 - Runtime-only state (open tabs, per-device caches) never goes in synced/backed-up storage.
 
@@ -900,7 +902,7 @@ never bolt a silent-delete TTL onto `ENCRYPTED`.
 
 ### Color tokens → Material 3 `ColorScheme`
 
-The palette is the project-wide palette of the web templates ("CSS Variable Reference": the same `--color-*` names and hex values), so the web and the Android app look alike. Build `lightColorScheme()`/`darkColorScheme()` from the table below, never a parallel palette; a change to the palette is made in the web templates and here in the same task. A web value that is translucent (`--color-*-bg`: 15% in dark, 12% in light over `--color-bg`) is written here as its opaque result, because a Material container is opaque:
+The table below is the complete palette and the only one an Android project checks against: it carries the same `--color-*` names and hex values as the web templates, so the web and the Android app look alike. Build `lightColorScheme()`/`darkColorScheme()` from the table below, never a parallel palette; a change to the palette is made in the web templates and here in the same task (this table is the Android side; the web templates follow it). A web value that is translucent (`--color-*-bg`: 15% in dark, 12% in light over `--color-bg`) is written here as its opaque result, because a Material container is opaque:
 
 | Token | Material 3 role | Dark hex | Light hex |
 |-------|-----------------|----------|-----------|
@@ -925,7 +927,7 @@ The palette is the project-wide palette of the web templates ("CSS Variable Refe
 | `--color-on-error` | `onError` | `#282a36` | `#ffffff` |
 | `--color-error-bg` over `--color-bg` | `errorContainer` | `#483f49` | `#f9e5e6` |
 | `--color-error-text` | `onErrorContainer` | `#ffb3b3` | `#a40e26` |
-| `--color-overlay` | `scrim` (black, drawn at 60% dark and 40% light) | `#000000` | `#000000` |
+| `--color-overlay` | `scrim` (opaque black in the scheme; the alpha, 60% dark and 40% light, is applied where the scrim is drawn: `colorScheme.scrim.copy(alpha = …)`) | `#000000` | `#000000` |
 | `--color-success-text`, `--color-success-bg` over `--color-bg`, `--color-success` | `successFg`, `successBg`, `successBorder` (extended roles, see below) | `#50fa7b`, `#2e4940`, `#50fa7b` | `#116329`, `#e4f0e7`, `#1a7f37` |
 | `--color-warning-text`, `--color-warning-bg` over `--color-bg`, `--color-warning` | `warningFg`, `warningBg`, `warningBorder` (extended) | `#ffb86c`, `#483f3e`, `#ffb86c` | `#7d4e00`, `#f3ede0`, `#7d4e00` |
 | `--color-info-text`, `--color-info-bg` over `--color-bg`, `--color-info` | `infoFg`, `infoBg`, `infoBorder` (extended) | `#8be9fd`, `#374754`, `#8be9fd` | `#0550ae`, `#e1edfb`, `#0969da` |
@@ -1047,7 +1049,7 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 ## I18N
 
 - All user-visible strings in `res/values/strings.xml` — zero hardcoded UI strings in code or layouts.
-- Locale folders (`values-es/`, `values-fr/`, …) added as translations arrive; the language picker lists only locales with real translation files.
+- Locale folders (`values-es/`, `values-fr/`, …) are added only when the translation is complete: every string of the default locale is translated, so `MissingTranslation` stays a lint error; the language picker lists only those locales.
 - Dates/numbers via `java.text`/ICU formatting, never string concatenation.
 
 ## Human-Readable Values (User-Facing Output)
@@ -1078,14 +1080,14 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 
 ## Layouts by size class
 
-**A screen is laid out for the size class it runs in, not stretched or centered by accident. Every screen picks a screen kind, and each kind has a defined layout at every size class.** The size classes are the Material 3 `WindowSizeClass` widths: `compact` (below 600 dp), `medium` (600 to 839 dp), `expanded` (840 to 1199 dp) and `large` (1200 dp and up). Content widths are dimension tokens in the central dimension object (never a literal `dp` at a call site): `Dimens.contentXs` 448 dp, `contentSm` 640 dp, `contentMd` 896 dp, `contentLg` 1152 dp, `contentXl` 1400 dp.
+**A screen is laid out for the size class it runs in, not stretched or centered by accident. Every screen picks a screen kind, and each kind has a defined layout at every size class.** The size classes are the Material 3 `WindowSizeClass` widths: `compact` (below 600 dp), `medium` (600 to 839 dp), `expanded` (840 to 1199 dp) and `large` (1200 dp and up). Content widths are dimension tokens in the central dimension object (never a literal `dp` at a call site): `Dimens.contentXs` 448 dp, `contentSm` 640 dp, `contentMd` 896 dp, `contentLg` 1152 dp, `contentXl` 1400 dp, plus `Dimens.cardMin` 320 dp (the minimum width of a grid card) and `Dimens.measure` 640 dp (the longest line of prose).
 
 | Kind | Content width | compact | medium | expanded | large |
 |------|---------------|---------|--------|----------|-------|
 | **Credential or one-purpose form** (sign in, unlock, confirm, one field) | `contentXs`, centered | One column, full width | Centered card | same | same: it stays narrow on purpose |
 | **Settings form** (a dozen fields) | `contentMd`, centered | One column | One column | Two columns | Two columns |
 | **Editor or composer** (a long input and its options) | `contentLg` | One column, the editor first | same | Editor and an options pane side by side (`ListDetailPaneScaffold` or `SupportingPaneScaffold`) | same, wider pane |
-| **List or results** | `contentLg` | One column of cards; filters in a bottom sheet | `LazyVerticalGrid(GridCells.Adaptive(minSize = Dimens.cardMin))`, two columns | three columns, filters in a toolbar row | four columns |
+| **List or results** | `contentLg` | One column of cards; filters in a bottom sheet | `LazyVerticalGrid(GridCells.Adaptive(minSize = Dimens.cardMin))`, two columns, filters in a toolbar row | three columns, filters in a toolbar row | four columns |
 | **Data or detail** (a table or key-value list with a side panel) | `contentXl` | The table scrolls horizontally inside its card | same | Table and detail pane | same |
 | **Content** (about, licenses, help) | `contentMd`, one column | prose at most `Dimens.measure` | same | same | same |
 | **Panels** (a dashboard, self-contained blocks) | `contentXl` | One column of cards | Two columns | Three columns | Four columns; a card that needs the row spans all columns |
@@ -1113,7 +1115,7 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 
 | Filter rule | Detail |
 |-------------|--------|
-| **One filter surface per list** | A search bar plus a row of `FilterChip`s for the common filters and a sort menu; from `expanded` it is one toolbar row, below `medium` the filters open in a `ModalBottomSheet` from one "Filters" button that shows how many are active |
+| **One filter surface per list** | A search bar plus a row of `FilterChip`s for the common filters and a sort menu; from `medium` it is one toolbar row (the chips wrap onto a second line), at `compact` the filters open in a `ModalBottomSheet` from one "Filters" button that shows how many are active |
 | **Every field is labeled** | No row of unlabeled dropdowns; each filter control has its label or chip text and a content description |
 | **State survives** | The query, filters and sort live in `SavedStateHandle`, survive rotation and process death, and Reset restores the defaults |
 | **Active filters** | Shown as removable input chips above the results; the result count is a live region (`liveRegion = Polite`) |
@@ -1123,7 +1125,7 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 
 | Rule | Detail |
 |------|--------|
-| **Cards** | A self-contained block is a `Card` or `OutlinedCard` with a header row: the title (translated, human text) takes the remaining width and ONE trailing action group sits at the end, at the same position in every card of a grid. A collapsible card expands with `AnimatedVisibility` and shows the state with an icon; the state that must persist is stored in preferences, not in `remember` |
+| **Cards** | A self-contained block is a `Card` or `OutlinedCard` with a header row: the title (translated, human text) takes the remaining width and ONE trailing action group sits at the end, at the same position in every card of a grid. A collapsible card expands with `AnimatedVisibility` and shows the state with an icon; its open or closed state is UI-local and is kept with `rememberSaveable` (it survives rotation and process death), never in preferences, backup or sync |
 | **A choice to turn something on or off is a switch** | A settings screen lists items as `ListItem` rows with a trailing `Switch` (the whole row is `toggleable`, at least 48 dp tall); the switch is never behind an overflow menu or a long press. A live preview is separate and optional |
 | **Five button roles, nothing else** | Primary (`Button`), secondary (`FilledTonalButton` or `OutlinedButton`), danger (`Button` with the error colors), ghost (`TextButton`) and icon (`IconButton`). No success, warning, info or per-feature button color. One primary per screen |
 | **Danger means destructive** | Delete, remove, revoke, discard, reset all data. Clear, Cancel, Close, Undo and "reset this form" are secondary or ghost |
@@ -1174,7 +1176,7 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 
 # PART 8: NOTIFICATIONS, SERVICES, BACKGROUND WORK
 
-Apply only the sections the IDEA.md `## Applicability` matrix declares (`notifications: yes`, `background_work: yes`, `media: yes`); an app with none skips this PART.
+Apply only the sections the IDEA.md `### Applicability` matrix declares (`notifications: yes`, `background_work: yes`, `media: yes`); an app with none skips this PART.
 
 ## Channels
 
@@ -1209,7 +1211,7 @@ Apply only the sections the IDEA.md `## Applicability` matrix declares (`notific
 
 # PART 9: NETWORK & CONNECTIVITY
 
-Include only if the IDEA.md `## Applicability` matrix declares `network: yes`.
+Include only if the IDEA.md `### Applicability` matrix declares `network: yes`.
 
 ## HTTP client
 
@@ -1248,7 +1250,7 @@ Include only if the IDEA.md `## Applicability` matrix declares `network: yes`.
 
 # PART 10: BACKUP, RESTORE & SYNC
 
-Include only if the IDEA.md `## Applicability` matrix declares `backup_sync: yes`.
+Include only if the IDEA.md `### Applicability` matrix declares `backup_sync: yes`.
 
 ## Backup/export
 
@@ -1399,7 +1401,7 @@ Driven by `store_targets:` in IDEA.md. **Default: `fdroid, provider-releases`** 
 
 Every channel runs the same skeleton — only the context differs (trigger, tag, version identity, build variant, prerelease flag):
 
-build (`VERSION` per the channel rule and `BUILD_EPOCH` captured once, both passed to Gradle as environment variables) → stage APK splits (PART 4 naming) + `mapping.txt` → `version.txt` (version, commit id, build epoch) → source archive (`git archive` → `{project_name}-{version}-source.tar.gz`) → SBOM (CycloneDX Gradle plugin → `{project_name}-sbom.cdx.json`) → aggregate `sha256.txt` + `sha512.txt` over every other staged asset, computed LAST from the same pre-captured asset list; neither manifest includes itself or the other manifest — never per-artifact `.sha256` sidecars → provenance attestation of every asset (GitHub only) → publish provider release.
+build (`VERSION` per the channel rule and `BUILD_EPOCH` captured once, both passed to Gradle as environment variables) → stage APK splits (PART 4 naming) + `mapping.txt` → `version.txt` (version, commit id, build epoch) → source archive (`git archive` → `{project_name}-source.tar.gz`) → SBOM (CycloneDX Gradle plugin → `{project_name}-sbom.cdx.json`) → aggregate `sha256.txt` + `sha512.txt` over every other staged asset, computed LAST from the same pre-captured asset list; neither manifest includes itself or the other manifest — never per-artifact `.sha256` sidecars → provenance attestation of every asset (GitHub only) → publish provider release.
 
 | Channel | Workflow | Trigger | Tag | Version identity | Variant | Prerelease |
 |---|---|---|---|---|---|---|
@@ -1414,7 +1416,7 @@ build (`VERSION` per the channel rule and `BUILD_EPOCH` captured once, both pass
 
 ## Versioning
 
-- Version identity uses the same rule as the go and rust templates: CI release = the stable tag without `v` (`vX.Y.Z` or `X.Y.Z` gives `X.Y.Z`); beta = `YYYYMMDDHHMMSS-beta` (computed once in CI, also the tag the workflow creates); devel = the short commit id; local Makefile builds = `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git). CI never reads `release.txt` or the `VERSION` env var.
+- Version identity uses the same rule as the go and rust templates: CI release = the stable tag without `v` (`vX.Y.Z` or `X.Y.Z` gives `X.Y.Z`); beta = `YYYYMMDDHHMMSS-beta` (computed once in CI, also the tag the workflow creates); devel = the short commit id; local Makefile builds = `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git). CI never reads `release.txt` and never takes the version from the Makefile: it computes `VERSION` by this rule and passes it to Gradle.
 - `release.txt` is optional and read only by the Makefile for local builds (`make build`, `make release`, the local `version.txt`); empty or missing means the devel rule.
 - `versionName` is that `VERSION` in every channel and flavor, exposed as `BuildConfig.VERSION_NAME`; Gradle reads the `VERSION` environment variable (falling back to `devel` for IDE builds) and it is never hand-edited in `app/build.gradle`.
 - `versionCode` is `BUILD_EPOCH / 60` (integer minutes since the Unix epoch) in every channel and flavor — never hand-maintained, so IDEA.md carries no version-code scheme. Stable tags are semver `vX.Y.Z`.
@@ -1425,6 +1427,10 @@ build (`VERSION` per the channel rule and `BUILD_EPOCH` captured once, both pass
 def epochEnv = System.getenv('BUILD_EPOCH')
 def buildEpoch = (epochEnv != null && epochEnv.isLong() && epochEnv.toLong() > 0L) ? epochEnv.toLong() : (System.currentTimeMillis() / 1000L).toLong()
 def buildVersion = System.getenv('VERSION') ?: 'devel'
+// the fdroidRelease flavor has no fallback: a missing BUILD_EPOCH fails the build
+if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('fdroid') } && !(epochEnv != null && epochEnv.isLong() && epochEnv.toLong() > 0L)) {
+    throw new GradleException('BUILD_EPOCH is required for the fdroidRelease flavor')
+}
 
 android {
     defaultConfig {
@@ -1463,7 +1469,7 @@ Always use the CI secret / env var — never a hardcoded fallback, and never an 
 | Context | Value |
 |---|---|
 | Local (dev keystore) | `password` — set as a `Makefile` `?=` default (`KEYSTORE_PASSWORD ?= password`, `KEY_PASSWORD ?= password`, both `export`ed), never overridden by CI since `?=` skips already-exported vars; fixed because `keystore.jks` is a throwaway dev artifact regenerated by `scripts/generate-keystore.sh` |
-| CI/CD, all channels (`devel.yml`, `beta.yml`, `release.yml`) | `secrets.KEYSTORE_BASE64` and `secrets.KEYSTORE_PASSWORD` are **required** — the step hard-fails (`exit 1`) with an actionable `::error::` message naming the exact missing secret and where to set it (repo Settings > Secrets and Variables > Actions) if either is absent. `secrets.KEY_PASSWORD` is optional and falls back to `KEYSTORE_PASSWORD` itself (`${KEY_PW:-$KEYSTORE_PW}`) — never a hardcoded literal — matching how the project's release keystore was generated (key shares the store password when no separate key password was set) |
+| CI/CD, all channels (`devel.yml`, `beta.yml`, `release.yml`) | `secrets.KEYSTORE_BASE64` and `secrets.KEYSTORE_PASSWORD` are **required** — the step hard-fails (`exit 78`, invalid configuration) with an actionable `::error::` message naming the exact missing secret and where to set it (repo Settings > Secrets and Variables > Actions) if either is absent. `secrets.KEY_PASSWORD` is optional and falls back to `KEYSTORE_PASSWORD` itself (`${KEY_PW:-$KEYSTORE_PW}`) — never a hardcoded literal — matching how the project's release keystore was generated (key shares the store password when no separate key password was set) |
 
 No channel — including `devel.yml` on a fork or before secrets are provisioned — ever falls back to a generated/ephemeral keystore. A fallback build would be update-compatible with nothing and silently misleading; failing loudly with setup instructions is preferred over shipping a broken artifact.
 
@@ -1498,7 +1504,7 @@ Sample resolution step (applies identically to all three workflows):
 
 The `$GITHUB_ENV` line is the GitHub form: Gitea and Forgejo use `$GITEA_ENV` (or `$GITHUB_ENV` where the runner sets it); GitLab and Jenkins export the two variables in the job script instead. The hard-fail checks are identical on every provider.
 
-Never commit a fixed fallback password (the `Makefile`'s dev-keystore default excepted, since that keystore is itself a throwaway, gitignored, never-committed dev artifact regenerated on demand). Reference implementation: `/root/Projects/github/tabssh/android/.github/workflows/{devel,beta,release}.yml`.
+Never commit a fixed fallback password (the `Makefile`'s dev-keystore default excepted, since that keystore is itself a throwaway, gitignored, never-committed dev artifact regenerated on demand).
 
 ## R8 / ProGuard
 
