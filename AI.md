@@ -809,6 +809,7 @@ The Room/database sections apply only if the IDEA.md `## Applicability` matrix d
 - A single typed preference wrapper owns all keys and defaults — no raw store access outside it.
 - **New apps:** Preferences DataStore behind that wrapper (Flow-based reads, suspend writes). **Existing apps:** keep `SharedPreferences` — migrate only as a declared IDEA.md task, one-way via DataStore's `SharedPreferencesMigration`; never read the same key from both stores.
 - Preference keys are stable identifiers: never rename a shipped key; migrate values if semantics change.
+- Key names follow the template scheme: `{section}.{key}` or `{section}.{group}.{key}`, up to four levels when a group is well named, short singular sections (`ui`, `net`, `sync`), lower-case words, `_` only inside one setting's name. Every key, its type and its default is defined ONCE in the wrapper and listed ONCE in the IDEA.md `### Preferences` table; a wrapper test asserts each default against the table, and a key outside the table is a defect.
 - Runtime-only state (open tabs, per-device caches) never goes in synced/backed-up storage.
 
 ## Files
@@ -910,12 +911,13 @@ The canonical design tokens (`~/.claude/memory/ui_ux_conventions.md` → Design 
 | `--bg-inset` | `surfaceContainerHighest` | `#21222c` | `#eaeef2` |
 | `--fg` | `onBackground` / `onSurface` | `#f8f8f2` | `#1f2328` |
 | `--fg-muted` | `onSurfaceVariant` | `#a3a9cc` | `#636c76` |
-| `--fg-disabled` | `outline` | `#565f89` | `#adb5c0` |
+| `--border-strong` | `outline` | `#8f96b8` | `#6e7781` |
 | `--border` | `outlineVariant` | `#44475a` | `#d0d7de` |
 | `--accent` | `primary` | `#bd93f9` | `#0969da` |
 | `--accent-subtle` | `primaryContainer` | `#3d3a5c` | `#ddf4ff` |
-| `--accent-fg` | `onPrimaryContainer` | `#bd93f9` | `#0969da` |
+| `--accent-fg` | `onPrimaryContainer` | `#e0c7ff` | `#0969da` |
 | `--fg-on-accent` | `onPrimary` | `#282a36` | `#ffffff` |
+| `--fg-on-error` | `onError` | `#282a36` | `#ffffff` |
 | `--color-error-fg` | `error` | `#ff5555` | `#d1242f` |
 | `--color-error-bg` | `errorContainer` | `#2e1616` | `#ffebe9` |
 | `--color-success-fg` / `--color-warning-fg` / `--color-info-fg` | no stock M3 role — extended custom roles, see below | — | — |
@@ -941,9 +943,9 @@ fun AppTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable ()
             onBackground = Color(0xFFF8F8F2), onSurface = Color(0xFFF8F8F2),
             surfaceVariant = Color(0xFF21222C), onSurfaceVariant = Color(0xFFA3A9CC),
             primary = Color(0xFFBD93F9), onPrimary = Color(0xFF282A36),
-            primaryContainer = Color(0xFF3D3A5C), onPrimaryContainer = Color(0xFFBD93F9),
-            error = Color(0xFFFF5555), errorContainer = Color(0xFF2E1616), onErrorContainer = Color(0xFFFF5555),
-            outline = Color(0xFF565F89), outlineVariant = Color(0xFF44475A),
+            primaryContainer = Color(0xFF3D3A5C), onPrimaryContainer = Color(0xFFE0C7FF),
+            error = Color(0xFFFF5555), onError = Color(0xFF282A36), errorContainer = Color(0xFF2E1616), onErrorContainer = Color(0xFFFF5555),
+            outline = Color(0xFF8F96B8), outlineVariant = Color(0xFF44475A),
         )
     } else {
         lightColorScheme(
@@ -952,8 +954,8 @@ fun AppTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable ()
             surfaceVariant = Color(0xFFF6F8FA), onSurfaceVariant = Color(0xFF636C76),
             primary = Color(0xFF0969DA), onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFFDDF4FF), onPrimaryContainer = Color(0xFF0969DA),
-            error = Color(0xFFD1242F), errorContainer = Color(0xFFFFEBE9), onErrorContainer = Color(0xFFD1242F),
-            outline = Color(0xFFADB5C0), outlineVariant = Color(0xFFD0D7DE),
+            error = Color(0xFFD1242F), onError = Color(0xFFFFFFFF), errorContainer = Color(0xFFFFEBE9), onErrorContainer = Color(0xFFD1242F),
+            outline = Color(0xFF6E7781), outlineVariant = Color(0xFFD0D7DE),
         )
     }
     val extendedColors = if (darkTheme) {
@@ -979,6 +981,7 @@ Rules:
 - `MaterialTheme.colorScheme` is the only source for standard roles; `LocalExtendedColors.current` is the only source for success/warning/info — never a literal `Color(0x...)` at a call site (Reuse Before Creating → Styling, below).
 - Dynamic Color (Material You, Android 12+) is opt-in via `dynamic_color: yes` in the IDEA.md `### Applicability` matrix; when enabled it overrides `primary`/`primaryContainer` from the user's wallpaper, and the token table above becomes the fallback for API < 31 or when the user disables Dynamic Color in-app.
 - `--accent-hover`/`--accent-pressed` have no static Compose equivalent — implement via `Modifier.indication`/state-layer opacity over `primary` per Material 3 interaction states, never a second hardcoded color.
+- Contrast is part of the token table: `outline` is the border of every text field and outlined button, so it is a UI part at 3:1 (the decorative `outlineVariant` may be lower); every text pair is 4.5:1, in both themes. A Dynamic Color scheme is checked at runtime and falls back to the token table when a pair fails. The theme unit test of "Cards, switches, buttons and text" asserts every pair.
 - Views-toolkit apps: the same hex values go into `res/values/colors.xml` + `res/values-night/colors.xml`, referenced from a `Theme.Material3.*` XML theme — the token table is the source of truth regardless of toolkit.
 
 ## Reuse Before Creating
@@ -1054,6 +1057,64 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 - **compose:** one screen-level composable per destination; shared row items as reusable composables; dialogs as `*Dialog` composables.
 - No pixel literals for spacing — dimension resources (views) or a central spacing/dimension token object (compose).
 - Safe areas: respect status bar, navigation bar, cutout/notch, and gesture-nav insets via `WindowInsets`/`Scaffold` content padding (compose) or `ViewCompat.setOnApplyWindowInsetsListener` (views) — content never draws under system chrome unless the screen intentionally goes edge-to-edge with a contrast-safe scrim behind the chrome.
+
+## Layouts by size class
+
+**A screen is laid out for the size class it runs in, not stretched or centered by accident. Every screen picks a screen kind, and each kind has a defined layout at every size class.** The size classes are the Material 3 `WindowSizeClass` widths: `compact` (below 600 dp), `medium` (600 to 839 dp), `expanded` (840 to 1199 dp) and `large` (1200 dp and up). Content widths are dimension tokens in the central dimension object (never a literal `dp` at a call site): `Dimens.contentXs` 448 dp, `contentSm` 640 dp, `contentMd` 896 dp, `contentLg` 1152 dp, `contentXl` 1400 dp.
+
+| Kind | Content width | compact | medium | expanded | large |
+|------|---------------|---------|--------|----------|-------|
+| **Credential or one-purpose form** (sign in, unlock, confirm, one field) | `contentXs`, centered | One column, full width | Centered card | same | same: it stays narrow on purpose |
+| **Settings form** (a dozen fields) | `contentMd`, centered | One column | One column | Two columns | Two columns |
+| **Editor or composer** (a long input and its options) | `contentLg` | One column, the editor first | same | Editor and an options pane side by side (`ListDetailPaneScaffold` or `SupportingPaneScaffold`) | same, wider pane |
+| **List or results** | `contentLg` | One column of cards; filters in a bottom sheet | `LazyVerticalGrid(GridCells.Adaptive(minSize = Dimens.cardMin))`, two columns | three columns, filters in a toolbar row | four columns |
+| **Data or detail** (a table or key-value list with a side panel) | `contentXl` | The table scrolls horizontally inside its card | same | Table and detail pane | same |
+| **Content** (about, licenses, help) | `contentMd`, one column | prose at most `Dimens.measure` | same | same | same |
+| **Panels** (a dashboard, self-contained blocks) | `contentXl` | One column of cards | Two columns | Three columns | Four columns; a card that needs the row spans all columns |
+
+| Rule | Detail |
+|------|--------|
+| **One content width per screen** | Every block of a screen (header, lead, filters, cards) shares one width and one start edge; a narrower block centers itself (`Modifier.widthIn(max = …)` inside a centered `Box`), never a start-stuck block beside a centered heading. Heading, lead and actions share one alignment |
+| **Nothing clips or overlaps** | A grid or pane child never exceeds its cell (`Modifier.fillMaxWidth()` inside the cell, `weight` for siblings); a table or code block scrolls inside its own container; a wide screen never shows one small box in the middle of a full-width card |
+| **Bars never hide content** | A persistent banner (offline, update), a bottom bar and a snackbar host are the `Scaffold`'s `bottomBar` and `snackbarHost`, and the content uses the `innerPadding`, so the last item is readable at the end of the scroll |
+| **Tablets and foldables** | A fold, a window resize or a multi-window change recomposes into the layout of the new size class without losing state ("State Persistence Across Interruptions") |
+
+## Forms, fields and filters
+
+**A form is sized by what it is for: a sign-in form is a small card on a tablet, an editor uses the room.** Every field has a visible label (`label` of the text field or a text above it; a placeholder is an example, never the only label), `Modifier.semantics { … }` content for TalkBack, one primary action last and aligned with the fields, and help text below it, replaced by the error text on an invalid value (`isError = true`).
+
+| Field | Compose | Views |
+|-------|---------|-------|
+| **Search** | `SearchBar` or a `TextField` with `KeyboardOptions(imeAction = ImeAction.Search)`; a visible search action; the placeholder is an example | `android:inputType="text"`, `android:imeOptions="actionSearch"` |
+| **Username** | `KeyboardType.Text`, `autoCorrectEnabled = false`, `KeyboardCapitalization.None`, `contentType = ContentType.Username` | `android:autofillHints="username"`, `textNoSuggestions` |
+| **Password** | `KeyboardType.Password`, `contentType = ContentType.Password` to sign in or `NewPassword` to set or change (the confirm field too); a show-and-hide trailing icon with a content description; paste is never blocked | `android:inputType="textPassword"`, `autofillHints` `password` or `newPassword` |
+| **E-mail** | `KeyboardType.Email`, `contentType = ContentType.EmailAddress` | `textEmailAddress`, `autofillHints="emailAddress"` |
+| **One-time code** | `KeyboardType.NumberPassword`, `contentType = ContentType.SmsOtpCode`, a fixed short width and monospace | `number`, `autofillHints="smsOTPCode"` |
+| **Number, port, count** | `KeyboardType.Number`, a short fixed width | `numberDecimal` or `number` |
+| **Long text, code, content** | Multi-line, the main pane's full width, minimum lines set by intent | `textMultiLine` |
+
+| Filter rule | Detail |
+|-------------|--------|
+| **One filter surface per list** | A search bar plus a row of `FilterChip`s for the common filters and a sort menu; from `expanded` it is one toolbar row, below `medium` the filters open in a `ModalBottomSheet` from one "Filters" button that shows how many are active |
+| **Every field is labeled** | No row of unlabeled dropdowns; each filter control has its label or chip text and a content description |
+| **State survives** | The query, filters and sort live in `SavedStateHandle`, survive rotation and process death, and Reset restores the defaults |
+| **Active filters** | Shown as removable input chips above the results; the result count is a live region (`liveRegion = Polite`) |
+| **Pickers** | A picker (a category row, a segmented choice) is a `SingleChoiceSegmentedButtonRow` or a group of selectable chips of one size; selected, pressed and focused are three different looks (selected is filled, never only an outline) |
+
+## Cards, switches, buttons and text
+
+| Rule | Detail |
+|------|--------|
+| **Cards** | A self-contained block is a `Card` or `OutlinedCard` with a header row: the title (translated, human text) takes the remaining width and ONE trailing action group sits at the end, at the same position in every card of a grid. A collapsible card expands with `AnimatedVisibility` and shows the state with an icon; the state that must persist is stored in preferences, not in `remember` |
+| **A choice to turn something on or off is a switch** | A settings screen lists items as `ListItem` rows with a trailing `Switch` (the whole row is `toggleable`, at least 48 dp tall); the switch is never behind an overflow menu or a long press. A live preview is separate and optional |
+| **Five button roles, nothing else** | Primary (`Button`), secondary (`FilledTonalButton` or `OutlinedButton`), danger (`Button` with the error colors), ghost (`TextButton`) and icon (`IconButton`). No success, warning, info or per-feature button color. One primary per screen |
+| **Danger means destructive** | Delete, remove, revoke, discard, reset all data. Clear, Cancel, Close, Undo and "reset this form" are secondary or ghost |
+| **Keys are buttons** | A key pad, a stepper or a segmented control is built from the roles above in a grid of equal cells; it never has its own shape or color |
+| **A read-only value is labeled** | A computed value, a counter or a result is a read-only `OutlinedTextField` or a labeled `Text` row with `liveRegion = Polite`, the height of a control; an empty value shows an em dash, never a dimmed `0` or a placeholder |
+| **No key-shaped text** | A visible string, a `contentDescription` or a tooltip never shows a resource name, a translation key (`widgets.clock`), `null`, `undefined`, `NaN` or an unfilled placeholder (`%s`, `%1$d`, `{name}`). Every string is `stringResource`; `MissingTranslation`, `ExtraTranslation` and `HardcodedText` are lint errors in `make check` |
+| **Icon-only controls are named** | Every `IconButton` has a `contentDescription` and a tooltip (`TooltipBox`); two controls on a screen never share a name unless each names its item ("Delete {item}") |
+
+**Tests (instrumented or Robolectric Compose tests, part of "Spec-Driven Tests"):** each screen kind is rendered at `compact`, `medium`, `expanded` and `large` widths, in dark and light, in a right-to-left locale and at font scale 2.0, and the test asserts: no node's bounds extend past its parent or the window; no two text or interactive nodes overlap; every interactive node is at least 48 dp; no semantics text matches a key shape or the placeholder words above; every icon-only node has a content description; the card action groups of one grid share an end edge; a settings screen has a `Switch` row per item. A unit test asserts every foreground and background pair of the theme at 4.5:1 (text) and 3:1 (control borders, icons), in both themes, with a WCAG contrast helper.
 
 ## Form factors
 
@@ -1216,6 +1277,7 @@ Include only if the IDEA.md `## Applicability` matrix declares `backup_sync: yes
 | Defined error, status, exit code or message | A test that triggers it and asserts the exact code and message |
 | Default value and limit | A zero-config test asserting the default, and tests at, below and above each limit |
 | Every UI state (loading, empty, error, success, disabled, degraded) | A test that puts the app in that state and asserts what the user sees |
+| Layout by size class, forms, text and names | The tests of "Cards, switches, buttons and text": every screen kind at `compact`, `medium`, `expanded` and `large`, dark and light, right-to-left, font scale 2.0 |
 
 - Each test is named after the spec rule it proves (for example `startup_migratesDatabaseBeforeFirstScreen`), so a failure points at the rule
 - Ordered steps are observable: the code runs an ordered sequence through named steps that a unit test can record, never one opaque function
@@ -1501,6 +1563,13 @@ target_sdk: ...
 # permission justifications (PART 2), sync coverage matrix (if PART 10 applies),
 # notification channel table + FG service type justifications (PART 8),
 # HTTP client choice (PART 9), theme list, supported locales
+
+### UI components
+# Components beyond Material 3 (name, composable or view, variants, states) and the screen kind of each screen (PART 7);
+# "No project-defined components." when there are none
+
+### Preferences
+# One row per preference key: key, type, default, description (PART 5); the wrapper test asserts the defaults
 
 ### Release
 # Keystore escrow location (never the keystore itself), release cadence,
