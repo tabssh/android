@@ -29,12 +29,13 @@
         android:layout_marginTop="@dimen/space_sm"
         android:visibility="gone" />
 
-    <ScrollView
+    <io.github.tabssh.ui.views.ContentWidthScrollView
         android:id="@+id/scroll_logs"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:padding="@dimen/space_md">
+        android:padding="@dimen/space_md"
+        app:contentWidth="@dimen/content_xl">
 
         <TextView
             android:id="@+id/text_logs"
@@ -44,6 +45,6 @@
             android:textIsSelectable="true"
             android:textSize="@dimen/text_size_overline"
             android:textColor="?attr/colorOnSurface" />
-    </ScrollView>
+    </io.github.tabssh.ui.views.ContentWidthScrollView>
 
 </LinearLayout>

@@ -13,17 +13,18 @@
         android:layout_height="wrap_content" />
 
     <!-- Scrollable Form -->
-    <ScrollView
+    <io.github.tabssh.ui.views.ContentWidthScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true">
+        android:fillViewport="true"
+        app:contentWidth="@dimen/content_md">
 
-        <LinearLayout
+        <io.github.tabssh.ui.views.ColumnsLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="@dimen/space_lg">
+            android:padding="@dimen/space_lg"
+            app:columnsRes="@integer/form_columns">
 
             <!-- Import from Existing Host Button -->
             <com.google.android.material.button.MaterialButton
@@ -371,18 +372,23 @@
                 android:text="@string/hypervisor_edit_test_connection_button"
                 style="@style/Widget.Material3.Button.OutlinedButton" />
 
-        </LinearLayout>
+        </io.github.tabssh.ui.views.ColumnsLayout>
 
-    </ScrollView>
+    </io.github.tabssh.ui.views.ContentWidthScrollView>
 
-    <!-- Bottom Buttons -->
+    <!-- Bottom Buttons: the bar spans the window, its buttons keep the form's width -->
+    <io.github.tabssh.ui.views.ContentWidthFrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/colorSurface"
+        android:elevation="@dimen/card_elevation"
+        app:contentWidth="@dimen/content_md">
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:padding="@dimen/space_md"
-        android:background="?attr/colorSurface"
-        android:elevation="@dimen/card_elevation">
+        android:padding="@dimen/space_md">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/button_cancel"
@@ -403,5 +409,7 @@
             style="@style/Widget.Material3.Button" />
 
     </LinearLayout>
+
+    </io.github.tabssh.ui.views.ContentWidthFrameLayout>
 
 </LinearLayout>

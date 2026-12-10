@@ -13,11 +13,12 @@
         android:layout_height="wrap_content" />
 
     <!-- Scrollable Form -->
-    <ScrollView
+    <io.github.tabssh.ui.views.ContentWidthScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true">
+        android:fillViewport="true"
+        app:contentWidth="@dimen/content_lg">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -111,16 +112,21 @@
 
         </LinearLayout>
 
-    </ScrollView>
+    </io.github.tabssh.ui.views.ContentWidthScrollView>
 
-    <!-- Bottom Buttons -->
+    <!-- Bottom Buttons: the bar spans the window, its buttons keep the editor's width -->
+    <io.github.tabssh.ui.views.ContentWidthFrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/colorSurface"
+        android:elevation="@dimen/elevation_high"
+        app:contentWidth="@dimen/content_lg">
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:padding="@dimen/space_md"
-        android:background="?attr/colorSurface"
-        android:elevation="@dimen/elevation_high">
+        android:padding="@dimen/space_md">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/button_cancel"
@@ -141,5 +147,7 @@
             style="@style/Widget.TabSSH.Button" />
 
     </LinearLayout>
+
+    </io.github.tabssh.ui.views.ContentWidthFrameLayout>
 
 </LinearLayout>
