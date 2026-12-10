@@ -3,6 +3,7 @@ package io.github.tabssh.utils.paste
 import io.github.tabssh.network.readBoundedText
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -207,14 +208,14 @@ class CairnbinProvider(
             .put("expires_in", "never")
             .toString()
         val stored = tokens?.get(base)?.takeIf { it.isNotBlank() }
-        var reply = post(base, payload, stored)
+        var reply = postWithRetry(base, payload, stored)
         if (stored != null && reply.tokenRejected()) {
             Logger.w(TAG, "upload: stored owner token was rejected (HTTP ${reply.code}); retrying without it")
             tokens?.set(base, null)
-            reply = post(base, payload, null)
+            reply = postWithRetry(base, payload, null)
         }
         if (reply.code !in 200..299) {
-            throw Exception("Cairnbin upload failed: HTTP ${reply.code}")
+            throw Exception(reply.failureMessage())
         }
         val data = JSONObject(reply.body).optJSONObject("data")
         val link = data?.optString("link").orEmpty()
@@ -233,10 +234,43 @@ class CairnbinProvider(
         )
     }
 
-    private class Reply(val code: Int, val body: String) {
-        /** 401/403, or an error body naming the token, means the token sent was not accepted. */
+    private class Reply(val code: Int, val body: String, val retryAfterSeconds: Long? = null) {
+        /**
+         * 401/403, or an error body naming the token, means the token sent was not accepted. A 503 is the
+         * server being in maintenance, which no token changes, so it is never read as a token problem.
+         */
         fun tokenRejected(): Boolean =
-            code == 401 || code == 403 || (code !in 200..299 && body.contains("token", ignoreCase = true))
+            code != 503 && (code == 401 || code == 403 || (code !in 200..299 && body.contains("token", ignoreCase = true)))
+
+        /** How long to wait before asking again, or null when the server asks for longer than is worth waiting here. */
+        fun retryDelayMs(): Long? {
+            val seconds = retryAfterSeconds ?: return DEFAULT_RETRY_DELAY_MS
+            return (seconds * 1000).takeIf { seconds in 0..MAX_RETRY_WAIT_S }
+        }
+
+        fun failureMessage(): String = when {
+            code != 503 -> "Cairnbin upload failed: HTTP $code"
+            retryAfterSeconds != null -> "Cairnbin upload failed: HTTP 503, the server is in maintenance (retry in ${retryAfterSeconds}s)"
+            else -> "Cairnbin upload failed: HTTP 503, the server is unavailable"
+        }
+    }
+
+    /**
+     * [post], asked again a short while later when the server answers 503. A 503 is maintenance or a
+     * restart, which usually clears within seconds; the wait follows the server's Retry-After and a server
+     * that asks for longer than [MAX_RETRY_WAIT_S] is not waited for, so the caller can use another server.
+     */
+    private suspend fun postWithRetry(base: String, payload: String, token: String?): Reply {
+        var reply = post(base, payload, token)
+        var attempt = 0
+        while (reply.code == 503 && attempt < MAX_UNAVAILABLE_RETRIES) {
+            val wait = reply.retryDelayMs() ?: break
+            Logger.w(TAG, "upload: server unavailable (HTTP 503); retrying in ${wait}ms")
+            delay(wait)
+            attempt++
+            reply = post(base, payload, token)
+        }
+        return reply
     }
 
     private fun post(base: String, payload: String, token: String?): Reply {
@@ -246,12 +280,25 @@ class CairnbinProvider(
             .post(payload.toRequestBody("application/json".toMediaType()))
         if (token != null) builder.header("Authorization", "Bearer $token")
         return client.newCall(builder.build()).execute().use { response ->
-            Reply(response.code, response.body?.readBoundedText(1024 * 1024L).orEmpty())
+            Reply(
+                response.code,
+                response.body?.readBoundedText(1024 * 1024L).orEmpty(),
+                response.header("Retry-After")?.trim()?.toLongOrNull()
+            )
         }
     }
 
     private companion object {
         const val TAG = "CairnbinProvider"
+
+        /** Times a 503 is retried before the upload fails. */
+        const val MAX_UNAVAILABLE_RETRIES = 2
+
+        /** Wait used when a 503 names no Retry-After. */
+        const val DEFAULT_RETRY_DELAY_MS = 2_000L
+
+        /** Longest Retry-After worth waiting for with the user watching; a longer one fails at once. */
+        const val MAX_RETRY_WAIT_S = 10L
     }
 }
 

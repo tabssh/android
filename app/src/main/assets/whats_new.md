@@ -4,6 +4,7 @@
 
 - Container updates no longer fail on slow healthchecks and now say why they failed. The new container gets as long as its own healthcheck needs, a failure shows the engine's error, exit code, last healthcheck output and last log lines, and recreated containers keep their TTY and healthcheck. Commands run on your hosts now find `docker` and `composemgr` in `/usr/local/bin` and `~/.local/bin`.
 - Cluster Commands now use each host's current jump host, route and identity, and a failed connect shows the real error.
+- An updated container is now judged within a minute (healthy or unhealthy at once, 30 seconds of uptime when the image has no healthcheck), and paste uploads retry a brief server outage.
 - Container update checks are much faster: each host is read with a couple of batched commands, and each image is looked up once, in parallel, instead of per container.
 - Container update checks now show progress per host with the time elapsed, have a Cancel button while running, and stop a stuck host after 8 minutes instead of running on.
 - Duplicate starter snippets (Listening ports, DNS lookup, Public IP and others) are merged into one.

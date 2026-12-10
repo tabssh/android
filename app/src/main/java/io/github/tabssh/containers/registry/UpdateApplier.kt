@@ -80,19 +80,14 @@ class UpdateApplier(
             inspect.optJSONObject("Config")?.optJSONObject("Labels")
                 ?.optString(COMPOSE_WORKDIR_LABEL).orEmpty().takeIf { it.isNotEmpty() }
 
-        /** Poll cadence while verifying the replacement container. */
-        private const val VERIFY_POLL_MS = 2_000L
+        /** Poll cadence while verifying the replacement container; each poll is one inspect. */
+        private const val VERIFY_POLL_MS = 3_000L
 
-        /** Shortest wait for a HEALTHCHECK to reach a terminal state; a slower check widens it. */
-        private const val HEALTH_WINDOW_MS = 90_000L
-
-        /** Longest wait for a HEALTHCHECK, however slow its configured timing is. */
-        private const val MAX_HEALTH_WINDOW_MS = 15 * 60_000L
-
-        /** Docker's own defaults for the healthcheck fields an image leaves unset. */
-        private const val DEFAULT_HEALTH_INTERVAL_MS = 30_000L
-        private const val DEFAULT_HEALTH_TIMEOUT_MS = 30_000L
-        private const val DEFAULT_HEALTH_RETRIES = 3
+        /**
+         * Longest the replacement is watched. A container whose healthcheck is still "starting" when this
+         * runs out has been up and not restarting for the whole time, which is accepted as up.
+         */
+        internal const val VERIFY_LIMIT_MS = 60_000L
 
         /** Healthcheck runs, output length, log lines and fetch time kept as evidence in a failure. */
         private const val HEALTH_LOG_ENTRIES = 3
@@ -101,26 +96,32 @@ class UpdateApplier(
         private const val LOG_FETCH_TIMEOUT_MS = 5_000L
 
         /**
-         * How long a replacement may take to reach a terminal health state: its own HEALTHCHECK timing
-         * (start period, then the retries each taking an interval plus a timeout, plus one more interval
-         * for the first run) when that is longer than the default window, capped so a bad config cannot
-         * hold the update forever.
+         * What one look at the replacement container says. A healthcheck decides as soon as it reaches a
+         * terminal state; an image without one is judged by uptime alone. A container that is not running,
+         * is restarting, or has restarted is a failure whatever its health says.
          */
-        internal fun healthWindowMs(inspect: JSONObject): Long {
-            val check = inspect.optJSONObject("Config")?.optJSONObject("Healthcheck") ?: return HEALTH_WINDOW_MS
-            fun millis(key: String, default: Long): Long =
-                check.optLong(key, 0L).takeIf { it > 0L }?.let { it / 1_000_000L } ?: default
-            val interval = millis("Interval", DEFAULT_HEALTH_INTERVAL_MS)
-            val timeout = millis("Timeout", DEFAULT_HEALTH_TIMEOUT_MS)
-            val retries = check.optInt("Retries", 0).takeIf { it > 0 } ?: DEFAULT_HEALTH_RETRIES
-            val startPeriod = millis("StartPeriod", 0L)
-            val needed = startPeriod + retries * (interval + timeout) + interval
-            return needed.coerceIn(HEALTH_WINDOW_MS, MAX_HEALTH_WINDOW_MS)
+        internal fun judge(inspect: JSONObject, elapsedMs: Long): Judgement {
+            val state = inspect.optJSONObject("State")
+            if (state == null || !state.optBoolean("Running", false)) return Judgement.FAIL_NOT_RUNNING
+            if (state.optBoolean("Restarting", false) || inspect.optInt("RestartCount", 0) > 0) {
+                return Judgement.FAIL_RESTARTING
+            }
+            val health = state.optJSONObject("Health")?.optString("Status").orEmpty()
+            return when {
+                health == "healthy" -> Judgement.PASS_HEALTHY
+                health == "unhealthy" -> Judgement.FAIL_UNHEALTHY
+                health.isNotEmpty() && health != "none" ->
+                    if (elapsedMs >= VERIFY_LIMIT_MS) Judgement.PASS_HEALTH_PENDING else Judgement.WAIT
+                elapsedMs >= RecreateContainer.VERIFY_WINDOW_MS -> Judgement.PASS_UPTIME
+                else -> Judgement.WAIT
+            }
         }
     }
 
-    /** Terminal outcome of one verify poll. */
-    private enum class Verify { OK, FAILED, PENDING }
+    /** The verdict of one verify poll; see [judge]. */
+    internal enum class Judgement {
+        PASS_HEALTHY, PASS_UPTIME, PASS_HEALTH_PENDING, WAIT, FAIL_NOT_RUNNING, FAIL_UNHEALTHY, FAIL_RESTARTING
+    }
 
     /**
      * Apply the pending update for [policyId]: recreate the container named
@@ -429,7 +430,6 @@ class UpdateApplier(
      */
     private suspend fun verifyNew(transport: ContainerTransport, name: String): VerifyFailure? {
         val start = System.nanoTime()
-        var sawHealthcheck = false
         while (true) {
             delay(VERIFY_POLL_MS)
             val inspect = when (val r = transport.inspectContainer(name)) {
@@ -440,39 +440,34 @@ class UpdateApplier(
                 )
             }
             val state = inspect.optJSONObject("State")
-            if (state == null || !state.optBoolean("Running", false)) {
-                return VerifyFailure(
+            val elapsedMs = (System.nanoTime() - start) / 1_000_000L
+            val judgement = judge(inspect, elapsedMs)
+            Logger.d(
+                TAG,
+                "verify $name: ${elapsedMs / 1000}s status=${state?.optString("Status")} " +
+                    "health=${state?.optJSONObject("Health")?.optString("Status") ?: "none"} " +
+                    "restarts=${inspect.optInt("RestartCount", 0)} -> $judgement"
+            )
+            when (judgement) {
+                Judgement.WAIT -> Unit
+                Judgement.PASS_HEALTHY -> return null
+                Judgement.PASS_UPTIME -> return null
+                Judgement.PASS_HEALTH_PENDING -> {
+                    Logger.i(TAG, "verify $name: up and stable for ${VERIFY_LIMIT_MS / 1000}s, healthcheck still starting; accepted")
+                    return null
+                }
+                Judgement.FAIL_NOT_RUNNING -> return VerifyFailure(
                     "Replacement container is not running",
                     stateEvidence(state) + recentLogs(transport, name)
                 )
-            }
-            val health = state.optJSONObject("Health")?.optString("Status").orEmpty()
-            val elapsed = (System.nanoTime() - start) / 1_000_000L
-            val window = healthWindowMs(inspect)
-            when {
-                health == "healthy" -> return null
-                health == "unhealthy" -> return VerifyFailure(
-                    "Replacement container reported unhealthy",
-                    healthEvidence(state) + recentLogs(transport, name)
+                Judgement.FAIL_RESTARTING -> return VerifyFailure(
+                    "Replacement container keeps restarting",
+                    stateEvidence(state) + recentLogs(transport, name)
                 )
-                health.isNotEmpty() && health != "none" -> {
-                    // "starting" — keep waiting inside the health window.
-                    sawHealthcheck = true
-                    if (elapsed >= window) {
-                        return VerifyFailure(
-                            "Healthcheck did not pass within ${window / 1000}s",
-                            healthEvidence(state) + recentLogs(transport, name)
-                        )
-                    }
-                }
-                // No HEALTHCHECK: sustained uptime is the success signal.
-                !sawHealthcheck && elapsed >= RecreateContainer.VERIFY_WINDOW_MS -> return null
-                // Terminal guard: a container whose Health block appears and
-                // then vanishes (image swapped, healthcheck disabled mid-run)
-                // matches no branch above, so without this the loop would
-                // never end.
-                elapsed >= window ->
-                    return VerifyFailure("Replacement container did not verify within ${window / 1000}s")
+                Judgement.FAIL_UNHEALTHY -> return VerifyFailure(
+                    "Replacement container reported unhealthy",
+                    state?.let { healthEvidence(it) }.orEmpty() + recentLogs(transport, name)
+                )
             }
         }
     }

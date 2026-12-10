@@ -23,6 +23,9 @@ class CairnbinProviderTest {
 
     private class FakeServer(private val respond: (authorization: String?) -> Pair<Int, String>) : Interceptor {
         val sent = mutableListOf<String?>()
+
+        /** Headers added to every response, for example Retry-After. */
+        var headers: Map<String, String> = emptyMap()
         override fun intercept(chain: Interceptor.Chain): Response {
             val request: Request = chain.request()
             val auth = request.header("Authorization")
@@ -30,6 +33,7 @@ class CairnbinProviderTest {
             val (code, body) = respond(auth)
             return Response.Builder()
                 .request(request).protocol(Protocol.HTTP_1_1).code(code).message("x")
+                .apply { headers.forEach { (name, value) -> header(name, value) } }
                 .body(body.toResponseBody("application/json".toMediaType()))
                 .build()
         }
@@ -72,6 +76,45 @@ class CairnbinProviderTest {
         assertEquals("https://pste.us/abc", provider(server, tokens).upload("t", "c"))
         assertEquals(listOf<String?>("Bearer tok_bad", null), server.sent)
         assertEquals("tok_fresh", tokens.token)
+    }
+
+    @Test
+    fun `a short 503 is retried and then succeeds`() = runBlocking {
+        val tokens = MemoryTokens("tok_old")
+        var calls = 0
+        val server = FakeServer { if (++calls == 1) 503 to """{"ok":false,"error":"MAINTENANCE"}""" else created() }
+        server.headers = mapOf("Retry-After" to "0")
+        assertEquals("https://pste.us/abc", provider(server, tokens).upload("t", "c"))
+        assertEquals(listOf<String?>("Bearer tok_old", "Bearer tok_old"), server.sent)
+        assertEquals("tok_old", tokens.token)
+    }
+
+    @Test
+    fun `a 503 that asks for a long wait fails at once and names the maintenance`() {
+        val tokens = MemoryTokens("tok_old")
+        val server = FakeServer { 503 to """{"ok":false,"error":"MAINTENANCE"}""" }
+        server.headers = mapOf("Retry-After" to "30")
+        val e = assertFailsWith<Exception> { runBlocking { provider(server, tokens).upload("t", "c") } }
+        assertEquals(1, server.sent.size)
+        assertEquals("Cairnbin upload failed: HTTP 503, the server is in maintenance (retry in 30s)", e.message)
+    }
+
+    @Test
+    fun `a 503 is never taken for a rejected token, even when its body says token`() {
+        val tokens = MemoryTokens("tok_old")
+        val server = FakeServer { 503 to """{"ok":false,"message":"token issuance unavailable"}""" }
+        server.headers = mapOf("Retry-After" to "0")
+        assertFailsWith<Exception> { runBlocking { provider(server, tokens).upload("t", "c") } }
+        assertEquals("tok_old", tokens.token)
+        assertEquals(listOf<String?>("Bearer tok_old", "Bearer tok_old", "Bearer tok_old"), server.sent)
+    }
+
+    @Test
+    fun `a 503 that never clears is retried twice and then fails`() {
+        val server = FakeServer { 503 to """{"ok":false}""" }
+        server.headers = mapOf("Retry-After" to "0")
+        assertFailsWith<Exception> { runBlocking { provider(server, MemoryTokens()).upload("t", "c") } }
+        assertEquals(3, server.sent.size)
     }
 
     @Test
