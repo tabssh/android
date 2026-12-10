@@ -900,27 +900,35 @@ never bolt a silent-delete TTL onto `ENCRYPTED`.
 
 ### Color tokens → Material 3 `ColorScheme`
 
-The canonical design tokens (`~/.claude/memory/ui_ux_conventions.md` → Design Token System) are the single source for every hex value in this app. Build `lightColorScheme()`/`darkColorScheme()` from them — never invent a parallel palette:
+The palette is the project-wide palette of the web templates ("CSS Variable Reference": the same `--color-*` names and hex values), so the web and the Android app look alike. Build `lightColorScheme()`/`darkColorScheme()` from the table below, never a parallel palette; a change to the palette is made in the web templates and here in the same task. A web value that is translucent (`--color-*-bg`: 15% in dark, 12% in light over `--color-bg`) is written here as its opaque result, because a Material container is opaque:
 
 | Token | Material 3 role | Dark hex | Light hex |
 |-------|-----------------|----------|-----------|
-| `--bg` | `background` / `surface` | `#282a36` | `#ffffff` |
-| `--bg-subtle` | `surfaceVariant` | `#21222c` | `#f6f8fa` |
-| `--bg-elevated` | `surfaceContainer` | `#2b2d3a` | `#ffffff` |
-| `--bg-overlay` | `surfaceContainerHigh` | `#343746` | `#ffffff` |
-| `--bg-inset` | `surfaceContainerHighest` | `#21222c` | `#eaeef2` |
-| `--fg` | `onBackground` / `onSurface` | `#f8f8f2` | `#1f2328` |
-| `--fg-muted` | `onSurfaceVariant` | `#a3a9cc` | `#636c76` |
-| `--border-strong` | `outline` | `#8f96b8` | `#6e7781` |
-| `--border` | `outlineVariant` | `#44475a` | `#d0d7de` |
-| `--accent` | `primary` | `#bd93f9` | `#0969da` |
-| `--accent-subtle` | `primaryContainer` | `#3d3a5c` | `#ddf4ff` |
-| `--accent-fg` | `onPrimaryContainer` | `#e0c7ff` | `#0969da` |
-| `--fg-on-accent` | `onPrimary` | `#282a36` | `#ffffff` |
-| `--fg-on-error` | `onError` | `#282a36` | `#ffffff` |
-| `--color-error-fg` | `error` | `#ff5555` | `#d1242f` |
-| `--color-error-bg` | `errorContainer` | `#2e1616` | `#ffebe9` |
-| `--color-success-fg` / `--color-warning-fg` / `--color-info-fg` | no stock M3 role — extended custom roles, see below | — | — |
+| `--color-bg` | `background` / `surface` | `#282a36` | `#ffffff` |
+| `--color-bg-secondary` | `surfaceVariant` | `#21222c` | `#f6f8fa` |
+| `--color-bg-card` | `surfaceContainer` | `#2b2d3a` | `#ffffff` |
+| `--color-bg-hover` | `surfaceContainerHigh` | `#343746` | `#eff2f5` |
+| `--color-bg-active` | `surfaceContainerHighest` | `#44475a` | `#e6eaef` |
+| `--color-text` | `onBackground` / `onSurface` | `#f8f8f2` | `#1f2328` |
+| `--color-muted` | `onSurfaceVariant` | `#b8c0e0` | `#59636e` |
+| `--color-border-strong` | `outline` (borders of fields and outlined buttons: a 3:1 UI part) | `#abb3c8` | `#59636e` |
+| `--color-border` | `outlineVariant` (decorative dividers) | `#959bad` | `#818b98` |
+| `--color-primary` | `primary` | `#e0c7ff` | `#0969da` |
+| `--color-on-primary` | `onPrimary` | `#282a36` | `#ffffff` |
+| `--color-primary-bg` over `--color-bg` | `primaryContainer` | `#444254` | `#e1edfb` |
+| `--color-primary` (dark), `--color-info-text` (light) | `onPrimaryContainer` | `#e0c7ff` | `#0550ae` |
+| `--color-secondary` | `secondary` | `#50fa7b` | `#1a7f37` |
+| `--color-on-primary` | `onSecondary` | `#282a36` | `#ffffff` |
+| `--color-accent` | `tertiary` | `#ffb3d9` | `#8250df` |
+| `--color-on-primary` | `onTertiary` | `#282a36` | `#ffffff` |
+| `--color-error` | `error` | `#ffb3b3` | `#d1242f` |
+| `--color-on-error` | `onError` | `#282a36` | `#ffffff` |
+| `--color-error-bg` over `--color-bg` | `errorContainer` | `#483f49` | `#f9e5e6` |
+| `--color-error-text` | `onErrorContainer` | `#ffb3b3` | `#a40e26` |
+| `--color-overlay` | `scrim` (black, drawn at 60% dark and 40% light) | `#000000` | `#000000` |
+| `--color-success-text`, `--color-success-bg` over `--color-bg`, `--color-success` | `successFg`, `successBg`, `successBorder` (extended roles, see below) | `#50fa7b`, `#2e4940`, `#50fa7b` | `#116329`, `#e4f0e7`, `#1a7f37` |
+| `--color-warning-text`, `--color-warning-bg` over `--color-bg`, `--color-warning` | `warningFg`, `warningBg`, `warningBorder` (extended) | `#ffb86c`, `#483f3e`, `#ffb86c` | `#7d4e00`, `#f3ede0`, `#7d4e00` |
+| `--color-info-text`, `--color-info-bg` over `--color-bg`, `--color-info` | `infoFg`, `infoBg`, `infoBorder` (extended) | `#8be9fd`, `#374754`, `#8be9fd` | `#0550ae`, `#e1edfb`, `#0969da` |
 
 ```kotlin
 // Material 3 ships no success/warning/info roles - extend the scheme with a
@@ -941,34 +949,44 @@ fun AppTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable ()
         darkColorScheme(
             background = Color(0xFF282A36), surface = Color(0xFF282A36),
             onBackground = Color(0xFFF8F8F2), onSurface = Color(0xFFF8F8F2),
-            surfaceVariant = Color(0xFF21222C), onSurfaceVariant = Color(0xFFA3A9CC),
-            primary = Color(0xFFBD93F9), onPrimary = Color(0xFF282A36),
-            primaryContainer = Color(0xFF3D3A5C), onPrimaryContainer = Color(0xFFE0C7FF),
-            error = Color(0xFFFF5555), onError = Color(0xFF282A36), errorContainer = Color(0xFF2E1616), onErrorContainer = Color(0xFFFF5555),
-            outline = Color(0xFF8F96B8), outlineVariant = Color(0xFF44475A),
+            surfaceVariant = Color(0xFF21222C), onSurfaceVariant = Color(0xFFB8C0E0),
+            surfaceContainer = Color(0xFF2B2D3A), surfaceContainerHigh = Color(0xFF343746), surfaceContainerHighest = Color(0xFF44475A),
+            primary = Color(0xFFE0C7FF), onPrimary = Color(0xFF282A36),
+            primaryContainer = Color(0xFF444254), onPrimaryContainer = Color(0xFFE0C7FF),
+            secondary = Color(0xFF50FA7B), onSecondary = Color(0xFF282A36),
+            tertiary = Color(0xFFFFB3D9), onTertiary = Color(0xFF282A36),
+            error = Color(0xFFFFB3B3), onError = Color(0xFF282A36),
+            errorContainer = Color(0xFF483F49), onErrorContainer = Color(0xFFFFB3B3),
+            outline = Color(0xFFABB3C8), outlineVariant = Color(0xFF959BAD),
+            scrim = Color(0xFF000000),
         )
     } else {
         lightColorScheme(
             background = Color(0xFFFFFFFF), surface = Color(0xFFFFFFFF),
             onBackground = Color(0xFF1F2328), onSurface = Color(0xFF1F2328),
-            surfaceVariant = Color(0xFFF6F8FA), onSurfaceVariant = Color(0xFF636C76),
+            surfaceVariant = Color(0xFFF6F8FA), onSurfaceVariant = Color(0xFF59636E),
+            surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFEFF2F5), surfaceContainerHighest = Color(0xFFE6EAEF),
             primary = Color(0xFF0969DA), onPrimary = Color(0xFFFFFFFF),
-            primaryContainer = Color(0xFFDDF4FF), onPrimaryContainer = Color(0xFF0969DA),
-            error = Color(0xFFD1242F), onError = Color(0xFFFFFFFF), errorContainer = Color(0xFFFFEBE9), onErrorContainer = Color(0xFFD1242F),
-            outline = Color(0xFF6E7781), outlineVariant = Color(0xFFD0D7DE),
+            primaryContainer = Color(0xFFE1EDFB), onPrimaryContainer = Color(0xFF0550AE),
+            secondary = Color(0xFF1A7F37), onSecondary = Color(0xFFFFFFFF),
+            tertiary = Color(0xFF8250DF), onTertiary = Color(0xFFFFFFFF),
+            error = Color(0xFFD1242F), onError = Color(0xFFFFFFFF),
+            errorContainer = Color(0xFFF9E5E6), onErrorContainer = Color(0xFFA40E26),
+            outline = Color(0xFF59636E), outlineVariant = Color(0xFF818B98),
+            scrim = Color(0xFF000000),
         )
     }
     val extendedColors = if (darkTheme) {
         ExtendedColors(
-            successFg = Color(0xFF50FA7B), successBg = Color(0xFF16281D), successBorder = Color(0xFF2FA855),
-            warningFg = Color(0xFFFFB86C), warningBg = Color(0xFF2E2113), warningBorder = Color(0xFFD68F3E),
-            infoFg = Color(0xFF8BE9FD), infoBg = Color(0xFF16282A), infoBorder = Color(0xFF4FC4DC),
+            successFg = Color(0xFF50FA7B), successBg = Color(0xFF2E4940), successBorder = Color(0xFF50FA7B),
+            warningFg = Color(0xFFFFB86C), warningBg = Color(0xFF483F3E), warningBorder = Color(0xFFFFB86C),
+            infoFg = Color(0xFF8BE9FD), infoBg = Color(0xFF374754), infoBorder = Color(0xFF8BE9FD),
         )
     } else {
         ExtendedColors(
-            successFg = Color(0xFF1A7F37), successBg = Color(0xFFDAFBE1), successBorder = Color(0xFF82CFB0),
-            warningFg = Color(0xFF9A6700), warningBg = Color(0xFFFFF8C5), warningBorder = Color(0xFFD4A72C),
-            infoFg = Color(0xFF0969DA), infoBg = Color(0xFFDDF4FF), infoBorder = Color(0xFF54AEFF),
+            successFg = Color(0xFF116329), successBg = Color(0xFFE4F0E7), successBorder = Color(0xFF1A7F37),
+            warningFg = Color(0xFF7D4E00), warningBg = Color(0xFFF3EDE0), warningBorder = Color(0xFF7D4E00),
+            infoFg = Color(0xFF0550AE), infoBg = Color(0xFFE1EDFB), infoBorder = Color(0xFF0969DA),
         )
     }
     CompositionLocalProvider(LocalExtendedColors provides extendedColors) {
@@ -980,8 +998,8 @@ fun AppTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable ()
 Rules:
 - `MaterialTheme.colorScheme` is the only source for standard roles; `LocalExtendedColors.current` is the only source for success/warning/info — never a literal `Color(0x...)` at a call site (Reuse Before Creating → Styling, below).
 - Dynamic Color (Material You, Android 12+) is opt-in via `dynamic_color: yes` in the IDEA.md `### Applicability` matrix; when enabled it overrides `primary`/`primaryContainer` from the user's wallpaper, and the token table above becomes the fallback for API < 31 or when the user disables Dynamic Color in-app.
-- `--accent-hover`/`--accent-pressed` have no static Compose equivalent — implement via `Modifier.indication`/state-layer opacity over `primary` per Material 3 interaction states, never a second hardcoded color.
-- Contrast is part of the token table: `outline` is the border of every text field and outlined button, so it is a UI part at 3:1 (the decorative `outlineVariant` may be lower); every text pair is 4.5:1, in both themes. A Dynamic Color scheme is checked at runtime and falls back to the token table when a pair fails. The theme unit test of "Cards, switches, buttons and text" asserts every pair.
+- Hover and pressed states have no static color token: implement them via `Modifier.indication`/state-layer opacity over `primary` per Material 3 interaction states, never a second hardcoded color.
+- Contrast is part of the token table: `outline` is the border of every text field and outlined button, so it is a UI part at 3:1 (`outlineVariant` is the decorative divider); every text pair is 4.5:1, in both themes. A Dynamic Color scheme is checked at runtime and falls back to the token table when a pair fails. The theme unit test of "Cards, switches, buttons and text" asserts every pair.
 - Views-toolkit apps: the same hex values go into `res/values/colors.xml` + `res/values-night/colors.xml`, referenced from a `Theme.Material3.*` XML theme — the token table is the source of truth regardless of toolkit.
 
 ## Reuse Before Creating
