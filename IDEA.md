@@ -340,6 +340,152 @@ All channels are created in one `NotificationHelper`; ids are versioned and neve
 - Include analytics, crash reporting SDKs, or tracking pixels without explicit user opt-in
 - Require network access on first launch
 
+### UI components
+
+The project builds on Material 3 components and defines these of its own (all in `ui.views`):
+
+| Component | View | Variants and states |
+|-----------|------|---------------------|
+| `TerminalView` | custom view | the terminal screen of SSH, telnet and mosh sessions; selection mode, block selection, search highlights, link underlines |
+| `VncView`, `SpiceView` | custom view | the framebuffer screen of VNC and SPICE sessions |
+| `PanesGridView` | custom view | a grid of live terminal panes; focused, disconnected |
+| `SparklineView`, `PerformanceOverlayView` | custom view | host metric charts |
+| `PaletteDialog` | dialog | the command and host picker |
+| `ContentWidthScrollView`, `ContentWidthNestedScrollView`, `ContentWidthFrameLayout`, `ContentWidthLinearLayout` | layout | a content block limited to one width token and centered |
+| `ContentWidthRecyclerView` | list | a list limited to one width token, centered, a grid of the window's column count |
+| `ColumnsLayout` | layout | form sections in one column, two from the expanded width |
+
+Screen kinds ("Layouts by size class"): content width tokens `content_xs` 448 dp, `content_sm` 640 dp, `content_md` 896 dp, `content_lg` 1152 dp and `content_xl` 1400 dp; columns per window width `list_columns`, `panel_columns` and `form_columns`.
+
+| Kind | Screens |
+|------|---------|
+| Credential or one-purpose form | PinLock, DeviceUnlock, ConfirmDisconnect, LocaleEdit, WidgetConfig, ImportFromQr, VMwareOAuth |
+| Settings form | ConnectionEdit, ContainerHostEdit, HypervisorEdit, NetworkRouteEdit, PortForwardEdit, DomainEdit, VpsHostEdit, VncHostEdit, SyncSettings, ImportExport, KeyboardCustomization, ThemeEditor, Settings |
+| Editor or composer | ComposeEditor, RunConfigEditor, RemoteFileEditor, SingleContainerConfigEditor |
+| List or results | CloudAccountManager, GroupManagement, SnippetManager, DomainTracker, VpsTracker, LibvirtManager, OciManager, ProxmoxManager, VMwareManager, XCPNGManager, ContainerHostManager, ConnectionHistory, MyPastes, KnownHosts, UpdatesOverview, Recordings, PortForwarding, ClusterCommand |
+| Data or detail | AuditLogViewer, LogViewer, SyncLog, StackLogs, SFTP, ContainerDetail, StackDetail, Stats, HostDetail |
+| Content | WhatsNew, CrashReport |
+| Panels | MultiHostDashboard, Main |
+| Terminal and framebuffer | TabTerminal (the session screen: full window, no content width) |
+
+### Preferences
+
+One row per preference key. The wrapper test (`PreferenceDefaultsTest`) asserts that every wrapper getter returns the default listed here on a fresh install, that every default written in a preference screen (`res/xml`) equals it, and that no screen has a key that is missing here. Keys shipped before the key naming scheme (`{section}.{key}`) keep their names (AI.md PART 5: never rename a shipped key).
+
+| Key | Type | Default | Wrapper getter | Description |
+|-----|------|---------|----------------|-------------|
+| `accessibility_high_contrast` | Boolean | `false` | `isHighContrastMode` | high contrast mode |
+| `accessibility_large_touch_targets` | Boolean | `false` | `isLargeTouchTargets` | large touch targets |
+| `accessibility_screen_reader` | Boolean | `false` | `isScreenReaderEnabled` | screen reader enabled |
+| `agent_forwarding_default` | Boolean | `false` | `isAgentForwardingDefault` | agent forwarding default |
+| `app_language` | String | `en` | `getLanguage` | language |
+| `app_theme` | String | `dark` | `getAppTheme` | app theme |
+| `asciinema_server_url` | String | `https://asciinema.org` | - | Asciinema Server |
+| `audit_log_commands` | Boolean | `true` | `isAuditLogCommandsEnabled` | audit log commands enabled |
+| `audit_log_enabled` | Boolean | `false` | `isAuditLogEnabled` | audit log enabled |
+| `audit_log_max_age_days` | Int | `30` | `getAuditLogMaxAgeDays` | audit log max age days |
+| `audit_log_max_size_mb` | Int | `100` | `getAuditLogMaxSizeMb` | audit log max size mb |
+| `audit_log_output` | Boolean | `false` | `isAuditLogOutputEnabled` | audit log output enabled |
+| `auto_reconnect` | Boolean | `true` | `isAutoReconnect` | auto reconnect |
+| `auto_record_sessions` | Boolean | `false` | - | Auto-Transcript Sessions |
+| `biometric_auth` | Boolean | `true` | `isRequireBiometricForSensitive` | require biometric for sensitive |
+| `compression_enabled` | Boolean | `true` | `isCompressionEnabled` | compression enabled |
+| `confirm_exit` | Boolean | `false` | - | Confirm on exit |
+| `connect_timeout` | Int | `15` | `getConnectTimeout` | connect timeout |
+| `container_update_auto_apply` | Boolean | `false` | `isContainerAutoApplyEnabled` | container auto apply enabled |
+| `container_update_check_enabled` | Boolean | `true` | `isContainerUpdateCheckEnabled` | container update check enabled |
+| `container_update_interval_hours` | String | `12` | - | Check interval |
+| `debug_log_level` | String | `debug` | `getDebugLogLevel` | debug log level |
+| `debug_logging_enabled` | Boolean | `BuildConfig.DEBUG_LOG` | `isDebugLoggingEnabled` | debug logging enabled |
+| `default_port` | Int | `22` | `getDefaultPort` | default port |
+| `default_username` | String | `root` | `getDefaultUsername` | default username |
+| `detect_urls` | Boolean | `true` | - | Detect URLs |
+| `file_open_size_limit_mb` | Int | `20` | `getFileOpenSizeLimitMb` | file open size limit mb |
+| `general_auto_backup` | Boolean | `true` | `isAutoBackupEnabled` | auto backup enabled |
+| `general_startup_behavior` | String | `connections` | `getStartupBehavior` | startup behavior |
+| `gesture_multiplexer_type` | String | `tmux` | - | Default Multiplexer |
+| `host_log_max_size_mb` | Int | `1` | `getHostLogMaxSizeMb` | host log max size mb |
+| `host_logging_enabled` | Boolean | `false` | `isHostLoggingEnabled` | host logging enabled |
+| `keep_screen_on` | Boolean | `false` | `isKeepScreenOn` | keep screen on |
+| `keyboard_layout_customized` | Boolean | `false` | `isKeyboardLayoutCustomized` | keyboard layout customized |
+| `keyboard_layout_version` | Int | `0` | `getKeyboardLayoutVersion` | keyboard layout version |
+| `keyboard_row_count` | String | `3` | - | Keyboard Rows |
+| `log_keystroke_bytes` | Boolean | `false` | `isLogKeystrokeBytesEnabled` | log keystroke bytes enabled |
+| `monitoring_alert_cooldown_minutes` | Int | `60` | `getMonitoringAlertCooldownMinutes` | monitoring alert cooldown minutes |
+| `monitoring_default_cpu_threshold` | Int | `85` | `getMonitoringDefaultCpuThreshold` | monitoring default cpu threshold |
+| `monitoring_default_disk_threshold` | Int | `80` | `getMonitoringDefaultDiskThreshold` | monitoring default disk threshold |
+| `monitoring_default_memory_threshold` | Int | `90` | `getMonitoringDefaultMemoryThreshold` | monitoring default memory threshold |
+| `monitoring_enabled` | Boolean | `true` | `isMonitoringEnabled` | monitoring enabled |
+| `monitoring_notify_down` | Boolean | `true` | `isMonitoringNotifyDownEnabled` | monitoring notify down enabled |
+| `monitoring_notify_recovery` | Boolean | `true` | `isMonitoringNotifyRecoveryEnabled` | monitoring notify recovery enabled |
+| `monitoring_run_in_battery_saver` | Boolean | `false` | `isMonitoringRunInBatterySaverEnabled` | monitoring run in battery saver enabled |
+| `multiplexer_custom_prefix_herdr` | String | `C-b` | - | Herdr prefix |
+| `multiplexer_custom_prefix_screen` | String | `C-x` | - | screen prefix |
+| `multiplexer_custom_prefix_tmux` | String | `C-Space` | - | tmux prefix |
+| `multiplexer_custom_prefix_zellij` | String | `C-Space` | - | zellij prefix |
+| `notification_vibrate` | Boolean | `true` | - | Vibrate |
+| `notifications_enabled` | Boolean | `true` | `areNotificationsEnabled` | are notifications enabled |
+| `paste_auto_url` | String | `https://pste.us` | - | Autodetect Server |
+| `paste_cairnbin_url` | String | `https://cb.pste.us` | - | Cairnbin Server |
+| `paste_dpaste_url` | String | `https://dpaste.org` | - | dpaste Server |
+| `paste_fallback_url` | String | `https://cb.pste.us` | - | Fallback paste server |
+| `paste_hastebin_url` | String | `https://hb.pste.us` | - | Hastebin Server |
+| `paste_lenpaste_url` | String | `https://lp.pste.us` | - | Lenpaste Server |
+| `paste_microbin_url` | String | `https://mb.pste.us` | - | MicroBin Server |
+| `paste_nullpointer_url` | String | `https://0x0.pste.us` | - | 0x0 Server (0x0.st style) |
+| `paste_pastebin_api_key` | String | `` | - | Pastebin API key (the value is kept in the Keystore-backed store under the alias `pastebin_api_key`, never in preferences) |
+| `paste_pastebin_url` | String | `https://pastebin.com` | - | Pastebin Server |
+| `paste_service` | String | `auto` | - | Paste Service |
+| `paste_stikked_url` | String | `https://stikked.pste.us` | - | Stikked Server |
+| `paste_termbin_url` | String | `termbin.com:9999` | - | termbin Server (host:port) |
+| `port_knock_enabled_default` | Boolean | `false` | - | Enable Port Knocking by Default |
+| `renewal_reminders_enabled` | Boolean | `true` | - | Domain & VPS renewal reminders |
+| `security_auto_lock_background` | Boolean | `false` | `isAutoLockOnBackground` | auto lock on background |
+| `security_auto_lock_timeout` | Int | `300` | `getAutoLockTimeout` | auto lock timeout |
+| `security_clear_clipboard_timeout` | Int | `0` | `getClearClipboardTimeout` | clear clipboard timeout |
+| `security_lock_enabled` | Boolean | `false` | - | Security Lock |
+| `security_lock_timeout` | String | `300` | - | Lock Timeout |
+| `security_password_storage_level` | String | `encrypted` | `getPasswordStorageLevel` | password storage level |
+| `security_screenshot_mode` | String | `limited (disabled when the old Prevent screenshots switch was on)` | - | Screenshots |
+| `server_alive_interval` | Int | `60` | `getServerAliveIntervalSec` | server alive interval sec |
+| `show_bottom_nav` | Boolean | `false` | - | Show bottom nav bar |
+| `show_connection_notifications` | Boolean | `true` | - | Connection Notifications |
+| `show_error_notifications` | Boolean | `true` | - | Error Notifications |
+| `show_file_transfer_notifications` | Boolean | `true` | - | File Transfer Notifications |
+| `show_performance_overlay` | Boolean | `false` | - | Show Performance Overlay |
+| `strict_host_key_checking` | Boolean | `true` | `isStrictHostKeyChecking` | strict host key checking |
+| `swipe_between_tabs` | Boolean | `true` | - | Swipe Between Tabs |
+| `sync_log_max_age_days` | Int | `30` | `getSyncLogMaxAgeDays` | sync log max age days |
+| `tab_swipe_edge_dp` | String | `96` | - | Tab Swipe Edge Zone |
+| `tasker_allowed_connections` | StringSet | `[]` | - | Allowed Connections |
+| `tasker_command_timeout` | Int | `30000` | `getTaskerCommandTimeoutMs` | tasker command timeout ms |
+| `tasker_enabled` | Boolean | `false` | `isTaskerEnabled` | tasker enabled |
+| `tasker_include_output` | Boolean | `false` | `isTaskerIncludeOutputEnabled` | tasker include output enabled |
+| `tasker_log_events` | Boolean | `true` | `isTaskerLogEventsEnabled` | tasker log events enabled |
+| `tasker_require_unlock` | Boolean | `false` | `isTaskerRequireUnlockEnabled` | tasker require unlock enabled |
+| `terminal_bell` | Boolean | `true` | `isBellNotificationEnabled` | bell notification enabled |
+| `terminal_bell_vibrate` | Boolean | `true` | `isBellVibrate` | bell vibrate |
+| `terminal_bell_visual` | Boolean | `true` | `isBellVisual` | bell visual |
+| `terminal_copy_on_select` | Boolean | `true` | `isCopyOnSelect` | copy on select |
+| `terminal_cursor_blink` | Boolean | `true` | `isCursorBlinkEnabled` | cursor blink enabled |
+| `terminal_cursor_style` | String | `bar` | `getCursorStyle` | cursor style |
+| `terminal_font` | String | `hack_nerd` | `getFontFamily` | font family |
+| `terminal_font_size` | Int | `14` | - | Font Size |
+| `terminal_line_spacing` | Int | `120` | - | Line Spacing |
+| `terminal_reverse_scroll` | Boolean | `false` | `isReverseScrollDirection` | reverse scroll direction |
+| `terminal_scrollback` | Int | `-1` | `getScrollbackLines` | scrollback lines |
+| `terminal_theme` | String | `dracula` | `getTheme` | theme |
+| `terminal_wheel_lines_per_notch` | Int | `3` | `getWheelLinesPerNotch` | wheel lines per notch |
+| `terminal_word_wrap` | Boolean | `true` | `isWordWrap` | word wrap |
+| `ui_confirm_tab_close` | Boolean | `true` | `isConfirmTabClose` | confirm tab close |
+| `ui_dynamic_colors` | Boolean | `true` | `isDynamicColors` | dynamic colors |
+| `ui_fullscreen_mode` | Boolean | `false` | `isFullscreenMode` | fullscreen mode |
+| `ui_max_tabs` | Int | `20` | `getMaxTabs` | max tabs |
+| `video_recording_include_cast_by_default` | Boolean | `false` | - | Include Terminal Cast by Default |
+| `video_recording_quality` | String | `medium` | - | Video Recording Quality |
+| `volume_keys_action` | String | `font_size` | - | Volume Key Action |
+| `x11_forwarding_default` | Boolean | `false` | `isX11ForwardingDefault` | x11 forwarding default |
+
 ### Release
 
 - Keystore escrow: no production keystore file exists in the repo or on any dev machine (AI.md PART 13). It is escrowed as the `KEYSTORE_BASE64` + `KEYSTORE_PASSWORD` (and optional `KEY_PASSWORD`) repo secrets under Settings > Secrets and Variables > Actions; every release channel hard-fails with an actionable error if either required secret is missing, with no ephemeral/generated fallback keystore ever produced.

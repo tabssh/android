@@ -178,6 +178,8 @@ android {
             debuggable true
             minifyEnabled false
             buildConfigField "boolean", "DEBUG_LOG", "true"
+            // The Debug Log switch shows the same default the wrapper uses (res/xml/preferences_logging.xml)
+            resValue "bool", "debug_log_default", "true"
             buildConfigField "String", "BUILD_TYPE", '"debug"'
 
             // Use the same keystore as release for consistent signing
@@ -191,6 +193,7 @@ android {
             // AI.md PART 4/13: `devel` is the variant that enables the Debug
             // Log. Shipped release builds always have it off.
             buildConfigField "boolean", "DEBUG_LOG", "false"
+            resValue "bool", "debug_log_default", "false"
             buildConfigField "String", "BUILD_TYPE", '"release"'
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -206,6 +209,7 @@ android {
             // ("devel") identifies the channel itself, so no separate DEVEL
             // flag is needed. Logger sanitation applies here exactly as in release.
             buildConfigField "boolean", "DEBUG_LOG", "true"
+            resValue "bool", "debug_log_default", "true"
             buildConfigField "String", "BUILD_TYPE", '"devel"'
             matchingFallbacks = ['release']
             signingConfig signingConfigs.release
@@ -217,6 +221,7 @@ android {
             // future edit to the release stanza doesn't silently change fdroid
             // behaviour.
             buildConfigField "boolean", "DEBUG_LOG", "false"
+            resValue "bool", "debug_log_default", "false"
             buildConfigField "String", "BUILD_TYPE", '"fdroid"'
             applicationIdSuffix ""
             

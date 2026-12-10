@@ -27,7 +27,7 @@
       android:key="debug_logging_enabled"
       android:title="@string/prefs_debug_logging_enabled_title"
       android:summary="@string/prefs_debug_logging_enabled_summary"
-      android:defaultValue="false" />
+      android:defaultValue="@bool/debug_log_default" />
 
     <ListPreference
       android:key="debug_log_level"
