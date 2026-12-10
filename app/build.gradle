@@ -334,6 +334,10 @@ android {
         // visible as a warning but don't fail the lint gate on it.
         warning 'MissingTranslation'
 
+        // AI.md PART 7 ("No key-shaped text"): every visible string is a resource, and a translation
+        // that no base string owns is a defect. (MissingTranslation stays a warning: see TODO.md.)
+        error 'HardcodedText', 'ExtraTranslation'
+
         // NOTE: do NOT use `checkOnly` here. `checkOnly` *replaces* the entire
         // default check set with only the listed IDs, which silently disabled
         // NewApi (the check that would have caught java.util.Base64 under

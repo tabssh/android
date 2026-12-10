@@ -232,6 +232,12 @@
     <string name="mdm_desc_audit_retention_days">Number of days to retain audit entries before automatic deletion.</string>
     <string name="mdm_desc_syslog_host">Hostname or IP address of a UDP syslog receiver (RFC 5424). Leave blank to disable forwarding.</string>
     <string name="mdm_desc_syslog_port">UDP port of the syslog receiver.</string>
+    <string name="mdm_title_audit_enabled">Enable audit logging</string>
+    <string name="mdm_title_audit_log_commands">Log terminal commands</string>
+    <string name="mdm_title_audit_log_output">Log command output</string>
+    <string name="mdm_title_audit_retention_days">Log retention (days)</string>
+    <string name="mdm_title_syslog_host">Syslog host</string>
+    <string name="mdm_title_syslog_port">Syslog port</string>
 
     <!-- Routing & Forwarding — hub screen -->
     <string name="port_forwarding_title">Routing &amp; Forwarding</string>

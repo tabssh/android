@@ -17,28 +17,28 @@
 
     <restriction
         android:key="mdm_audit_enabled"
-        android:title="Enable Audit Logging"
+        android:title="@string/mdm_title_audit_enabled"
         android:restrictionType="bool"
         android:description="@string/mdm_desc_audit_enabled"
         android:defaultValue="false" />
 
     <restriction
         android:key="mdm_audit_log_commands"
-        android:title="Log Terminal Commands"
+        android:title="@string/mdm_title_audit_log_commands"
         android:restrictionType="bool"
         android:description="@string/mdm_desc_audit_log_commands"
         android:defaultValue="true" />
 
     <restriction
         android:key="mdm_audit_log_output"
-        android:title="Log Command Output"
+        android:title="@string/mdm_title_audit_log_output"
         android:restrictionType="bool"
         android:description="@string/mdm_desc_audit_log_output"
         android:defaultValue="false" />
 
     <restriction
         android:key="mdm_audit_retention_days"
-        android:title="Log Retention (days)"
+        android:title="@string/mdm_title_audit_retention_days"
         android:restrictionType="integer"
         android:description="@string/mdm_desc_audit_retention_days"
         android:defaultValue="90" />
@@ -47,14 +47,14 @@
 
     <restriction
         android:key="mdm_syslog_host"
-        android:title="Syslog Host"
+        android:title="@string/mdm_title_syslog_host"
         android:restrictionType="string"
         android:description="@string/mdm_desc_syslog_host"
         android:defaultValue="" />
 
     <restriction
         android:key="mdm_syslog_port"
-        android:title="Syslog Port"
+        android:title="@string/mdm_title_syslog_port"
         android:restrictionType="integer"
         android:description="@string/mdm_desc_syslog_port"
         android:defaultValue="514" />

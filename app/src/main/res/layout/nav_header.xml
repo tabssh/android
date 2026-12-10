@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="@dimen/large_touch_target"
-    android:background="@color/primary_500"
+    android:background="?attr/colorSurfaceContainer"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingHorizontal="@dimen/space_12dp">
@@ -23,7 +23,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/app_name"
-            android:textColor="@color/white"
+            android:textColor="?attr/colorOnSurface"
             android:textSize="@dimen/text_size_subtitle"
             android:textStyle="bold" />
 
@@ -31,7 +31,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/nav_header_tagline"
-            android:textColor="@color/white"
+            android:textColor="?attr/colorOnSurface"
             android:textSize="@dimen/text_size_overline"
             android:alpha="0.8" />
 

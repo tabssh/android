@@ -411,8 +411,8 @@ class ThemeEditorActivity : TabSSHActivity() {
 
     private fun makeSwatch(c: Int): GradientDrawable = GradientDrawable().apply {
         setColor(c)
-        // Mid-gray border reads against both surfaces and any user-picked swatch color
-        setStroke(2, androidx.core.content.ContextCompat.getColor(this@ThemeEditorActivity, io.github.tabssh.R.color.gray_500))
+        // The outline role reads against the surface and any user-picked swatch color
+        setStroke(2, androidx.core.content.ContextCompat.getColor(this@ThemeEditorActivity, io.github.tabssh.R.color.outline))
         cornerRadius = 6f
     }
 

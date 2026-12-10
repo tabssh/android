@@ -18,13 +18,13 @@
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/primary_500">
+        android:background="?attr/colorSurfaceContainer">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:background="@color/primary_500"
+            android:background="?attr/colorSurfaceContainer"
             android:gravity="center_vertical">
 
             <ImageButton
@@ -32,7 +32,7 @@
                 android:layout_width="@dimen/icon_size_xlarge"
                 android:layout_height="@dimen/icon_size_xlarge"
                 android:src="@drawable/ic_menu"
-                app:tint="@color/white"
+                app:tint="?attr/colorOnSurface"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/navigation_drawer_open"
                 android:padding="@dimen/space_12dp" />
@@ -42,10 +42,10 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="@color/primary_500"
-                app:tabTextColor="@color/white"
-                app:tabSelectedTextColor="@color/white"
-                app:tabIndicatorColor="@color/accent_500"
+                android:background="?attr/colorSurfaceContainer"
+                app:tabTextColor="?attr/colorOnSurfaceVariant"
+                app:tabSelectedTextColor="?attr/colorPrimary"
+                app:tabIndicatorColor="?attr/colorPrimary"
                 app:tabIndicatorHeight="@dimen/focus_border_width"
                 app:tabMode="scrollable"
                 app:tabGravity="start" />

@@ -3,35 +3,38 @@
     
     <!-- Base theme - Light -->
     <style name="Theme.TabSSH" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/primary_500</item>
-        <item name="colorOnPrimary">@color/white</item>
-        <item name="colorPrimaryContainer">@color/primary_100</item>
-        <item name="colorOnPrimaryContainer">@color/primary_900</item>
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorOnPrimary">@color/on_primary</item>
+        <item name="colorPrimaryContainer">@color/primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/on_primary_container</item>
 
-        <item name="colorSecondary">@color/secondary_500</item>
-        <item name="colorOnSecondary">@color/white</item>
-        <item name="colorSecondaryContainer">@color/secondary_100</item>
-        <item name="colorOnSecondaryContainer">@color/secondary_900</item>
+        <item name="colorSecondary">@color/secondary</item>
+        <item name="colorOnSecondary">@color/on_secondary</item>
 
-        <item name="colorTertiary">@color/info</item>
-        <item name="colorOnTertiary">@color/white</item>
+        <item name="colorTertiary">@color/tertiary</item>
+        <item name="colorOnTertiary">@color/on_tertiary</item>
 
         <item name="colorError">@color/error</item>
-        <item name="colorOnError">@color/white</item>
-        <item name="colorErrorContainer">@color/status_error_container</item>
+        <item name="colorOnError">@color/on_error</item>
+        <item name="colorErrorContainer">@color/error_container</item>
+        <item name="colorOnErrorContainer">@color/on_error_container</item>
 
+        <item name="android:colorBackground">@color/surface</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/on_surface</item>
         <item name="colorSurfaceVariant">@color/surface_variant</item>
         <item name="colorOnSurfaceVariant">@color/on_surface_variant</item>
+        <item name="colorSurfaceContainer">@color/surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_container_highest</item>
 
         <item name="colorOutline">@color/outline</item>
         <item name="colorOutlineVariant">@color/outline_variant</item>
 
-        <item name="android:statusBarColor">@color/primary_600</item>
+        <item name="android:statusBarColor">@color/surface</item>
         <item name="android:navigationBarColor">@color/surface</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">@bool/light_system_bars</item>
 
         <!-- Anchor the legacy textColor* attrs so layouts that reference
              ?android:attr/textColorPrimary etc. always get our verified
@@ -40,8 +43,8 @@
              far lighter than intended (Issue #35). -->
         <item name="android:textColorPrimary">@color/on_surface</item>
         <item name="android:textColorSecondary">@color/on_surface_variant</item>
-        <item name="android:textColorTertiary">@color/gray_600</item>
-        <item name="android:textColorHint">@color/gray_500</item>
+        <item name="android:textColorTertiary">@color/on_surface_variant</item>
+        <item name="android:textColorHint">@color/on_surface_variant</item>
         
         <!-- Applies the branded app bar to every toolbar, including the
              screens whose layouts do not name the style explicitly. -->
@@ -78,18 +81,18 @@
     <style name="Widget.TabSSH" parent="@android:style/Widget" />
     
     <style name="Widget.TabSSH.Button" parent="Widget.Material3.Button">
-        <item name="android:textColor">@color/white</item>
-        <item name="backgroundTint">@color/primary_500</item>
+        <item name="android:textColor">?attr/colorOnPrimary</item>
+        <item name="backgroundTint">?attr/colorPrimary</item>
     </style>
     
     <style name="Widget.TabSSH.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:textColor">@color/primary_500</item>
-        <item name="strokeColor">@color/primary_500</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="strokeColor">?attr/colorOutline</item>
     </style>
     
     <style name="Widget.TabSSH.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
-        <item name="boxStrokeColor">@color/primary_500</item>
-        <item name="hintTextColor">@color/primary_500</item>
+        <item name="boxStrokeColor">?attr/colorOutline</item>
+        <item name="hintTextColor">?attr/colorPrimary</item>
     </style>
     
     <!-- Tab styles -->
@@ -97,8 +100,8 @@
         <item name="tabBackground">@drawable/tab_background_selector</item>
         <item name="tabTextColor">?attr/colorOnSurfaceVariant</item>
         <!-- Selected tab bg is primary blue; label must contrast, never match it -->
-        <item name="tabSelectedTextColor">@color/white</item>
-        <item name="tabIndicatorColor">@color/primary_500</item>
+        <item name="tabSelectedTextColor">?attr/colorOnPrimary</item>
+        <item name="tabIndicatorColor">?attr/colorPrimary</item>
         <item name="tabIndicatorHeight">3dp</item>
     </style>
     
@@ -111,20 +114,18 @@
         <item name="android:lineSpacingMultiplier">1.2</item>
     </style>
     
-    <!-- Toolbar styles. The background must be pinned here: the title,
-         subtitle and navigation icon are all white, while Material3's default
-         toolbar background is the surface colour — light in Light mode, which
-         rendered every app bar white-on-white. -->
+    <!-- Toolbar styles. The background is the raised surface and the title, subtitle and
+         navigation icon are the text roles on it, so the app bar reads in both themes. -->
     <style name="Widget.TabSSH.Toolbar" parent="Widget.Material3.Toolbar">
-        <item name="android:background">@color/primary_500</item>
-        <item name="titleTextColor">@color/white</item>
-        <item name="subtitleTextColor">@color/primary_100</item>
-        <item name="navigationIconTint">@color/white</item>
+        <item name="android:background">?attr/colorSurfaceContainer</item>
+        <item name="titleTextColor">?attr/colorOnSurface</item>
+        <item name="subtitleTextColor">?attr/colorOnSurfaceVariant</item>
+        <item name="navigationIconTint">?attr/colorOnSurface</item>
     </style>
 
     <!-- Section header inside a screen's content, not an app bar. These sit
-         directly below the real app bar, so inheriting the primary background
-         from toolbarStyle would merge the two into one oversized colour block.
+         directly below the real app bar, so inheriting its raised background
+         from toolbarStyle would merge the two into one oversized block.
          Kept on the surface colour so the header reads as part of the content. -->
     <style name="Widget.TabSSH.Toolbar.Section" parent="Widget.Material3.Toolbar">
         <item name="android:background">?attr/colorSurface</item>
@@ -136,7 +137,7 @@
     <!-- Compact toolbar title -->
     <style name="TextAppearance.TabSSH.Toolbar.Title" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:textSize">16sp</item>
-        <item name="android:textColor">@color/white</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
     <!-- Compact navigation drawer style -->
@@ -155,8 +156,8 @@
     
     <!-- FAB styles -->
     <style name="Widget.TabSSH.FloatingActionButton" parent="Widget.Material3.FloatingActionButton.Primary">
-        <item name="backgroundTint">@color/primary_500</item>
-        <item name="tint">@color/white</item>
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="tint">?attr/colorOnPrimary</item>
     </style>
 
     <!--

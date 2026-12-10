@@ -1,65 +1,90 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  The UI palette of AI.md PART 7 ("Color tokens"), light values. The dark values are in
+  values-night/colors.xml under the same names. Every UI color comes from this table:
+  a change to the palette is made in AI.md's table and here in the same task, and
+  PaletteTest asserts every value and every contrast pair. Terminal colors are the
+  terminal's own palette and sit apart below.
+-->
 <resources>
-    <!-- Primary color palette -->
-    <color name="primary_50">#FFF3F4F6</color>
-    <color name="primary_100">#FFE4E7EB</color>
-    <color name="primary_200">#FFC5CAD6</color>
-    <color name="primary_300">#FF9CA6BA</color>
-    <color name="primary_400">#FF6B7790</color>
-    <color name="primary_500">#FF1976D2</color>
-    <color name="primary_600">#FF1565C0</color>
-    <color name="primary_700">#FF0D47A1</color>
-    <color name="primary_800">#FF0A3D87</color>
-    <color name="primary_900">#FF082F6B</color>
-    
-    <!-- Secondary color palette -->
-    <color name="secondary_50">#FFF0F4FF</color>
-    <color name="secondary_100">#FFE1EAFF</color>
-    <color name="secondary_200">#FFC3D5FF</color>
-    <color name="secondary_300">#FFA5C0FF</color>
-    <color name="secondary_400">#FF87ABFF</color>
-    <color name="secondary_500">#FF6996FF</color>
-    <color name="secondary_600">#FF5A87E6</color>
-    <color name="secondary_700">#FF4B78CC</color>
-    <color name="secondary_800">#FF3C69B3</color>
-    <color name="secondary_900">#FF2D5A99</color>
-    
-    <!-- Accent color palette -->
-    <color name="accent_50">#FFF3E5F5</color>
-    <color name="accent_100">#FFE1BEE7</color>
-    <color name="accent_200">#FFCE93D8</color>
-    <color name="accent_300">#FFBA68C8</color>
-    <color name="accent_400">#FFAB47BC</color>
-    <color name="accent_500">#FF9C27B0</color>
-    <color name="accent_600">#FF8E24AA</color>
-    <color name="accent_700">#FF7B1FA2</color>
-    <color name="accent_800">#FF6A1B9A</color>
-    <color name="accent_900">#FF4A148C</color>
-    
-    <!-- Semantic colors -->
-    <color name="success">#FF4CAF50</color>
-    <color name="success_dark">#FF388E3C</color>
-    <color name="warning">#FFFF9800</color>
-    <color name="warning_dark">#FFF57C00</color>
-    <color name="error">#FFF44336</color>
-    <color name="error_dark">#FFD32F2F</color>
-    <color name="info">#FF2196F3</color>
-    <color name="info_dark">#FF1976D2</color>
+    <!-- Surfaces and text -->
+    <color name="surface">#FFFFFFFF</color>
+    <color name="surface_variant">#FFF6F8FA</color>
+    <color name="surface_container">#FFFFFFFF</color>
+    <color name="surface_container_high">#FFEFF2F5</color>
+    <color name="surface_container_highest">#FFE6EAEF</color>
+    <color name="on_surface">#FF1F2328</color>
+    <color name="on_surface_variant">#FF59636E</color>
 
-    <!-- Neutral colors -->
+    <!-- outline is the border of fields and outlined buttons (a 3:1 UI part); outline_variant is the decorative divider -->
+    <color name="outline">#FF59636E</color>
+    <color name="outline_variant">#FF818B98</color>
+
+    <!-- Roles -->
+    <color name="primary">#FF0969DA</color>
+    <color name="on_primary">#FFFFFFFF</color>
+    <color name="primary_container">#FFE1EDFB</color>
+    <color name="on_primary_container">#FF0550AE</color>
+    <color name="secondary">#FF1A7F37</color>
+    <color name="on_secondary">#FFFFFFFF</color>
+    <color name="tertiary">#FF8250DF</color>
+    <color name="on_tertiary">#FFFFFFFF</color>
+    <color name="error">#FFD1242F</color>
+    <color name="on_error">#FFFFFFFF</color>
+    <color name="error_container">#FFF9E5E6</color>
+    <color name="on_error_container">#FFA40E26</color>
+    <color name="scrim">#FF000000</color>
+
+    <!-- Extended roles: success, warning and info (text, container over the surface, border) -->
+    <color name="status_success">#FF116329</color>
+    <color name="status_success_container">#FFE4F0E7</color>
+    <color name="status_success_border">#FF1A7F37</color>
+    <color name="status_warning">#FF7D4E00</color>
+    <color name="status_warning_container">#FFF3EDE0</color>
+    <color name="status_warning_border">#FF7D4E00</color>
+    <color name="status_info">#FF0550AE</color>
+    <color name="status_info_container">#FFE1EDFB</color>
+    <color name="status_info_border">#FF0969DA</color>
+    <color name="status_error">#FFA40E26</color>
+    <color name="status_error_container">#FFF9E5E6</color>
+
+    <!-- Status colors that are a palette role under another name: overdue is the tertiary role and neutral the
+         muted text color, both on the secondary surface (no tint of their own, so no color outside the table) -->
+    <color name="status_overdue">@color/tertiary</color>
+    <color name="status_overdue_container">@color/surface_variant</color>
+    <color name="status_neutral">@color/on_surface_variant</color>
+    <color name="status_neutral_container">@color/surface_variant</color>
+
+    <!-- Single-color semantic uses of the roles above (gauges, icon tints, keyboard categories, charts) -->
+    <color name="success">@color/status_success_border</color>
+    <color name="warning">@color/status_warning_border</color>
+    <color name="info">@color/status_info_border</color>
+    <color name="gauge_ok">@color/success</color>
+    <color name="gauge_warn">@color/warning</color>
+    <color name="gauge_critical">@color/error</color>
+    <color name="keyboard_key_modifier">@color/info</color>
+    <color name="keyboard_key_arrow">@color/success</color>
+    <color name="keyboard_key_function">@color/warning</color>
+    <color name="keyboard_key_symbol">@color/tertiary</color>
+    <color name="keyboard_key_action">@color/primary</color>
+    <color name="keyboard_key_active_fill">@color/secondary</color>
+    <color name="keyboard_key_active_text">@color/on_secondary</color>
+    <color name="chart_cpu_line">@color/primary</color>
+    <color name="pane_focus_border">@color/success</color>
+
+    <!-- Tab strip -->
+    <color name="tab_background">@color/surface_container</color>
+    <color name="tab_text">@color/on_surface</color>
+    <color name="tab_selected">@color/primary</color>
+    <color name="tab_indicator">@color/primary</color>
+
+    <!-- Translucent primary tint for selected list rows (the file manager) -->
+    <color name="selection_tint">#220969DA</color>
+
+    <!-- Constants used over a dark scrim in both modes -->
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
-    <color name="gray_50">#FFFAFAFA</color>
-    <color name="gray_100">#FFF5F5F5</color>
-    <color name="gray_200">#FFEEEEEE</color>
-    <color name="gray_300">#FFE0E0E0</color>
-    <color name="gray_400">#FFBDBDBD</color>
-    <color name="gray_500">#FF9E9E9E</color>
-    <color name="gray_600">#FF757575</color>
-    <color name="gray_700">#FF616161</color>
-    <color name="gray_800">#FF424242</color>
-    <color name="gray_900">#FF212121</color>
-    
+
     <!-- Terminal default colors (will be overridden by themes) -->
     <color name="terminal_background">#FF000000</color>
     <color name="terminal_foreground">#FFFFFFFF</color>
@@ -69,56 +94,6 @@
     <color name="terminal_link">#FF4FC3F7</color>
     <color name="terminal_bell_flash">#40FFFFFF</color>
     
-    <!-- UI specific colors -->
-    <color name="tab_background">#FFF5F5F5</color>
-    <color name="tab_text">#FF212121</color>
-    <color name="tab_selected">#FF1976D2</color>
-    <color name="tab_indicator">#FF1976D2</color>
-    
-
-    <!-- Material Design 3 colors -->
-    <color name="surface">#FFFFFFFF</color>
-    <color name="surface_variant">#FFF5F5F5</color>
-    <color name="on_surface">#FF212121</color>
-    <!-- on_surface_variant bumped from #616161 (5.7:1, borderline AA) to
-         #424242 (~10:1) so secondary labels and section subtitles in light
-         mode read clearly against the slightly-tinted Material3 surface
-         instead of fading toward invisible (Issue #35). -->
-    <color name="on_surface_variant">#FF424242</color>
-    <color name="outline">#FFE0E0E0</color>
-    <color name="outline_variant">#FFF5F5F5</color>
-    
-    <!-- Metric gauge thresholds (dashboard progress bars) -->
-    <color name="gauge_ok">@color/success</color>
-    <color name="gauge_warn">@color/warning</color>
-    <color name="gauge_critical">@color/error</color>
-
-    <!-- Status text colors — darker day tones so small status labels meet
-         WCAG AA on light surfaces; values-night swaps in lighter 300-tones
-         (same pattern as gauge_* above) -->
-    <color name="status_success">#FF2E7D32</color>
-    <color name="status_warning">#FFBF360C</color>
-    <color name="status_error">#FFC62828</color>
-    <color name="status_info">#FF1565C0</color>
-    <color name="status_neutral">#FF616161</color>
-    <!-- Overdue tier (past a tracked renewal date) — deliberately a distinct
-         hue from status_error, not just a darker red, so "overdue" and
-         "renews very soon" never read as the same color at a glance -->
-    <color name="status_overdue">#FF6A1B9A</color>
-
-    <!-- Tinted status container backgrounds (banner cards in the host-key
-         dialogs); values-night swaps in dark tints -->
-    <color name="status_success_container">#FFE8F5E9</color>
-    <color name="status_warning_container">#FFFFF3E0</color>
-    <color name="status_error_container">#FFFFEBEE</color>
-    <color name="status_info_container">#FFE3F2FD</color>
-    <color name="status_overdue_container">#FFF3E5F5</color>
-    <color name="status_neutral_container">#FFF5F5F5</color>
-
-    <!-- Translucent primary tint for selected list rows (file manager);
-         values-night lightens the base hue -->
-    <color name="selection_tint">#221976D2</color>
-
     <!-- Crash-report console inset — intentionally dark in both modes, like a
          terminal well; error text is a light red that passes AA on #111111 -->
     <color name="console_background">#FF111111</color>
@@ -129,8 +104,6 @@
     <color name="vnc_toolbar_scrim">#CC1A1A1A</color>
     <color name="vnc_toolbar_divider">#44FFFFFF</color>
 
-    <!-- Panes grid — focused-tile border; brightened in values-night -->
-    <color name="pane_focus_border">#FF4CAF50</color>
     <!-- Panes grid close button — floats over live terminal content, so it
          keeps a constant dark scrim with white glyph in both modes -->
     <color name="pane_close_scrim">#99000000</color>
@@ -138,19 +111,4 @@
          translucent so the exiting shell's last output stays readable -->
     <color name="pane_disconnected_scrim">#CC000000</color>
 
-    <!-- Keyboard customization key categories -->
-    <color name="keyboard_key_modifier">@color/info</color>
-    <color name="keyboard_key_arrow">@color/success</color>
-    <color name="keyboard_key_function">@color/warning</color>
-    <color name="keyboard_key_symbol">@color/accent_500</color>
-    <color name="keyboard_key_action">#FFE91E63</color>
-
-    <!-- Multi-row keyboard latched-key state — constant green fill with dark
-         green label in both modes (the fill covers the key, so the surface
-         color underneath is irrelevant; ~4.7:1 contrast) -->
-    <color name="keyboard_key_active_fill">#FF4CAF50</color>
-    <color name="keyboard_key_active_text">#FF1B5E20</color>
-
-    <!-- Performance chart line -->
-    <color name="chart_cpu_line">@color/primary_500</color>
 </resources>

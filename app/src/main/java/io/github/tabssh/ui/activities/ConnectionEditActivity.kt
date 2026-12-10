@@ -1110,7 +1110,7 @@ class ConnectionEditActivity : TabSSHActivity() {
         if (currentColorTag != 0) {
             binding.previewColorTag.setBackgroundColor(currentColorTag)
         } else {
-            binding.previewColorTag.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, R.color.gray_400))
+            binding.previewColorTag.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, R.color.outline_variant))
         }
     }
 

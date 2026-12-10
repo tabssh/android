@@ -9,25 +9,25 @@
         android:id="@+id/app_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/primary_500"
+        android:background="?attr/colorSurfaceContainer"
         app:liftOnScroll="true">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            app:titleTextColor="@color/white" />
+            app:titleTextColor="?attr/colorOnSurface" />
 
         <TextView
             android:id="@+id/offline_banner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/error"
+            android:background="?attr/colorError"
             android:paddingStart="@dimen/space_md"
             android:paddingEnd="@dimen/space_md"
             android:paddingTop="@dimen/space_sm"
             android:paddingBottom="@dimen/space_sm"
-            android:textColor="@color/white"
+            android:textColor="?attr/colorOnError"
             android:textSize="@dimen/text_size_body"
             android:gravity="center_vertical"
             android:drawablePadding="@dimen/space_sm"

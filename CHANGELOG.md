@@ -57,6 +57,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **The app uses the shared palette.** Every UI color now comes from one token table in both themes (surfaces, text, primary, secondary, tertiary, error, success, warning and info roles, outline for field and button borders), and each pair meets contrast: 4.5:1 for text, 3:1 for borders and icons. App bars, tabs, buttons and fields follow the theme roles instead of fixed blue and white, so the dark theme is no longer a blue bar with white text. Hardcoded restriction titles are string resources, and untranslated or hardcoded text now fails the build.
 - **Tor is a fixed built-in entry, not a route you create.** Routing & Forwarding shows a pinned Tor (built-in) card whenever the bundled binary exists, with no toggle, edit or delete; tapping it explains Tor, shows its live status and offers a check. The Add route screen no longer has a Tor type or presets, so it is only for your own SOCKS, HTTP or SSH jump routes. Tor stays pickable as a connection's route and as the default route.
 - **Add forward is a button in its section header** like Add route, instead of a floating button.
 - **Tor uses less battery.** It stays up for five minutes after the last connection closes so short sessions reuse one process, goes dormant after ten idle minutes, uses reduced connection padding, and starts with an empty config file.

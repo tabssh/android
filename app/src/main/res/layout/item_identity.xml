@@ -59,7 +59,7 @@
             android:layout_height="wrap_content"
             android:text="@string/connection_edit_ssh_key_hint"
             android:textSize="@dimen/text_size_caption"
-            android:textColor="@color/primary_600"
+            android:textColor="?attr/colorPrimary"
             android:layout_marginTop="@dimen/space_xs" />
 
         <TextView
