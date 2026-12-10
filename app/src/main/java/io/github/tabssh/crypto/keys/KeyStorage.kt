@@ -85,7 +85,7 @@ class KeyStorage(private val context: Context) {
     }
     
     private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER)
-    private val sharedPrefs = context.getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+    private val sharedPrefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, SHARED_PREFS_NAME)
     private val database = TabSSHDatabase.getDatabase(context)
     
     private var isInitialized = false

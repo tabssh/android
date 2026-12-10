@@ -29,6 +29,16 @@ class ScreenLayoutBySizeClassTest {
 
     private val widths = listOf(360, 700, 900, 1300)
 
+    /** Light, dark, right-to-left and font scale 2.0, each at every width (AI.md PART 7, "Tests"). */
+    private data class Env(val label: String, val night: Boolean, val rtl: Boolean, val fontScale: Float)
+
+    private val envs = listOf(
+        Env("light", night = false, rtl = false, fontScale = 1f),
+        Env("dark", night = true, rtl = false, fontScale = 1f),
+        Env("rtl", night = false, rtl = true, fontScale = 1f),
+        Env("font2", night = false, rtl = false, fontScale = 2f)
+    )
+
     /** Screens whose content is laid out by [ContentWidth] views, by layout resource name. */
     private val screens = listOf(
         "activity_domain_edit", "activity_vps_host_edit", "activity_vnc_host_edit", "activity_locale_edit",
@@ -39,12 +49,30 @@ class ScreenLayoutBySizeClassTest {
         "activity_container_host_edit", "activity_hypervisor_edit", "activity_network_route_edit",
         "activity_port_forward_edit", "activity_connection_edit", "activity_sync_settings", "activity_import_export",
         "activity_known_hosts", "activity_my_pastes", "activity_updates_overview", "activity_stack_logs",
-        "activity_compose_editor", "activity_run_config_editor"
+        "activity_compose_editor", "activity_run_config_editor",
+        "activity_cluster_command", "activity_container_detail", "activity_container_host_manager",
+        "activity_import_from_qr", "activity_keyboard_customization", "activity_port_forwarding",
+        "activity_recordings", "activity_settings", "activity_stack_detail", "activity_stats"
     )
 
-    private fun inflate(name: String, widthDp: Int): View {
-        RuntimeEnvironment.setQualifiers("+w${widthDp}dp")
-        val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Application>(), R.style.Theme_TabSSH)
+    /**
+     * Screens that deliberately use the whole window: the terminal, the SFTP dual pane and the pager hosts draw edge to
+     * edge, and a dialog's window sets its own width. They are listed so a new screen cannot skip the table by accident.
+     */
+    private val fullBleed = setOf("activity_tab_terminal", "activity_sftp", "activity_main", "activity_tabssh_scaffold")
+
+    private fun inflate(name: String, widthDp: Int, env: Env): View {
+        // A configuration context resolves the width, night, direction and font scale buckets of every resource.
+        val base = ApplicationProvider.getApplicationContext<Application>()
+        val config = android.content.res.Configuration(base.resources.configuration).apply {
+            screenWidthDp = widthDp
+            smallestScreenWidthDp = minOf(widthDp, 800)
+            fontScale = env.fontScale
+            uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                (if (env.night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
+            setLayoutDirection(if (env.rtl) java.util.Locale("ar") else java.util.Locale.US)
+        }
+        val context = ContextThemeWrapper(base.createConfigurationContext(config), R.style.Theme_TabSSH)
         val id = context.resources.getIdentifier(name, "layout", context.packageName)
         val root = LayoutInflater.from(context).inflate(id, FrameHost(context), false)
         root.measure(
@@ -62,59 +90,96 @@ class ScreenLayoutBySizeClassTest {
         if (view is ViewGroup) (0 until view.childCount).forEach { walk(view.getChildAt(it), visit) }
     }
 
+    private val keyShape = Regex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$")
+
     @Test
-    fun `no screen reaches past its parent sideways at any width`() {
-        for (name in screens) for (width in widths) {
-            walk(inflate(name, width)) { v ->
+    fun `every screen holds at every width in light, dark, right-to-left and at font scale 2`() {
+        val problems = mutableListOf<String>()
+        for (name in screens) for (env in envs) for (width in widths) {
+            val where = "$name at ${width}dp (${env.label})"
+            val root = try {
+                inflate(name, width, env)
+            } catch (e: Exception) {
+                problems += "$where: cannot be inflated (${e.javaClass.simpleName}: ${e.message?.take(120)})"
+                continue
+            }
+            walk(root) { v ->
                 if (v is ViewGroup && v.visibility != View.GONE) {
-                    for (i in 0 until v.childCount) {
-                        val child = v.getChildAt(i)
-                        if (child.visibility == View.GONE) continue
-                        assertTrue(
-                            child.left >= 0 && child.right <= v.width,
-                            "$name at ${width}dp: ${child.javaClass.simpleName} spans ${child.left}..${child.right} in a parent ${v.width} wide"
-                        )
+                    val kids = (0 until v.childCount).map { v.getChildAt(it) }.filter { it.visibility != View.GONE }
+                    // Nothing reaches past its parent sideways (a horizontal scroller scrolls its own content).
+                    if (v !is android.widget.HorizontalScrollView) {
+                        for (child in kids) if (child.left < 0 || child.right > v.width) {
+                            problems += "$where: ${child.javaClass.simpleName} spans ${child.left}..${child.right} in a parent ${v.width} wide"
+                        }
+                    }
+                    // Siblings in a column or a row never overlap.
+                    // A segmented toggle group draws its buttons one stroke width over each other on purpose.
+                    if ((v is LinearLayout || v is ColumnsLayout) && v !is com.google.android.material.button.MaterialButtonToggleGroup) {
+                        for (a in kids.indices) for (b in a + 1 until kids.size) {
+                            val ra = Rect(kids[a].left, kids[a].top, kids[a].right, kids[a].bottom)
+                            val rb = Rect(kids[b].left, kids[b].top, kids[b].right, kids[b].bottom)
+                            if (!ra.isEmpty && !rb.isEmpty && Rect.intersects(ra, rb)) problems += "$where: $ra overlaps $rb"
+                        }
                     }
                 }
-            }
-        }
-    }
-
-    @Test
-    fun `siblings in a column or a row never overlap`() {
-        for (name in screens) for (width in widths) {
-            walk(inflate(name, width)) { v ->
-                if (v is LinearLayout || v is ColumnsLayout) {
-                    val kids = (0 until (v as ViewGroup).childCount).map { v.getChildAt(it) }.filter { it.visibility != View.GONE }
-                    for (a in kids.indices) for (b in a + 1 until kids.size) {
-                        val ra = Rect(kids[a].left, kids[a].top, kids[a].right, kids[a].bottom)
-                        val rb = Rect(kids[b].left, kids[b].top, kids[b].right, kids[b].bottom)
-                        if (ra.isEmpty || rb.isEmpty) continue
-                        assertTrue(!Rect.intersects(ra, rb), "$name at ${width}dp: $ra overlaps $rb")
-                    }
-                }
-            }
-        }
-    }
-
-    @Test
-    fun `a width limited block sits centered with equal sides`() {
-        for (name in screens) for (width in widths) {
-            walk(inflate(name, width)) { v ->
+                // A width limited block sits centered with equal sides.
                 val limited = v is ContentWidthNestedScrollView || v is ContentWidthScrollView ||
                     v is ContentWidthFrameLayout || v is ContentWidthLinearLayout || v is ContentWidthRecyclerView
-                if (limited) {
-                    assertEquals(v.paddingLeft, v.paddingRight, "$name at ${width}dp: ${v.javaClass.simpleName} is off center")
+                if (limited && v.paddingLeft != v.paddingRight) problems += "$where: ${v.javaClass.simpleName} is off center"
+                // No visible text shows a key-shaped value.
+                if (v is android.widget.TextView && v.visibility == View.VISIBLE && v !is android.widget.EditText) {
+                    val text = v.text?.toString().orEmpty()
+                    if (keyShape.matches(text)) problems += "$where: text shows a key-shaped value \"$text\""
+                }
+                // An icon-only control is named.
+                if ((v is android.widget.ImageButton || (v is android.widget.ImageView && v.isClickable)) &&
+                    v.visibility == View.VISIBLE && v.contentDescription.isNullOrBlank()
+                ) {
+                    problems += "$where: ${v.javaClass.simpleName} ${v.id} has no content description"
                 }
             }
         }
+        assertTrue(problems.isEmpty(), "${problems.size} layout problems:\n" + problems.distinct().take(60).joinToString("\n"))
+    }
+
+    @Test
+    fun `every interactive control is at least 48 dp`() {
+        val problems = mutableListOf<String>()
+        for (name in screens) for (width in listOf(360, 1300)) {
+            val root = try { inflate(name, width, envs[0]) } catch (e: Exception) { continue }
+            walk(root) { v ->
+                val visible = v.visibility == View.VISIBLE && v.width > 0 && v.height > 0
+                val interactive = (v.isClickable || v is android.widget.CompoundButton) && v.isEnabled
+                // A row, card or text field is tapped as a whole; the rule is for the controls themselves.
+                val control = v is android.widget.Button || v is android.widget.ImageButton || v is android.widget.CompoundButton
+                if (visible && interactive && control && (v.width < 48 || v.height < 48)) {
+                    problems += "$name at ${width}dp: ${v.javaClass.simpleName} ${v.id} is ${v.width}x${v.height}"
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), "${problems.size} controls below 48 dp:\n" + problems.distinct().take(60).joinToString("\n"))
+    }
+
+    @Test
+    fun `every activity layout is converted or listed as full bleed`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val layoutDir = java.io.File(listOf("app/src/main/res/layout", "../app/src/main/res/layout").first { java.io.File(it).exists() })
+        val unlisted = layoutDir.listFiles { f -> f.name.startsWith("activity_") && f.extension == "xml" }!!
+            .map { it.nameWithoutExtension }
+            .filter { it !in screens && it !in fullBleed }
+        // Every remaining screen must at least use a width view or a column view somewhere in its tree.
+        val bare = unlisted.filter { name ->
+            val text = java.io.File(layoutDir, "$name.xml").readText()
+            !text.contains("ContentWidth") && !text.contains("ColumnsLayout")
+        }
+        assertTrue(bare.isEmpty(), "activity layouts neither converted nor listed as full bleed: $bare ($context)")
     }
 
     @Test
     fun `a wide window leaves side room around a width limited block and a phone does not`() {
         for (name in listOf("activity_domain_edit", "activity_known_hosts")) {
-            val narrow = inflate(name, 360)
-            val wide = inflate(name, 1300)
+            val narrow = inflate(name, 360, envs[0])
+            val wide = inflate(name, 1300, envs[0])
             fun side(root: View): Int {
                 var found = 0
                 walk(root) { v ->
@@ -123,6 +188,32 @@ class ScreenLayoutBySizeClassTest {
                 return found
             }
             assertTrue(side(wide) > side(narrow), "$name: no side room at 1300dp")
+        }
+    }
+
+    @Test
+    fun `a settings form is two columns from the expanded width and one below it`() {
+        for (name in listOf("activity_connection_edit", "activity_network_route_edit", "activity_port_forward_edit", "activity_sync_settings", "activity_import_export")) {
+            fun columns(root: View): Int {
+                var most = 0
+                walk(root) { v -> if (v is ColumnsLayout) most = maxOf(most, v.effectiveColumns) }
+                return most
+            }
+            assertEquals(1, columns(inflate(name, 700, envs[0])), "$name: not one column at 700dp")
+            assertEquals(2, columns(inflate(name, 900, envs[0])), "$name: not two columns at 900dp")
+        }
+    }
+
+    @Test
+    fun `an editor puts the editor and its options side by side from the expanded width`() {
+        for (name in listOf("activity_compose_editor", "activity_run_config_editor")) {
+            fun columns(root: View): Int {
+                var most = 0
+                walk(root) { v -> if (v is ColumnsLayout) most = maxOf(most, v.effectiveColumns) }
+                return most
+            }
+            assertEquals(1, columns(inflate(name, 700, envs[0])), "$name: not one column at 700dp")
+            assertEquals(2, columns(inflate(name, 900, envs[0])), "$name: editor and options not side by side at 900dp")
         }
     }
 }

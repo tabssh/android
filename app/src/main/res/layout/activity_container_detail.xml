@@ -27,7 +27,8 @@
         android:layout_marginTop="@dimen/space_md"
         android:visibility="gone" />
 
-    <FrameLayout
+    <io.github.tabssh.ui.views.ContentWidthFrameLayout
+        app:contentWidth="@dimen/content_xl"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
@@ -157,5 +158,5 @@
                     android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
         </ScrollView>
-    </FrameLayout>
+    </io.github.tabssh.ui.views.ContentWidthFrameLayout>
 </LinearLayout>

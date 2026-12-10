@@ -30,7 +30,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="@string/username_hint"
-            android:inputType="text" />
+            android:inputType="text|textNoSuggestions" 
+            android:autofillHints="username"/>
     </com.google.android.material.textfield.TextInputLayout>
 
     <!-- Auth Type Selector -->
@@ -60,7 +61,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="@string/password_hint"
-            android:inputType="textPassword" />
+            android:inputType="textPassword" 
+            android:autofillHints="password"/>
     </com.google.android.material.textfield.TextInputLayout>
 
     <!-- SSH Key Selector (visible when auth type is PublicKey) -->

@@ -61,7 +61,8 @@
             android:layout_height="wrap_content"
             android:inputType="textPassword"
             android:imeOptions="actionDone"
-            android:singleLine="true" />
+            android:singleLine="true" 
+            android:autofillHints="password"/>
 
     </com.google.android.material.textfield.TextInputLayout>
 

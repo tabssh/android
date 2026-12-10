@@ -15,7 +15,8 @@
     <!-- NestedScrollView is required for appbar_scrolling_view_behavior to
          correctly offset the content below the AppBar and to allow the whole
          page to scroll so that the Available Keys palette is reachable. -->
-    <androidx.core.widget.NestedScrollView
+    <io.github.tabssh.ui.views.ContentWidthNestedScrollView
+        app:contentWidth="@dimen/content_lg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:fillViewport="true"
@@ -54,6 +55,9 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_row_1"
                         style="?attr/materialButtonOutlinedStyle"
+                        android:minWidth="@dimen/min_touch_target"
+                        android:paddingStart="@dimen/space_sm"
+                        android:paddingEnd="@dimen/space_sm"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/keyboard_customization_row_button_1" />
@@ -61,6 +65,9 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_row_2"
                         style="?attr/materialButtonOutlinedStyle"
+                        android:minWidth="@dimen/min_touch_target"
+                        android:paddingStart="@dimen/space_sm"
+                        android:paddingEnd="@dimen/space_sm"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/keyboard_customization_row_button_2" />
@@ -68,6 +75,9 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_row_3"
                         style="?attr/materialButtonOutlinedStyle"
+                        android:minWidth="@dimen/min_touch_target"
+                        android:paddingStart="@dimen/space_sm"
+                        android:paddingEnd="@dimen/space_sm"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/keyboard_customization_row_button_3" />
@@ -75,6 +85,9 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_row_4"
                         style="?attr/materialButtonOutlinedStyle"
+                        android:minWidth="@dimen/min_touch_target"
+                        android:paddingStart="@dimen/space_sm"
+                        android:paddingEnd="@dimen/space_sm"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/keyboard_customization_row_button_4" />
@@ -82,6 +95,9 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_row_5"
                         style="?attr/materialButtonOutlinedStyle"
+                        android:minWidth="@dimen/min_touch_target"
+                        android:paddingStart="@dimen/space_sm"
+                        android:paddingEnd="@dimen/space_sm"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/keyboard_customization_row_button_5" />
@@ -251,7 +267,7 @@
 
         </LinearLayout>
 
-    </androidx.core.widget.NestedScrollView>
+    </io.github.tabssh.ui.views.ContentWidthNestedScrollView>
 
     <!-- FAB for Save -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -261,6 +277,7 @@
         android:layout_gravity="bottom|end"
         android:layout_margin="@dimen/space_lg"
         app:srcCompat="@drawable/ic_save"
-        android:contentDescription="@string/kbdcustom_save_layout_description" />
+        android:contentDescription="@string/kbdcustom_save_layout_description" 
+        android:tooltipText="@string/kbdcustom_save_layout_description"/>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

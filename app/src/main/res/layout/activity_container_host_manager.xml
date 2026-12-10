@@ -56,8 +56,9 @@
       and offers Retest. Scrollable so a long remediation hint stays fully
       readable at the largest system font size.
     -->
-    <ScrollView
+    <io.github.tabssh.ui.views.ContentWidthScrollView
         android:id="@+id/error_state"
+        app:contentWidth="@dimen/content_sm"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -136,7 +137,7 @@
 
         </LinearLayout>
 
-    </ScrollView>
+    </io.github.tabssh.ui.views.ContentWidthScrollView>
 
     <!-- Destination Pager -->
     <androidx.viewpager2.widget.ViewPager2

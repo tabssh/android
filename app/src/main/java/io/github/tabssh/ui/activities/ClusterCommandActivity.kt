@@ -64,7 +64,7 @@ class ClusterCommandActivity : TabSSHActivity() {
         
         app = tabSSHApp
         executor = ClusterCommandExecutor(app)
-        prefs = getSharedPreferences("cluster_commands", Context.MODE_PRIVATE)
+        prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, "cluster_commands")
 
         setupToolbar()
         setupViews()

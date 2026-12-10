@@ -11,7 +11,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <androidx.core.widget.NestedScrollView
+        <io.github.tabssh.ui.views.ContentWidthNestedScrollView
+    app:contentWidth="@dimen/content_lg"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
@@ -82,7 +83,8 @@
                                 android:layout_marginStart="@dimen/space_sm"
                                 android:contentDescription="@string/container_updates_check_now_desc"
                                 android:minHeight="@dimen/min_touch_target"
-                                android:text="@string/container_updates_check_now" />
+                                android:text="@string/container_updates_check_now" 
+                                android:tooltipText="@string/container_updates_check_now_desc"/>
 
                         </LinearLayout>
 
@@ -143,7 +145,7 @@
 
             </LinearLayout>
 
-        </androidx.core.widget.NestedScrollView>
+        </io.github.tabssh.ui.views.ContentWidthNestedScrollView>
 
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 

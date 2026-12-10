@@ -51,7 +51,7 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         Logger.d("Widget", "onDeleted called for ${appWidgetIds.size} widgets")
         
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, PREFS_NAME)
         prefs.edit().apply {
             appWidgetIds.forEach { widgetId ->
                 remove("connection_id_$widgetId")
@@ -74,7 +74,7 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
             appWidgetManager: AppWidgetManager,
             widgetId: Int
         ) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, PREFS_NAME)
             val connectionId = prefs.getString("connection_id_$widgetId", null)
             
             val widgetInfo = appWidgetManager.getAppWidgetInfo(widgetId) ?: return
@@ -202,7 +202,7 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
         }
 
         fun saveConnectionPref(context: Context, widgetId: Int, connectionId: String) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, PREFS_NAME)
             prefs.edit().putString("connection_id_$widgetId", connectionId).apply()
         }
 

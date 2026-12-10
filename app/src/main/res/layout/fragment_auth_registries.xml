@@ -44,11 +44,15 @@
                     android:layout_width="@dimen/min_touch_target"
                     android:layout_height="@dimen/min_touch_target"
                     android:contentDescription="@string/container_registry_add"
-                    app:icon="@drawable/ic_add" />
+                    app:icon="@drawable/ic_add" 
+                    android:tooltipText="@string/container_registry_add"/>
 
             </LinearLayout>
 
-            <androidx.recyclerview.widget.RecyclerView
+            <io.github.tabssh.ui.views.ContentWidthRecyclerView
+            app:contentWidth="@dimen/content_lg"
+            app:columnsRes="@integer/list_columns"
+            
                 android:id="@+id/list_registries"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"

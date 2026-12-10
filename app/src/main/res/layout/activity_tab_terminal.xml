@@ -90,7 +90,8 @@
             app:backgroundTint="?attr/colorSecondaryContainer"
             app:tint="?attr/colorOnSecondaryContainer"
             app:elevation="@dimen/space_6dp"
-            android:visibility="gone" />
+            android:visibility="gone" 
+            android:tooltipText="@string/tab_terminal_menu_button_open_description"/>
 
         <!-- Multiplexer Status Indicator -->
         <com.google.android.material.chip.Chip

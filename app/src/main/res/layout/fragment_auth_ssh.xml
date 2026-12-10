@@ -5,7 +5,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <androidx.core.widget.NestedScrollView
+    <io.github.tabssh.ui.views.ContentWidthNestedScrollView
+    app:contentWidth="@dimen/content_lg"
         android:id="@+id/scroll_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -34,11 +35,14 @@
                     android:layout_width="@dimen/min_touch_target"
                     android:layout_height="@dimen/min_touch_target"
                     android:contentDescription="@string/identity_add_content_description"
-                    app:icon="@drawable/ic_add" />
+                    app:icon="@drawable/ic_add" 
+                    android:tooltipText="@string/identity_add_content_description"/>
 
             </LinearLayout>
 
-            <androidx.recyclerview.widget.RecyclerView
+            <io.github.tabssh.ui.views.ContentWidthRecyclerView
+            app:columnsRes="@integer/list_columns"
+            
                 android:id="@+id/recycler_identities"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -74,6 +78,6 @@
 
         </LinearLayout>
 
-    </androidx.core.widget.NestedScrollView>
+    </io.github.tabssh.ui.views.ContentWidthNestedScrollView>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

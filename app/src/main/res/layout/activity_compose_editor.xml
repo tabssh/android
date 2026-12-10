@@ -26,21 +26,15 @@
             android:orientation="vertical"
             android:padding="@dimen/space_lg">
 
-            <!-- Stack Name -->
-            <com.google.android.material.textfield.TextInputLayout
+            <io.github.tabssh.ui.views.ColumnsLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="@string/container_stack_name_hint"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                app:columnsRes="@integer/form_columns">
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/edit_name"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="text"
-                    android:maxLines="1" />
-
-            </com.google.android.material.textfield.TextInputLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
             <!-- Paste-First Helper -->
             <TextView
@@ -80,6 +74,24 @@
 
             </com.google.android.material.textfield.TextInputLayout>
 
+            </LinearLayout>
+
+            <!-- Stack Name -->
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/container_stack_name_hint"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/edit_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="text"
+                    android:maxLines="1" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
             <!-- Optional .env (hidden for external-file edits; no known env sibling path) -->
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/layout_env"
@@ -110,6 +122,7 @@
                 android:layout_marginTop="@dimen/space_sm"
                 android:visibility="gone" />
 
+            </io.github.tabssh.ui.views.ColumnsLayout>
         </LinearLayout>
 
     </io.github.tabssh.ui.views.ContentWidthScrollView>

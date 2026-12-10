@@ -10,7 +10,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
-    <LinearLayout
+    <io.github.tabssh.ui.views.ContentWidthLinearLayout
+        app:contentWidth="@dimen/content_lg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
@@ -69,8 +70,9 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <androidx.recyclerview.widget.RecyclerView
+            <io.github.tabssh.ui.views.ContentWidthRecyclerView
                 android:id="@+id/recycler_view"
+                app:columnsRes="@integer/list_columns"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:padding="@dimen/space_sm" />
@@ -97,6 +99,6 @@
 
         </FrameLayout>
 
-    </LinearLayout>
+    </io.github.tabssh.ui.views.ContentWidthLinearLayout>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

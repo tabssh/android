@@ -130,7 +130,7 @@
                 android:layout_weight="1"
                 android:text="@string/libvirt_reset_button"
                 android:layout_marginEnd="@dimen/space_xs"
-                style="@style/Widget.Material3.Button.TonalButton" />
+                style="@style/Widget.TabSSH.Button.Danger" />
 
             <Button
                 android:id="@+id/softreset_button"
@@ -138,7 +138,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/hypervisor_vm_action_reboot"
-                style="@style/Widget.Material3.Button.TonalButton" />
+                style="@style/Widget.TabSSH.Button.Danger" />
 
         </LinearLayout>
 

@@ -81,6 +81,7 @@
                 android:orientation="horizontal">
 
                 <RadioButton
+                android:minHeight="@dimen/min_touch_target"
                     android:id="@+id/radio_mode_saved"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -89,6 +90,7 @@
                     android:text="@string/container_host_mode_saved" />
 
                 <RadioButton
+                android:minHeight="@dimen/min_touch_target"
                     android:id="@+id/radio_mode_custom"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -187,8 +189,9 @@
                         android:id="@+id/edit_custom_username"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:maxLines="1" />
+                        android:inputType="text|textNoSuggestions"
+                        android:maxLines="1" 
+                        android:autofillHints="username"/>
 
                 </com.google.android.material.textfield.TextInputLayout>
 
@@ -224,7 +227,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:inputType="textPassword"
-                        android:maxLines="1" />
+                        android:maxLines="1" 
+                        android:autofillHints="password"/>
 
                 </com.google.android.material.textfield.TextInputLayout>
 

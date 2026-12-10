@@ -104,7 +104,8 @@
                             android:src="@drawable/ic_arrow_up"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             app:tint="?attr/colorOnSurfaceVariant"
-                            android:contentDescription="@string/sftp_browser_go_up_description" />
+                            android:contentDescription="@string/sftp_browser_go_up_description" 
+                            android:tooltipText="@string/sftp_browser_go_up_description"/>
 
                         <include
                             android:id="@+id/include_local_breadcrumb"
@@ -197,7 +198,8 @@
                             android:src="@drawable/ic_arrow_up"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             app:tint="?attr/colorOnSurfaceVariant"
-                            android:contentDescription="@string/sftp_browser_go_up_description" />
+                            android:contentDescription="@string/sftp_browser_go_up_description" 
+                            android:tooltipText="@string/sftp_browser_go_up_description"/>
 
                         <include
                             android:id="@+id/include_remote_breadcrumb"

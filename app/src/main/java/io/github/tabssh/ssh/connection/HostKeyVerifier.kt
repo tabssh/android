@@ -49,8 +49,7 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
 
     /** The "Strict Host Key Checking" setting (default on): off stops prompting for never-seen hosts. */
     private fun isStrictHostKeyChecking(): Boolean = try {
-        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
-            .getBoolean("strict_host_key_checking", true)
+        io.github.tabssh.storage.preferences.PreferenceManager.of(context).isStrictHostKeyChecking()
     } catch (e: Exception) {
         true
     }

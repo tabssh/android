@@ -49,7 +49,8 @@
             android:layout_height="@dimen/min_touch_target"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_delete"
-            android:contentDescription="@string/delete" />
+            android:contentDescription="@string/delete" 
+            android:tooltipText="@string/delete"/>
 
     </LinearLayout>
 

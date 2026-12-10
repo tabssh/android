@@ -57,7 +57,9 @@
                 android:background="?attr/colorSurface"
                 android:visibility="gone">
 
-                <androidx.recyclerview.widget.RecyclerView
+                <io.github.tabssh.ui.views.ContentWidthRecyclerView
+            app:contentWidth="@dimen/content_lg"
+            
                     android:id="@+id/recycler_search_results"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"

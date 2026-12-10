@@ -24,6 +24,11 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:padding="@dimen/container_padding">
+            <io.github.tabssh.ui.views.ColumnsLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:columnsRes="@integer/form_columns">
+
 
             <!-- General -->
             <com.google.android.material.card.MaterialCardView
@@ -223,7 +228,7 @@
                                     android:id="@+id/edit_ssh_username"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:inputType="textPersonName"
+                                    android:inputType="text|textNoSuggestions"
                                     android:imeOptions="actionNext"
                                     android:autofillHints="username" />
 
@@ -393,6 +398,8 @@
             </com.google.android.material.card.MaterialCardView>
 
             <!-- Actions -->
+            </io.github.tabssh.ui.views.ColumnsLayout>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

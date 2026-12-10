@@ -13,7 +13,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
-    <androidx.core.widget.NestedScrollView
+    <io.github.tabssh.ui.views.ContentWidthNestedScrollView
+        app:contentWidth="@dimen/content_lg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
@@ -118,7 +119,8 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <androidx.recyclerview.widget.RecyclerView
+            <io.github.tabssh.ui.views.ContentWidthRecyclerView
+                app:columnsRes="@integer/list_columns"
                 android:id="@+id/recycler_routes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -211,7 +213,8 @@
                 android:textSize="@dimen/text_size_body"
                 android:textColor="?attr/colorOnSurfaceVariant" />
 
-            <androidx.recyclerview.widget.RecyclerView
+            <io.github.tabssh.ui.views.ContentWidthRecyclerView
+                app:columnsRes="@integer/list_columns"
                 android:id="@+id/recycler_forwards"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -259,6 +262,6 @@
 
         </LinearLayout>
 
-    </androidx.core.widget.NestedScrollView>
+    </io.github.tabssh.ui.views.ContentWidthNestedScrollView>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

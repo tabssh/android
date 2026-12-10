@@ -88,7 +88,8 @@
             android:contentDescription="@string/route_more_actions"
             app:icon="@drawable/ic_more_vert"
             app:iconGravity="textStart"
-            app:iconPadding="@dimen/space_none" />
+            app:iconPadding="@dimen/space_none" 
+            android:tooltipText="@string/route_more_actions"/>
 
     </LinearLayout>
 

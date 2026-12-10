@@ -1197,7 +1197,7 @@ class SSHConnection(
             Logger.w("SSHConnection", "executePortKnockIfEnabled: applicationContext is not TabSSHApplication, skipping")
             return
         }
-        val globalDefault = app.preferencesManager.getBoolean("port_knock_enabled_default", false)
+        val globalDefault = app.preferencesManager.isPortKnockEnabledDefault()
         
         // Check per-connection override (null = use global default)
         val knockEnabled = profile.portKnockEnabled ?: globalDefault

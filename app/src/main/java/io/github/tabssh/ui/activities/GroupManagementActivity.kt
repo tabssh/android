@@ -349,7 +349,7 @@ class GroupManagementActivity : TabSSHActivity() {
                         app.database.connectionGroupDao().updateGroupSortOrder(group.id, index)
                     }
                 }
-                getSharedPreferences("TabSSH", MODE_PRIVATE).edit()
+                io.github.tabssh.storage.preferences.NamedPreferences.open(this@GroupManagementActivity, "TabSSH").edit()
                     .putString("groups_sort", "CUSTOM")
                     .apply()
                 Logger.d("GroupManagementActivity", "Updated sort orders")

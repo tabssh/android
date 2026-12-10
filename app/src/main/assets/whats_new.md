@@ -12,7 +12,9 @@
 - Container update checks are much faster: each host is read with a couple of batched commands, and each image is looked up once, in parallel, instead of per container.
 - Container update checks now show progress per host with the time elapsed, have a Cancel button while running, and stop a stuck host after 8 minutes instead of running on.
 - Duplicate starter snippets (Listening ports, DNS lookup, Public IP and others) are merged into one.
-- German, Spanish and French are now fully translated; about 3,550 strings in each were still English.
+- German, Spanish and French are now fully translated; about 3,550 strings in each were still English, and VM power messages no longer mix in English verbs.
+- Every screen now fits the window: lists and forms are centered with a sensible width, long forms use two columns on tablets, and the compose and run editors show the editor next to its options.
+- Password, username, search and port fields now use the right keyboard and autofill; delete and reset buttons are red; icon buttons show a tooltip.
 
 - The three Monitoring threshold sliders (CPU, memory, disk) now show their value.
 - Container Updates has an Update all button next to Check all now. It updates every listed container in turn, shows live output (host, the exact command selected—composemgr when installed, otherwise docker compose or docker-compose—steps, pull output, and a result per container) with a progress bar, updates a compose project once instead of once per container, and ends with how many updated and how many failed. An update that exits 0 is done and leaves the list straight away.

@@ -93,16 +93,14 @@ class MainActivity : TabSSHActivity() {
         // `general_startup_behavior` pref → land on a specific tab on cold
         // start. "last_tab" is treated like "connections" until we add
         // persistent last-tab tracking; logging both for now.
-        val prefs = androidx.preference.PreferenceManager
-            .getDefaultSharedPreferences(this)
-        val startup = prefs.getString("general_startup_behavior", "connections")
+        val startup = app.preferencesManager.getStartupBehavior()
         // Explicit start_tab extra overrides the pref — used when another
         // activity (e.g. the command palette) navigates here to a specific tab.
         val explicitTab = intent.getIntExtra("start_tab", -1).takeIf { it in 0..4 }
         val initialTabIndex = explicitTab ?: when (startup) {
             // Frequent tab in MainPagerAdapter
             "frequent"    -> MainTab.FREQUENT
-            "last_tab"    -> prefs.getInt("ui_last_main_tab_index", MainTab.HOSTS).coerceIn(0, 4)
+            "last_tab"    -> app.preferencesManager.getLastMainTab(MainTab.HOSTS).coerceIn(0, 4)
             // Connections tab (default)
             else          -> MainTab.HOSTS
         }
@@ -111,7 +109,7 @@ class MainActivity : TabSSHActivity() {
         // AuthFragment's own persisted sub-tab index before the pager moves,
         // so AuthFragment.onViewCreated picks it up via the normal read path.
         intent.getIntExtra("start_sub_tab", -1).takeIf { it >= 0 }?.let { subTab ->
-            prefs.edit().putInt(io.github.tabssh.ui.fragments.AuthFragment.PREF_LAST_SUB_TAB, subTab).apply()
+            app.preferencesManager.setLastAuthSubTab(subTab)
         }
         viewPager.setCurrentItem(initialTabIndex, /* smoothScroll = */ false)
         Logger.d("MainActivity", "Startup behavior: $startup → tab $initialTabIndex")
@@ -120,7 +118,7 @@ class MainActivity : TabSSHActivity() {
         // something to read on next launch.
         viewPager.registerOnPageChangeCallback(object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
-                prefs.edit().putInt("ui_last_main_tab_index", position).apply()
+                app.preferencesManager.setLastMainTab(position)
             }
         })
 
@@ -135,7 +133,7 @@ class MainActivity : TabSSHActivity() {
         // runs first.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                val confirmExit = app.preferencesManager.getBoolean("confirm_exit", false)
+                val confirmExit = app.preferencesManager.isConfirmExit()
                 if (confirmExit) {
                     MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle(R.string.app_name)
@@ -171,7 +169,7 @@ class MainActivity : TabSSHActivity() {
      * the error without needing ADB or a log viewer.
      */
     private fun checkStartupErrors() {
-        val prefs = getSharedPreferences(io.github.tabssh.TabSSHApplication.STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, io.github.tabssh.TabSSHApplication.STARTUP_PREFS)
         val error = prefs.getString(io.github.tabssh.TabSSHApplication.KEY_STARTUP_ERROR, null)
         if (!error.isNullOrBlank()) {
             MaterialAlertDialogBuilder(this)
@@ -318,8 +316,7 @@ class MainActivity : TabSSHActivity() {
         setIntent(intent)
         val tab = intent.getIntExtra("start_tab", -1).takeIf { it in 0..4 }
         intent.getIntExtra("start_sub_tab", -1).takeIf { it >= 0 }?.let { subTab ->
-            androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
-                .edit().putInt(io.github.tabssh.ui.fragments.AuthFragment.PREF_LAST_SUB_TAB, subTab).apply()
+            app.preferencesManager.setLastAuthSubTab(subTab)
         }
         if (tab != null) viewPager.setCurrentItem(tab, /* smoothScroll = */ true)
         handleNavAction(intent)

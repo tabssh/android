@@ -106,9 +106,7 @@ object ClipboardHelper {
     }
 
     private fun scheduleClearIfRequested(context: Context, sensitiveLabel: String) {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-        val timeoutSec = prefs.getString("security_clear_clipboard_timeout", "0")
-            ?.toIntOrNull() ?: 0
+        val timeoutSec = io.github.tabssh.storage.preferences.PreferenceManager.of(context).getClearClipboardTimeout()
         if (timeoutSec <= 0) return
 
         // Cancel any previously-scheduled clear; newest sensitive copy wins.

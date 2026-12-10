@@ -106,6 +106,7 @@
         android:layout_gravity="bottom|end"
         android:layout_margin="@dimen/space_lg"
         android:contentDescription="@string/snippet_mgr_fab_content_description"
-        app:srcCompat="@drawable/ic_add" />
+        app:srcCompat="@drawable/ic_add" 
+        android:tooltipText="@string/snippet_mgr_fab_content_description"/>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

@@ -173,9 +173,7 @@ class HostAvailabilityWorker(
         // No PreferenceManager method exists for this key yet — it has no backing
         // XML preference, so it is read raw via the framework's SharedPreferences
         // helper until a real UI toggle is added.)
-        val globalNotificationsEnabled = androidx.preference.PreferenceManager
-            .getDefaultSharedPreferences(appContext)
-            .getBoolean("monitoring_notifications_enabled", true)
+        val globalNotificationsEnabled = io.github.tabssh.storage.preferences.PreferenceManager.of(appContext).isMonitoringNotificationsEnabled()
 
         // Dismiss any stale "monitoring suspended — no network" notification from
         // a previous run that detected an outage. We're past the internet gate,

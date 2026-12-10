@@ -141,7 +141,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/libvirt_reset_button"
-                style="@style/Widget.Material3.Button.TonalButton" />
+                style="@style/Widget.TabSSH.Button.Danger" />
 
             <Button
                 android:id="@+id/snapshots_button"

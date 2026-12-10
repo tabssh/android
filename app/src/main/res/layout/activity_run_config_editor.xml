@@ -26,21 +26,10 @@
             android:orientation="vertical"
             android:padding="@dimen/space_lg">
 
-            <!-- Config Name -->
-            <com.google.android.material.textfield.TextInputLayout
+            <io.github.tabssh.ui.views.ColumnsLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="@string/container_run_name_hint"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/edit_name"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="text"
-                    android:maxLines="1" />
-
-            </com.google.android.material.textfield.TextInputLayout>
+                app:columnsRes="@integer/form_columns">
 
             <!-- Structured Form -->
             <LinearLayout
@@ -198,14 +187,6 @@
 
             </LinearLayout>
 
-            <!-- Advanced Raw Toggle -->
-            <com.google.android.material.switchmaterial.SwitchMaterial
-                android:id="@+id/switch_advanced"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_md"
-                android:text="@string/container_run_advanced" />
-
             <!-- Raw run.yml -->
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/layout_raw"
@@ -228,6 +209,30 @@
 
             </com.google.android.material.textfield.TextInputLayout>
 
+            <!-- Config Name -->
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/container_run_name_hint"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/edit_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="text"
+                    android:maxLines="1" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <!-- Advanced Raw Toggle -->
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_advanced"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_md"
+                android:text="@string/container_run_advanced" />
+
             <!-- Run -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/button_run"
@@ -247,6 +252,7 @@
                 android:layout_marginTop="@dimen/space_sm"
                 android:visibility="gone" />
 
+            </io.github.tabssh.ui.views.ColumnsLayout>
         </LinearLayout>
 
     </io.github.tabssh.ui.views.ContentWidthScrollView>

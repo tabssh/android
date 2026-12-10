@@ -52,6 +52,11 @@ class PreferenceManager(private val context: Context) {
     }
 
     companion object {
+        /** The app-wide instance when the context belongs to the app, so hot paths do not rebuild the wrapper. */
+        fun of(context: Context): PreferenceManager =
+            (context.applicationContext as? io.github.tabssh.TabSSHApplication)?.preferencesManager
+                ?: PreferenceManager(context.applicationContext ?: context)
+
         // Keystore alias + retired plaintext pref key for the Pastebin API key
         private const val ALIAS_PASTEBIN_API_KEY = "pastebin_api_key"
         const val KEY_PASTE_FALLBACK_URL = "paste_fallback_url"
@@ -539,13 +544,14 @@ class PreferenceManager(private val context: Context) {
     
     // Multiplexer prefix preferences (per-type)
     fun getMultiplexerPrefix(type: String): String {
-        return when (type) {
-            "tmux" -> getString(KEY_MULTIPLEXER_PREFIX_TMUX, DEFAULT_PREFIX_TMUX)
-            "screen" -> getString(KEY_MULTIPLEXER_PREFIX_SCREEN, DEFAULT_PREFIX_SCREEN)
-            "zellij" -> getString(KEY_MULTIPLEXER_PREFIX_ZELLIJ, DEFAULT_PREFIX_ZELLIJ)
-            "herdr" -> getString(KEY_MULTIPLEXER_PREFIX_HERDR, DEFAULT_PREFIX_HERDR)
-            else -> DEFAULT_PREFIX_TMUX
+        val (key, default) = when (type) {
+            "screen" -> KEY_MULTIPLEXER_PREFIX_SCREEN to DEFAULT_PREFIX_SCREEN
+            "zellij" -> KEY_MULTIPLEXER_PREFIX_ZELLIJ to DEFAULT_PREFIX_ZELLIJ
+            "herdr" -> KEY_MULTIPLEXER_PREFIX_HERDR to DEFAULT_PREFIX_HERDR
+            else -> KEY_MULTIPLEXER_PREFIX_TMUX to DEFAULT_PREFIX_TMUX
         }
+        // A blank custom prefix means "use the default"
+        return getString(key, default).trim().ifEmpty { default }
     }
 
     fun setMultiplexerPrefix(type: String, prefix: String) {
@@ -975,4 +981,68 @@ class PreferenceManager(private val context: Context) {
     // SeekBarPreference — Int-backed natively, no String round-trip needed.
     fun getHostLogMaxSizeMb(): Int = getInt(KEY_HOST_LOG_MAX_SIZE_MB, 1)
     fun setHostLogMaxSizeMb(sizeMb: Int) = setInt(KEY_HOST_LOG_MAX_SIZE_MB, sizeMb)
+
+    // --- Keys the settings screens own, read elsewhere in the app (one default each, listed in IDEA.md) ---
+
+    fun getAsciinemaServerUrl(): String = getString("asciinema_server_url", "https://asciinema.org")
+    fun isAutoRecordSessions(): Boolean = getBoolean("auto_record_sessions", false)
+    fun isConfirmExit(): Boolean = getBoolean("confirm_exit", false)
+    fun isDetectUrls(): Boolean = getBoolean("detect_urls", true)
+    fun getGestureMultiplexerType(): String = getString("gesture_multiplexer_type", "tmux")
+    fun getTmuxPrefix(): String = getMultiplexerPrefix("tmux")
+    fun getScreenPrefix(): String = getMultiplexerPrefix("screen")
+    fun getZellijPrefix(): String = getMultiplexerPrefix("zellij")
+    fun getHerdrPrefix(): String = getMultiplexerPrefix("herdr")
+    fun isPortKnockEnabledDefault(): Boolean = getBoolean("port_knock_enabled_default", false)
+    fun isSecurityLockEnabled(): Boolean = getBoolean("security_lock_enabled", false)
+    fun getSecurityLockTimeoutSec(): Int = getStringAsInt("security_lock_timeout", 300)
+    fun isShowBottomNav(): Boolean = getBoolean("show_bottom_nav", false)
+    fun isShowPerformanceOverlay(): Boolean = getBoolean("show_performance_overlay", false)
+    fun isSwipeBetweenTabs(): Boolean = getBoolean("swipe_between_tabs", true)
+    fun getTabSwipeEdgeDp(): Int = getStringAsInt("tab_swipe_edge_dp", 96)
+    // Older builds stored a boolean (volume_keys_font_size); the first read after the upgrade turns it into the new choice.
+    fun getVolumeKeysAction(): String {
+        val current = getString("volume_keys_action", "")
+        if (current.isNotEmpty()) return current
+        val migrated = if (getBoolean("volume_keys_font_size", true)) "font_size" else "off"
+        if (preferences.contains("volume_keys_font_size")) setString("volume_keys_action", migrated)
+        return migrated
+    }
+    fun setVolumeKeysAction(action: String) = setString("volume_keys_action", action)
+    fun getVideoRecordingQuality(): String = getString("video_recording_quality", "medium")
+    fun isVideoRecordingIncludeCastByDefault(): Boolean = getBoolean("video_recording_include_cast_by_default", false)
+    fun getFontSizeSp(): Int = getFontSize().toInt()
+    fun getLineSpacingPercent(): Int = (getLineSpacing() * 100).toInt()
+    fun isMonitoringNotificationsEnabled(): Boolean = getBoolean("monitoring_notifications_enabled", true)
+
+    // Paste service picker and the per-service server URLs
+    fun getPasteAutoUrl(): String = getString("paste_auto_url", "https://pste.us")
+    fun getPasteCairnbinUrl(): String = getString("paste_cairnbin_url", "https://cb.pste.us")
+    fun getPasteDpasteUrl(): String = getString("paste_dpaste_url", "https://dpaste.org")
+    fun getPasteHastebinUrl(): String = getString("paste_hastebin_url", "https://hb.pste.us")
+    fun getPasteNullpointerUrl(): String = getString("paste_nullpointer_url", "https://0x0.pste.us")
+    fun getPasteTermbinUrl(): String = getString("paste_termbin_url", "termbin.com:9999")
+
+    // --- App lock (PIN) ---
+
+    fun isAppLockEnabled(): Boolean = getBoolean("app_lock_enabled", false)
+    fun setAppLockEnabled(enabled: Boolean) = setBoolean("app_lock_enabled", enabled)
+    fun getAppLockPinHash(): String = getString("app_lock_pin_hash", "")
+    fun setAppLockPinHash(hash: String) = setString("app_lock_pin_hash", hash)
+    fun clearAppLockPinHash() = remove("app_lock_pin_hash")
+
+    // --- Runtime state: the last choice the user made on a screen (never synced) ---
+
+    fun getLastMainTab(default: Int): Int = getInt("ui_last_main_tab_index", default)
+    fun setLastMainTab(index: Int) = setInt("ui_last_main_tab_index", index)
+    fun getLastHostsSubTab(): String? = preferences.getString("ui_last_hosts_sub_tab_key", null)
+    fun setLastHostsSubTab(key: String) = setString("ui_last_hosts_sub_tab_key", key)
+    fun getLastInfraSubTab(): Int = getInt("ui_last_infra_sub_tab_index", 0)
+    fun setLastInfraSubTab(index: Int) = setInt("ui_last_infra_sub_tab_index", index)
+    fun getLastAuthSubTab(): Int = getInt("ui_last_auth_sub_tab_index", 0)
+    fun setLastAuthSubTab(index: Int) = setInt("ui_last_auth_sub_tab_index", index)
+    fun getLastPerformanceConnectionId(): String? = preferences.getString("perf_last_connection_id", null)
+    fun setLastPerformanceConnectionId(id: String?) = if (id == null) remove("perf_last_connection_id") else setString("perf_last_connection_id", id)
+    fun getLastBackgroundedAt(): Long = getLong("ui_last_backgrounded_at", 0L)
+    fun setLastBackgroundedAt(millis: Long) = preferences.edit().putLong("ui_last_backgrounded_at", millis).apply()
 }

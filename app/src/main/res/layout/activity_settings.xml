@@ -11,8 +11,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
-    <FrameLayout
+    <io.github.tabssh.ui.views.ContentWidthFrameLayout
         android:id="@+id/settings_container"
+        app:contentWidth="@dimen/content_md"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:layout_behavior="@string/appbar_scrolling_view_behavior" />

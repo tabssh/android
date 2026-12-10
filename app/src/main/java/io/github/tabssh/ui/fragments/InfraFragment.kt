@@ -62,13 +62,13 @@ class InfraFragment : Fragment() {
         // correctly once sub-tab position is preserved here. No app code path
         // clears the back stack into a detail Activity, so no extra
         // persistence is needed for that case.
-        val prefs = PreferenceManager.getDefaultSharedPreferences(requireContext())
-        val savedSubTab = prefs.getInt(PREF_LAST_SUB_TAB, 0)
+        val prefs = io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
+        val savedSubTab = prefs.getLastInfraSubTab()
         viewPager.setCurrentItem(savedSubTab, false)
         viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 super.onPageSelected(position)
-                prefs.edit().putInt(PREF_LAST_SUB_TAB, position).apply()
+                prefs.setLastInfraSubTab(position)
             }
         })
     }
@@ -85,7 +85,6 @@ class InfraFragment : Fragment() {
     }
 
     companion object {
-        private const val PREF_LAST_SUB_TAB = "ui_last_infra_sub_tab_index"
         fun newInstance() = InfraFragment()
     }
 }

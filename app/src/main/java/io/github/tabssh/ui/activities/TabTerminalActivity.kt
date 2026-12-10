@@ -740,7 +740,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // keyboard felt redundant — same actions are reachable from the
         // terminal long-press menu. Users who liked it can re-enable it in
         // Settings → Terminal → Custom Keyboard → Show bottom nav bar.
-        val persistent = app.preferencesManager.getBoolean("show_bottom_nav", false)
+        val persistent = app.preferencesManager.isShowBottomNav()
         binding.bottomActionBar.visibility = if (persistent) View.VISIBLE else View.GONE
 
         binding.btnKeyboard.setOnClickListener {
@@ -1450,7 +1450,7 @@ class TabTerminalActivity : TabSSHActivity() {
 
     private fun setupTerminalView() {
         // Check if swipe is enabled
-        swipeEnabled = app.preferencesManager.getBoolean("swipe_between_tabs", true)
+        swipeEnabled = app.preferencesManager.isSwipeBetweenTabs()
 
         // Edge-zone width for tab swiping. 0 dp = swipe from anywhere on the
         // page (legacy). A positive value restricts the swipe start to a strip
@@ -1461,7 +1461,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // rejected mid-screen swipe attempt now also surfaces haptic + visual
         // feedback (see showSwipeEdgeRejectionFeedback()) so the gate reads
         // as "by design" rather than "broken".
-        val edgeDp = app.preferencesManager.getStringAsInt("tab_swipe_edge_dp", 96)
+        val edgeDp = app.preferencesManager.getTabSwipeEdgeDp()
         tabSwipeEdgePx = if (edgeDp <= 0) 0 else (edgeDp * resources.displayMetrics.density).toInt()
 
         if (swipeEnabled) {
@@ -1481,11 +1481,11 @@ class TabTerminalActivity : TabSSHActivity() {
             // Set up terminal view
             binding.terminalView.apply {
                 // Load font from preferences
-                val fontValue = app.preferencesManager.getString("terminal_font", "hack_nerd")
+                val fontValue = app.preferencesManager.getFontFamily()
                 setFont(fontValue)
 
                 // Load font size from preferences
-                val fontSize = app.preferencesManager.getInt("terminal_font_size", 14)
+                val fontSize = app.preferencesManager.getFontSizeSp()
                 setFontSize(fontSize)
 
                 reverseScrollDirection = app.preferencesManager.isReverseScrollDirection()
@@ -1495,7 +1495,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 // context menu is ALWAYS available so users have a discoverable
                 // way to copy/paste/select/send-text/change-font-size, matching
                 // JuiceSSH's terminal long-press menu.
-                val urlDetectionEnabled = app.preferencesManager.getBoolean("detect_urls", true)
+                val urlDetectionEnabled = app.preferencesManager.isDetectUrls()
                 if (urlDetectionEnabled) {
                     onUrlDetected = { url ->
                         showUrlDialog(url)
@@ -1560,9 +1560,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // foreground/background pair is swapped. Cheap, predictable,
         // honest implementation that doesn't pretend to do AAA contrast
         // tuning.
-        val prefs = PreferenceManager
-            .getDefaultSharedPreferences(this)
-        if (prefs.getBoolean("accessibility_high_contrast", false)) {
+        if (app.preferencesManager.isHighContrastMode()) {
             theme = theme.copy(
                 background = 0xFF000000.toInt(),
                 foreground = 0xFFFFFFFF.toInt(),
@@ -1571,7 +1569,7 @@ class TabTerminalActivity : TabSSHActivity() {
         }
 
         Logger.d("TabTerminalActivity", "Applying theme: ${theme.name}" +
-            if (prefs.getBoolean("accessibility_high_contrast", false)) " (high contrast)" else "")
+            if (app.preferencesManager.isHighContrastMode()) " (high contrast)" else "")
 
         binding.terminalView.applyTheme(theme)
         pagerAdapter?.setTheme(theme)
@@ -2324,7 +2322,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // Fullscreen mode: hide system bars while a tab is active. Uses
         // WindowInsetsController on API 30+, falls back to flag-based on
         // older versions. Android 16 (API 36) requires the modern API.
-        if (prefs.getBoolean("ui_fullscreen_mode", false)) {
+        if (prefs.isFullscreenMode()) {
             try {
                 val controller = WindowCompat
                     .getInsetsController(window, window.decorView)
@@ -2354,7 +2352,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // Line-spacing and scroll-direction — push to all bound terminal views
         // so every tab gets the current setting, not just the one visible at
         // the moment this method runs.
-        val spacing = prefs.getStringAsInt("terminal_line_spacing", 120)
+        val spacing = prefs.getLineSpacingPercent()
         val reversed = prefs.isReverseScrollDirection()
         val wheelLines = prefs.getWheelLinesPerNotch()
         try {
@@ -2378,7 +2376,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // processor — no traffic to the remote. OFF gives vt100 semantics:
         // cursor sits at the right edge for over-long lines (same as
         // `setterm -linewrap off` on Linux).
-        val wrap = prefs.getBoolean("terminal_word_wrap", true)
+        val wrap = prefs.isWordWrap()
         val seq = if (wrap) "\u001B[?7h".toByteArray() else "\u001B[?7l".toByteArray()
         try {
             tabManager.getAllTabs().forEach { it.termuxBridge.injectLocally(seq) }
@@ -2391,7 +2389,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // from Material's 48dp to 64dp. Walks the view hierarchy once;
         // matters mainly for buttons/icons in the bottom toolbar and the
         // floating menu FAB.
-        if (prefs.getBoolean("accessibility_large_touch_targets", false)) {
+        if (prefs.isLargeTouchTargets()) {
             val targetPx = resources.getDimensionPixelSize(R.dimen.accessibility_touch_target_boost)
             applyLargeTouchTargets(binding.root, targetPx)
         }
@@ -2414,7 +2412,7 @@ class TabTerminalActivity : TabSSHActivity() {
 
     private fun setupPerformanceOverlay() {
         // Check if performance overlay is enabled in settings
-        val showOverlay = app.preferencesManager.getBoolean("show_performance_overlay", false)
+        val showOverlay = app.preferencesManager.isShowPerformanceOverlay()
         
         if (showOverlay) {
             // Create overlay view
@@ -2753,7 +2751,7 @@ class TabTerminalActivity : TabSSHActivity() {
                     Logger.d("TabTerminalActivity", "Tab created successfully: ${tab.tabId}")
 
                     // Auto-start recording if enabled
-                    if (app.preferencesManager.getBoolean("auto_record_sessions", false)) {
+                    if (app.preferencesManager.isAutoRecordSessions()) {
                         Logger.d("TabTerminalActivity", "Starting session recording")
                         tab.sessionRecorder = SessionRecorder(
                             this,
@@ -3092,11 +3090,11 @@ class TabTerminalActivity : TabSSHActivity() {
         val allTabs = tabManager.getAllTabsSealed()
 
         // Get font preferences
-        val fontSize = app.preferencesManager.getInt("terminal_font_size", 14)
-        val fontValue = app.preferencesManager.getString("terminal_font", "hack_nerd")
+        val fontSize = app.preferencesManager.getFontSizeSp()
+        val fontValue = app.preferencesManager.getFontFamily()
 
         // Create URL detection callback if enabled
-        val urlDetectionCallback = if (app.preferencesManager.getBoolean("detect_urls", true)) {
+        val urlDetectionCallback = if (app.preferencesManager.isDetectUrls()) {
             { url: String -> showUrlDialog(url) }
         } else {
             null
@@ -3115,7 +3113,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 onPaneReconnect = { panesTab, index -> reconnectPaneWindow(panesTab, index) },
                 reverseScrollDirection = app.preferencesManager.isReverseScrollDirection(),
                 wheelLinesPerNotch = app.preferencesManager.getWheelLinesPerNotch(),
-                lineSpacingPercent = app.preferencesManager.getStringAsInt("terminal_line_spacing", 120),
+                lineSpacingPercent = app.preferencesManager.getLineSpacingPercent(),
                 themeResolver = { themeId -> app.themeManager.getThemeById(themeId) }
             )
             // Suppress onPageSelected / onTabSelected while the adapter is
@@ -3183,7 +3181,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 onPaneReconnect = { panesTab, index -> reconnectPaneWindow(panesTab, index) },
                 reverseScrollDirection = app.preferencesManager.isReverseScrollDirection(),
                 wheelLinesPerNotch = app.preferencesManager.getWheelLinesPerNotch(),
-                lineSpacingPercent = app.preferencesManager.getStringAsInt("terminal_line_spacing", 120),
+                lineSpacingPercent = app.preferencesManager.getLineSpacingPercent(),
                 themeResolver = { themeId -> app.themeManager.getThemeById(themeId) }
             )
             viewPager?.adapter = pagerAdapter
@@ -3561,7 +3559,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 // Per-connection font size / theme override win over the
                 // global preference, same as a swipeable (pager) tab.
                 val fontSize = tab.profile.fontSizeOverride
-                    ?: app.preferencesManager.getInt("terminal_font_size", 14)
+                    ?: app.preferencesManager.getFontSizeSp()
                 terminalView?.setFontSize(fontSize)
                 app.themeManager.getThemeById(tab.profile.theme)?.let { theme ->
                     terminalView?.applyTheme(theme)
@@ -5276,8 +5274,7 @@ class TabTerminalActivity : TabSSHActivity() {
             // "Video + Terminal Cast" option — it only sets the chooser's
             // starting selection, never bypasses the chooser itself (plan
             // Step 7). Without it, "Terminal Cast only" is the default.
-            val includeCastByDefault = PreferenceManager.getDefaultSharedPreferences(this)
-                .getBoolean("video_recording_include_cast_by_default", false)
+            val includeCastByDefault = app.preferencesManager.isVideoRecordingIncludeCastByDefault()
             var selected = if (includeCastByDefault) 2 else 0
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.video_recording_choose_format_title)
@@ -5417,19 +5414,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // not been written yet (default returns "font_size" which is also the
         // correct migrated value for "was enabled", so false→"off" is the
         // only meaningful migration).
-        val volumeAction = run {
-            val prefs = app.preferencesManager
-            val current = prefs.getString("volume_keys_action", "")
-            if (current.isEmpty()) {
-                // New key not set yet — check the old boolean pref.
-                val legacyEnabled = prefs.getBoolean("volume_keys_font_size", true)
-                val migrated = if (legacyEnabled) "font_size" else "off"
-                prefs.setString("volume_keys_action", migrated)
-                migrated
-            } else {
-                current
-            }
-        }
+        val volumeAction = app.preferencesManager.getVolumeKeysAction()
         when (volumeAction) {
             "font_size" -> when (keyCode) {
                 KeyEvent.KEYCODE_VOLUME_UP   -> { adjustFontSize(+2, persist = true); return true }
@@ -5947,7 +5932,7 @@ class TabTerminalActivity : TabSSHActivity() {
 
             // Session-only unless asked to persist: a persisted change becomes the
             // Settings baseline, which is also what resetFontSize() returns to.
-            if (persist) app.preferencesManager.setInt("terminal_font_size", newSize)
+            if (persist) app.preferencesManager.setFontSize(newSize.toFloat())
             Toast.makeText(this, getString(R.string.terminal_font_size_fmt, newSize), Toast.LENGTH_SHORT).show()
 
             Logger.d("TabTerminalActivity", "Font size adjusted: $currentSize → $newSize")
@@ -5959,7 +5944,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // Reset to the user's configured baseline (Settings → Terminal →
         // Font Size), NOT a hardcoded default — 14 only applies when the
         // user never touched the slider.
-        val baseline = app.preferencesManager.getInt("terminal_font_size", 14)
+        val baseline = app.preferencesManager.getFontSizeSp()
         view.setFontSize(baseline)
         Toast.makeText(this, getString(R.string.terminal_font_size_default_fmt, baseline), Toast.LENGTH_SHORT).show()
         Logger.d("TabTerminalActivity", "Font size reset to baseline: $baseline")
@@ -6302,7 +6287,7 @@ class TabTerminalActivity : TabSSHActivity() {
             getActiveTerminalView()?.sendText(snippet.command)
             return
         }
-        val recallPrefs = getSharedPreferences("snippet_var_recall", Context.MODE_PRIVATE)
+        val recallPrefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, "snippet_var_recall")
         val inputs = mutableListOf<TextInputEditText>()
 
         val form = DialogFields.form(this)

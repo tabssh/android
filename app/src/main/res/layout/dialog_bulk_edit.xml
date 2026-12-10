@@ -94,7 +94,8 @@
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/edit_username"
                         style="@style/BulkEdit.InputEdit"
-                        android:inputType="text" />
+                        android:inputType="text|textNoSuggestions" 
+                        android:autofillHints="username"/>
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.textfield.TextInputLayout

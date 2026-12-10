@@ -977,7 +977,7 @@ class SSHConnectionService : Service() {
      * next pass rather than being skipped for a day.
      */
     private suspend fun performDatabaseMaintenanceIfDue() {
-        val prefs = getSharedPreferences(MAINTENANCE_PREFS, Context.MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, MAINTENANCE_PREFS)
         val now = System.currentTimeMillis()
         val last = prefs.getLong(KEY_LAST_DB_MAINTENANCE, 0L)
         // A last-run timestamp in the future means the clock moved backwards;

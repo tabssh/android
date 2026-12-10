@@ -56,6 +56,7 @@
         android:src="@drawable/ic_play"
         android:contentDescription="@string/connect_button"
         tools:ignore="UseAppTint"
-        android:tint="?attr/colorPrimary" />
+        android:tint="?attr/colorPrimary" 
+        android:tooltipText="@string/connect_button"/>
 
 </LinearLayout>

@@ -321,13 +321,13 @@ class DomainTrackerActivity : TabSSHActivity() {
     }
 
     private fun saveFilterPreference(option: FilterOption) {
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+        io.github.tabssh.storage.preferences.NamedPreferences.open(this, PREFS_NAME).edit()
             .putString(PREF_FILTER_OPTION, option.name)
             .apply()
     }
 
     private fun loadFilterPreference(): FilterOption {
-        val stored = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(PREF_FILTER_OPTION, null)
+        val stored = io.github.tabssh.storage.preferences.NamedPreferences.open(this, PREFS_NAME).getString(PREF_FILTER_OPTION, null)
             ?: return FilterOption.ALL
         return try {
             FilterOption.valueOf(stored)
@@ -353,13 +353,13 @@ class DomainTrackerActivity : TabSSHActivity() {
     }
 
     private fun saveSortPreference(option: SortOption) {
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+        io.github.tabssh.storage.preferences.NamedPreferences.open(this, PREFS_NAME).edit()
             .putString(PREF_SORT_OPTION, option.name)
             .apply()
     }
 
     private fun loadSortPreference(): SortOption {
-        val stored = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(PREF_SORT_OPTION, null)
+        val stored = io.github.tabssh.storage.preferences.NamedPreferences.open(this, PREFS_NAME).getString(PREF_SORT_OPTION, null)
             ?: return SortOption.NAME_ASC
         return try {
             SortOption.valueOf(stored)

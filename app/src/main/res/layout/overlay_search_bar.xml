@@ -69,7 +69,8 @@
             android:src="@drawable/ic_arrow_up"
             android:contentDescription="@string/search_bar_previous_match_description"
             android:background="?attr/selectableItemBackgroundBorderless"
-            app:tint="?attr/colorOnSurface" />
+            app:tint="?attr/colorOnSurface" 
+            android:tooltipText="@string/search_bar_previous_match_description"/>
 
         <!-- Next match -->
         <ImageButton
@@ -79,7 +80,8 @@
             android:src="@drawable/ic_arrow_down"
             android:contentDescription="@string/search_bar_next_match_description"
             android:background="?attr/selectableItemBackgroundBorderless"
-            app:tint="?attr/colorOnSurface" />
+            app:tint="?attr/colorOnSurface" 
+            android:tooltipText="@string/search_bar_next_match_description"/>
 
         <!-- Case-sensitive toggle — tint changes to colorPrimary when active -->
         <com.google.android.material.button.MaterialButton
@@ -92,7 +94,8 @@
             android:minWidth="0dp"
             android:insetTop="@dimen/space_none"
             android:insetBottom="@dimen/space_none"
-            android:contentDescription="@string/search_bar_case_toggle_description" />
+            android:contentDescription="@string/search_bar_case_toggle_description" 
+            android:tooltipText="@string/search_bar_case_toggle_description"/>
 
         <!-- Close -->
         <ImageButton
@@ -102,7 +105,8 @@
             android:src="@drawable/ic_close"
             android:contentDescription="@string/search_bar_close_description"
             android:background="?attr/selectableItemBackgroundBorderless"
-            app:tint="?attr/colorOnSurface" />
+            app:tint="?attr/colorOnSurface" 
+            android:tooltipText="@string/search_bar_close_description"/>
 
     </LinearLayout>
 

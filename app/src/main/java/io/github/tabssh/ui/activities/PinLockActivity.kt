@@ -58,8 +58,6 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
         const val EXTRA_MODE = "mode"
         const val MODE_SET = "set"
         const val MODE_VERIFY = "verify"
-        const val PREF_PIN_HASH = "app_lock_pin_hash"
-        const val PREF_PIN_ENABLED = "app_lock_enabled"
         // Failed-attempt counter is persisted so a brute-force attacker can't
         // simply rotate the activity (rotate device / kill task) to reset it.
         private const val PREF_PIN_FAIL_COUNT = "app_lock_pin_fail_count"
@@ -238,7 +236,7 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
      * brute-force lockout window is running, so biometrics cannot sidestep it.
      */
     private fun offerBiometricUnlock() {
-        if (!app.preferencesManager.getBoolean("biometric_auth", false)) return
+        if (!app.preferencesManager.isRequireBiometricForSensitive()) return
         if (lockoutRemainingMs() > 0) return
         val canUse = androidx.biometric.BiometricManager.from(this)
             .canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
@@ -341,8 +339,8 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
         status.text = getString(R.string.pin_lock_status_saving)
         lifecycleScope.launch {
             val stored = withContext(Dispatchers.Default) { hashPinV2(pin) }
-            app.preferencesManager.setString(PREF_PIN_HASH, stored)
-            app.preferencesManager.setBoolean(PREF_PIN_ENABLED, true)
+            app.preferencesManager.setAppLockPinHash(stored)
+            app.preferencesManager.setAppLockEnabled(true)
             app.preferencesManager.setInt(PREF_PIN_FAIL_COUNT, 0)
             app.preferencesManager.setString(PREF_PIN_LOCKOUT_UNTIL, "0")
             setBusy(false)
@@ -355,7 +353,7 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
     }
 
     private fun handleVerifySubmit(pin: String) {
-        val expected = app.preferencesManager.getString(PREF_PIN_HASH, "")
+        val expected = app.preferencesManager.getAppLockPinHash()
         if (expected.isBlank()) {
             // App lock is on but no hash is stored — the lock cannot be
             // satisfied by anyone, so it is not a lock. Previously this just
@@ -364,7 +362,7 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
             // silently bypassed. Clear the flag instead: the user is let in
             // (no soft-brick) and Settings now honestly shows the lock off.
             Logger.w(TAG, "Verify mode without a stored hash — disabling app lock")
-            app.preferencesManager.setBoolean(PREF_PIN_ENABLED, false)
+            app.preferencesManager.setAppLockEnabled(false)
             app.preferencesManager.setInt(PREF_PIN_FAIL_COUNT, 0)
             app.markAppUnlocked()
             setResult(Activity.RESULT_OK)
@@ -433,7 +431,7 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
         // Legacy unsalted SHA-256 — verify, then upgrade the stored hash to the
         // salted Argon2id scheme so the weak form is never persisted again.
         if (constantTimeEquals(legacyHashPin(pin), stored)) {
-            app.preferencesManager.setString(PREF_PIN_HASH, hashPinV2(pin))
+            app.preferencesManager.setAppLockPinHash(hashPinV2(pin))
             return true
         }
         return false

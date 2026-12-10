@@ -36,7 +36,8 @@
                 android:layout_height="@dimen/min_touch_target"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_edit"
-                android:contentDescription="@string/edit" />
+                android:contentDescription="@string/edit" 
+                android:tooltipText="@string/edit"/>
 
             <ImageButton
                 android:id="@+id/btn_delete"
@@ -44,7 +45,8 @@
                 android:layout_height="@dimen/min_touch_target"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_delete"
-                android:contentDescription="@string/delete" />
+                android:contentDescription="@string/delete" 
+                android:tooltipText="@string/delete"/>
 
         </LinearLayout>
 

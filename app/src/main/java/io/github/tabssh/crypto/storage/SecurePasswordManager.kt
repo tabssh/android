@@ -61,7 +61,7 @@ class SecurePasswordManager(private val context: Context) {
     }
     
     private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER)
-    private val sharedPrefs = context.getSharedPreferences(SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+    private val sharedPrefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, SHARED_PREFS_NAME)
 
     // Session-only password storage (in memory). ConcurrentHashMap because it is
     // touched from the main thread and IO coroutines concurrently.

@@ -105,8 +105,8 @@ class ConnectionsFragment : Fragment() {
             tab.text = getString(pagerAdapter.labelResAt(position))
         }.attach()
 
-        val prefs = PreferenceManager.getDefaultSharedPreferences(requireContext())
-        val savedTabKey = prefs.getString(PREF_LAST_SUB_TAB, null)
+        val prefs = io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
+        val savedTabKey = prefs.getLastHostsSubTab()
         val labels = pagerAdapter.currentLabels()
         val initialPosition = when {
             savedTabKey != null && labels.contains(savedTabKey) -> labels.indexOf(savedTabKey)
@@ -119,7 +119,7 @@ class ConnectionsFragment : Fragment() {
             override fun onPageSelected(position: Int) {
                 super.onPageSelected(position)
                 val key = pagerAdapter.currentLabels().getOrNull(position) ?: return
-                prefs.edit().putString(PREF_LAST_SUB_TAB, key).apply()
+                prefs.setLastHostsSubTab(key)
             }
         })
 
@@ -427,7 +427,6 @@ class ConnectionsFragment : Fragment() {
     }
 
     companion object {
-        private const val PREF_LAST_SUB_TAB = "ui_last_hosts_sub_tab_key"
         private const val TAB_ACTIVE = "active"
         private const val TAB_SSH = "ssh"
         private const val TAB_VNC = "vnc"

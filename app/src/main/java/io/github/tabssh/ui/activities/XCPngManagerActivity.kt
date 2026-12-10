@@ -571,12 +571,12 @@ class XCPngManagerActivity : TabSSHActivity() {
                 }
                 
                 if (success) {
-                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.xcpng_vm_action_successful_fmt, action), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.xcpng_vm_action_successful_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@XCPngManagerActivity, action)), Toast.LENGTH_SHORT).show()
                     kotlinx.coroutines.delay(2000)
                     refreshVMs()
                 } else {
                     progressBar.visibility = View.GONE
-                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.xcpng_action_failed_for_fmt, action, vmLabel), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.xcpng_action_failed_for_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@XCPngManagerActivity, action), vmLabel), Toast.LENGTH_SHORT).show()
                 }
 
             } catch (e: CancellationException) {
@@ -584,7 +584,7 @@ class XCPngManagerActivity : TabSSHActivity() {
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@XCPngManagerActivity, TAG, e, "VM action failed")
                 progressBar.visibility = View.GONE
-                Toast.makeText(this@XCPngManagerActivity, getString(R.string.proxmox_power_action_error_fmt, action, mapped.message), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@XCPngManagerActivity, getString(R.string.proxmox_power_action_error_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@XCPngManagerActivity, action), mapped.message), Toast.LENGTH_SHORT).show()
             } finally {
                 vmActionInFlight = false
             }

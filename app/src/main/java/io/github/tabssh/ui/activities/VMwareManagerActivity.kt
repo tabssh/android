@@ -389,18 +389,18 @@ class VMwareManagerActivity : TabSSHActivity() {
                 // The awaited API hop can land after the user has left the screen.
                 if (isFinishing || isDestroyed) return@launch
                 if (ok) {
-                    Toast.makeText(this@VMwareManagerActivity, getString(R.string.vmware_action_sent_fmt, vmName, action), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@VMwareManagerActivity, getString(R.string.vmware_action_sent_fmt, vmName, io.github.tabssh.ui.utils.PowerActionLabels.label(this@VMwareManagerActivity, action)), Toast.LENGTH_SHORT).show()
                     delay(2000)
                     loadVMs(client)
                 } else {
                     hideProgress()
-                    showError(getString(R.string.xcpng_action_failed_for_fmt, action, vmName))
+                    showError(getString(R.string.xcpng_action_failed_for_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@VMwareManagerActivity, action), vmName))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@VMwareManagerActivity, TAG, e, "$action failed for $vmName")
-                showError(getString(R.string.proxmox_power_action_error_fmt, action, mapped.message))
+                showError(getString(R.string.proxmox_power_action_error_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@VMwareManagerActivity, action), mapped.message))
             } finally {
                 actionInFlight = false
             }

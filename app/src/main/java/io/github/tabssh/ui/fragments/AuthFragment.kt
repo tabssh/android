@@ -57,13 +57,13 @@ class AuthFragment : Fragment() {
         // instead of always resetting to SSH (sub-tab 0). MainActivity also
         // writes into this same preference key when a "start_sub_tab" Intent
         // extra targets a specific sub-tab (e.g. Configure OCI -> VMs).
-        val prefs = PreferenceManager.getDefaultSharedPreferences(requireContext())
-        val savedSubTab = prefs.getInt(PREF_LAST_SUB_TAB, 0)
+        val prefs = io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
+        val savedSubTab = prefs.getLastAuthSubTab()
         viewPager.setCurrentItem(savedSubTab, false)
         viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 super.onPageSelected(position)
-                prefs.edit().putInt(PREF_LAST_SUB_TAB, position).apply()
+                prefs.setLastAuthSubTab(position)
             }
         })
     }
@@ -82,7 +82,6 @@ class AuthFragment : Fragment() {
     }
 
     companion object {
-        const val PREF_LAST_SUB_TAB = "ui_last_auth_sub_tab_index"
         fun newInstance() = AuthFragment()
     }
 }

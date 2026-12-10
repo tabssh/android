@@ -22,6 +22,11 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingBottom="@dimen/space_md">
+            <io.github.tabssh.ui.views.ColumnsLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:columnsRes="@integer/form_columns">
+
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_import_ssh"
@@ -335,6 +340,7 @@
 
             </com.google.android.material.card.MaterialCardView>
 
+            </io.github.tabssh.ui.views.ColumnsLayout>
         </LinearLayout>
 
     </io.github.tabssh.ui.views.ContentWidthNestedScrollView>

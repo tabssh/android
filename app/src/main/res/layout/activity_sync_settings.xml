@@ -23,6 +23,11 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:padding="@dimen/space_md">
+            <io.github.tabssh.ui.views.ColumnsLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:columnsRes="@integer/form_columns">
+
 
             <!-- ── STATUS CARD ───────────────────────────────────── -->
             <com.google.android.material.card.MaterialCardView
@@ -298,6 +303,8 @@
             </com.google.android.material.card.MaterialCardView>
 
             <!-- ── OPTIONS (hidden until enabled) ───────────────── -->
+            </io.github.tabssh.ui.views.ColumnsLayout>
+
             <LinearLayout
                 android:id="@+id/section_options"
                 android:layout_width="match_parent"

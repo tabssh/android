@@ -1610,7 +1610,7 @@ class SyncDataApplier {
     private fun applyMultiplexerPreferences(prefs: Map<String, Any>): Int {
         var count = 0
         try {
-            val defaultPrefs = AndroidPreferenceManager.getDefaultSharedPreferences(context)
+            val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
             prefs.forEach { (key, value) ->
                 try {
                     when (key) {
@@ -2038,7 +2038,7 @@ class SyncDataApplier {
 
     private fun applyNotificationPreferences(prefs: Map<String, Any>): Int {
         var count = 0
-        val defaultPrefs = AndroidPreferenceManager.getDefaultSharedPreferences(context)
+        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         val editor = defaultPrefs.edit()
         prefs.forEach { (key, value) ->
             try {
@@ -2062,7 +2062,7 @@ class SyncDataApplier {
 
     private fun applyMonitoringPreferences(prefs: Map<String, Any>): Int {
         var count = 0
-        val defaultPrefs = AndroidPreferenceManager.getDefaultSharedPreferences(context)
+        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         val editor = defaultPrefs.edit()
         prefs.forEach { (key, value) ->
             try {
@@ -2116,7 +2116,7 @@ class SyncDataApplier {
                 return@forEach
             }
             try {
-                val sp = context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE)
+                val sp = io.github.tabssh.storage.preferences.NamedPreferences.open(context, name)
                 val editor = sp.edit()
                 values.forEach { (k, v) -> if (SharedPrefsCodec.decodeInto(editor, k, v)) applied++ }
                 editor.apply()
@@ -2138,7 +2138,7 @@ class SyncDataApplier {
      */
     private fun applyDashboardConfig(config: Map<String, JsonObject>): Int {
         return try {
-            val sp = context.getSharedPreferences("multi_host_dashboard", android.content.Context.MODE_PRIVATE)
+            val sp = io.github.tabssh.storage.preferences.NamedPreferences.open(context, "multi_host_dashboard")
             // The newer edit wins. A copy older than the local dashboard (hosts just added here, not yet
             // uploaded) must not overwrite it; the local one goes up on this sync instead.
             val remoteAt = ((config["dash_modified_at"] as? JsonObject)?.get("v") as? kotlinx.serialization.json.JsonPrimitive)

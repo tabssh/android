@@ -273,8 +273,7 @@ class SessionRecordingService : Service() {
      * `PreferencesManager` accessor needed for a single-consumer setting).
      */
     private fun videoEncodingBitRate(): Int {
-        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
-        return when (prefs.getString("video_recording_quality", "medium")) {
+        return when (io.github.tabssh.storage.preferences.PreferenceManager.of(this).getVideoRecordingQuality()) {
             "low" -> 3_000_000
             "high" -> 16_000_000
             else -> 8_000_000

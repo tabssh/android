@@ -24,6 +24,11 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:padding="@dimen/container_padding">
+            <io.github.tabssh.ui.views.ColumnsLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:columnsRes="@integer/form_columns">
+
 
             <!-- Basic Connection Settings -->
             <com.google.android.material.card.MaterialCardView
@@ -168,7 +173,7 @@
                                 android:id="@+id/edit_username"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:inputType="textPersonName"
+                                android:inputType="text|textNoSuggestions"
                                 android:imeOptions="actionNext"
                                 android:autofillHints="username" />
 
@@ -1157,6 +1162,8 @@
                  short German translations), set singleLine + ellipsize so
                  truncation is graceful, drop minWidth so the weight=1
                  distribution actually controls width. -->
+            </io.github.tabssh.ui.views.ColumnsLayout>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

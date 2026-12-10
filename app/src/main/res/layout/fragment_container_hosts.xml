@@ -27,7 +27,10 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <androidx.recyclerview.widget.RecyclerView
+            <io.github.tabssh.ui.views.ContentWidthRecyclerView
+            app:contentWidth="@dimen/content_lg"
+            app:columnsRes="@integer/list_columns"
+            
                 android:id="@+id/recycler_container_hosts"
                 android:paddingBottom="@dimen/space_88dp"
                 android:layout_width="match_parent"
@@ -134,6 +137,7 @@
         android:layout_gravity="bottom|end"
         android:layout_margin="@dimen/space_lg"
         android:contentDescription="@string/container_add_host_desc"
-        app:srcCompat="@drawable/ic_add" />
+        app:srcCompat="@drawable/ic_add" 
+        android:tooltipText="@string/container_add_host_desc"/>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

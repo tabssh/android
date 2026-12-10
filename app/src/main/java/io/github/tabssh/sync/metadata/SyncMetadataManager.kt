@@ -25,7 +25,7 @@ class SyncMetadataManager(private val context: Context) {
         private const val KEY_SYNC_VERSION = "sync_version"
     }
 
-    private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = io.github.tabssh.storage.preferences.NamedPreferences.open(context, PREFS_NAME)
 
     /**
      * Get or create device ID

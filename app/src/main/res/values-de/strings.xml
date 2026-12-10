@@ -3927,4 +3927,11 @@
     <string name="port_forward_add_short">Weiterleitung hinzufügen</string>
     <string name="main_quick_connect_hint_key">Schlüssel, der verwendet wird, wenn das Passwort leer ist</string>
     <string name="main_quick_connect_key_none">Kein Schlüssel – nach Passwort fragen</string>
+    <string name="power_action_label_start">Starten</string>
+    <string name="power_action_label_stop">Stoppen</string>
+    <string name="power_action_label_shutdown">Herunterfahren</string>
+    <string name="power_action_label_reboot">Neustart</string>
+    <string name="power_action_label_reset">Zurücksetzen</string>
+    <string name="power_action_label_soft_stop">Sanftes Stoppen</string>
+    <string name="power_action_label_soft_reset">Sanftes Zurücksetzen</string>
 </resources>

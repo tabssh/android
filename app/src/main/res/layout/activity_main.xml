@@ -35,7 +35,8 @@
                 app:tint="?attr/colorOnSurface"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/navigation_drawer_open"
-                android:padding="@dimen/space_12dp" />
+                android:padding="@dimen/space_12dp" 
+                android:tooltipText="@string/navigation_drawer_open"/>
 
             <com.google.android.material.tabs.TabLayout
                 android:id="@+id/tab_layout"

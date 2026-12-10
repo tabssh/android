@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView
+<io.github.tabssh.ui.views.ContentWidthScrollView
+    app:contentWidth="@dimen/content_xl"
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -221,4 +222,4 @@
 
     </LinearLayout>
 
-</ScrollView>
+</io.github.tabssh.ui.views.ContentWidthScrollView>

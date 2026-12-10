@@ -121,7 +121,7 @@ class SyncSettingsActivity : TabSSHActivity() {
 
         syncManager   = SAFSyncManager(this)
         workScheduler = SyncWorkScheduler(this)
-        prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+        prefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
 
         // Toolbar
         setSupportActionBar(findViewById<Toolbar>(R.id.toolbar))

@@ -51,7 +51,7 @@ class SAFSyncManager(private val context: Context) {
         private const val MAX_SYNC_PLAINTEXT_BYTES = 128 * 1024 * 1024
     }
 
-    private val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+    private val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, PREF_NAME)
     private val encryptor = SyncEncryptor()
     private val json = Json {
         ignoreUnknownKeys = true

@@ -1100,9 +1100,7 @@ class SSHTab(
             // only disables the PRE key, not the profile's auto-launch mode.
             val type = multiplexerOverride?.takeIf { it != "off" }
                 ?: app?.let {
-                    PreferenceManager
-                        .getDefaultSharedPreferences(it)
-                        .getString("gesture_multiplexer_type", "tmux")
+                    io.github.tabssh.storage.preferences.PreferenceManager.of(it).getGestureMultiplexerType()
                 } ?: "tmux"
             val name = profile.multiplexerSessionName?.takeIf { it.isNotBlank() } ?: "tabssh"
             if (profile.multiplexerMode == "ASK") {

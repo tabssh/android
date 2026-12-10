@@ -450,7 +450,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
     // ── Persistence ───────────────────────────────────────────────────────────
 
-    private val prefs get() = getSharedPreferences(PREF_FILE, MODE_PRIVATE)
+    private val prefs get() = io.github.tabssh.storage.preferences.NamedPreferences.open(this, PREF_FILE)
 
     /**
      * Stamps the dashboard config with the time of this edit. Sync compares the stamp so a stale copy

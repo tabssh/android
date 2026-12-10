@@ -419,7 +419,7 @@ class BackupExporter(
      * [io.github.tabssh.utils.SharedPrefsCodec] rather than flattened.
      */
     private fun exportDashboardConfig(): String {
-        val dashPrefs = context.getSharedPreferences("multi_host_dashboard", android.content.Context.MODE_PRIVATE)
+        val dashPrefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, "multi_host_dashboard")
         val obj = buildJsonObject {
             put("v", WIRE_VERSION)
             io.github.tabssh.utils.SharedPrefsCodec.encodeAll(dashPrefs).forEach { (k, v) ->
@@ -434,7 +434,7 @@ class BackupExporter(
      * wire shape as [exportDashboardConfig] (`{"v":WIRE_VERSION,"<key>":"<value>",...}`).
      */
     private fun exportSharedPrefs(prefsName: String): String {
-        val prefs = context.getSharedPreferences(prefsName, android.content.Context.MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, prefsName)
         val obj = buildJsonObject {
             put("v", WIRE_VERSION)
             // Type-tagged: a SharedPreferences value is not always a String
@@ -670,7 +670,7 @@ class BackupExporter(
         // Notification preferences (keys from preferences_general.xml).
         // Read from default SharedPreferences directly — these keys have no
         // PreferenceManager wrappers beyond the computed compound methods.
-        val defaultPrefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         root.put("notifications", JSONObject().apply {
             put("notifications_enabled",            defaultPrefs.getBoolean("notifications_enabled", true))
             put("show_connection_notifications",     defaultPrefs.getBoolean("show_connection_notifications", true))

@@ -316,7 +316,7 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
         // Wave 3.2 — PIN lock setup / change / disable
         findPreference<Preference>("app_lock_pin_setup")?.setOnPreferenceClickListener {
             val app = tabSSHApp
-            val enabled = app.preferencesManager.getBoolean(io.github.tabssh.ui.activities.PinLockActivity.PREF_PIN_ENABLED, false)
+            val enabled = app.preferencesManager.isAppLockEnabled()
             val ctx = requireContext()
             val items = if (enabled) {
                 arrayOf(
@@ -334,8 +334,8 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
                 // is always "Disable PIN lock"; index 0 always opens PIN setup.
                 .setItems(items) { _, which ->
                     if (enabled && which == 1) {
-                        app.preferencesManager.setBoolean(io.github.tabssh.ui.activities.PinLockActivity.PREF_PIN_ENABLED, false)
-                        app.preferencesManager.remove(io.github.tabssh.ui.activities.PinLockActivity.PREF_PIN_HASH)
+                        app.preferencesManager.setAppLockEnabled(false)
+                        app.preferencesManager.clearAppLockPinHash()
                         android.widget.Toast.makeText(ctx, getString(R.string.settings_toast_pin_lock_disabled), android.widget.Toast.LENGTH_SHORT).show()
                     } else {
                         startActivity(io.github.tabssh.ui.activities.PinLockActivity.setupIntent(ctx))
@@ -507,7 +507,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
 
         // Export current theme click listener
         findPreference<Preference>("export_current_theme")?.setOnPreferenceClickListener {
-            val themeName = app.preferencesManager.getString("terminal_theme", io.github.tabssh.storage.preferences.PreferenceManager.DEFAULT_THEME)
+            val themeName = app.preferencesManager.getTheme()
             themeExportLauncher.launch("$themeName.json")
             true
         }
@@ -576,9 +576,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         // array so the visible text is the localized name, not the raw value.
         multiplexerTypePref?.summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { pref ->
             val type = pref.value ?: "tmux"
-            val sp = androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext())
-            val custom = sp.getString(prefixKeyFor(type), null).orEmpty().trim()
-            val effective = if (custom.isNotEmpty()) custom else defaultPrefixFor(type)
+            val effective = io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext()).getMultiplexerPrefix(type).trim()
             val label = pref.entry?.toString() ?: type
             getString(R.string.settings_summary_multiplexer_type, label, effective)
         }
@@ -602,14 +600,14 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                 }
             }
         }
-        androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext())
+        io.github.tabssh.storage.preferences.NamedPreferences.settings(requireContext())
             .registerOnSharedPreferenceChangeListener(sharedPrefsListener)
         multiplexerPrefsListener = sharedPrefsListener
     }
 
     override fun onDestroy() {
         multiplexerPrefsListener?.let {
-            androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext())
+            io.github.tabssh.storage.preferences.NamedPreferences.settings(requireContext())
                 .unregisterOnSharedPreferenceChangeListener(it)
         }
         multiplexerPrefsListener = null
@@ -667,7 +665,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         val app = tabSSHApp
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val themeId = app.preferencesManager.getString("terminal_theme", io.github.tabssh.storage.preferences.PreferenceManager.DEFAULT_THEME)
+                val themeId = app.preferencesManager.getTheme()
                 val json = app.themeManager.exportTheme(themeId)
                 if (json == null) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -1502,11 +1500,7 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
                 }
                 // Persist immediately so the BootReceiver and Application.onCreate
                 // can read the same key on cold start.
-                androidx.preference.PreferenceManager
-                    .getDefaultSharedPreferences(ctx)
-                    .edit()
-                    .putBoolean("monitoring_enabled", enabled)
-                    .apply()
+                io.github.tabssh.storage.preferences.PreferenceManager.of(ctx).setMonitoringEnabled(enabled)
                 true
             }
 
@@ -1519,11 +1513,7 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
                 io.github.tabssh.background.ContainerUpdateCheckWorker.schedule(ctx)
                 // Persist immediately so Application.onCreate reads the same
                 // key on cold start.
-                androidx.preference.PreferenceManager
-                    .getDefaultSharedPreferences(ctx)
-                    .edit()
-                    .putBoolean("container_update_check_enabled", enabled)
-                    .apply()
+                io.github.tabssh.storage.preferences.PreferenceManager.of(ctx).setContainerUpdateCheckEnabled(enabled)
                 true
             }
 
@@ -1619,7 +1609,7 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
         )
 
         fun sanitizeSeekBarPrefs(context: android.content.Context) {
-            val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+            val prefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
             val edit = prefs.edit()
             var dirty = false
             for (key in SEEK_BAR_KEYS) {

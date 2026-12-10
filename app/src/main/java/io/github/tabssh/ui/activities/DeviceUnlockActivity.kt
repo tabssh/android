@@ -70,7 +70,7 @@ class DeviceUnlockActivity : AppCompatActivity(), AlwaysSecureScreen {
     }
 
     private fun showPrompt() {
-        val biometricAllowed = tabSSHApp.preferencesManager.getBoolean("biometric_auth", false)
+        val biometricAllowed = tabSSHApp.preferencesManager.isRequireBiometricForSensitive()
         val allowed = authenticators(biometricAllowed)
         val prompt = BiometricPrompt(
             this,

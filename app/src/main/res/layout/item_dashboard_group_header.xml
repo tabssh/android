@@ -38,7 +38,8 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/dashboard_group_toggle_description"
                 app:srcCompat="@drawable/ic_expand_more"
-                app:tint="?attr/colorOnSurfaceVariant" />
+                app:tint="?attr/colorOnSurfaceVariant" 
+                android:tooltipText="@string/dashboard_group_toggle_description"/>
 
             <!-- Group name -->
             <TextView
@@ -75,7 +76,8 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/route_more_actions"
                 app:srcCompat="@drawable/ic_more_vert"
-                app:tint="?attr/colorOnSurfaceVariant" />
+                app:tint="?attr/colorOnSurfaceVariant" 
+                android:tooltipText="@string/route_more_actions"/>
 
         </LinearLayout>
 

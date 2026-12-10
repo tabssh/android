@@ -37,7 +37,7 @@ class CrashReportActivity : AppCompatActivity() {
 
         // Prefer Intent extras (in-process, no disk race) then fall back to
         // SharedPreferences (survives process restart by the activity manager).
-        val prefs = getSharedPreferences(TabSSHApplication.STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, TabSSHApplication.STARTUP_PREFS)
         val stackTrace =
             intent.getStringExtra(TabSSHApplication.EXTRA_CRASH_TRACE)
                 ?: prefs.getString(TabSSHApplication.KEY_LAST_CRASH, null)

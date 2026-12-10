@@ -373,7 +373,7 @@ class BackupImporter(
         )
         files.forEach { (backupKey, prefsName) ->
             if (backupData.containsKey(backupKey)) {
-                context.getSharedPreferences(prefsName, android.content.Context.MODE_PRIVATE)
+                io.github.tabssh.storage.preferences.NamedPreferences.open(context, prefsName)
                     .edit().clear().apply()
             }
         }
@@ -911,7 +911,7 @@ class BackupImporter(
         // Notification and monitoring preferences are stored as raw keys in
         // the default SharedPreferences (no PreferenceManager wrappers). Write
         // them directly via the same editor path the Preference UI uses.
-        val defaultPrefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         root.optJSONObject("notifications")?.let { n ->
             defaultPrefs.edit().apply {
                 putBoolean("notifications_enabled",           n.optBoolean("notifications_enabled", true))
@@ -1070,7 +1070,7 @@ class BackupImporter(
     private fun restoreDashboardConfig(data: String, overwriteExisting: Boolean): Int {
         return try {
             val root = json.parseToJsonElement(data).jsonObject
-            val dashPrefs = context.getSharedPreferences("multi_host_dashboard", android.content.Context.MODE_PRIVATE)
+            val dashPrefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, "multi_host_dashboard")
             val editor = dashPrefs.edit()
             var count = 0
             for ((k, v) in root) {
@@ -1098,7 +1098,7 @@ class BackupImporter(
     private fun restoreSharedPrefs(prefsName: String, data: String, overwriteExisting: Boolean): Int {
         return try {
             val root = json.parseToJsonElement(data).jsonObject
-            val prefs = context.getSharedPreferences(prefsName, android.content.Context.MODE_PRIVATE)
+            val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, prefsName)
             val editor = prefs.edit()
             var count = 0
             for ((k, v) in root) {

@@ -785,16 +785,14 @@ class TerminalView @JvmOverloads constructor(
                 // `terminal_bell` parent) → 120ms invert flash. Posted to
                 // the UI thread because onBell can fire from the emulator
                 // background thread.
-                val prefs = androidx.preference.PreferenceManager
-                    .getDefaultSharedPreferences(context)
-                if (prefs.getBoolean("terminal_bell", true) &&
-                    prefs.getBoolean("terminal_bell_visual", true)) {
+                val prefs = io.github.tabssh.storage.preferences.PreferenceManager.of(context)
+                if (prefs.isBellNotificationEnabled() && prefs.isBellVisual()) {
                     post { triggerVisualBell() }
                 }
                 // `terminal_bell_vibrate` (default true, gated on `terminal_bell`) was saved and
                 // synced but never read, so the switch did nothing.
-                if (prefs.getBoolean("terminal_bell", true) &&
-                    prefs.getBoolean("terminal_bell_vibrate", true)) {
+                if (prefs.isBellNotificationEnabled() &&
+                    prefs.isBellVibrate()) {
                     try {
                         @Suppress("DEPRECATION")
                         val vibrator = context.getSystemService(android.content.Context.VIBRATOR_SERVICE)
@@ -822,9 +820,7 @@ class TerminalView @JvmOverloads constructor(
 
             override fun onCursorStateChanged(visible: Boolean) {
                 post {
-                    val prefs = androidx.preference.PreferenceManager
-                        .getDefaultSharedPreferences(context)
-                    val blink = prefs.getBoolean("terminal_cursor_blink", true)
+                    val blink = io.github.tabssh.storage.preferences.PreferenceManager.of(context).isCursorBlinkEnabled()
                     // Control the blink timer based on DECTCEM state, but never let a
                     // DECTCEM hide (\033[?25l) set cursorBlinkPhase to false. On mobile
                     // the cursor disappearing at the prompt (e.g. Claude Code sends
@@ -895,8 +891,7 @@ class TerminalView @JvmOverloads constructor(
         }
 
         // Start cursor blink if the preference is enabled
-        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
-        if (prefs.getBoolean("terminal_cursor_blink", true)) {
+        if (io.github.tabssh.storage.preferences.PreferenceManager.of(context).isCursorBlinkEnabled()) {
             startCursorBlink()
         }
 
@@ -4101,9 +4096,7 @@ class TerminalView @JvmOverloads constructor(
 
             // `terminal_copy_on_select` (default true) auto-copies on double-tap.
             // Off → visual selection only; user must tap Copy in the ActionMode bar.
-            val prefs = androidx.preference.PreferenceManager
-                .getDefaultSharedPreferences(context)
-            val copyOnSelect = prefs.getBoolean("terminal_copy_on_select", true)
+            val copyOnSelect = io.github.tabssh.storage.preferences.PreferenceManager.of(context).isCopyOnSelect()
             if (copyOnSelect) {
                 io.github.tabssh.utils.ClipboardHelper.copy(
                     context, label = "Selected Text", text = word, sensitive = false

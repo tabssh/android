@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.core.widget.NestedScrollView
+<io.github.tabssh.ui.views.ContentWidthNestedScrollView
+    app:contentWidth="@dimen/content_lg"
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -47,7 +49,9 @@
             android:paddingBottom="@dimen/space_md" />
 
         <!-- Frequently Used RecyclerView -->
-        <androidx.recyclerview.widget.RecyclerView
+        <io.github.tabssh.ui.views.ContentWidthRecyclerView
+            app:contentWidth="@dimen/content_lg"
+            
             android:id="@+id/recycler_frequent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -93,4 +97,4 @@
 
     </LinearLayout>
 
-</androidx.core.widget.NestedScrollView>
+</io.github.tabssh.ui.views.ContentWidthNestedScrollView>

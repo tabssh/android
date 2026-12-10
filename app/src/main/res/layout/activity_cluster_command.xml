@@ -10,7 +10,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
-    <androidx.core.widget.NestedScrollView
+    <io.github.tabssh.ui.views.ContentWidthNestedScrollView
+        app:contentWidth="@dimen/content_lg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
@@ -38,6 +39,7 @@
 
                 <TextView
                     android:id="@+id/selected_count"
+                    android:accessibilityLiveRegion="polite"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/cluster_command_selected_count_zero"
@@ -223,7 +225,7 @@
 
         </LinearLayout>
 
-    </androidx.core.widget.NestedScrollView>
+    </io.github.tabssh.ui.views.ContentWidthNestedScrollView>
 
     <!-- Empty state - shown when no connections available -->
     <LinearLayout

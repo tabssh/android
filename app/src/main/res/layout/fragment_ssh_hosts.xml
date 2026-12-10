@@ -24,7 +24,9 @@
             style="@style/Widget.TabSSH.Toolbar.Section" />
 
         <!-- All SSH Connections RecyclerView -->
-        <androidx.recyclerview.widget.RecyclerView
+        <io.github.tabssh.ui.views.ContentWidthRecyclerView
+            app:contentWidth="@dimen/content_lg"
+            
             android:id="@+id/recycler_connections"
             android:paddingBottom="@dimen/space_88dp"
             android:layout_width="match_parent"
@@ -88,6 +90,7 @@
         android:layout_margin="@dimen/space_lg"
         android:contentDescription="@string/add_connection"
         app:srcCompat="@drawable/ic_add"
-        style="@style/Widget.TabSSH.FloatingActionButton" />
+        style="@style/Widget.TabSSH.FloatingActionButton" 
+        android:tooltipText="@string/add_connection"/>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

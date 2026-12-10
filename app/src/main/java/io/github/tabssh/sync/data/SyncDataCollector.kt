@@ -503,7 +503,7 @@ class SyncDataCollector {
         val out = mutableMapOf<String, Map<String, JsonObject>>()
         NAMED_PREF_FILES.forEach { name ->
             try {
-                val sp = context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE)
+                val sp = io.github.tabssh.storage.preferences.NamedPreferences.open(context, name)
                 val values = SharedPrefsCodec.encodeAll(sp)
                 if (values.isNotEmpty()) out[name] = values
             } catch (e: CancellationException) {
@@ -520,7 +520,7 @@ class SyncDataCollector {
      *  string blobs with a Boolean collapse flag. */
     private fun collectDashboardConfig(): Map<String, JsonObject> {
         return try {
-            val sp = context.getSharedPreferences("multi_host_dashboard", android.content.Context.MODE_PRIVATE)
+            val sp = io.github.tabssh.storage.preferences.NamedPreferences.open(context, "multi_host_dashboard")
             SharedPrefsCodec.encodeAll(sp)
         } catch (e: CancellationException) {
             throw e
@@ -1371,7 +1371,7 @@ class SyncDataCollector {
      * on the receiving device.
      */
     private fun collectNotificationPreferences(): Map<String, Any> {
-        val defaultPrefs = AndroidPreferenceManager.getDefaultSharedPreferences(context)
+        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         val out = mutableMapOf<String, Any>()
         val notifEnabled = defaultPrefs.getBoolean("notifications_enabled", true)
         if (!notifEnabled) out["notifications_enabled"] = notifEnabled
@@ -1391,7 +1391,7 @@ class SyncDataCollector {
      * are included (same "sync if non-default" policy as notifications).
      */
     private fun collectMonitoringPreferences(): Map<String, Any> {
-        val defaultPrefs = AndroidPreferenceManager.getDefaultSharedPreferences(context)
+        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         val out = mutableMapOf<String, Any>()
         val monitorEnabled = defaultPrefs.getBoolean("monitoring_enabled", true)
         if (!monitorEnabled) out["monitoring_enabled"] = monitorEnabled
@@ -1415,7 +1415,7 @@ class SyncDataCollector {
     }
 
     private fun collectMultiplexerPreferences(): Map<String, Any> {
-        val defaultPrefs = AndroidPreferenceManager.getDefaultSharedPreferences(context)
+        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         return mapOf(
             "gestureType"    to (defaultPrefs.getString("gesture_multiplexer_type", "tmux") ?: "tmux"),
             "prefixTmux"     to preferenceManager.getMultiplexerPrefix("tmux"),

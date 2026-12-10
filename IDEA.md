@@ -353,7 +353,9 @@ The project builds on Material 3 components and defines these of its own (all in
 | `PaletteDialog` | dialog | the command and host picker |
 | `ContentWidthScrollView`, `ContentWidthNestedScrollView`, `ContentWidthFrameLayout`, `ContentWidthLinearLayout` | layout | a content block limited to one width token and centered |
 | `ContentWidthRecyclerView` | list | a list limited to one width token, centered, a grid of the window's column count |
-| `ColumnsLayout` | layout | form sections in one column, two from the expanded width |
+| `ColumnsLayout` | layout | form sections in one column, two from the expanded width; an editor first and its options after, side by side from the expanded width |
+
+Screens that deliberately use the whole window: the terminal (`activity_tab_terminal`), the SFTP dual pane (`activity_sftp`) and the two pager hosts (`activity_main`, `activity_tabssh_scaffold`). Dialogs take their width from the dialog window. Every other activity layout uses a width view or `ColumnsLayout`; `ScreenLayoutBySizeClassTest` checks each at the compact, medium, expanded and large widths in light, dark, right-to-left and at font scale 2.0. List and filter choices (sort, filter, last tab) are saved in the preferences, so they survive rotation and process death.
 
 Screen kinds ("Layouts by size class"): content width tokens `content_xs` 448 dp, `content_sm` 640 dp, `content_md` 896 dp, `content_lg` 1152 dp and `content_xl` 1400 dp; columns per window width `list_columns`, `panel_columns` and `form_columns`.
 
@@ -380,36 +382,36 @@ One row per preference key. The wrapper test (`PreferenceDefaultsTest`) asserts 
 | `agent_forwarding_default` | Boolean | `false` | `isAgentForwardingDefault` | agent forwarding default |
 | `app_language` | String | `en` | `getLanguage` | language |
 | `app_theme` | String | `dark` | `getAppTheme` | app theme |
-| `asciinema_server_url` | String | `https://asciinema.org` | - | Asciinema Server |
+| `asciinema_server_url` | String | `https://asciinema.org` | `getAsciinemaServerUrl` | Asciinema Server |
 | `audit_log_commands` | Boolean | `true` | `isAuditLogCommandsEnabled` | audit log commands enabled |
 | `audit_log_enabled` | Boolean | `false` | `isAuditLogEnabled` | audit log enabled |
 | `audit_log_max_age_days` | Int | `30` | `getAuditLogMaxAgeDays` | audit log max age days |
 | `audit_log_max_size_mb` | Int | `100` | `getAuditLogMaxSizeMb` | audit log max size mb |
 | `audit_log_output` | Boolean | `false` | `isAuditLogOutputEnabled` | audit log output enabled |
 | `auto_reconnect` | Boolean | `true` | `isAutoReconnect` | auto reconnect |
-| `auto_record_sessions` | Boolean | `false` | - | Auto-Transcript Sessions |
+| `auto_record_sessions` | Boolean | `false` | `isAutoRecordSessions` | Auto-Transcript Sessions |
 | `biometric_auth` | Boolean | `true` | `isRequireBiometricForSensitive` | require biometric for sensitive |
 | `compression_enabled` | Boolean | `true` | `isCompressionEnabled` | compression enabled |
-| `confirm_exit` | Boolean | `false` | - | Confirm on exit |
+| `confirm_exit` | Boolean | `false` | `isConfirmExit` | Confirm on exit |
 | `connect_timeout` | Int | `15` | `getConnectTimeout` | connect timeout |
 | `container_update_auto_apply` | Boolean | `false` | `isContainerAutoApplyEnabled` | container auto apply enabled |
 | `container_update_check_enabled` | Boolean | `true` | `isContainerUpdateCheckEnabled` | container update check enabled |
-| `container_update_interval_hours` | String | `12` | - | Check interval |
+| `container_update_interval_hours` | String | `12` | `getContainerUpdateIntervalHours` | Check interval |
 | `debug_log_level` | String | `debug` | `getDebugLogLevel` | debug log level |
 | `debug_logging_enabled` | Boolean | `BuildConfig.DEBUG_LOG` | `isDebugLoggingEnabled` | debug logging enabled |
 | `default_port` | Int | `22` | `getDefaultPort` | default port |
 | `default_username` | String | `root` | `getDefaultUsername` | default username |
-| `detect_urls` | Boolean | `true` | - | Detect URLs |
+| `detect_urls` | Boolean | `true` | `isDetectUrls` | Detect URLs |
 | `file_open_size_limit_mb` | Int | `20` | `getFileOpenSizeLimitMb` | file open size limit mb |
 | `general_auto_backup` | Boolean | `true` | `isAutoBackupEnabled` | auto backup enabled |
 | `general_startup_behavior` | String | `connections` | `getStartupBehavior` | startup behavior |
-| `gesture_multiplexer_type` | String | `tmux` | - | Default Multiplexer |
+| `gesture_multiplexer_type` | String | `tmux` | `getGestureMultiplexerType` | Default Multiplexer |
 | `host_log_max_size_mb` | Int | `1` | `getHostLogMaxSizeMb` | host log max size mb |
 | `host_logging_enabled` | Boolean | `false` | `isHostLoggingEnabled` | host logging enabled |
 | `keep_screen_on` | Boolean | `false` | `isKeepScreenOn` | keep screen on |
 | `keyboard_layout_customized` | Boolean | `false` | `isKeyboardLayoutCustomized` | keyboard layout customized |
 | `keyboard_layout_version` | Int | `0` | `getKeyboardLayoutVersion` | keyboard layout version |
-| `keyboard_row_count` | String | `3` | - | Keyboard Rows |
+| `keyboard_row_count` | String | `3` | `getKeyboardRowCount` | Keyboard Rows |
 | `log_keystroke_bytes` | Boolean | `false` | `isLogKeystrokeBytesEnabled` | log keystroke bytes enabled |
 | `monitoring_alert_cooldown_minutes` | Int | `60` | `getMonitoringAlertCooldownMinutes` | monitoring alert cooldown minutes |
 | `monitoring_default_cpu_threshold` | Int | `85` | `getMonitoringDefaultCpuThreshold` | monitoring default cpu threshold |
@@ -419,45 +421,45 @@ One row per preference key. The wrapper test (`PreferenceDefaultsTest`) asserts 
 | `monitoring_notify_down` | Boolean | `true` | `isMonitoringNotifyDownEnabled` | monitoring notify down enabled |
 | `monitoring_notify_recovery` | Boolean | `true` | `isMonitoringNotifyRecoveryEnabled` | monitoring notify recovery enabled |
 | `monitoring_run_in_battery_saver` | Boolean | `false` | `isMonitoringRunInBatterySaverEnabled` | monitoring run in battery saver enabled |
-| `multiplexer_custom_prefix_herdr` | String | `C-b` | - | Herdr prefix |
-| `multiplexer_custom_prefix_screen` | String | `C-x` | - | screen prefix |
-| `multiplexer_custom_prefix_tmux` | String | `C-Space` | - | tmux prefix |
-| `multiplexer_custom_prefix_zellij` | String | `C-Space` | - | zellij prefix |
-| `notification_vibrate` | Boolean | `true` | - | Vibrate |
+| `multiplexer_custom_prefix_herdr` | String | `C-b` | `getHerdrPrefix` | Herdr prefix |
+| `multiplexer_custom_prefix_screen` | String | `C-x` | `getScreenPrefix` | screen prefix |
+| `multiplexer_custom_prefix_tmux` | String | `C-Space` | `getTmuxPrefix` | tmux prefix |
+| `multiplexer_custom_prefix_zellij` | String | `C-Space` | `getZellijPrefix` | zellij prefix |
+| `notification_vibrate` | Boolean | `true` | `isNotificationVibrateEnabled` | Vibrate |
 | `notifications_enabled` | Boolean | `true` | `areNotificationsEnabled` | are notifications enabled |
-| `paste_auto_url` | String | `https://pste.us` | - | Autodetect Server |
-| `paste_cairnbin_url` | String | `https://cb.pste.us` | - | Cairnbin Server |
-| `paste_dpaste_url` | String | `https://dpaste.org` | - | dpaste Server |
-| `paste_fallback_url` | String | `https://cb.pste.us` | - | Fallback paste server |
-| `paste_hastebin_url` | String | `https://hb.pste.us` | - | Hastebin Server |
-| `paste_lenpaste_url` | String | `https://lp.pste.us` | - | Lenpaste Server |
-| `paste_microbin_url` | String | `https://mb.pste.us` | - | MicroBin Server |
-| `paste_nullpointer_url` | String | `https://0x0.pste.us` | - | 0x0 Server (0x0.st style) |
+| `paste_auto_url` | String | `https://pste.us` | `getPasteAutoUrl` | Autodetect Server |
+| `paste_cairnbin_url` | String | `https://cb.pste.us` | `getPasteCairnbinUrl` | Cairnbin Server |
+| `paste_dpaste_url` | String | `https://dpaste.org` | `getPasteDpasteUrl` | dpaste Server |
+| `paste_fallback_url` | String | `https://cb.pste.us` | `getPasteFallbackUrl` | Fallback paste server |
+| `paste_hastebin_url` | String | `https://hb.pste.us` | `getPasteHastebinUrl` | Hastebin Server |
+| `paste_lenpaste_url` | String | `https://lp.pste.us` | `getPasteLenpasteUrl` | Lenpaste Server |
+| `paste_microbin_url` | String | `https://mb.pste.us` | `getPasteMicrobinUrl` | MicroBin Server |
+| `paste_nullpointer_url` | String | `https://0x0.pste.us` | `getPasteNullpointerUrl` | 0x0 Server (0x0.st style) |
 | `paste_pastebin_api_key` | String | `` | - | Pastebin API key (the value is kept in the Keystore-backed store under the alias `pastebin_api_key`, never in preferences) |
-| `paste_pastebin_url` | String | `https://pastebin.com` | - | Pastebin Server |
-| `paste_service` | String | `auto` | - | Paste Service |
-| `paste_stikked_url` | String | `https://stikked.pste.us` | - | Stikked Server |
-| `paste_termbin_url` | String | `termbin.com:9999` | - | termbin Server (host:port) |
-| `port_knock_enabled_default` | Boolean | `false` | - | Enable Port Knocking by Default |
-| `renewal_reminders_enabled` | Boolean | `true` | - | Domain & VPS renewal reminders |
+| `paste_pastebin_url` | String | `https://pastebin.com` | `getPastebinUrl` | Pastebin Server |
+| `paste_service` | String | `auto` | `getPasteService` | Paste Service |
+| `paste_stikked_url` | String | `https://stikked.pste.us` | `getPasteStikkedUrl` | Stikked Server |
+| `paste_termbin_url` | String | `termbin.com:9999` | `getPasteTermbinUrl` | termbin Server (host:port) |
+| `port_knock_enabled_default` | Boolean | `false` | `isPortKnockEnabledDefault` | Enable Port Knocking by Default |
+| `renewal_reminders_enabled` | Boolean | `true` | `isRenewalRemindersEnabled` | Domain & VPS renewal reminders |
 | `security_auto_lock_background` | Boolean | `false` | `isAutoLockOnBackground` | auto lock on background |
 | `security_auto_lock_timeout` | Int | `300` | `getAutoLockTimeout` | auto lock timeout |
 | `security_clear_clipboard_timeout` | Int | `0` | `getClearClipboardTimeout` | clear clipboard timeout |
-| `security_lock_enabled` | Boolean | `false` | - | Security Lock |
-| `security_lock_timeout` | String | `300` | - | Lock Timeout |
+| `security_lock_enabled` | Boolean | `false` | `isSecurityLockEnabled` | Security Lock |
+| `security_lock_timeout` | String | `300` | `getSecurityLockTimeoutSec` | Lock Timeout |
 | `security_password_storage_level` | String | `encrypted` | `getPasswordStorageLevel` | password storage level |
 | `security_screenshot_mode` | String | `limited (disabled when the old Prevent screenshots switch was on)` | - | Screenshots |
 | `server_alive_interval` | Int | `60` | `getServerAliveIntervalSec` | server alive interval sec |
-| `show_bottom_nav` | Boolean | `false` | - | Show bottom nav bar |
-| `show_connection_notifications` | Boolean | `true` | - | Connection Notifications |
-| `show_error_notifications` | Boolean | `true` | - | Error Notifications |
-| `show_file_transfer_notifications` | Boolean | `true` | - | File Transfer Notifications |
-| `show_performance_overlay` | Boolean | `false` | - | Show Performance Overlay |
+| `show_bottom_nav` | Boolean | `false` | `isShowBottomNav` | Show bottom nav bar |
+| `show_connection_notifications` | Boolean | `true` | `showConnectionNotifications` | Connection Notifications |
+| `show_error_notifications` | Boolean | `true` | `showErrorNotifications` | Error Notifications |
+| `show_file_transfer_notifications` | Boolean | `true` | `showFileTransferNotifications` | File Transfer Notifications |
+| `show_performance_overlay` | Boolean | `false` | `isShowPerformanceOverlay` | Show Performance Overlay |
 | `strict_host_key_checking` | Boolean | `true` | `isStrictHostKeyChecking` | strict host key checking |
-| `swipe_between_tabs` | Boolean | `true` | - | Swipe Between Tabs |
+| `swipe_between_tabs` | Boolean | `true` | `isSwipeBetweenTabs` | Swipe Between Tabs |
 | `sync_log_max_age_days` | Int | `30` | `getSyncLogMaxAgeDays` | sync log max age days |
-| `tab_swipe_edge_dp` | String | `96` | - | Tab Swipe Edge Zone |
-| `tasker_allowed_connections` | StringSet | `[]` | - | Allowed Connections |
+| `tab_swipe_edge_dp` | String | `96` | `getTabSwipeEdgeDp` | Tab Swipe Edge Zone |
+| `tasker_allowed_connections` | StringSet | `[]` | `getTaskerAllowedConnections` | Allowed Connections |
 | `tasker_command_timeout` | Int | `30000` | `getTaskerCommandTimeoutMs` | tasker command timeout ms |
 | `tasker_enabled` | Boolean | `false` | `isTaskerEnabled` | tasker enabled |
 | `tasker_include_output` | Boolean | `false` | `isTaskerIncludeOutputEnabled` | tasker include output enabled |
@@ -470,8 +472,8 @@ One row per preference key. The wrapper test (`PreferenceDefaultsTest`) asserts 
 | `terminal_cursor_blink` | Boolean | `true` | `isCursorBlinkEnabled` | cursor blink enabled |
 | `terminal_cursor_style` | String | `bar` | `getCursorStyle` | cursor style |
 | `terminal_font` | String | `hack_nerd` | `getFontFamily` | font family |
-| `terminal_font_size` | Int | `14` | - | Font Size |
-| `terminal_line_spacing` | Int | `120` | - | Line Spacing |
+| `terminal_font_size` | Int | `14` | `getFontSizeSp` | Font Size |
+| `terminal_line_spacing` | Int | `120` | `getLineSpacingPercent` | Line Spacing |
 | `terminal_reverse_scroll` | Boolean | `false` | `isReverseScrollDirection` | reverse scroll direction |
 | `terminal_scrollback` | Int | `-1` | `getScrollbackLines` | scrollback lines |
 | `terminal_theme` | String | `dracula` | `getTheme` | theme |
@@ -481,10 +483,16 @@ One row per preference key. The wrapper test (`PreferenceDefaultsTest`) asserts 
 | `ui_dynamic_colors` | Boolean | `true` | `isDynamicColors` | dynamic colors |
 | `ui_fullscreen_mode` | Boolean | `false` | `isFullscreenMode` | fullscreen mode |
 | `ui_max_tabs` | Int | `20` | `getMaxTabs` | max tabs |
-| `video_recording_include_cast_by_default` | Boolean | `false` | - | Include Terminal Cast by Default |
-| `video_recording_quality` | String | `medium` | - | Video Recording Quality |
-| `volume_keys_action` | String | `font_size` | - | Volume Key Action |
+| `video_recording_include_cast_by_default` | Boolean | `false` | `isVideoRecordingIncludeCastByDefault` | Include Terminal Cast by Default |
+| `video_recording_quality` | String | `medium` | `getVideoRecordingQuality` | Video Recording Quality |
+| `volume_keys_action` | String | `font_size` | `getVolumeKeysAction` | Volume Key Action |
 | `x11_forwarding_default` | Boolean | `false` | `isX11ForwardingDefault` | x11 forwarding default |
+| `monitoring_notifications_enabled` | Boolean | `true` | `isMonitoringNotificationsEnabled` | Monitoring notifications |
+| `ui_last_hosts_sub_tab_key` | String | `null` | `getLastHostsSubTab` | last Hosts sub-tab (runtime state) |
+| `ui_last_infra_sub_tab_index` | Int | `0` | `getLastInfraSubTab` | last Infra sub-tab (runtime state) |
+| `ui_last_auth_sub_tab_index` | Int | `0` | `getLastAuthSubTab` | last Auth sub-tab (runtime state) |
+| `perf_last_connection_id` | String | `null` | `getLastPerformanceConnectionId` | last Performance connection (runtime state) |
+| `ui_last_backgrounded_at` | Long | `0` | `getLastBackgroundedAt` | time the app last went to the background (runtime state) |
 
 ### Release
 

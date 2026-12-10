@@ -200,7 +200,7 @@ class TabSSHApplication : Application() {
         // build the symptoms came from without having to ask the version
         // string. Falls through silently when commit_id is the same as
         // last launch so we don't spam the log on every startup.
-        val prefs = getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
         val lastLoggedCommit = prefs.getString(KEY_LAST_LOGGED_COMMIT, null)
         if (lastLoggedCommit != BuildConfig.GIT_COMMIT_ID) {
             val marker = "## apk built from: ${BuildConfig.GIT_COMMIT_ID} ##"
@@ -253,9 +253,7 @@ class TabSSHApplication : Application() {
                 // normal in-app transitions (A starts B → A.onStop fires while
                 // B is already started) and make the timeout never accumulate.
                 if (foregroundActivityCount == 0) {
-                    val prefs = androidx.preference.PreferenceManager
-                        .getDefaultSharedPreferences(this@TabSSHApplication)
-                    prefs.edit().putLong("ui_last_backgrounded_at", System.currentTimeMillis()).apply()
+                    preferencesManager.setLastBackgroundedAt(System.currentTimeMillis())
                     // Clear SESSION_ONLY in-memory passwords when the whole app
                     // goes to background. ENCRYPTED/BIOMETRIC-level passwords
                     // are not touched — only the volatile sessionPasswords map.
@@ -329,9 +327,7 @@ class TabSSHApplication : Application() {
             // DB survives process death but can be wiped by reinstall or system
             // maintenance. Re-registering is idempotent when
             // ExistingPeriodicWorkPolicy.KEEP is used.
-            val syncEnabled = androidx.preference.PreferenceManager
-                .getDefaultSharedPreferences(this@TabSSHApplication)
-                .getBoolean("sync_enabled", false)
+            val syncEnabled = preferencesManager.isSyncEnabled()
             if (syncEnabled) {
                 io.github.tabssh.sync.worker.SyncWorkScheduler(this@TabSSHApplication)
                     .schedulePeriodicSync()
@@ -353,10 +349,9 @@ class TabSSHApplication : Application() {
      * legacy pref set (defaulted true, nothing to migrate).
      */
     private suspend fun migrateLegacyPrefixKeyPref() {
-        val prefs = getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
         if (prefs.getBoolean(KEY_PRE_KEY_GLOBAL_MIGRATED, false)) return
-        val legacyPrefs = androidx.preference.PreferenceManager
-            .getDefaultSharedPreferences(this)
+        val legacyPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
         val legacyEnabled = legacyPrefs.getBoolean(LEGACY_KEY_PREFIX_KEY_ENABLED, true)
         if (!legacyEnabled) {
             val migratedCount = database.connectionDao().disablePrefixKeyForProfilesWithNullOverride()
@@ -377,7 +372,7 @@ class TabSSHApplication : Application() {
      * launches and for users who never configured a proxy.
      */
     private suspend fun migrateInlineProxiesToRoutes() {
-        val prefs = getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
         if (prefs.getBoolean(KEY_INLINE_PROXY_ROUTE_MIGRATED, false)) return
         try {
             io.github.tabssh.storage.database.InlineProxyRouteMigration.run(database)
@@ -397,7 +392,7 @@ class TabSSHApplication : Application() {
      * older cycle-split-only pass and is kept so it is still written.
      */
     private suspend fun migrateVpsRenewalCycles() {
-        val prefs = getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
         if (prefs.getBoolean(KEY_VPS_RENEWAL_NORMALIZED, false)) return
         try {
             io.github.tabssh.storage.database.VpsRenewalCycleMigration.run(database)
@@ -424,12 +419,12 @@ class TabSSHApplication : Application() {
      * dropping them.
      */
     private suspend fun migratePlaintextConnectionPasswords() {
-        val prefs = getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
         if (prefs.getBoolean(KEY_CONNECTION_PASSWORDS_MIGRATED, false)) return
         val complete = try {
             io.github.tabssh.crypto.storage.LegacySecretMigrations
                 .migratePlaintextConnectionPasswords(
-                    androidx.preference.PreferenceManager.getDefaultSharedPreferences(this),
+                    io.github.tabssh.storage.preferences.NamedPreferences.settings(this),
                     securePasswordManager
                 )
         } catch (e: Exception) {
@@ -447,7 +442,7 @@ class TabSSHApplication : Application() {
      * dev-build install keeps its OCI key.
      */
     private suspend fun migrateProfileKeyedOciSecrets() {
-        val prefs = getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
         if (prefs.getBoolean(KEY_OCI_ACCOUNT_SECRETS_MIGRATED, false)) return
         val complete = try {
             io.github.tabssh.crypto.storage.LegacySecretMigrations
@@ -468,7 +463,7 @@ class TabSSHApplication : Application() {
      * failure retries on the next launch instead of dropping the password.
      */
     private suspend fun migrateContainerHostAliases() {
-        val prefs = getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
         if (prefs.getBoolean(KEY_CONTAINER_HOST_ALIASES_MIGRATED, false)) return
         val complete = try {
             io.github.tabssh.crypto.storage.LegacySecretMigrations
@@ -569,7 +564,7 @@ class TabSSHApplication : Application() {
      * Every part is idempotent; the done-flag is set only when all of them complete.
      */
     private suspend fun migrateDockerNamingToContainer() {
-        val prefs = getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
         if (prefs.getBoolean(KEY_CONTAINER_NAMING_MIGRATED, false)) return
         val complete = try {
             migrateDockerUpdateCheckPref()
@@ -584,8 +579,7 @@ class TabSSHApplication : Application() {
     }
 
     private fun migrateDockerUpdateCheckPref() {
-        val defaultPrefs = androidx.preference.PreferenceManager
-            .getDefaultSharedPreferences(this)
+        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
         if (!defaultPrefs.contains(LEGACY_KEY_DOCKER_UPDATE_CHECK)) return
         val enabled = defaultPrefs.getBoolean(LEGACY_KEY_DOCKER_UPDATE_CHECK, true)
         defaultPrefs.edit()
@@ -596,8 +590,7 @@ class TabSSHApplication : Application() {
     }
 
     private fun migrateSyncDockerPref() {
-        val defaultPrefs = androidx.preference.PreferenceManager
-            .getDefaultSharedPreferences(this)
+        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
         if (!defaultPrefs.contains(LEGACY_KEY_SYNC_DOCKER)) return
         val enabled = defaultPrefs.getBoolean(LEGACY_KEY_SYNC_DOCKER, true)
         defaultPrefs.edit()
@@ -615,7 +608,7 @@ class TabSSHApplication : Application() {
      * one-time flag so a normal cold start does not touch the WorkManager DB.
      */
     private fun cancelLegacyDockerUpdateWork() {
-        val prefs = getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
         if (prefs.getBoolean(KEY_LEGACY_CONTAINER_WORK_CANCELLED, false)) return
         androidx.work.WorkManager.getInstance(this)
             .cancelUniqueWork(io.github.tabssh.background.ContainerUpdateCheckWorker.LEGACY_WORK_NAME)
@@ -734,7 +727,7 @@ class TabSSHApplication : Application() {
     
     private fun initializeCoreComponents() {
         // Clear any previous startup errors
-        getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE).edit().remove(KEY_STARTUP_ERROR).apply()
+        io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS).edit().remove(KEY_STARTUP_ERROR).apply()
 
         fun tryInit(name: String, block: () -> Unit) {
             try {
@@ -743,7 +736,7 @@ class TabSSHApplication : Application() {
                 val msg = "$name: ${e::class.simpleName}: ${e.message}"
                 Logger.e("TabSSHApplication", "Failed to initialize $name", e)
                 // Persist error so MainActivity can surface it on-screen without ADB
-                val prefs = getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE)
+                val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
                 val existing = prefs.getString(KEY_STARTUP_ERROR, "")
                 prefs.edit().putString(
                     KEY_STARTUP_ERROR,
@@ -820,31 +813,28 @@ class TabSSHApplication : Application() {
      */
     private fun maybeRequireUnlock(activity: Activity) {
         try {
-            val prefs = androidx.preference.PreferenceManager
-                .getDefaultSharedPreferences(this)
             val name = activity::class.java.simpleName
             if (name == "PinLockActivity" || name == "DeviceUnlockActivity") return
-            if (requirePinUnlock(activity, prefs)) return
-            requireDeviceUnlock(activity, prefs)
+            if (requirePinUnlock(activity, preferencesManager)) return
+            requireDeviceUnlock(activity, preferencesManager)
         } catch (e: Exception) {
             Logger.w("TabSSHApplication", "maybeRequireUnlock failed: ${e.message}")
         }
     }
 
     /** The PIN gate described on [maybeRequireUnlock]. Returns true when it showed the PIN screen. */
-    private fun requirePinUnlock(activity: Activity, prefs: android.content.SharedPreferences): Boolean {
-        if (!prefs.getBoolean("app_lock_enabled", false)) return false
+    private fun requirePinUnlock(activity: Activity, prefs: io.github.tabssh.storage.preferences.PreferenceManager): Boolean {
+        if (!prefs.isAppLockEnabled()) return false
         // App lock with no stored hash cannot be satisfied — PinLockActivity
         // clears the flag in that state; don't gate on it here.
-        if (prefs.getString("app_lock_pin_hash", "").isNullOrBlank()) return false
+        if (prefs.getAppLockPinHash().isBlank()) return false
 
         val coldLaunch = !appUnlockedThisProcess
         if (!coldLaunch) {
-            if (!prefs.getBoolean("security_auto_lock_background", false)) return false
-            val backgroundedAt = prefs.getLong("ui_last_backgrounded_at", 0L)
+            if (!prefs.isAutoLockOnBackground()) return false
+            val backgroundedAt = prefs.getLastBackgroundedAt()
             if (backgroundedAt == 0L) return false
-            val timeoutSec = (prefs.getString("security_auto_lock_timeout", "300") ?: "300")
-                .toIntOrNull() ?: 300
+            val timeoutSec = prefs.getAutoLockTimeout()
             val elapsed = (System.currentTimeMillis() - backgroundedAt) / 1000
             if (elapsed < timeoutSec) return false
             Logger.i("TabSSHApplication",
@@ -854,7 +844,7 @@ class TabSSHApplication : Application() {
         }
         // Reset the timestamp so we don't re-trigger immediately if the
         // PIN screen itself moves through the lifecycle hooks.
-        prefs.edit().putLong("ui_last_backgrounded_at", 0L).apply()
+        prefs.setLastBackgroundedAt(0L)
 
         val intent = io.github.tabssh.ui.activities.PinLockActivity
             .verifyIntent(activity)
@@ -869,21 +859,21 @@ class TabSSHApplication : Application() {
      * `security_lock_timeout` seconds, ask for the device unlock. A device with no screen lock or
      * biometric enrolled cannot satisfy it, so the lock is skipped rather than locking the user out.
      */
-    private fun requireDeviceUnlock(activity: Activity, prefs: android.content.SharedPreferences) {
-        if (!prefs.getBoolean("security_lock_enabled", false)) return
-        val backgroundedAt = prefs.getLong("ui_last_backgrounded_at", 0L)
+    private fun requireDeviceUnlock(activity: Activity, prefs: io.github.tabssh.storage.preferences.PreferenceManager) {
+        if (!prefs.isSecurityLockEnabled()) return
+        val backgroundedAt = prefs.getLastBackgroundedAt()
         if (backgroundedAt == 0L) return
-        val timeoutSec = (prefs.getString("security_lock_timeout", "300") ?: "300").toIntOrNull() ?: 300
+        val timeoutSec = prefs.getSecurityLockTimeoutSec()
         val elapsed = (System.currentTimeMillis() - backgroundedAt) / 1000
         if (elapsed < timeoutSec) return
-        val biometricAllowed = prefs.getBoolean("biometric_auth", false)
+        val biometricAllowed = prefs.isRequireBiometricForSensitive()
         if (!io.github.tabssh.ui.activities.DeviceUnlockActivity.canAuthenticate(this, biometricAllowed)) {
             Logger.w("TabSSHApplication", "Security lock skipped: the device has no screen lock or biometric to confirm with")
-            prefs.edit().putLong("ui_last_backgrounded_at", 0L).apply()
+            prefs.setLastBackgroundedAt(0L)
             return
         }
         Logger.i("TabSSHApplication", "Security lock triggered after ${elapsed}s background (limit ${timeoutSec}s)")
-        prefs.edit().putLong("ui_last_backgrounded_at", 0L).apply()
+        prefs.setLastBackgroundedAt(0L)
         activity.startActivity(
             io.github.tabssh.ui.activities.DeviceUnlockActivity.intent(activity)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -902,8 +892,6 @@ class TabSSHApplication : Application() {
 
     private fun applyWindowSecurityFlags(activity: Activity) {
         try {
-            val prefs = androidx.preference.PreferenceManager
-                .getDefaultSharedPreferences(this)
             val window = activity.window ?: return
             // Block screenshots / screen recording when the user opts in, and always on secret-bearing screens.
             // Which screens block screenshots follows the user's level (ScreenshotPolicy); the PIN screen always does.
@@ -912,11 +900,11 @@ class TabSSHApplication : Application() {
                 is io.github.tabssh.ui.utils.AlwaysSecureScreen -> io.github.tabssh.ui.utils.ScreenshotPolicy.Screen.SECRET
                 else -> io.github.tabssh.ui.utils.ScreenshotPolicy.Screen.NORMAL
             }
-            io.github.tabssh.ui.utils.ScreenshotPolicy.apply(window, io.github.tabssh.ui.utils.ScreenshotPolicy.modeFrom(prefs), screen)
+            io.github.tabssh.ui.utils.ScreenshotPolicy.apply(window, preferencesManager.getScreenshotMode(), screen)
 
             // Keep the screen on globally when the pref says so. Per-activity
             // overrides (e.g. terminal-only) still apply on top of this.
-            if (prefs.getBoolean("keep_screen_on", false)) {
+            if (preferencesManager.isKeepScreenOn()) {
                 window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else {
                 window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -931,9 +919,7 @@ class TabSSHApplication : Application() {
         // survives process death. Empty string / "system" clears the override
         // and follows the device locale.
         try {
-            val prefs = androidx.preference.PreferenceManager
-                .getDefaultSharedPreferences(this)
-            val lang = prefs.getString("app_language", "en") ?: "en"
+            val lang = preferencesManager.getLanguage()
             val localeList = if (lang.isBlank() || lang == "system") {
                 androidx.core.os.LocaleListCompat.getEmptyLocaleList()
             } else {
@@ -955,9 +941,7 @@ class TabSSHApplication : Application() {
         // Fallback default is "dark" per AI.md PART 7 ("dark mode default"),
         // matching preferences_general.xml's android:defaultValue.
         try {
-            val prefs = androidx.preference.PreferenceManager
-                .getDefaultSharedPreferences(this)
-            val theme = prefs.getString("app_theme", "dark") ?: "dark"
+            val theme = preferencesManager.getAppTheme()
             val mode = when (theme) {
                 "light"  -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
                 "dark"   -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
@@ -1021,7 +1005,7 @@ class TabSSHApplication : Application() {
                     // Synchronous on purpose: the process is about to die, so an
                     // async apply() would very likely be lost. Ignore the return
                     // value — Intent extras below are the primary path.
-                    getSharedPreferences(STARTUP_PREFS, MODE_PRIVATE).edit()
+                    io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS).edit()
                         .putString(KEY_LAST_CRASH,   Logger.sanitize(trace))
                         .putString(KEY_CRASH_THREAD, thread.name)
                         .putLong(KEY_CRASH_TIME,     crashTime)

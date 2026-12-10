@@ -43,6 +43,9 @@ class ColumnsLayout @JvmOverloads constructor(
 
     override fun checkLayoutParams(p: LayoutParams): Boolean = p is LinearLayout.LayoutParams
 
+    /** How many columns the visible children are laid out in at the current window width. */
+    val effectiveColumns: Int get() = if (visibleChildren().size < 2) 1 else columns.coerceAtMost(visibleChildren().size)
+
     private fun visibleChildren(): List<View> = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

@@ -29,6 +29,7 @@ import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.HypervisorProfile
 import io.github.tabssh.storage.database.entities.StoredKey
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.ui.utils.PowerActionLabels
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.replaceAllWithDiff
 import kotlinx.coroutines.Dispatchers
@@ -350,7 +351,7 @@ class OciManagerActivity : TabSSHActivity() {
         // and a toast — sanitize before it reaches either.
         val name = ContainerText.display(inst.displayName)
         lifecycleScope.launch {
-            showProgress(getString(R.string.oci_action_progress_fmt, action.wireValue, name))
+            showProgress(getString(R.string.oci_action_progress_fmt, PowerActionLabels.label(this@OciManagerActivity, action.wireValue), name))
             try {
                 val ok = client.instanceAction(inst.id, action)
                 if (!isAlive) return@launch
@@ -361,7 +362,7 @@ class OciManagerActivity : TabSSHActivity() {
                     persistCapturedPins(client)
                     Toast.makeText(
                         this@OciManagerActivity,
-                        getString(R.string.oci_action_sent_fmt, action.wireValue, name),
+                        getString(R.string.oci_action_sent_fmt, PowerActionLabels.label(this@OciManagerActivity, action.wireValue), name),
                         Toast.LENGTH_SHORT
                     ).show()
                     delay(2000)
@@ -371,7 +372,7 @@ class OciManagerActivity : TabSSHActivity() {
                     loadInstances(client, compartment)
                 } else {
                     hideProgress()
-                    showError(getString(R.string.xcpng_action_failed_for_fmt, action.wireValue, name))
+                    showError(getString(R.string.xcpng_action_failed_for_fmt, PowerActionLabels.label(this@OciManagerActivity, action.wireValue), name))
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

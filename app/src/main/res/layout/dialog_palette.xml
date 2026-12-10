@@ -11,6 +11,7 @@
         android:layout_height="wrap_content"
         android:hint="@string/palette_search_hint"
         android:inputType="text|textNoSuggestions"
+        android:imeOptions="actionSearch"
         android:maxLines="1" />
 
     <androidx.recyclerview.widget.RecyclerView

@@ -122,7 +122,7 @@ object AsciinemaUploader {
      */
     @Synchronized
     private fun installId(context: Context): String {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, PREFS_NAME)
         prefs.getString(KEY_INSTALL_ID, null)?.let { return it }
         val generated = UUID.randomUUID().toString()
         prefs.edit { putString(KEY_INSTALL_ID, generated) }

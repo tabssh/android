@@ -78,7 +78,7 @@ object HostLinkInspector {
     }
 
     private fun dashboardPrefs(context: Context) =
-        context.getSharedPreferences(DASHBOARD_PREFS, Context.MODE_PRIVATE)
+        io.github.tabssh.storage.preferences.NamedPreferences.open(context, DASHBOARD_PREFS)
 
     private fun groupNames(context: Context): Map<String, String> = try {
         val arr = JSONArray(dashboardPrefs(context).getString(KEY_GROUPS, "[]") ?: "[]")

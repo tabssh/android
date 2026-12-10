@@ -54,7 +54,7 @@
                 android:layout_weight="1"
                 android:text="@string/delete"
                 android:layout_marginStart="@dimen/space_sm"
-                style="@style/Widget.Material3.Button.OutlinedButton" />
+                style="@style/Widget.TabSSH.Button.Danger" />
 
         </LinearLayout>
 

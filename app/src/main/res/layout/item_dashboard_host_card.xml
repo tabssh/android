@@ -61,7 +61,8 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/dashboard_context_monitor_settings"
                 app:srcCompat="@drawable/ic_notification"
-                app:tint="?attr/colorOnSurfaceVariant" />
+                app:tint="?attr/colorOnSurfaceVariant" 
+                android:tooltipText="@string/dashboard_context_monitor_settings"/>
 
         </LinearLayout>
 

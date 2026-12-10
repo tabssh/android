@@ -203,21 +203,21 @@ class SshHostsFragment : Fragment() {
     }
 
     private fun saveSortPreference() {
-        requireContext().getSharedPreferences("TabSSH", android.content.Context.MODE_PRIVATE)
+        io.github.tabssh.storage.preferences.NamedPreferences.open(requireContext(), "TabSSH")
             .edit()
             .putString("connections_sort", currentSortOption.name)
             .apply()
     }
 
     private fun saveGroupSortPreference() {
-        requireContext().getSharedPreferences("TabSSH", android.content.Context.MODE_PRIVATE)
+        io.github.tabssh.storage.preferences.NamedPreferences.open(requireContext(), "TabSSH")
             .edit()
             .putString("groups_sort", currentGroupSortOption.name)
             .apply()
     }
 
     private fun loadSortPreference() {
-        val prefs = requireContext().getSharedPreferences("TabSSH", android.content.Context.MODE_PRIVATE)
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(requireContext(), "TabSSH")
         val connectionsPref = prefs.getString("connections_sort", SortOption.NAME_ASC.name)
         currentSortOption = SortOption.entries.find { it.name == connectionsPref } ?: SortOption.NAME_ASC
         val groupsPref = prefs.getString("groups_sort", GroupSortOption.NAME_ASC.name)
@@ -1219,7 +1219,7 @@ class SshHostsFragment : Fragment() {
 
     private fun toggleUngroupedExpanded() {
         ungroupedCollapsed = !ungroupedCollapsed
-        requireContext().getSharedPreferences("TabSSH", android.content.Context.MODE_PRIVATE)
+        io.github.tabssh.storage.preferences.NamedPreferences.open(requireContext(), "TabSSH")
             .edit()
             .putBoolean(PREF_UNGROUPED_COLLAPSED, ungroupedCollapsed)
             .apply()

@@ -201,15 +201,11 @@ class PerformanceFragment : Fragment() {
      * opened. Single-value pref keyed `perf_last_connection_id`.
      */
     private fun saveLastSelectedConnectionId(id: String?) {
-        val prefs = androidx.preference.PreferenceManager
-            .getDefaultSharedPreferences(requireContext())
-        prefs.edit().putString("perf_last_connection_id", id).apply()
+        io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext()).setLastPerformanceConnectionId(id)
     }
 
     private fun lastSelectedConnectionId(): String? {
-        val prefs = androidx.preference.PreferenceManager
-            .getDefaultSharedPreferences(requireContext())
-        return prefs.getString("perf_last_connection_id", null)
+        return io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext()).getLastPerformanceConnectionId()
     }
 
     private fun setupFabControl() {
