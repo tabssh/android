@@ -343,6 +343,9 @@ android {
         // that no base string owns is a defect. (MissingTranslation stays a warning: see TODO.md.)
         error 'HardcodedText', 'ExtraTranslation'
 
+        // AI.md PART 7 ("Icon-only controls are named"): an image control with no name is unusable with TalkBack.
+        error 'ContentDescription'
+
         // NOTE: do NOT use `checkOnly` here. `checkOnly` *replaces* the entire
         // default check set with only the listed IDs, which silently disabled
         // NewApi (the check that would have caught java.util.Base64 under
