@@ -59,6 +59,16 @@
                     android:minHeight="@dimen/min_touch_target"
                     android:text="@string/container_updates_check_all" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/button_cancel_check"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/space_sm"
+                    android:minHeight="@dimen/min_touch_target"
+                    android:text="@string/container_updates_cancel_check"
+                    android:visibility="gone" />
+
                 <View
                     android:layout_width="0dp"
                     android:layout_height="0dp"

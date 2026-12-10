@@ -933,6 +933,13 @@
     <string name="container_updates_update_all_item_ok">OK %1$s: updated</string>
     <string name="container_updates_check_all_started">Checking all hosts</string>
     <string name="container_updates_status_running">Checking hosts…</string>
+    <string name="container_updates_cancel_check">Cancel</string>
+    <string name="container_updates_check_cancelled">Check cancelled</string>
+    <string name="container_updates_status_progress">Checking hosts: %1$d of %2$d done, %3$s elapsed</string>
+    <string name="container_updates_status_host_connecting">%1$s: connecting…</string>
+    <string name="container_updates_status_host_listing">%1$s: listing containers…</string>
+    <string name="container_updates_status_host_checking">%1$s: checking %2$s (%3$d of %4$d)</string>
+    <string name="container_updates_status_timed_out">%1$s: took longer than %2$d minutes, so its check was stopped.</string>
     <string name="container_updates_status_ok">%1$d host(s) checked just now.</string>
     <string name="container_updates_status_no_connection">%1$s: could not connect, so it was not checked. It has no updates listed.</string>
     <string name="container_updates_status_no_connection_removed">%1$s: could not connect, so its %2$d update(s) could not be confirmed and were removed from the list.</string>

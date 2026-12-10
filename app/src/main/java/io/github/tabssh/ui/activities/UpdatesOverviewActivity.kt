@@ -40,6 +40,7 @@ class UpdatesOverviewActivity : TabSSHActivity() {
     private lateinit var textEmpty: TextView
     private lateinit var textCheckStatus: TextView
     private var lastPending: List<ContainerAutoUpdatePolicy> = emptyList()
+    private var lastNames: Map<Long, String> = emptyMap()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +58,12 @@ class UpdatesOverviewActivity : TabSSHActivity() {
             Toast.makeText(this, R.string.container_updates_check_all_started, Toast.LENGTH_SHORT).show()
         }
 
+        findViewById<MaterialButton>(R.id.button_cancel_check).setOnClickListener {
+            if (ContainerUpdateCheckWorker.cancelRunningCheck()) {
+                Toast.makeText(this, R.string.container_updates_check_cancelled, Toast.LENGTH_SHORT).show()
+            }
+        }
+
         findViewById<MaterialButton>(R.id.button_update_all).setOnClickListener { confirmUpdateAll() }
 
         val dao = tabSSHApp.database.containerAutoUpdatePolicyDao()
@@ -68,6 +75,14 @@ class UpdatesOverviewActivity : TabSSHActivity() {
                         UpdateCheckStatus.results, UpdateCheckStatus.running
                     ) { _, _ -> Unit }.collect { render(lastPending) }
                 }
+                // What each host is doing right now, and the elapsed time while a check runs.
+                launch { UpdateCheckStatus.progress.collect { showCheckStatus(lastNames) } }
+                launch {
+                    while (true) {
+                        kotlinx.coroutines.delay(1000)
+                        if (UpdateCheckStatus.running.value) showCheckStatus(lastNames)
+                    }
+                }
             }
         }
     }
@@ -75,6 +90,7 @@ class UpdatesOverviewActivity : TabSSHActivity() {
     private suspend fun render(pending: List<ContainerAutoUpdatePolicy>) {
         val hosts = tabSSHApp.database.containerHostDao().getAllList()
         val names = hosts.associate { it.id to it.name }
+        lastNames = names
         val byHost = pending.filter { it.containerHostId in names }.groupBy { it.containerHostId }
 
         showCheckStatus(names)
@@ -121,7 +137,18 @@ class UpdatesOverviewActivity : TabSSHActivity() {
     private fun showCheckStatus(names: Map<Long, String>) {
         val lines = mutableListOf<String>()
         val results = UpdateCheckStatus.results.value.filterKeys { it in names }
-        if (UpdateCheckStatus.running.value) lines += getString(R.string.container_updates_status_running)
+        if (UpdateCheckStatus.running.value) {
+            val progress = UpdateCheckStatus.progress.value
+            if (progress == null) {
+                lines += getString(R.string.container_updates_status_running)
+            } else {
+                val elapsed = android.text.format.DateUtils.formatElapsedTime(
+                    ((System.currentTimeMillis() - progress.startedAt) / 1000).coerceAtLeast(0)
+                )
+                lines += getString(R.string.container_updates_status_progress, progress.finished, progress.total, elapsed)
+                lines += progress.active.values.sorted()
+            }
+        }
         var checked = 0
         var noNetworkRemoved = 0
         for ((id, r) in results) {
@@ -147,6 +174,9 @@ class UpdatesOverviewActivity : TabSSHActivity() {
                     getString(R.string.container_updates_status_list_failed, host)
                 }
                 UpdateCheckStatus.Outcome.NO_NETWORK -> noNetworkRemoved += r.removedUpdates
+                UpdateCheckStatus.Outcome.TIMED_OUT -> lines += getString(
+                    R.string.container_updates_status_timed_out, host, (ContainerUpdateCheckWorker.HOST_LIMIT_MS / 60_000).toInt()
+                )
 
             }
         }
@@ -182,6 +212,8 @@ class UpdatesOverviewActivity : TabSSHActivity() {
     private fun refreshActionState() {
         val busy = updating || UpdateCheckStatus.running.value
         findViewById<MaterialButton>(R.id.button_check_all).isEnabled = !busy
+        findViewById<View>(R.id.button_cancel_check).visibility =
+            if (UpdateCheckStatus.running.value) View.VISIBLE else View.GONE
         findViewById<MaterialButton>(R.id.button_update_all).isEnabled = !busy
         for (i in 0 until listHosts.childCount) {
             listHosts.getChildAt(i).findViewById<MaterialButton>(R.id.button_update)?.isEnabled = !busy

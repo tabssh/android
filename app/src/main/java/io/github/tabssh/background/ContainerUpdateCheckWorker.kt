@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.PowerManager
 import androidx.work.*
+import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.RegistryCredentialStore
 import io.github.tabssh.containers.ContainerSessionManager
@@ -23,7 +24,13 @@ import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.utils.NotificationHelper
 import io.github.tabssh.utils.logging.Logger
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -89,6 +96,9 @@ class ContainerUpdateCheckWorker(
         /** How long to wait for a background SSH connect (an unknown host key can never be accepted here). */
         private const val CONNECT_TIMEOUT_MS = 45_000L
 
+        /** Longest one host may take, from connecting to its last container, before its check is stopped. */
+        const val HOST_LIMIT_MS = 8 * 60_000L
+
         /** How often the worker wakes; each host's own interval decides whether it is actually checked. */
         private const val WAKE_INTERVAL_HOURS = 1L
 
@@ -139,6 +149,9 @@ class ContainerUpdateCheckWorker(
                 .enqueueUniqueWork(CHECK_NOW_WORK_NAME, ExistingWorkPolicy.KEEP, request)
         }
 
+        /** Stop the check that is running now (manual or scheduled) without cancelling the periodic schedule. */
+        fun cancelRunningCheck(): Boolean = UpdateCheckStatus.requestCancel()
+
         /** Cancel the periodic worker (master toggle switched off). */
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
@@ -185,7 +198,18 @@ class ContainerUpdateCheckWorker(
         }
         UpdateCheckStatus.setRunning(true)
         try {
-            return runCycle(force, hosts)
+            return coroutineScope {
+                val cycle = async { runCycle(force, hosts) }
+                UpdateCheckStatus.onCancel { cycle.cancel() }
+                try {
+                    cycle.await()
+                } catch (e: CancellationException) {
+                    // The user's Cancel stops only the cycle; when the worker itself was stopped, propagate.
+                    if (!currentCoroutineContext().isActive) throw e
+                    Logger.i(TAG, "Container update check cancelled by the user")
+                    Result.success()
+                }
+            }
         } finally {
             UpdateCheckStatus.setRunning(false)
         }
@@ -229,33 +253,49 @@ class ContainerUpdateCheckWorker(
         val hostSemaphore = Semaphore(MAX_CONCURRENT_HOSTS)
         val now = System.currentTimeMillis()
         val outcome = CycleOutcome()
-        coroutineScope {
-            for (host in hosts) {
-                val hostPolicies = allPolicies[host.id].orEmpty()
-                // A host is worth a pass when checks are on for it, or when one of its
-                // images/stacks switches them back on over a host/global "off".
-                val hostEnabled = host.updateEnabledOverride ?: global.enabled
-                // A manual check also visits a disabled host that still lists pending updates, so
-                // those entries are confirmed against the host (or dropped) instead of lingering.
-                val hasPending = hostPolicies.any { it.pendingUpdateDigest != null }
-                if (!hostEnabled && hostPolicies.none { it.enabledOverride == true } && !(force && hasPending)) {
-                    continue
-                }
-                if (!force && !UpdateCheckGate.isHostDue(
-                        true, host.lastUpdateCheck, host.updateCheckIntervalHours,
-                        global.intervalHours, now
-                    )
-                ) {
+        val due = hosts.filter { host ->
+            val hostPolicies = allPolicies[host.id].orEmpty()
+            // A host is worth a pass when checks are on for it, or when one of its
+            // images/stacks switches them back on over a host/global "off".
+            val hostEnabled = host.updateEnabledOverride ?: global.enabled
+            // A manual check also visits a disabled host that still lists pending updates, so
+            // those entries are confirmed against the host (or dropped) instead of lingering.
+            val hasPending = hostPolicies.any { it.pendingUpdateDigest != null }
+            when {
+                !hostEnabled && hostPolicies.none { it.enabledOverride == true } && !(force && hasPending) -> false
+                !force && !UpdateCheckGate.isHostDue(
+                    true, host.lastUpdateCheck, host.updateCheckIntervalHours, global.intervalHours, now
+                ) -> {
                     Logger.d(TAG, "Host ${host.name} not due — skipping")
-                    continue
+                    false
                 }
+                else -> true
+            }
+        }
+        UpdateCheckStatus.begin(due.size)
+        coroutineScope {
+            for (host in due) {
+                val hostPolicies = allPolicies[host.id].orEmpty()
                 launch {
                     hostSemaphore.withPermit {
-                        val checked = checkHost(app, host, hostPolicies, global, checker, applier, outcome)
-                        // Only a completed pass advances the per-host clock —
-                        // a skipped host retries on the next hourly run.
-                        if (checked) {
-                            db.containerHostDao().updateLastUpdateCheck(host.id, System.currentTimeMillis())
+                        try {
+                            val checked = withTimeoutOrNull(HOST_LIMIT_MS) {
+                                checkHost(app, host, hostPolicies, global, checker, applier, outcome)
+                            }
+                            if (checked == null) {
+                                Logger.w(TAG, "Host ${host.name} exceeded ${HOST_LIMIT_MS / 60_000} minutes; check stopped")
+                                UpdateCheckStatus.record(
+                                    host.id,
+                                    UpdateCheckStatus.HostResult(UpdateCheckStatus.Outcome.TIMED_OUT, System.currentTimeMillis())
+                                )
+                            }
+                            // Only a completed pass advances the per-host clock —
+                            // a skipped host retries on the next hourly run.
+                            if (checked == true) {
+                                db.containerHostDao().updateLastUpdateCheck(host.id, System.currentTimeMillis())
+                            }
+                        } finally {
+                            UpdateCheckStatus.hostFinished(host.id)
                         }
                     }
                 }
@@ -357,6 +397,7 @@ class ContainerUpdateCheckWorker(
     ): Boolean {
         var ownedConnectionId: String? = null
         var ownTransport: ContainerTransport? = null
+        UpdateCheckStatus.activity(host.id, appContext.getString(R.string.container_updates_status_host_connecting, host.name))
         val transport = acquireTransport(
             app, host, { ownedConnectionId = it }, { ownTransport = it }
         )
@@ -380,7 +421,16 @@ class ContainerUpdateCheckWorker(
             val found = HostUpdateScanner(
                 app.database.containerAutoUpdatePolicyDao(), checker, StackPruner(app, app.database)
             )
-                .scan(host, hostPolicies, global, transport, failures)
+                .scan(host, hostPolicies, global, transport, failures) { name, index, total ->
+                    UpdateCheckStatus.activity(
+                        host.id,
+                        if (name == null) {
+                            appContext.getString(R.string.container_updates_status_host_listing, host.name)
+                        } else {
+                            appContext.getString(R.string.container_updates_status_host_checking, host.name, name, index, total)
+                        }
+                    )
+                }
             if (found == null) {
                 val removed = HostUpdateScanner.discardAllUnconfirmed(
                     app.database.containerAutoUpdatePolicyDao(), host.name, host.id
@@ -434,7 +484,10 @@ class ContainerUpdateCheckWorker(
                 outcome.foundNew = true
             }
             if (members.all { it.autoApply }) {
-                applyUnattended(host, first.policy, label, applier, transport, outcome)
+                // An update is never cut off halfway: a cancelled check waits for the one in flight.
+                withContext(NonCancellable) {
+                    applyUnattended(host, first.policy, label, applier, transport, outcome)
+                }
             }
         }
     }
