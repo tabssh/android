@@ -364,9 +364,10 @@ class TerminalView @JvmOverloads constructor(
     // is also expected to call from `ActionMode.onDestroyActionMode`.
     //
     // Coordinates are screen-cell coords (col ∈ [0, terminalCols),
-    // row ∈ [0, terminalRows)). v1 is visible-screen-only — no
-    // scrollback selection. The user must scroll to bring older lines
-    // into view BEFORE entering selection mode.
+    // row ∈ [0, terminalRows)) of the viewport. A selection can reach past the
+    // screen: holding a handle at the top or bottom edge scrolls the scrollback
+    // under it (see [selectionAutoScroll]), and the rows of both handles move
+    // with the content so they stay on the text they were placed on.
     // ─────────────────────────────────────────────────────────────────
     private var selectionActive = false
     /**
@@ -380,6 +381,52 @@ class TerminalView @JvmOverloads constructor(
      * in vim, neovim, tmux or herdr never takes in the pane beside it. Empty on a plain terminal.
      */
     private var paneSeparators: List<Int> = emptyList()
+    /** Where the finger that is dragging a selection handle last was, for [selectionAutoScroll]. */
+    private var selectionTouchX = 0f
+    private var selectionTouchY = 0f
+
+    /**
+     * Scrolls the scrollback while a selection handle is held at the top or bottom edge, so a selection can
+     * reach text that is not on the screen. It runs only while a handle is being dragged and the finger is in
+     * an edge zone; each tick moves the content and keeps both handles on the text they were placed on.
+     */
+    private val selectionAutoScroll = object : Runnable {
+        override fun run() {
+            if (!selectionActive || selectionDragHandle < 0 || cellHeight <= 0f) return
+            val step = selectionScrollStep(selectionTouchY, gridTop, terminalRows * cellHeight, cellHeight)
+            if (step == 0) return
+            val before = currentScrollRows()
+            scroller.forceFinished(true)
+            scrollYf = (scrollYf + step * cellHeight).coerceIn(0f, maxScrollYPx().toFloat())
+            val moved = currentScrollRows() - before
+            if (moved == 0) return
+            // Rows are viewport rows: scrolling by [moved] rows puts the same text [moved] rows further down.
+            selectionAnchorRow += moved
+            selectionFocusRow += moved
+            val (col, row) = pixelToCell(selectionTouchX, selectionTouchY)
+            if (selectionDragHandle == 0) {
+                selectionAnchorCol = col
+                selectionAnchorRow = row
+            } else {
+                selectionFocusCol = col
+                selectionFocusRow = row
+            }
+            invalidate()
+            onSelectionBoundsChanged?.invoke()
+            postDelayed(this, SELECTION_SCROLL_TICK_MS)
+        }
+    }
+
+    private fun currentScrollRows(): Int = if (cellHeight > 0f) (scrollYInt / cellHeight).toInt() else 0
+
+    /** Starts [selectionAutoScroll] when the finger is in an edge zone; it stops itself when it leaves. */
+    private fun updateSelectionAutoScroll() {
+        removeCallbacks(selectionAutoScroll)
+        if (selectionScrollStep(selectionTouchY, gridTop, terminalRows * cellHeight, cellHeight) != 0) {
+            postDelayed(selectionAutoScroll, SELECTION_SCROLL_TICK_MS)
+        }
+    }
+
     private var selectionAnchorCol = 0
     private var selectionAnchorRow = 0
     private var selectionFocusCol = 0
@@ -543,7 +590,7 @@ class TerminalView @JvmOverloads constructor(
         if (!selectionActive || cellWidth <= 0f || cellHeight <= 0f) return false
         val (startRow, startCol, endRow, endCol) = normalisedSelection()
         val range = SelectionRange(startRow, startCol, endRow, endCol)
-        val spans = (startRow..endRow).mapNotNull { selectionColumns(it, range) }
+        val spans = (maxOf(startRow, 0)..minOf(endRow, terminalRows - 1)).mapNotNull { selectionColumns(it, range) }
         val left = paddingLeft + (spans.minOfOrNull { it.first } ?: startCol) * cellWidth
         val right = paddingLeft + ((spans.maxOfOrNull { it.last } ?: endCol) + 1) * cellWidth
         val top = gridTop + startRow * cellHeight
@@ -2298,6 +2345,13 @@ class TerminalView @JvmOverloads constructor(
         val pane = paneRanges(separators, terminalCols).firstOrNull { col in it } ?: (0 until terminalCols)
         val subPane = separators.isNotEmpty() && pane != (0 until terminalCols)
         val paneCol = if (subPane) col - pane.first else col
+        if (Logger.isDebugMode()) {
+            Logger.d(
+                "TerminalView",
+                "url tap: row $row col $col, pane detection ${if (paneDetectionActive()) "on" else "off"}, borders $separators, " +
+                    "pane $pane, row wraps on=${isRowSoftWrapped(row, pane, subPane)}"
+            )
+        }
         val rowText = joinRowText(row, true, pane, subPane)
         val rowTrimmedLen = rowText.trimEnd().length
         findUrlRanges(rowText, urlPattern).firstOrNull { paneCol in it }?.let { urlRange ->
@@ -3532,6 +3586,33 @@ class TerminalView @JvmOverloads constructor(
         blockSelection = false
         val scrollRows = if (cellHeight > 0f) (scrollYInt / cellHeight).toInt() else 0
         paneSeparators = screenPaneSeparators(scrollRows)
+        logPaneDetection("selection", scrollRows)
+    }
+
+    /**
+     * Records what pane detection saw, so a screen where a pane edge was missed can be diagnosed from the debug log:
+     * whether detection ran, the borders it found, and for each column holding a repeated non-text glyph how many
+     * rows carry it and which glyph it is (a border drawn with a glyph the detector does not know shows up here).
+     */
+    private fun logPaneDetection(context: String, scrollRows: Int) {
+        if (!Logger.isDebugMode()) return
+        val active = paneDetectionActive()
+        val texts = (0 until terminalRows).map { getRowText(it - scrollRows) }
+        val candidates = HashMap<Int, MutableMap<Char, Int>>()
+        for (text in texts) {
+            text.forEachIndexed { col, ch ->
+                if (!ch.isLetterOrDigit() && !ch.isWhitespace()) candidates.getOrPut(col) { HashMap() }.merge(ch, 1, Int::plus)
+            }
+        }
+        val repeated = candidates.mapNotNull { (col, glyphs) ->
+            glyphs.maxByOrNull { it.value }?.takeIf { it.value >= maxOf(3, terminalRows / 6) }
+                ?.let { "col $col ${"U+%04X".format(it.key.code)} x${it.value}" }
+        }.sorted().take(12)
+        Logger.d(
+            "TerminalView",
+            "$context: pane detection ${if (active) "on" else "off"}, screen ${terminalCols}x$terminalRows, " +
+                "borders ${paneSeparators}, repeated glyph columns $repeated"
+        )
     }
 
     /** Test seam: forces pane detection on or off instead of asking the emulator whether a full-screen program is running. */
@@ -3564,6 +3645,7 @@ class TerminalView @JvmOverloads constructor(
         if (!selectionActive) return
         selectionActive = false
         selectionDragHandle = -1
+        removeCallbacks(selectionAutoScroll)
         selectionMagnifier?.dismiss()
         // Restore focus so typing works immediately after dismissing the
         // selection (e.g. tap-outside-to-cancel, ActionMode dismissed).
@@ -3630,12 +3712,20 @@ class TerminalView @JvmOverloads constructor(
         val joinFullLines = termuxBridge?.isMoshSessionAlive() == true
         val range = SelectionRange(startRow, startCol, endRow, endCol)
         if (blockSelection || paneSeparators.isNotEmpty()) {
-            // Block, or running text inside a pane: each row is its own line, cut to the columns it contributes.
+            // Block, or running text inside a pane: each row is cut to the columns it contributes. A block keeps
+            // every row as its own line; text inside a pane is rejoined where the program wrapped it at the pane edge.
             return try {
-                (startRow..endRow).joinToString("\n") { row ->
-                    val cols = selectionColumns(row, range) ?: return@joinToString ""
-                    (buffer.getSelectedText(cols.first, row - scrollRows, cols.last, row - scrollRows, true, false) ?: "").trimEnd()
+                val pane = paneRanges(paneSeparators, terminalCols).firstOrNull { startCol in it } ?: (0 until terminalCols)
+                val out = StringBuilder()
+                for (row in startRow..endRow) {
+                    val cols = selectionColumns(row, range)
+                    val line = if (cols == null) "" else {
+                        (buffer.getSelectedText(cols.first, row - scrollRows, cols.last, row - scrollRows, true, false) ?: "").trimEnd()
+                    }
+                    out.append(line)
+                    if (row < endRow) out.append(if (blockSelection) "\n" else paneRowSeparator(buffer, row - scrollRows, line, pane))
                 }
+                out.toString()
             } catch (e: Exception) {
                 Logger.w("TerminalView", "getSelectedText failed: ${e.message}")
                 null
@@ -3647,6 +3737,24 @@ class TerminalView @JvmOverloads constructor(
             Logger.w("TerminalView", "getSelectedText failed: ${e.message}")
             null
         }?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * What goes between row [extRow] (whose selected text is [line]) and the next one when copying text inside [pane]:
+     * a newline unless the program wrapped the line at the pane edge. A wrap the terminal itself made, or one that
+     * split a long unbroken token (a link, a path, a hash), is joined with nothing so the token stays whole; a wrap
+     * between words is joined with the space the layout left out.
+     */
+    private fun paneRowSeparator(
+        buffer: com.termux.terminal.TerminalBuffer,
+        extRow: Int,
+        line: String,
+        pane: IntRange
+    ): String {
+        val genuine = try { buffer.getLineWrap(extRow) } catch (e: Exception) { false }
+        if (genuine) return ""
+        if (!isRowSoftWrapped(extRow, pane, subPane = true)) return "\n"
+        return if (line.substringAfterLast(' ').length >= HARD_SPLIT_TOKEN_MIN) "" else " "
     }
 
     /**
@@ -3790,7 +3898,8 @@ class TerminalView @JvmOverloads constructor(
         val startY = gridTop
 
         val range = SelectionRange(startRow, startCol, endRow, endCol)
-        for (row in startRow..endRow) {
+        // A selection can reach rows that are scrolled off the screen; only the visible ones are drawn.
+        for (row in maxOf(startRow, 0)..minOf(endRow, terminalRows - 1)) {
             val span = selectionColumns(row, range) ?: continue
             val colA = span.first
             val colB = span.last
@@ -3846,6 +3955,8 @@ class TerminalView @JvmOverloads constructor(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                selectionTouchX = event.x
+                selectionTouchY = event.y
                 val handle = hitTestHandle(event.x, event.y)
                 if (handle >= 0) {
                     selectionDragHandle = handle
@@ -3922,11 +4033,15 @@ class TerminalView @JvmOverloads constructor(
                     selectionFocusRow = row
                 }
                 showSelectionMagnifierAtRow(event.x, row)
+                selectionTouchX = event.x
+                selectionTouchY = event.y
+                updateSelectionAutoScroll()
                 invalidate()
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val wasDragging = selectionDragHandle >= 0
+                removeCallbacks(selectionAutoScroll)
                 selectionDragHandle = -1
                 selectionMagnifier?.dismiss()
                 if (wasDragging) onSelectionBoundsChanged?.invoke()
@@ -4353,7 +4468,11 @@ class TerminalView @JvmOverloads constructor(
      * Maximum scrollY in pixels — backed by the Termux transcript (SSH path)
      * or the custom TerminalBuffer scrollback (standalone path).
      */
+    /** Test seam: a fixed scrollback height in pixels instead of reading the emulator's transcript. */
+    internal var maxScrollPxOverride: Int? = null
+
     private fun maxScrollYPx(): Int {
+        maxScrollPxOverride?.let { return it }
         if (cellHeight <= 0f) return 0
         val rows = termuxBridge?.getScreen()?.activeTranscriptRows
             ?: terminalBuffer?.getScrollbackSize()
@@ -4462,6 +4581,33 @@ class TerminalView @JvmOverloads constructor(
                 }
             }
             return best.filterValues { it >= minRun }.keys.sorted()
+        }
+
+        /** A token this long that runs to a pane edge was split by the wrap, not broken between words. */
+        private const val HARD_SPLIT_TOKEN_MIN = 24
+
+        /** Milliseconds between scroll steps while a selection handle is held at an edge. */
+        private const val SELECTION_SCROLL_TICK_MS = 50L
+
+        /** Most rows scrolled in one step, reached with the finger at (or past) the very edge. */
+        private const val SELECTION_SCROLL_MAX_ROWS = 3
+
+        /**
+         * Rows to scroll for a finger at [touchY], positive toward older content and negative toward newer, or 0 outside
+         * the two edge zones (a row and a half tall, at the top and bottom of the [gridHeight] tall grid that starts at
+         * [gridTop]). The closer to the edge, or past it, the faster, up to [SELECTION_SCROLL_MAX_ROWS].
+         */
+        internal fun selectionScrollStep(touchY: Float, gridTop: Float, gridHeight: Float, cellHeight: Float): Int {
+            if (cellHeight <= 0f || gridHeight <= 0f) return 0
+            val zone = cellHeight * 1.5f
+            val intoTop = gridTop + zone - touchY
+            val intoBottom = touchY - (gridTop + gridHeight - zone)
+            fun rows(depth: Float) = (1 + (depth.coerceAtMost(zone) / zone * (SELECTION_SCROLL_MAX_ROWS - 1)).toInt())
+            return when {
+                intoTop > 0f -> rows(intoTop)
+                intoBottom > 0f -> -rows(intoBottom)
+                else -> 0
+            }
         }
 
         /** The column ranges between pane borders (the whole width when there are none); a border column belongs to no pane. */

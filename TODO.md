@@ -11,7 +11,7 @@
 [x] fix main thread and slow actions.
 [x] fix keyboard resizing/toggle ui issues(IE: vim/nvim breaks)
 [ ] there are other bugs that also must be fixed, but will require code tracing.
-[ ] terminal text selection cannot go past the visible screen: dragging a selection handle to the top or bottom edge does not scroll into the scrollback (issue #15 follow-up).
+[x] terminal text selection cannot go past the visible screen: dragging a selection handle to the top or bottom edge does not scroll into the scrollback (issue #15 follow-up).
 
 # do not implement these as i am unsure about the items below, just thinking but...
 [ ] remove the cloud vm hosts from the the items as the change below would now end up creating duplicates.
