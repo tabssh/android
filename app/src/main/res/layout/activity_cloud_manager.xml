@@ -11,10 +11,12 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
-    <androidx.recyclerview.widget.RecyclerView
+    <io.github.tabssh.ui.views.ContentWidthRecyclerView
         android:id="@+id/recycler_instances"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        app:contentWidth="@dimen/content_lg"
+        app:columnsRes="@integer/list_columns"
         android:clipToPadding="false"
         android:paddingTop="@dimen/space_sm"
         android:paddingBottom="@dimen/space_lg"

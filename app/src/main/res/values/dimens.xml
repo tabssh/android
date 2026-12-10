@@ -170,4 +170,14 @@
     <dimen name="dialog_corner_radius">16dp</dimen>
     <dimen name="dialog_min_width">280dp</dimen>
     <dimen name="dialog_max_width">560dp</dimen>
+
+    <!-- Content widths of AI.md PART 7 "Layouts by size class": one per screen kind -->
+    <dimen name="content_xs">448dp</dimen>
+    <dimen name="content_sm">640dp</dimen>
+    <dimen name="content_md">896dp</dimen>
+    <dimen name="content_lg">1152dp</dimen>
+    <dimen name="content_xl">1400dp</dimen>
+    <!-- Narrowest a card in a grid gets, and the longest line of prose -->
+    <dimen name="card_min">320dp</dimen>
+    <dimen name="measure">640dp</dimen>
 </resources>

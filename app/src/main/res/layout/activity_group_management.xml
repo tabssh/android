@@ -12,8 +12,10 @@
         android:layout_height="wrap_content" />
 
     <!-- RecyclerView for groups -->
-    <androidx.recyclerview.widget.RecyclerView
+    <io.github.tabssh.ui.views.ContentWidthRecyclerView
         android:id="@+id/recycler_view_groups"
+        app:contentWidth="@dimen/content_lg"
+        app:columnsRes="@integer/list_columns"
         android:paddingBottom="@dimen/space_88dp"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

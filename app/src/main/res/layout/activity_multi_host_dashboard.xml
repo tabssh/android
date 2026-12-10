@@ -37,8 +37,10 @@
 
     </com.google.android.material.appbar.AppBarLayout>
 
-    <androidx.recyclerview.widget.RecyclerView
+    <io.github.tabssh.ui.views.ContentWidthRecyclerView
         android:id="@+id/recycler"
+        app:contentWidth="@dimen/content_xl"
+        app:columnsRes="@integer/panel_columns"
         android:paddingBottom="@dimen/space_88dp"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

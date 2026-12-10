@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Columns per window width (AI.md PART 7 "Layouts by size class"): compact below 600dp, medium 600-839dp, expanded 840-1199dp, large 1200dp and up -->
+    <integer name="list_columns">2</integer>
+    <integer name="panel_columns">2</integer>
+    <integer name="form_columns">1</integer>
+</resources>

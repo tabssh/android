@@ -222,8 +222,11 @@ class HypervisorEditActivity : TabSSHActivity() {
         switchVerifySsl.setOnCheckedChangeListener { _, checked ->
             hasUnsavedChanges = true
         }
+        // This is the only listener on the type spinner: a second one set here used to replace the one that
+        // adapts the form, so changing the type never changed the port, the sign-in choices or the fields.
         spinnerType.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                updateUIForType(position)
                 hasUnsavedChanges = true
             }
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
@@ -560,10 +563,9 @@ class HypervisorEditActivity : TabSSHActivity() {
      * on `isEmpty()`, which meant flipping the type spinner from Proxmox
      * (8006) to XCP-ng/VMware never replaced 8006 with 443.
      */
-    private val typeDefaultPorts = setOf("8006", "443", "22")
     private fun applyTypeDefaultPort(default: String) {
         val current = editPort.text.toString()
-        if (current.isEmpty() || current in typeDefaultPorts) {
+        if (HypervisorFormDefaults.replacesPort(current)) {
             editPort.setText(default)
         }
     }
@@ -588,28 +590,28 @@ class HypervisorEditActivity : TabSSHActivity() {
 
         when (selectedType) {
             HypervisorType.PROXMOX -> {
-                applyTypeDefaultPort("8006")
+                applyTypeDefaultPort(HypervisorFormDefaults.portFor(selectedType) ?: "8006")
                 layoutRealm.visibility = View.VISIBLE
                 if (editRealm.text.toString().isEmpty()) editRealm.setText("pam")
                 layoutApiType.visibility = View.GONE
                 textApiTypeHint.visibility = View.GONE
             }
             HypervisorType.XCPNG -> {
-                applyTypeDefaultPort("443")
+                applyTypeDefaultPort(HypervisorFormDefaults.portFor(selectedType) ?: "443")
                 layoutRealm.visibility = View.GONE
                 layoutApiType.visibility = View.VISIBLE
                 textApiTypeHint.visibility = View.VISIBLE
                 textApiTypeHint.text = getString(R.string.hypervisor_edit_api_hint_xcpng)
             }
             HypervisorType.VMWARE -> {
-                applyTypeDefaultPort("443")
+                applyTypeDefaultPort(HypervisorFormDefaults.portFor(selectedType) ?: "443")
                 layoutRealm.visibility = View.GONE
                 layoutApiType.visibility = View.VISIBLE
                 textApiTypeHint.visibility = View.VISIBLE
                 textApiTypeHint.text = getString(R.string.hypervisor_edit_api_hint_vmware)
             }
             HypervisorType.LIBVIRT -> {
-                applyTypeDefaultPort("22")
+                applyTypeDefaultPort(HypervisorFormDefaults.portFor(selectedType) ?: "22")
                 layoutRealm.visibility = View.GONE
                 layoutApiType.visibility = View.GONE
                 textApiTypeHint.visibility = View.GONE

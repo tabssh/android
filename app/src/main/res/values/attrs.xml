@@ -87,4 +87,12 @@
         <attr name="fadeInDuration" format="integer" />
         <attr name="fadeOutDuration" format="integer" />
     </declare-styleable>
+
+    <!-- A screen's content block: its widest width (a Dimens content token) and, for a grid or a form,
+         the integer resource holding how many columns it has at the current window width -->
+    <declare-styleable name="ContentWidth">
+        <attr name="contentWidth" format="dimension" />
+        <attr name="columnsRes" format="reference" />
+        <attr name="columnGap" format="dimension" />
+    </declare-styleable>
 </resources>

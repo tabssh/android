@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<io.github.tabssh.ui.views.ContentWidthLinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="?android:attr/colorBackground"
-    android:padding="@dimen/space_md">
+    android:padding="@dimen/space_md"
+    app:contentWidth="@dimen/content_md">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -85,4 +87,4 @@
             android:text="@string/container_action_restart" />
     </LinearLayout>
 
-</LinearLayout>
+</io.github.tabssh.ui.views.ContentWidthLinearLayout>

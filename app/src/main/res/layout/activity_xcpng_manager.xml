@@ -124,8 +124,10 @@
     </LinearLayout>
 
     <!-- VM List -->
-    <androidx.recyclerview.widget.RecyclerView
+    <io.github.tabssh.ui.views.ContentWidthRecyclerView
         android:id="@+id/vm_recycler_view"
+        app:contentWidth="@dimen/content_lg"
+        app:columnsRes="@integer/list_columns"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"

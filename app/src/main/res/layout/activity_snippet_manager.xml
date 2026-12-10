@@ -43,8 +43,10 @@
         </HorizontalScrollView>
 
         <!-- RecyclerView for snippets -->
-        <androidx.recyclerview.widget.RecyclerView
+        <io.github.tabssh.ui.views.ContentWidthRecyclerView
             android:id="@+id/recycler_view_snippets"
+            app:contentWidth="@dimen/content_lg"
+            app:columnsRes="@integer/list_columns"
             android:paddingBottom="@dimen/space_88dp"
             android:layout_width="match_parent"
             android:layout_height="0dp"
