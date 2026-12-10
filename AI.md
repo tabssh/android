@@ -537,7 +537,7 @@ Screen architecture follows `{ui_toolkit}`:
 
 **views (existing apps):**
 - Activities for top-level destinations; fragments for settings pages and embedded panels.
-- Settings use `PreferenceFragmentCompat` with one XML per category under `res/xml/`, hosted by a single `SettingsActivity` container.
+- Settings use `PreferenceFragmentCompat` with one XML per category under `res/xml/`, hosted by a single `SettingsActivity` container; from `expanded` the category list and the page are two panes ("Views toolkit equivalents").
 - Navigation: explicit intents with typed extras (`EXTRA_*` constants); never implicit intents for internal navigation.
 - State: `StateFlow` exposed from managers/view-models, collected with `repeatOnLifecycle(Lifecycle.State.STARTED)`.
 
@@ -1080,7 +1080,7 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 
 ## Layouts by size class
 
-**A screen is laid out for the size class it runs in, not stretched or centered by accident. Every screen picks a screen kind, and each kind has a defined layout at every size class.** The size classes are the Material 3 `WindowSizeClass` widths: `compact` (below 600 dp), `medium` (600 to 839 dp), `expanded` (840 to 1199 dp) and `large` (1200 dp and up). Content widths are dimension tokens in the central dimension object (never a literal `dp` at a call site): `Dimens.contentXs` 448 dp, `contentSm` 640 dp, `contentMd` 896 dp, `contentLg` 1152 dp, `contentXl` 1400 dp, plus `Dimens.cardMin` 320 dp (the minimum width of a grid card) and `Dimens.measure` 640 dp (the longest line of prose).
+**A screen is laid out for the size class it runs in, not stretched or centered by accident. Every screen picks a screen kind, and each kind has a defined layout at every size class.** The size classes are the Material 3 `WindowSizeClass` widths: `compact` (below 600 dp), `medium` (600 to 839 dp), `expanded` (840 to 1199 dp) and `large` (1200 dp and up). Content widths are dimension tokens in the central dimension object (never a literal `dp` at a call site): `Dimens.contentXs` 448 dp, `contentSm` 640 dp, `contentMd` 896 dp, `contentLg` 1152 dp, `contentXl` 1400 dp, plus `Dimens.cardMin` 320 dp (the minimum width of a grid card) `Dimens.measure` 640 dp (the longest line of prose) and `Dimens.outputMax` 280 dp (the tallest a block of output grows before it scrolls). A `views` app holds the same values as `@dimen` resources (`content_xs` … `content_xl`, `card_min`, `measure`, `output_max`), see "Views toolkit equivalents".
 
 | Kind | Content width | compact | medium | expanded | large |
 |------|---------------|---------|--------|----------|-------|
@@ -1090,11 +1090,16 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 | **List or results** | `contentLg` | One column of cards; filters in a bottom sheet | `LazyVerticalGrid(GridCells.Adaptive(minSize = Dimens.cardMin))`, two columns, filters in a toolbar row | three columns, filters in a toolbar row | four columns |
 | **Data or detail** (a table or key-value list with a side panel) | `contentXl` | The table scrolls horizontally inside its card | same | Table and detail pane | same |
 | **Content** (about, licenses, help) | `contentMd`, one column | prose at most `Dimens.measure` | same | same | same |
-| **Panels** (a dashboard, self-contained blocks) | `contentXl` | One column of cards | Two columns | Three columns | Four columns; a card that needs the row spans all columns |
+| **Summary tiles** (a launcher or statistics: self-contained blocks of equal weight that do not depend on each other) | `contentXl` | One column of cards | Two columns | Three columns | Four columns; a tile that needs the row spans all columns |
+| **Live list** (a dashboard of items with live status, where order and comparison matter, such as a fleet of hosts) | `contentLg` | One column | One column | One column | One column: a wider row shows more of its metrics inline, it never becomes side-by-side cards |
+| **Output blocks** (the result of one command per item, per-item logs) | `contentXl` | One column | Two columns | Three columns | Four columns; each block's output is a bounded scroll region ("Columns follow the context") |
+| **Preference categories** (a settings hub of pages) | `contentMd` | One pane: the category list, then the page | same | Two panes: the category list at the start, the selected page at the end | same |
 
 | Rule | Detail |
 |------|--------|
 | **One content width per screen** | Every block of a screen (header, lead, filters, cards) shares one width and one start edge; a narrower block centers itself (`Modifier.widthIn(max = …)` inside a centered `Box`), never a start-stuck block beside a centered heading. Heading, lead and actions share one alignment |
+| **Columns follow the context, then the size** | The screen kind decides whether there are columns at all; the size class only decides how many. Items the user reads top to bottom or compares in order (a live list) are ONE column at every size. Items that stand alone (tiles, per-item results) use columns from `medium`. Never a column count chosen from the width alone |
+| **Unbounded text is bounded** | Command output, a log, a diff or any text of unknown length sits in its own region of at most `Dimens.outputMax` with its own vertical scroll (monospace, selectable, long lines wrap or scroll sideways), and an action opens it full screen. A card never grows with its output, so one long result never pushes the other cards away |
 | **Nothing clips or overlaps** | A grid or pane child never exceeds its cell (`Modifier.fillMaxWidth()` inside the cell, `weight` for siblings); a table or code block scrolls inside its own container; a wide screen never shows one small box in the middle of a full-width card |
 | **Bars never hide content** | A persistent banner (offline, update), a bottom bar and a snackbar host are the `Scaffold`'s `bottomBar` and `snackbarHost`, and the content uses the `innerPadding`, so the last item is readable at the end of the scroll |
 | **Tablets and foldables** | A fold, a window resize or a multi-window change recomposes into the layout of the new size class without losing state ("State Persistence Across Interruptions") |
@@ -1134,7 +1139,26 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 | **No key-shaped text** | A visible string, a `contentDescription` or a tooltip never shows a resource name, a translation key (`widgets.clock`), `null`, `undefined`, `NaN` or an unfilled placeholder (`%s`, `%1$d`, `{name}`). Every string is `stringResource`; `MissingTranslation`, `ExtraTranslation` and `HardcodedText` are lint errors in `make check` |
 | **Icon-only controls are named** | Every `IconButton` has a `contentDescription` and a tooltip (`TooltipBox`); two controls on a screen never share a name unless each names its item ("Delete {item}") |
 
-**Tests (instrumented or Robolectric Compose tests, part of "Spec-Driven Tests"):** each screen kind is rendered at `compact`, `medium`, `expanded` and `large` widths, in dark and light, in a right-to-left locale and at font scale 2.0, and the test asserts: no node's bounds extend past its parent or the window; no two text or interactive nodes overlap; every interactive node is at least 48 dp; no semantics text matches a key shape or the placeholder words above; every icon-only node has a content description; the card action groups of one grid share an end edge; a settings screen has a `Switch` row per item. A unit test asserts every foreground and background pair of the theme at 4.5:1 (text) and 3:1 (control borders, icons), in both themes, with a WCAG contrast helper.
+### Views toolkit equivalents
+
+**An app with `ui_toolkit: views` meets every rule of the three sections above with the constructs below, so no rule is Compose-only.**
+
+| Rule | Views construct |
+|------|-----------------|
+| Size class | Resource qualifiers on the available width, the same thresholds: `w600dp`, `w840dp`, `w1200dp`. A value that changes with size is an `<integer>` or `<dimen>` in `values-w600dp/`, `values-w840dp/`, `values-w1200dp/`; a layout is split into `layout-w*dp/` only when its structure differs. The size is never read from `displayMetrics` in code |
+| Content width | One reusable scroll container (`RecyclerView`, `NestedScrollView`) with a `contentWidth` attribute set to a `@dimen/content_*` token; it centers its content and gives every child one width and one start edge |
+| Columns | `GridLayoutManager` whose span count is an `@integer` resource per qualifier, never a literal span. A live list uses `LinearLayoutManager` at every size |
+| List and detail, editor and options | `SlidingPaneLayout`, two panes from `expanded` |
+| Preference categories | `PreferenceHeaderFragmentCompat` (or a `SlidingPaneLayout` with the category list in the start pane) from `expanded`; below it, the category list then the page, with the back stack |
+| Filters | A `BottomSheetDialogFragment` at `compact`; a toolbar row of `Chip`s from `medium` (a `layout-w600dp/` variant of the same ids) |
+| Bars | `CoordinatorLayout` with `appbar_scrolling_view_behavior`; the list is `clipToPadding="false"` with bottom padding for the banner and the FAB |
+| Bounded output | A `ConstraintLayout` child with `layout_constrainedHeight="true"` and `layout_constraintHeight_max="@dimen/output_max"` around a `NestedScrollView`, never `android:maxHeight` (`RecyclerView` and `ScrollView` ignore it) |
+| Cards and switch rows | `MaterialCardView` with one trailing action group; `MaterialSwitch` or `SwitchPreferenceCompat` rows at least 48 dp tall |
+| State | `ViewModel` with `SavedStateHandle` for query, filters and sort; `onSaveInstanceState` for collapse state |
+
+**Tests (instrumented or Robolectric, part of "Spec-Driven Tests"):** a `views` app runs the same assertions as below on the inflated view hierarchy, with `@Config(qualifiers = "w360dp-h800dp")`, `w700dp`, `w900dp` and `w1280dp`, each also with `+night`, a right-to-left language and `fontScale` 2.0 (bounds inside the parent and the window, no overlap, 48 dp targets, a content description on every icon-only view, equal end edges of the card actions of one grid, a switch row per setting, one column for a live list, an output region no taller than `output_max`).
+
+**Tests (instrumented or Robolectric Compose tests, part of "Spec-Driven Tests"):** each screen kind is rendered at `compact`, `medium`, `expanded` and `large` widths, in dark and light, in a right-to-left locale and at font scale 2.0, and the test asserts: no node's bounds extend past its parent or the window; no two text or interactive nodes overlap; every interactive node is at least 48 dp; no semantics text matches a key shape or the placeholder words above; every icon-only node has a content description; the card action groups of one grid share an end edge; a settings screen has a `Switch` row per item; a live list is one column at every width; an output region is no taller than `Dimens.outputMax`. A unit test asserts every foreground and background pair of the theme at 4.5:1 (text) and 3:1 (control borders, icons), in both themes, with a WCAG contrast helper.
 
 ## Form factors
 
