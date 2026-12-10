@@ -368,7 +368,13 @@ class ProxmoxManagerActivity : TabSSHActivity() {
         actionInFlight = true
         val vmName = safeName(vm.name)
         lifecycleScope.launch {
-            showProgress(getString(R.string.proxmox_power_action_progress_fmt, action.replaceFirstChar { it.uppercase() }, vmName))
+            val progressRes = when (action) {
+                "start" -> R.string.libvirt_power_action_start_progress_fmt
+                "stop" -> R.string.libvirt_power_action_stop_progress_fmt
+                "reboot" -> R.string.libvirt_power_action_reboot_progress_fmt
+                else -> R.string.libvirt_power_action_reset_progress_fmt
+            }
+            showProgress(getString(progressRes, vmName))
             try {
                 val ok = withContext(Dispatchers.IO) {
                     when (action) {

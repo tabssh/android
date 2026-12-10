@@ -3588,7 +3588,6 @@
     <string name="proxmox_could_not_load_vms_fmt">Could not load VMs: %1$s</string>
     <string name="proxmox_stop_vm_title_fmt">Stop %1$s?</string>
     <string name="proxmox_stop_vm_message">Proxmox stop is a hard power-off, not a graceful shutdown. Any unsaved data will be lost.</string>
-    <string name="proxmox_power_action_progress_fmt">%1$sing %2$s…</string>
     <string name="proxmox_power_action_error_fmt">%1$s failed: %2$s</string>
     <string name="proxmox_snapshot_creating">Creating…</string>
     <string name="proxmox_vm_name_id_fmt">%1$s (%2$d)</string>

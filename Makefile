@@ -17,9 +17,9 @@ endif
 export VERSION BUILD_EPOCH
 # Toolchain image declared in IDEA.md ## Toolchain (build_image)
 BUILD_IMAGE ?= casjaysdev/android:latest
-# 4g proved too small: the Gradle daemon (Xmx2048m) plus Kotlin/KSP daemons
-# plus lintDebug got OOM-killed mid-check under a 4g cgroup limit
-DOCKER_MEM ?= 6g
+# 4g and 6g proved too small: the Gradle daemon (Xmx4096m), the 2g unit-test fork and the Kotlin/KSP
+# daemons got OOM-killed mid-check (the daemon "disappeared" during testDebugUnitTest)
+DOCKER_MEM ?= 12g
 DOCKER_CPUS ?= 2
 # CPU weight under contention (Docker default is 1024): a build never starves the host's other work
 DOCKER_CPU_SHARES ?= 256

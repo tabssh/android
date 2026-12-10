@@ -333,14 +333,12 @@ android {
         checkReleaseBuilds true
         disable 'InvalidPackage'
 
-        // Community translations are perpetually incomplete; a missing
-        // per-locale string falls back to the base locale at runtime, so
-        // this is a translation-coverage gap, not a code defect. Keep it
-        // visible as a warning but don't fail the lint gate on it.
-        warning 'MissingTranslation'
+        // AI.md PART 7: every shipped locale (de, es, fr) carries every base string, so a missing
+        // translation is a defect that fails the gate rather than a silent fallback to English.
+        error 'MissingTranslation'
 
         // AI.md PART 7 ("No key-shaped text"): every visible string is a resource, and a translation
-        // that no base string owns is a defect. (MissingTranslation stays a warning: see TODO.md.)
+        // that no base string owns is a defect.
         error 'HardcodedText', 'ExtraTranslation'
 
         // AI.md PART 7 ("Icon-only controls are named"): an image control with no name is unusable with TalkBack.
