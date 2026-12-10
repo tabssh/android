@@ -134,6 +134,16 @@ interface ContainerTransport {
     /** Full inspect JSON for one container (single JSON object as a string). */
     suspend fun inspectContainer(id: String): ContainerResult<String>
 
+    /**
+     * Inspect JSON for each of [ids], keyed by the id or name asked for; a missing container is absent
+     * from the map rather than a failure. Each object carries at least `Id`, `Name`, `Config.Image`
+     * and `Image` (the image id). A tier that can ask for many at once overrides this to do it in one
+     * round trip; the default asks one at a time. A failure means the whole batch is unusable and the
+     * caller falls back to [inspectContainer] for precise per-container errors.
+     */
+    suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> =
+        inspectEach(ids) { inspectContainer(it) }
+
     /** Run a lifecycle [action] (start/stop/restart/pause/unpause/kill). */
     suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit>
 
@@ -176,6 +186,14 @@ interface ContainerTransport {
 
     /** Full inspect JSON for one image. */
     suspend fun inspectImage(ref: String): ContainerResult<String>
+
+    /**
+     * Inspect JSON for each of [refs] (image ids or references), keyed by the one asked for; a missing
+     * image is absent from the map. Each object carries at least `Id` and `RepoDigests`. Overridden by
+     * tiers that can inspect many images in one round trip; see [inspectContainers].
+     */
+    suspend fun inspectImages(refs: List<String>): ContainerResult<Map<String, String>> =
+        inspectEach(refs) { inspectImage(it) }
 
     /**
      * Pull [ref] with progress events. Engine API tier parses the NDJSON
@@ -363,4 +381,23 @@ interface ContainerTransport {
 
     /** Release transport resources (relay sockets, bridge processes). */
     suspend fun close()
+}
+
+/**
+ * Runs [single] for each of [items] and collects the successes by item; an item that does not exist is
+ * skipped, any other failure ends the walk and is returned as is.
+ */
+internal suspend fun inspectEach(
+    items: List<String>,
+    single: suspend (String) -> ContainerResult<String>
+): ContainerResult<Map<String, String>> {
+    val found = LinkedHashMap<String, String>(items.size)
+    for (item in items) {
+        when (val result = single(item)) {
+            is ContainerResult.Success -> found[item] = result.value
+            is ContainerResult.NotFound -> Unit
+            else -> return result as ContainerResult<Nothing>
+        }
+    }
+    return ContainerResult.Success(found)
 }

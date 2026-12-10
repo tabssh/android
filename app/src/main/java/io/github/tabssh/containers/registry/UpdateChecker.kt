@@ -6,8 +6,20 @@ import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.storage.database.dao.RegistryCredentialDao
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.storage.database.entities.RegistryCredential
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import io.github.tabssh.containers.transport.failureSummary
 
 /**
@@ -55,6 +67,12 @@ class UpdateChecker(
 
     companion object {
         private const val TAG = "UpdateChecker"
+
+        /** Registry lookups in flight at once across everything this checker serves. */
+        private const val MAX_PARALLEL_LOOKUPS = 8
+
+        /** Longest one registry lookup may take before it is recorded as failed. */
+        private const val LOOKUP_LIMIT_MS = 60_000L
 
         /**
          * Pure pending-update decision, unit-testable without I/O:
@@ -121,73 +139,250 @@ class UpdateChecker(
 
     /** Check every enabled policy belonging to [hostId] over [transport]. */
     suspend fun checkAll(hostId: Long, transport: ContainerTransport): List<CheckResult> =
-        policyDao.getEnabledList()
-            .filter { it.containerHostId == hostId }
-            .map { checkOne(it, transport) }
+        checkMany(policyDao.getEnabledList().filter { it.containerHostId == hostId }, transport)
 
-    /**
-     * Check one [policy]: inspect the running container for its image ref and
-     * pulled digest, fetch the registry digest, decide, persist.
-     */
+    /** Check one [policy]; see [checkMany]. */
     suspend fun checkOne(
         policy: ContainerAutoUpdatePolicy,
         transport: ContainerTransport
-    ): CheckResult {
-        // 1 — what is actually running.
-        val inspect = when (val r = transport.inspectContainer(policy.containerNameOrStackName)) {
-            is ContainerResult.Success -> normalizeInspect(r.value)
-                ?: return error(policy, null, "Unparseable inspect output")
-            is ContainerResult.NotFound ->
-                return error(policy, null, "Container ${policy.containerNameOrStackName} not found")
-            else -> return error(policy, null, failureMessage(r))
+    ): CheckResult = checkMany(listOf(policy), transport).single()
+
+    /**
+     * Check [policies] (all on one host, reached through [transport]) with as few round trips as the
+     * data allows, returning one result per policy in the same order:
+     *
+     *  1. one batched inspect for every container,
+     *  2. one batched inspect for the distinct images those containers run (their `RepoDigests`),
+     *  3. one registry lookup per distinct image reference and credential, run in parallel and
+     *     shared with every other host this checker serves, so an image used by many containers
+     *     (or many hosts) is asked about once,
+     *  4. the pending-update decision, persisted per policy.
+     *
+     * [onProgress] receives (lookups finished, lookups in all) as the registry answers.
+     */
+    suspend fun checkMany(
+        policies: List<ContainerAutoUpdatePolicy>,
+        transport: ContainerTransport,
+        onProgress: ((done: Int, total: Int) -> Unit)? = null
+    ): List<CheckResult> {
+        if (policies.isEmpty()) return emptyList()
+        val located = locateContainers(policies.map { it.containerNameOrStackName }.distinct(), transport)
+        val digestsByImageId = runningDigests(
+            located.values.mapNotNull { (it as? Located.Found)?.inspect?.optString("Image")?.takeIf(String::isNotEmpty) }.distinct(),
+            transport
+        )
+
+        val credentials = HashMap<Long, Credential>()
+        val outcomes = policies.map { policy ->
+            val found = when (val l = located.getValue(policy.containerNameOrStackName)) {
+                is Located.Missing -> return@map Prepared.Failed(error(policy, null, l.message))
+                is Located.Found -> l.inspect
+            }
+            prepare(policy, found, digestsByImageId, credentials)
         }
+
+        val wanted = LinkedHashMap<RegistryKey, Prepared.Ready>()
+        outcomes.filterIsInstance<Prepared.Ready>().forEach { wanted.putIfAbsent(it.key, it) }
+        val digests = lookUpAll(wanted, onProgress)
+
+        return outcomes.map { outcome ->
+            when (outcome) {
+                is Prepared.Failed -> outcome.result
+                is Prepared.Ready -> when (val r = digests.getValue(outcome.key)) {
+                    is ContainerResult.Success -> finish(outcome, r.value)
+                    else -> error(outcome.policy, outcome.imageRefRaw, failureMessage(r))
+                }
+            }
+        }
+    }
+
+    /** What the container inspect said about one policy's container. */
+    private sealed interface Located {
+        data class Found(val inspect: JSONObject) : Located
+        data class Missing(val message: String) : Located
+    }
+
+    /** A policy past the local steps, waiting only for the registry's digest. */
+    private sealed interface Prepared {
+        data class Failed(val result: CheckResult) : Prepared
+        data class Ready(
+            val policy: ContainerAutoUpdatePolicy,
+            val imageRefRaw: String,
+            val ref: ImageRef,
+            val runningDigest: String?,
+            val credential: RegistryCredential?,
+            val secret: String?
+        ) : Prepared {
+            val key = RegistryKey(ref.apiHost, ref.repository, ref.manifestReference, credential?.id)
+        }
+    }
+
+    /** Everything that decides which registry answer applies; policies with an equal key share one lookup. */
+    private data class RegistryKey(
+        val apiHost: String,
+        val repository: String,
+        val reference: String,
+        val credentialId: Long?
+    )
+
+    /** A stored credential and its secret, read once per check pass. */
+    private class Credential(val entity: RegistryCredential?, val secret: String?)
+
+    private val lookups = ConcurrentHashMap<RegistryKey, CompletableDeferred<ContainerResult<String>>>()
+
+    private val lookupSlots = Semaphore(MAX_PARALLEL_LOOKUPS)
+
+    /**
+     * The inspect object of each of [names] in one batched call. When the batch cannot be used the
+     * containers are inspected one at a time so each failure carries its own precise message, except
+     * when the transport itself is down, which every container would only repeat.
+     */
+    private suspend fun locateContainers(
+        names: List<String>,
+        transport: ContainerTransport
+    ): Map<String, Located> {
+        when (val batch = transport.inspectContainers(names)) {
+            is ContainerResult.Success -> return names.associateWith { name ->
+                batch.value[name]?.let { normalizeInspect(it) }?.let { Located.Found(it) }
+                    ?: Located.Missing("Container $name not found")
+            }
+            is ContainerResult.TransportUnavailable -> {
+                val message = failureMessage(batch)
+                return names.associateWith { Located.Missing(message) }
+            }
+            else -> Logger.w(TAG, "batched container inspect unusable; inspecting one by one: ${batch.failureSummary()}")
+        }
+        return names.associateWith { name ->
+            when (val r = transport.inspectContainer(name)) {
+                is ContainerResult.Success -> normalizeInspect(r.value)?.let { Located.Found(it) }
+                    ?: Located.Missing("Unparseable inspect output")
+                is ContainerResult.NotFound -> Located.Missing("Container $name not found")
+                else -> Located.Missing(failureMessage(r))
+            }
+        }
+    }
+
+    /** `RepoDigests` of each image id in [imageIds], from one batched inspect (one by one if that cannot be used). */
+    private suspend fun runningDigests(
+        imageIds: List<String>,
+        transport: ContainerTransport
+    ): Map<String, List<String>> {
+        if (imageIds.isEmpty()) return emptyMap()
+        val inspected: Map<String, String> = when (val batch = transport.inspectImages(imageIds)) {
+            is ContainerResult.Success -> batch.value
+            is ContainerResult.TransportUnavailable -> return emptyMap()
+            else -> {
+                Logger.w(TAG, "batched image inspect unusable; inspecting one by one: ${batch.failureSummary()}")
+                imageIds.mapNotNull { id -> transport.inspectImage(id).valueOrNull()?.let { id to it } }.toMap()
+            }
+        }
+        val out = HashMap<String, List<String>>()
+        for ((id, raw) in inspected) {
+            val array = normalizeInspect(raw)?.optJSONArray("RepoDigests") ?: continue
+            out[id] = (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotEmpty) }
+        }
+        return out
+    }
+
+    /** The local half of one check: the image reference, the digest it is running, and the credential to use. */
+    private suspend fun prepare(
+        policy: ContainerAutoUpdatePolicy,
+        inspect: JSONObject,
+        digestsByImageId: Map<String, List<String>>,
+        credentials: MutableMap<Long, Credential>
+    ): Prepared {
         val imageRefRaw = inspect.optJSONObject("Config")?.optString("Image").orEmpty()
-        if (imageRefRaw.isEmpty()) {
-            return error(policy, null, "Container has no Config.Image")
-        }
+        if (imageRefRaw.isEmpty()) return Prepared.Failed(error(policy, null, "Container has no Config.Image"))
         val ref = ImageRef.parse(imageRefRaw)
-            ?: return error(policy, imageRefRaw, "Unparseable image reference")
+            ?: return Prepared.Failed(error(policy, imageRefRaw, "Unparseable image reference"))
 
-        // 2 — the digest that image was pulled from (RepoDigests preferred;
-        // locally built images have none and fall back to decide()'s
-        // lastDigestSeen baseline path).
-        val runningDigest = resolveRunningDigest(inspect, ref, transport)
+        // RepoDigests record the digest the image was pulled from; a locally built image has none and
+        // falls back to decide()'s lastDigestSeen baseline.
+        val runningDigest = digestsByImageId[inspect.optString("Image")]?.let { repoDigestFor(it, ref) }
 
-        // 3 — the digest the registry currently serves.
-        // The image reference comes from the remote host's inspect output, so
-        // it decides which registry is contacted. A credential is therefore
-        // only usable when it was stored for that same registry — otherwise a
-        // compromised or misconfigured host could redirect one registry's
-        // credential to another by rewriting Config.Image.
-        val stored = policy.registryCredentialId?.let { credentialDao.getById(it) }
-        val credential = stored?.takeIf {
+        // The image reference comes from the remote host's inspect output, so it decides which registry
+        // is contacted. A credential is therefore only usable when it was stored for that same registry —
+        // otherwise a compromised or misconfigured host could redirect one registry's credential to
+        // another by rewriting Config.Image.
+        val stored = policy.registryCredentialId?.let { id ->
+            credentials.getOrPut(id) {
+                val entity = credentialDao.getById(id)
+                Credential(entity, entity?.takeIf { it.authType != "anonymous" }?.let { secretProvider(it.id) })
+            }
+        }
+        val credential = stored?.entity?.takeIf {
             ImageRef.normalizeRegistryHost(it.registryHost) == ref.registryHost
         }
-        if (stored != null && credential == null) {
+        if (stored?.entity != null && credential == null) {
             Logger.w(
                 TAG,
-                "policy ${policy.id}: credential for ${stored.registryHost} not used for " +
+                "policy ${policy.id}: credential for ${stored.entity.registryHost} not used for " +
                     "${ref.registryHost}; checking anonymously"
             )
         }
-        val secret = credential?.takeIf { it.authType != "anonymous" }
-            ?.let { secretProvider(it.id) }
-        val registryDigest =
-            when (val r = registry.fetchManifestDigest(ref, credential, secret)) {
-                is ContainerResult.Success -> r.value
-                else -> return error(policy, imageRefRaw, failureMessage(r))
+        return Prepared.Ready(policy, imageRefRaw, ref, runningDigest, credential, stored?.secret.takeIf { credential != null })
+    }
+
+    /** One registry lookup per distinct key, in parallel, reporting progress as each answers. */
+    private suspend fun lookUpAll(
+        wanted: Map<RegistryKey, Prepared.Ready>,
+        onProgress: ((done: Int, total: Int) -> Unit)?
+    ): Map<RegistryKey, ContainerResult<String>> {
+        if (wanted.isEmpty()) return emptyMap()
+        val finished = AtomicInteger()
+        onProgress?.invoke(0, wanted.size)
+        return coroutineScope {
+            wanted.map { (key, prepared) ->
+                key to async {
+                    lookUp(key, prepared).also { onProgress?.invoke(finished.incrementAndGet(), wanted.size) }
+                }
+            }.associate { (key, deferred) -> key to deferred.await() }
+        }
+    }
+
+    /**
+     * The registry's digest for [key]. The first caller asks the registry; any other caller for the same
+     * key (another container, another host) waits for that answer instead of asking again.
+     */
+    private suspend fun lookUp(key: RegistryKey, prepared: Prepared.Ready): ContainerResult<String> {
+        while (true) {
+            val mine = CompletableDeferred<ContainerResult<String>>()
+            val existing = lookups.putIfAbsent(key, mine)
+            if (existing != null) {
+                try {
+                    return existing.await()
+                } catch (e: CancellationException) {
+                    // The asking caller was cancelled, not this one: ask again.
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
             }
+            try {
+                val result = lookupSlots.withPermit {
+                    withTimeoutOrNull(LOOKUP_LIMIT_MS) {
+                        registry.fetchManifestDigest(prepared.ref, prepared.credential, prepared.secret)
+                    } ?: ContainerResult.Error("Registry ${prepared.ref.apiHost} did not answer within ${LOOKUP_LIMIT_MS / 1000}s")
+                }
+                mine.complete(result)
+                return result
+            } catch (e: CancellationException) {
+                lookups.remove(key, mine)
+                mine.cancel()
+                throw e
+            }
+        }
+    }
+
+    /** Decide and persist one policy once the registry's [registryDigest] is known. */
+    private suspend fun finish(prepared: Prepared.Ready, registryDigest: String): CheckResult {
+        val policy = prepared.policy
         Logger.d(
             TAG,
-            "policy ${policy.id} (${policy.containerNameOrStackName}): ref=$imageRefRaw " +
-                "running=${runningDigest?.take(19) ?: "unknown"} registry=${registryDigest.take(19)} " +
-                "credential=${credential?.authType ?: "none"}"
+            "policy ${policy.id} (${policy.containerNameOrStackName}): ref=${prepared.imageRefRaw} " +
+                "running=${prepared.runningDigest?.take(19) ?: "unknown"} registry=${registryDigest.take(19)} " +
+                "credential=${prepared.credential?.authType ?: "none"}"
         )
-
-        // 4 — decide and persist.
-        val pending = decide(
-            registryDigest, runningDigest, policy.lastDigestSeen, policy.pendingUpdateDigest
-        )
+        val pending = decide(registryDigest, prepared.runningDigest, policy.lastDigestSeen, policy.pendingUpdateDigest)
         if (pending) {
             policyDao.updatePendingUpdateDigest(policy.id, registryDigest)
         } else {
@@ -198,42 +393,11 @@ class UpdateChecker(
 
         val status = when {
             pending -> Status.UPDATE_AVAILABLE
-            runningDigest == null && policy.lastDigestSeen == null -> Status.BASELINED
+            prepared.runningDigest == null && policy.lastDigestSeen == null -> Status.BASELINED
             else -> Status.UP_TO_DATE
         }
         Logger.d(TAG, "check for policy ${policy.id} (${policy.containerNameOrStackName}): $status")
-        return CheckResult(policy, status, registryDigest, imageRefRaw)
-    }
-
-    /**
-     * RepoDigests of the running container's image: first from the image the
-     * container references by id (exact), then from the tag ref. Null when
-     * the image was built locally and has never been pulled or pushed.
-     */
-    private suspend fun resolveRunningDigest(
-        inspect: JSONObject,
-        ref: ImageRef,
-        transport: ContainerTransport
-    ): String? {
-        val imageId = inspect.optString("Image")
-        // The container's own image first (exact); when that lookup yields no RepoDigests the tag
-        // is tried too, but only if it resolves to that same image id, so a container still running
-        // an older image than the freshly pulled tag is never reported as current.
-        val targets = listOfNotNull(
-            imageId.takeIf { it.isNotEmpty() },
-            "${ref.canonicalRepository}:${ref.tag}"
-        )
-        for (target in targets) {
-            val imageInspect = when (val r = transport.inspectImage(target)) {
-                is ContainerResult.Success -> normalizeInspect(r.value) ?: continue
-                else -> continue
-            }
-            if (target != imageId && imageId.isNotEmpty() && imageInspect.optString("Id") != imageId) continue
-            val array = imageInspect.optJSONArray("RepoDigests") ?: continue
-            val entries = (0 until array.length()).mapNotNull { array.optString(it).takeIf { s -> s.isNotEmpty() } }
-            repoDigestFor(entries, ref)?.let { return it }
-        }
-        return null
+        return CheckResult(policy, status, registryDigest, prepared.imageRefRaw)
     }
 
     /** Build (and log) an ERROR result without touching persisted state. */

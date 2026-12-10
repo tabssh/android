@@ -40,6 +40,19 @@ class CliExecTransport(
         private const val ACTION_TIMEOUT_MS = 120_000L
         private const val STATS_POLL_INTERVAL_MS = 2_000L
 
+        /** Shortest id prefix accepted as naming an object, so a short name never matches by accident. */
+        private const val MIN_ID_PREFIX = 12
+
+        /** Most items named on one batched inspect command line. */
+        private const val INSPECT_BATCH = 200
+
+        /** The fields an update check reads from a container, as one JSON object per line. */
+        const val CONTAINER_INSPECT_FORMAT =
+            "{\"Id\":{{json .Id}},\"Name\":{{json .Name}},\"Image\":{{json .Image}},\"Config\":{\"Image\":{{json .Config.Image}}}}"
+
+        /** The fields an update check reads from an image, as one JSON object per line. */
+        const val IMAGE_INSPECT_FORMAT = "{\"Id\":{{json .Id}},\"RepoDigests\":{{json .RepoDigests}}}"
+
         /** Printed after a CLI pull so its exit status reaches the collector. */
         private const val PULL_EXIT_MARKER = "__tabssh_pull_exit__:"
     }
@@ -103,6 +116,11 @@ class CliExecTransport(
     override suspend fun inspectContainer(id: String): ContainerResult<String> =
         cli("Failed to inspect container", "inspect ${q(id)}") { it.trim() }
 
+    override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> =
+        inspectMany("Failed to inspect containers", "inspect --type container", CONTAINER_INSPECT_FORMAT, ids) { item, obj ->
+            obj.optString("Name").trimStart('/') == item || idMatches(obj.optString("Id"), item)
+        }
+
     override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> =
         cli("Failed to ${action.verb} container", "${action.verb} ${q(id)}", ACTION_TIMEOUT_MS) { }
 
@@ -164,6 +182,50 @@ class CliExecTransport(
 
     override suspend fun inspectImage(ref: String): ContainerResult<String> =
         cli("Failed to inspect image", "image inspect ${q(ref)}") { it.trim() }
+
+    override suspend fun inspectImages(refs: List<String>): ContainerResult<Map<String, String>> =
+        inspectMany("Failed to inspect images", "image inspect", IMAGE_INSPECT_FORMAT, refs) { item, obj ->
+            idMatches(obj.optString("Id"), item)
+        }
+
+    /** True when [item] names the object whose full id is [fullId] (the whole id or an unambiguous prefix of it). */
+    private fun idMatches(fullId: String, item: String): Boolean {
+        val bare = item.removePrefix("sha256:")
+        return fullId.isNotEmpty() && bare.length >= MIN_ID_PREFIX && fullId.removePrefix("sha256:").startsWith(bare)
+    }
+
+    /**
+     * One command inspecting every item in [items] (in chunks of [INSPECT_BATCH]), printing one compact
+     * JSON object per line through [format] so a host with hundreds of containers sends kilobytes, not
+     * megabytes; [matches] pairs each printed object with the item it answers. The engine exits non-zero
+     * when any item is missing but still prints the others, so the exit status is ignored; output that is
+     * empty for a non-empty request is reported as a failure so the caller falls back to per-item
+     * inspects and gets the real error.
+     */
+    private suspend fun inspectMany(
+        context: String,
+        subcommand: String,
+        format: String,
+        items: List<String>,
+        matches: (item: String, inspected: JSONObject) -> Boolean
+    ): ContainerResult<Map<String, String>> {
+        val found = LinkedHashMap<String, String>(items.size)
+        for (chunk in items.chunked(INSPECT_BATCH)) {
+            val names = chunk.joinToString(" ") { q(it) }
+            val objects = when (val result = cli(
+                context, "$subcommand --format ${q(format)} $names 2>/dev/null; true"
+            ) { out -> out.lineSequence().map { it.trim() }.filter { it.startsWith("{") }.toList() }) {
+                is ContainerResult.Success -> result.value
+                else -> return result.map { emptyMap() }
+            }
+            if (objects.isEmpty()) return ContainerResult.Error(context, "no inspect output")
+            val parsed = objects.mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull()?.let { line to it } }
+            for (item in chunk) {
+                parsed.firstOrNull { (_, obj) -> matches(item, obj) }?.let { found[item] = it.first }
+            }
+        }
+        return ContainerResult.Success(found)
+    }
 
     override fun pullImage(ref: String): Flow<PullProgressEvent> = flow {
         // CLI pull has no NDJSON progress; each output line becomes a status-only event.

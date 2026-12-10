@@ -937,8 +937,8 @@
     <string name="container_updates_check_cancelled">Check cancelled</string>
     <string name="container_updates_status_progress">Checking hosts: %1$d of %2$d done, %3$s elapsed</string>
     <string name="container_updates_status_host_connecting">%1$s: connecting…</string>
-    <string name="container_updates_status_host_listing">%1$s: listing containers…</string>
-    <string name="container_updates_status_host_checking">%1$s: checking %2$s (%3$d of %4$d)</string>
+    <string name="container_updates_status_host_listing">%1$s: reading containers…</string>
+    <string name="container_updates_status_host_checking">%1$s: checking images (%2$d of %3$d)</string>
     <string name="container_updates_status_timed_out">%1$s: took longer than %2$d minutes, so its check was stopped.</string>
     <string name="container_updates_status_ok">%1$d host(s) checked just now.</string>
     <string name="container_updates_status_no_connection">%1$s: could not connect, so it was not checked. It has no updates listed.</string>

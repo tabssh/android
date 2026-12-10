@@ -421,13 +421,16 @@ class ContainerUpdateCheckWorker(
             val found = HostUpdateScanner(
                 app.database.containerAutoUpdatePolicyDao(), checker, StackPruner(app, app.database)
             )
-                .scan(host, hostPolicies, global, transport, failures) { name, index, total ->
+                .scan(host, hostPolicies, global, transport, failures) { progress ->
                     UpdateCheckStatus.activity(
                         host.id,
-                        if (name == null) {
-                            appContext.getString(R.string.container_updates_status_host_listing, host.name)
-                        } else {
-                            appContext.getString(R.string.container_updates_status_host_checking, host.name, name, index, total)
+                        when (progress) {
+                            HostUpdateScanner.Progress.Listing ->
+                                appContext.getString(R.string.container_updates_status_host_listing, host.name)
+                            is HostUpdateScanner.Progress.Registry ->
+                                appContext.getString(
+                                    R.string.container_updates_status_host_checking, host.name, progress.done, progress.total
+                                )
                         }
                     )
                 }

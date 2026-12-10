@@ -248,15 +248,182 @@ class UpdateCheckerTest {
         assertTrue(operations.contains("START:web"))
     }
 
+    // ── checkMany() ──────────────────────────────────────────────────────────
+
+    /** web and api run nginx, cache runs redis; every inspect and registry call is counted. */
+    private inner class CountingHost {
+        var containerBatches = 0
+        var imageBatches = 0
+        var singleInspects = 0
+        var lookups = 0
+
+        val transport = object : FakeTransport() {
+            override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> {
+                containerBatches++
+                return ContainerResult.Success(
+                    ids.filter { it != "gone" }.associateWith { name ->
+                        val redis = name == "cache"
+                        """{"Id":"c-$name","Name":"/$name","Image":"sha256:${if (redis) "redis" else "nginx"}","Config":{"Image":"${if (redis) "redis:7" else "nginx:1.27"}"}}"""
+                    }
+                )
+            }
+
+            override suspend fun inspectImages(refs: List<String>): ContainerResult<Map<String, String>> {
+                imageBatches++
+                return ContainerResult.Success(
+                    refs.associateWith { id ->
+                        val repo = id.removePrefix("sha256:")
+                        """{"Id":"$id","RepoDigests":["$repo@$OLD"]}"""
+                    }
+                )
+            }
+
+            override suspend fun inspectContainer(id: String): ContainerResult<String> {
+                singleInspects++
+                return ContainerResult.NotFound("single")
+            }
+        }
+
+        val registry = object : RegistryClient() {
+            override suspend fun fetchManifestDigest(
+                ref: ImageRef,
+                credential: RegistryCredential?,
+                secret: String?
+            ): ContainerResult<String> {
+                lookups++
+                return ContainerResult.Success(NEW)
+            }
+        }
+    }
+
+    private fun policies(vararg names: String) =
+        names.mapIndexed { i, name -> policy(name = name, id = i + 1L) }
+
+    @Test
+    fun `many containers cost one container inspect, one image inspect and one lookup per distinct image`() = runTest {
+        val host = CountingHost()
+        val checker = UpdateChecker(FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
+
+        val results = checker.checkMany(policies("web", "api", "cache"), host.transport)
+
+        assertEquals(List(3) { UpdateChecker.Status.UPDATE_AVAILABLE }, results.map { it.status })
+        assertEquals(listOf("web", "api", "cache"), results.map { it.policy.containerNameOrStackName })
+        assertEquals(1, host.containerBatches)
+        assertEquals(1, host.imageBatches)
+        assertEquals(0, host.singleInspects)
+        assertEquals(2, host.lookups)
+    }
+
+    @Test
+    fun `a container missing from the batch fails alone`() = runTest {
+        val host = CountingHost()
+        val checker = UpdateChecker(FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
+
+        val results = checker.checkMany(policies("web", "gone"), host.transport)
+
+        assertEquals(UpdateChecker.Status.UPDATE_AVAILABLE, results[0].status)
+        assertEquals(UpdateChecker.Status.ERROR, results[1].status)
+        assertEquals("Container gone not found", results[1].message)
+    }
+
+    @Test
+    fun `an answered lookup is shared with later checks of the same image`() = runTest {
+        val host = CountingHost()
+        val checker = UpdateChecker(FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
+
+        checker.checkMany(policies("web"), host.transport)
+        checker.checkMany(policies("api"), host.transport)
+
+        assertEquals(1, host.lookups)
+    }
+
+    @Test
+    fun `progress reports each distinct lookup`() = runTest {
+        val host = CountingHost()
+        val checker = UpdateChecker(FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
+        val seen = mutableListOf<Pair<Int, Int>>()
+
+        checker.checkMany(policies("web", "api", "cache"), host.transport) { done, total -> seen += done to total }
+
+        assertEquals(0 to 2, seen.first())
+        assertEquals(2 to 2, seen.last())
+    }
+
+    @Test
+    fun `an unusable batch falls back to inspecting one container at a time`() = runTest {
+        var singles = 0
+        val transport = object : FakeTransport() {
+            override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> =
+                ContainerResult.Error("format not supported")
+
+            override suspend fun inspectContainer(id: String): ContainerResult<String> {
+                singles++
+                return ContainerResult.Success("""{"Id":"c","Image":"sha256:i","Config":{"Image":"nginx:1.27"}}""")
+            }
+
+            override suspend fun inspectImage(ref: String): ContainerResult<String> =
+                ContainerResult.Success("""{"Id":"sha256:i","RepoDigests":["nginx@$OLD"]}""")
+        }
+        val checker = checker(FakePolicyDao(policy()), registryDigest = NEW)
+
+        val results = checker.checkMany(policies("web", "api"), transport)
+
+        assertEquals(2, singles)
+        assertEquals(List(2) { UpdateChecker.Status.UPDATE_AVAILABLE }, results.map { it.status })
+    }
+
+    @Test
+    fun `a transport that is down fails every container without retrying each one`() = runTest {
+        var singles = 0
+        val transport = object : FakeTransport() {
+            override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> =
+                ContainerResult.TransportUnavailable("ssh session closed")
+
+            override suspend fun inspectContainer(id: String): ContainerResult<String> {
+                singles++
+                return ContainerResult.TransportUnavailable("ssh session closed")
+            }
+        }
+        val checker = checker(FakePolicyDao(policy()), registryDigest = NEW)
+
+        val results = checker.checkMany(policies("web", "api"), transport)
+
+        assertEquals(0, singles)
+        assertTrue(results.all { it.status == UpdateChecker.Status.ERROR && it.message == "ssh session closed" })
+    }
+
+    @Test
+    fun `a registry failure is reported for every container sharing the image`() = runTest {
+        val host = CountingHost()
+        val failing = object : RegistryClient() {
+            override suspend fun fetchManifestDigest(
+                ref: ImageRef,
+                credential: RegistryCredential?,
+                secret: String?
+            ): ContainerResult<String> {
+                host.lookups++
+                return ContainerResult.Error("Registry unreachable")
+            }
+        }
+        val checker = UpdateChecker(FakePolicyDao(policy()), FakeCredentialDao(), failing) { null }
+
+        val results = checker.checkMany(policies("web", "api"), host.transport)
+
+        assertEquals(1, host.lookups)
+        assertTrue(results.all { it.status == UpdateChecker.Status.ERROR })
+    }
+
     // ── fixtures ─────────────────────────────────────────────────────────────
 
     private fun policy(
         lastSeen: String? = null,
-        pending: String? = null
+        pending: String? = null,
+        name: String = "web",
+        id: Long = 1L
     ) = ContainerAutoUpdatePolicy(
-        id = 1L,
+        id = id,
         containerHostId = 10L,
-        containerNameOrStackName = "web",
+        containerNameOrStackName = name,
         scope = "container",
         enabled = true,
         lastDigestSeen = lastSeen,

@@ -25,6 +25,12 @@ class HostUpdateScanner(
     /** The global tier of the update settings. */
     data class GlobalSettings(val enabled: Boolean, val autoApply: Boolean, val intervalHours: Long)
 
+    /** Where a scan is: reading the host, or waiting on registry lookups ([done] of [total] answered). */
+    sealed interface Progress {
+        data object Listing : Progress
+        data class Registry(val done: Int, val total: Int) : Progress
+    }
+
     /** One container with a newer image available, plus its resolved auto-apply setting. */
     data class FoundUpdate(
         val policy: ContainerAutoUpdatePolicy,
@@ -43,7 +49,7 @@ class HostUpdateScanner(
         global: GlobalSettings,
         transport: ContainerTransport,
         failures: MutableList<String>? = null,
-        onProgress: ((name: String?, index: Int, total: Int) -> Unit)? = null
+        onProgress: ((Progress) -> Unit)? = null
     ): List<FoundUpdate>? = UpdateCoordinator.withHost(host.id) {
         scanLocked(host, hostPolicies, global, transport, failures, onProgress)
     }
@@ -54,9 +60,9 @@ class HostUpdateScanner(
         global: GlobalSettings,
         transport: ContainerTransport,
         failures: MutableList<String>?,
-        onProgress: ((name: String?, index: Int, total: Int) -> Unit)?
+        onProgress: ((Progress) -> Unit)?
     ): List<FoundUpdate>? {
-        onProgress?.invoke(null, 0, 0)
+        onProgress?.invoke(Progress.Listing)
         stackPruner?.prune(host, transport)
         val listed = transport.listContainers(all = false)
         val containers = (listed as? ContainerResult.Success)?.value
@@ -66,7 +72,7 @@ class HostUpdateScanner(
         }
         Logger.i(TAG, "scan ${host.name}: ${containers.size} running container(s), ${hostPolicies.size} polic(ies)")
         val vanished = clearVanishedPending(host, hostPolicies, containers, transport)
-        recheckStoppedPending(host, hostPolicies, containers, vanished, transport, failures)
+        recheckStoppedPending(host, hostPolicies, containers, vanished, transport, failures, onProgress)
         // Duplicate rows for one container: only the one the scan keeps is ever checked, so a flag on any
         // other copy could never be confirmed or cleared and would stay listed.
         val byName = hostPolicies.filter { it.scope != SCOPE_STACK }
@@ -82,9 +88,12 @@ class HostUpdateScanner(
         val byProject = hostPolicies.filter { it.scope == SCOPE_STACK }
             .associateBy { it.containerNameOrStackName }
 
-        val found = mutableListOf<FoundUpdate>()
+        // What to check is decided per container from settings alone; the checks themselves then run as
+        // one batch so the host is asked once and each distinct image is looked up once.
+        class Candidate(val policy: ContainerAutoUpdatePolicy, val autoApply: Boolean, val project: String?)
+        val candidates = mutableListOf<Candidate>()
         val dirExists = mutableMapOf<String, Boolean>()
-        for ((index, container) in containers.withIndex()) {
+        for (container in containers) {
             val name = container.names.firstOrNull()?.trimStart('/') ?: continue
             if (name.endsWith(RecreateContainer.OLD_NAME_SUFFIX)) {
                 Logger.d(TAG, "scan ${host.name}: skipping leftover $name")
@@ -124,14 +133,20 @@ class HostUpdateScanner(
                 policy = fresh.copy(id = policyDao.insert(fresh))
                 Logger.d(TAG, "scan ${host.name}: created policy ${policy.id} for $name")
             }
-            onProgress?.invoke(name, index + 1, containers.size)
-            val result = checkWithinLimit(policy, transport)
+            candidates += Candidate(policy, settings.autoApply.value, project)
+        }
+        val results = checker.checkMany(candidates.map { it.policy }, transport) { done, total ->
+            onProgress?.invoke(Progress.Registry(done, total))
+        }
+        val found = mutableListOf<FoundUpdate>()
+        for ((candidate, result) in candidates.zip(results)) {
+            val name = candidate.policy.containerNameOrStackName
             if (result.status == UpdateChecker.Status.ERROR) {
-                discardUnconfirmed(policy, result.message, failures)
+                discardUnconfirmed(candidate.policy, result.message, failures)
             }
             if (result.status == UpdateChecker.Status.UPDATE_AVAILABLE) {
-                Logger.i(TAG, "scan ${host.name}: update available for $name (autoApply=${settings.autoApply.value})")
-                found += FoundUpdate(policy, result, settings.autoApply.value, project)
+                Logger.i(TAG, "scan ${host.name}: update available for $name (autoApply=${candidate.autoApply})")
+                found += FoundUpdate(candidate.policy, result, candidate.autoApply, candidate.project)
             }
         }
         Logger.i(TAG, "scan ${host.name}: ${found.size} update(s) found")
@@ -171,32 +186,24 @@ class HostUpdateScanner(
         running: List<io.github.tabssh.containers.transport.ContainerSummary>,
         vanished: Set<Long>,
         transport: ContainerTransport,
-        failures: MutableList<String>?
+        failures: MutableList<String>?,
+        onProgress: ((Progress) -> Unit)?
     ) {
         val runningNames = running.flatMap { c -> c.names.map { it.trimStart('/') } }.toSet()
         val stopped = hostPolicies.filter {
             it.scope != SCOPE_STACK && it.pendingUpdateDigest != null &&
                 it.containerNameOrStackName !in runningNames && it.id !in vanished
         }
-        for (policy in stopped) {
-            val result = checkWithinLimit(policy, transport)
+        val results = checker.checkMany(stopped, transport) { done, total ->
+            onProgress?.invoke(Progress.Registry(done, total))
+        }
+        for ((policy, result) in stopped.zip(results)) {
             Logger.i(TAG, "scan ${host.name}: re-checked stopped ${policy.containerNameOrStackName}: ${result.status}")
             if (result.status == UpdateChecker.Status.ERROR) {
                 discardUnconfirmed(policy, result.message, failures)
             }
         }
     }
-
-    /** One container check, stopped after [CHECK_ONE_LIMIT_MS] so a single stuck call cannot hold up the host. */
-    private suspend fun checkWithinLimit(
-        policy: ContainerAutoUpdatePolicy,
-        transport: ContainerTransport
-    ): UpdateChecker.CheckResult =
-        kotlinx.coroutines.withTimeoutOrNull(CHECK_ONE_LIMIT_MS) { checker.checkOne(policy, transport) }
-            ?: UpdateChecker.CheckResult(
-                policy, UpdateChecker.Status.ERROR,
-                message = "Timed out after ${CHECK_ONE_LIMIT_MS / 1000}s"
-            )
 
     /**
      * A container whose check failed (host, engine or registry error) cannot be confirmed, so its
@@ -218,9 +225,6 @@ class HostUpdateScanner(
     companion object {
         private const val MAX_LOGGED_NAMES = 40
         private const val TAG = "HostUpdateScanner"
-
-        /** Longest one container's check may take before it is recorded as failed. */
-        const val CHECK_ONE_LIMIT_MS = 90_000L
 
         /**
          * Removes every pending update on a host that could not be reached or listed, returning how many

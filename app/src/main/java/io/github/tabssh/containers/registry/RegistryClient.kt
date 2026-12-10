@@ -16,6 +16,7 @@ import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONObject
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import io.github.tabssh.containers.transport.logFailure
 
@@ -33,7 +34,8 @@ import io.github.tabssh.containers.transport.logFailure
  * Declared `open` so unit tests can substitute a canned-digest subclass.
  */
 open class RegistryClient(
-    client: OkHttpClient? = null
+    client: OkHttpClient? = null,
+    private val clockMs: () -> Long = System::currentTimeMillis
 ) {
 
     /** One parsed WWW-Authenticate challenge: scheme + key/value parameters. */
@@ -49,6 +51,15 @@ open class RegistryClient(
     companion object {
         private const val TAG = "RegistryClient"
         private const val TIMEOUT_S = 30L
+
+        /** Token lifetime assumed when the registry does not state one (the token spec's default). */
+        private const val DEFAULT_TOKEN_TTL_S = 60L
+
+        /** A token is dropped this long before it expires so one is never sent on its last second. */
+        private const val TOKEN_EXPIRY_MARGIN_S = 10L
+
+        /** Longest a token is reused, whatever lifetime the registry claims. */
+        private const val MAX_TOKEN_CACHE_S = 300L
 
         /**
          * Accept set for manifest HEADs — OCI index, OCI manifest, Docker
@@ -128,6 +139,19 @@ open class RegistryClient(
         }
     }
 
+    /** A bearer token handed out for one repository and the moment it stops being worth sending. */
+    private class CachedToken(val authValue: String, val expiresAtMs: Long)
+
+    /** A freshly issued token and how long the registry says it lasts. */
+    private class IssuedToken(val authValue: String, val ttlSeconds: Long)
+
+    private data class TokenKey(val apiHost: String, val repository: String, val credentialId: Long?)
+
+    private val tokens = ConcurrentHashMap<TokenKey, CachedToken>()
+
+    /** The bearer realm and service each registry announced, minus its per-repository scope. */
+    private val knownChallenges = ConcurrentHashMap<String, AuthChallenge>()
+
     private val http: OkHttpClient = client ?: SharedHttpClient.client.newBuilder()
         .connectTimeout(TIMEOUT_S, TimeUnit.SECONDS)
         .readTimeout(TIMEOUT_S, TimeUnit.SECONDS)
@@ -149,7 +173,32 @@ open class RegistryClient(
         secret: String? = null
     ): ContainerResult<String> = withContext(Dispatchers.IO) {
         val url = "https://${ref.apiHost}/v2/${ref.repository}/manifests/${ref.manifestReference}"
+        val tokenKey = TokenKey(ref.apiHost, ref.repository, credential?.id)
         try {
+            // Fast paths: a token still valid for this repository (one request), then an exchange at the
+            // realm this registry already announced (two). Both skip the unauthenticated request the
+            // full ladder spends learning what is known. A refusal drops the shortcut and falls through.
+            val cached = tokens[tokenKey]?.takeIf { it.expiresAtMs > clockMs() }
+            if (cached != null) {
+                headManifest(url, cached.authValue).use { response ->
+                    if (response.isSuccessful) return@withContext digestFrom(response, ref)
+                    if (response.code != 401 && response.code != 403) return@withContext classify(response, ref)
+                }
+                tokens.remove(tokenKey)
+            }
+            knownChallenges[ref.apiHost]?.let { known ->
+                val issued = bearerFor(known, ref, credential, secret)
+                if (issued != null) {
+                    headManifest(url, issued.authValue).use { response ->
+                        if (response.isSuccessful) {
+                            remember(tokenKey, issued)
+                            return@withContext digestFrom(response, ref)
+                        }
+                        if (response.code != 401 && response.code != 403) return@withContext classify(response, ref)
+                    }
+                }
+            }
+
             // Attempt 1 — anonymous.
             var challengeHeader: String? = null
             headManifest(url, null).use { response ->
@@ -162,8 +211,12 @@ open class RegistryClient(
 
             // Attempt 2 — satisfy the challenge.
             val challenge = parseWwwAuthenticate(challengeHeader)
+            var issuedToken: IssuedToken? = null
             val authValue = when (challenge?.scheme?.lowercase()) {
-                "bearer" -> bearerFor(challenge, ref, credential, secret)
+                "bearer" -> {
+                    knownChallenges[ref.apiHost] = challenge.copy(params = challenge.params - "scope")
+                    bearerFor(challenge, ref, credential, secret)?.also { issuedToken = it }?.authValue
+                }
                 "basic" ->
                     if (credential != null && !secret.isNullOrEmpty()) {
                         basicAuthValue(credential.username, secret)
@@ -182,6 +235,7 @@ open class RegistryClient(
 
             headManifest(url, authValue).use { response ->
                 if (response.isSuccessful) {
+                    issuedToken?.let { remember(tokenKey, it) }
                     digestFrom(response, ref)
                 } else {
                     classify(response, ref)
@@ -336,7 +390,7 @@ open class RegistryClient(
         ref: ImageRef,
         credential: RegistryCredential?,
         secret: String?
-    ): String? {
+    ): IssuedToken? {
         val realmUrl = challenge.realm?.toHttpUrlOrNull() ?: return null
         if (!realmUrl.isHttps) {
             Logger.w(TAG, "token realm ${realmUrl.host} rejected: not https")
@@ -365,8 +419,15 @@ open class RegistryClient(
             }
             val body = JSONObject(readBounded(response).orEmpty())
             val token = body.optString("token").ifEmpty { body.optString("access_token") }
-            return token.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
+            if (token.isEmpty()) return null
+            return IssuedToken("Bearer $token", body.optLong("expires_in", DEFAULT_TOKEN_TTL_S))
         }
+    }
+
+    /** Keeps [issued] for the repository in [key] until shortly before the registry expires it. */
+    private fun remember(key: TokenKey, issued: IssuedToken) {
+        val lifetimeS = (issued.ttlSeconds - TOKEN_EXPIRY_MARGIN_S).coerceIn(0L, MAX_TOKEN_CACHE_S)
+        if (lifetimeS > 0) tokens[key] = CachedToken(issued.authValue, clockMs() + lifetimeS * 1000)
     }
 
     /**
