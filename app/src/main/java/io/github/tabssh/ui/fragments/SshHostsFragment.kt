@@ -16,6 +16,7 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.MenuProvider
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -63,8 +64,13 @@ class SshHostsFragment : Fragment() {
     private var allGroups = listOf<ConnectionGroup>()
     private var allIdentities = listOf<Identity>()
     private var currentSearchQuery = ""
-    private var currentSortOption = SortOption.NAME_ASC
-    private var currentGroupSortOption = GroupSortOption.NAME_ASC
+    private val sortModel: io.github.tabssh.ui.filters.HostsSortViewModel by viewModels()
+    private var currentSortOption: SortOption
+        get() = SortOption.entries.find { it.name == sortModel.connections } ?: SortOption.NAME_ASC
+        set(value) { sortModel.connections = value.name }
+    private var currentGroupSortOption: GroupSortOption
+        get() = GroupSortOption.entries.find { it.name == sortModel.groups } ?: GroupSortOption.NAME_ASC
+        set(value) { sortModel.groups = value.name }
     private var ungroupedCollapsed = false
 
     // Sections the user collapsed: UI-local, kept across rotation and process death, never stored, backed up or synced
@@ -131,7 +137,6 @@ class SshHostsFragment : Fragment() {
 
         setupToolbar()
         setupRecyclerView()
-        loadSortPreference()
         loadAllConnections()
         
         Logger.d("SshHostsFragment", "Fragment created")
@@ -140,8 +145,7 @@ class SshHostsFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         if (::recyclerView.isInitialized) {
-            loadSortPreference()
-            if (useGroupedView) applyGroupedView() else applySortAndFilter()
+                if (useGroupedView) applyGroupedView() else applySortAndFilter()
         }
     }
     
@@ -193,7 +197,6 @@ class SshHostsFragment : Fragment() {
             .setTitle(R.string.connections_sort_connections_title)
             .setSingleChoiceItems(options, currentIndex) { dialog, which ->
                 currentSortOption = SortOption.values()[which]
-                saveSortPreference()
                 applySortAndFilter()
                 dialog.dismiss()
             }
@@ -209,34 +212,11 @@ class SshHostsFragment : Fragment() {
             .setTitle(R.string.connections_sort_groups_title)
             .setSingleChoiceItems(options, currentIndex) { dialog, which ->
                 currentGroupSortOption = GroupSortOption.values()[which]
-                saveGroupSortPreference()
                 applySortAndFilter()
                 dialog.dismiss()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
-    }
-
-    private fun saveSortPreference() {
-        io.github.tabssh.storage.preferences.NamedPreferences.open(requireContext(), "TabSSH")
-            .edit()
-            .putString("connections_sort", currentSortOption.name)
-            .apply()
-    }
-
-    private fun saveGroupSortPreference() {
-        io.github.tabssh.storage.preferences.NamedPreferences.open(requireContext(), "TabSSH")
-            .edit()
-            .putString("groups_sort", currentGroupSortOption.name)
-            .apply()
-    }
-
-    private fun loadSortPreference() {
-        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(requireContext(), "TabSSH")
-        val connectionsPref = prefs.getString("connections_sort", SortOption.NAME_ASC.name)
-        currentSortOption = SortOption.entries.find { it.name == connectionsPref } ?: SortOption.NAME_ASC
-        val groupsPref = prefs.getString("groups_sort", GroupSortOption.NAME_ASC.name)
-        currentGroupSortOption = GroupSortOption.entries.find { it.name == groupsPref } ?: GroupSortOption.NAME_ASC
     }
 
     private fun setupRecyclerView() {

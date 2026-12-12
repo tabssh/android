@@ -251,4 +251,32 @@ class ScreenLayoutBySizeClassTest {
             assertTrue(!file.readText().contains("<CheckBoxPreference"), "${file.name}: a boolean setting is a checkbox, not a switch row")
         }
     }
+
+    @Test
+    fun `the cards of one grid share their end edges and their actions end at the same inset`() {
+        for (name in screens) {
+            val root = inflate(name, 1300, envs[0])
+            walk(root) { v ->
+                if (v is ColumnsLayout && v.effectiveColumns > 1) {
+                    val cards = (0 until v.childCount).map { v.getChildAt(it) }.filter { it.visibility != View.GONE }
+                    cards.groupBy { it.left }.values.forEach { column ->
+                        assertEquals(1, column.map { it.right }.toSet().size, "$name: cards of one column end at different edges")
+                    }
+                    cards.groupBy { it.top }.values.filter { it.size > 1 }.forEach { row ->
+                        val insets = row.mapNotNull { card ->
+                            var last: View? = null
+                            walk(card) { c -> if (c is com.google.android.material.button.MaterialButton && c.visibility == View.VISIBLE) last = c }
+                            last?.let { b ->
+                                var right = b.right
+                                var p = b.parent as? View
+                                while (p != null && p !== card) { right += p.left; p = p.parent as? View }
+                                card.width - right
+                            }
+                        }
+                        assertTrue(insets.toSet().size <= 1, "$name: card actions of one row end at different insets $insets")
+                    }
+                }
+            }
+        }
+    }
 }
