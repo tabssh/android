@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.viewModels
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -31,7 +32,10 @@ class KnownHostsActivity : TabSSHActivity() {
     private lateinit var textEmpty: TextView
     private lateinit var textSummary: TextView
     private var all: List<HostKeyEntry> = emptyList()
-    private var filter: String = ""
+    private val queryModel: io.github.tabssh.ui.filters.ListQueryViewModel by viewModels()
+    private var filter: String
+        get() = queryModel.query
+        set(value) { queryModel.query = value }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +45,9 @@ class KnownHostsActivity : TabSSHActivity() {
         listHosts = findViewById(R.id.list_hosts)
         textEmpty = findViewById(R.id.text_empty)
         textSummary = findViewById(R.id.text_summary)
-        findViewById<TextInputEditText>(R.id.edit_filter).doAfterTextChanged {
+        val filterField = findViewById<TextInputEditText>(R.id.edit_filter)
+        filterField.setText(filter)
+        filterField.doAfterTextChanged {
             filter = it?.toString()?.trim().orEmpty()
             render()
         }

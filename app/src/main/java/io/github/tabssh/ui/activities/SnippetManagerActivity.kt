@@ -10,6 +10,7 @@ import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -44,7 +45,10 @@ class SnippetManagerActivity : TabSSHActivity() {
     private lateinit var adapter: SnippetAdapter
     private val snippets = mutableListOf<Snippet>()
     private val allSnippets = mutableListOf<Snippet>()
-    private var currentCategory: String? = null
+    private val queryModel: io.github.tabssh.ui.filters.ListQueryViewModel by viewModels()
+    private var currentCategory: String?
+        get() = queryModel.category
+        set(value) { queryModel.category = value }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,7 +101,7 @@ class SnippetManagerActivity : TabSSHActivity() {
         val allChip = Chip(this).apply {
             text = getString(R.string.snippet_mgr_category_all)
             isCheckable = true
-            isChecked = true
+            isChecked = currentCategory == null
             setOnClickListener {
                 currentCategory = null
                 filterByCategory(null)
@@ -120,6 +124,7 @@ class SnippetManagerActivity : TabSSHActivity() {
             val chip = Chip(this).apply {
                 text = category
                 isCheckable = true
+                isChecked = category == currentCategory
                 setOnClickListener {
                     allChip?.isChecked = false
                     currentCategory = category

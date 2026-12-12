@@ -63,7 +63,10 @@ class SshHostsFragment : Fragment() {
     private var allConnections = listOf<ConnectionProfile>()
     private var allGroups = listOf<ConnectionGroup>()
     private var allIdentities = listOf<Identity>()
-    private var currentSearchQuery = ""
+    private val queryModel: io.github.tabssh.ui.filters.ListQueryViewModel by viewModels()
+    private var currentSearchQuery: String
+        get() = queryModel.query
+        set(value) { queryModel.query = value }
     private val sortModel: io.github.tabssh.ui.filters.HostsSortViewModel by viewModels()
     private var currentSortOption: SortOption
         get() = SortOption.entries.find { it.name == sortModel.connections } ?: SortOption.NAME_ASC
