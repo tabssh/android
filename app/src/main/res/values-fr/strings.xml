@@ -3994,4 +3994,11 @@
     <string name="power_action_label_reset">Réinitialiser</string>
     <string name="power_action_label_soft_stop">Arrêt propre</string>
     <string name="power_action_label_soft_reset">Réinitialisation propre</string>
+    <string name="cluster_result_fullscreen_desc">Ouvrir la sortie en plein écran</string>
+    <string name="filters_title">Filtres</string>
+    <string name="filters_title_count_fmt">Filtres (%1$d)</string>
+    <string name="filters_show_label">Afficher</string>
+    <string name="filters_sort_label">Trier par</string>
+    <string name="filters_reset">Réinitialiser</string>
+    <string name="filters_done">Terminé</string>
 </resources>

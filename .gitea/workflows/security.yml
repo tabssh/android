@@ -20,6 +20,9 @@ concurrency:
   group: security-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PROJECT_TMP_DIR: /tmp/tabssh/tabssh
+
 jobs:
   trufflehog:
     name: TruffleHog secret scan

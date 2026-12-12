@@ -20,7 +20,6 @@
         <io.github.tabssh.ui.views.ContentWidthRecyclerView
             android:id="@+id/recycler_list"
             app:contentWidth="@dimen/content_lg"
-            app:columnsRes="@integer/list_columns"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"

@@ -5,6 +5,7 @@ import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import androidx.activity.viewModels
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
@@ -49,9 +50,6 @@ class DomainTrackerActivity : TabSSHActivity() {
     private companion object {
         private const val TAG = "DomainTrackerActivity"
         private const val PAYLOAD_SELECTION = "selection"
-        private const val PREFS_NAME = "TabSSH"
-        private const val PREF_SORT_OPTION = "domain_tracker_sort"
-        private const val PREF_FILTER_OPTION = "domain_tracker_filter"
 
         // "Expiring soon" spans both urgency tiers short of overdue — the
         // 0-13 day CRITICAL band and the 14-27 day WARNING band.
@@ -85,8 +83,13 @@ class DomainTrackerActivity : TabSSHActivity() {
     private var sshByDomain: Map<String, List<io.github.tabssh.storage.database.entities.ConnectionProfile>> = emptyMap()
     private var linkConnections: List<io.github.tabssh.storage.database.entities.ConnectionProfile> = emptyList()
     private var linkVpsHosts: List<io.github.tabssh.storage.database.entities.VpsHost> = emptyList()
-    private var currentSortOption: SortOption = SortOption.NAME_ASC
-    private var currentFilterOption: FilterOption = FilterOption.ALL
+    // The filter and sort choice lives in the screen state, so it survives rotation and process death
+    private val filterModel: io.github.tabssh.ui.filters.ListFilterViewModel by viewModels()
+    private lateinit var filterSurface: io.github.tabssh.ui.filters.FilterSurface
+    private val currentSortOption: SortOption
+        get() = SortOption.values()[filterModel.sort.coerceIn(0, SortOption.values().lastIndex)]
+    private val currentFilterOption: FilterOption
+        get() = FilterOption.values()[filterModel.filter.coerceIn(0, FilterOption.values().lastIndex)]
     private var actionMode: ActionMode? = null
     private val selectedIds = mutableSetOf<String>()
 
@@ -115,8 +118,11 @@ class DomainTrackerActivity : TabSSHActivity() {
         binding.sectionHeader.textHeaderTitle.text = getString(R.string.nav_item_domain_tracker)
         binding.sectionHeader.textHeaderSubtitle.text = getString(R.string.domain_tracker_header_subtitle)
 
-        currentSortOption = loadSortPreference()
-        currentFilterOption = loadFilterPreference()
+        filterSurface = io.github.tabssh.ui.filters.FilterSurface(
+            this, filterModel,
+            FilterOption.values().map { it.displayNameRes }, SortOption.values().map { it.displayNameRes }
+        ) { applyFilterAndSort() }
+        filterSurface.attach(binding.filterRowInclude.root, binding.filterRowInclude.filterChips, binding.filterRowInclude.filterSortButton)
 
         adapter = DomainAdapter(onLongPress = { domain -> onRowLongPress(domain) })
         binding.recyclerDomains.layoutManager = LinearLayoutManager(this)
@@ -130,9 +136,7 @@ class DomainTrackerActivity : TabSSHActivity() {
         binding.fabAdd.setOnClickListener { launchAddDomain() }
         binding.buttonEmptyAction.setOnClickListener {
             if (currentFilterOption != FilterOption.ALL) {
-                currentFilterOption = FilterOption.ALL
-                saveFilterPreference(currentFilterOption)
-                applyFilterAndSort()
+                filterSurface.reset()
             } else {
                 launchAddDomain()
             }
@@ -179,19 +183,18 @@ class DomainTrackerActivity : TabSSHActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_tracker, menu)
+        filterSurface.prepareMenu(menu)
         return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        filterSurface.prepareMenu(menu)
+        return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
-            R.id.action_sort -> {
-                showSortDialog()
-                true
-            }
-            R.id.action_filter -> {
-                showFilterDialog()
-                true
-            }
+            R.id.action_filters -> filterSurface.handle(item)
             R.id.action_import -> {
                 io.github.tabssh.ui.dialogs.ImportExportChooserDialog.showImportSource(
                     this,
@@ -304,69 +307,11 @@ class DomainTrackerActivity : TabSSHActivity() {
         binding.emptyState.visibility = View.VISIBLE
     }
 
-    private fun showFilterDialog() {
-        val options = FilterOption.values()
-        val labels = options.map { getString(it.displayNameRes) }.toTypedArray()
-        val checkedIndex = options.indexOf(currentFilterOption)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.tracker_filter_dialog_title)
-            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
-                currentFilterOption = options[which]
-                saveFilterPreference(currentFilterOption)
-                applyFilterAndSort()
-                dialog.dismiss()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
 
-    private fun saveFilterPreference(option: FilterOption) {
-        io.github.tabssh.storage.preferences.NamedPreferences.open(this, PREFS_NAME).edit()
-            .putString(PREF_FILTER_OPTION, option.name)
-            .apply()
-    }
 
-    private fun loadFilterPreference(): FilterOption {
-        val stored = io.github.tabssh.storage.preferences.NamedPreferences.open(this, PREFS_NAME).getString(PREF_FILTER_OPTION, null)
-            ?: return FilterOption.ALL
-        return try {
-            FilterOption.valueOf(stored)
-        } catch (e: IllegalArgumentException) {
-            FilterOption.ALL
-        }
-    }
 
-    private fun showSortDialog() {
-        val options = SortOption.values()
-        val labels = options.map { getString(it.displayNameRes) }.toTypedArray()
-        val checkedIndex = options.indexOf(currentSortOption)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.connections_sort_dialog_title)
-            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
-                currentSortOption = options[which]
-                saveSortPreference(currentSortOption)
-                applyFilterAndSort()
-                dialog.dismiss()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
 
-    private fun saveSortPreference(option: SortOption) {
-        io.github.tabssh.storage.preferences.NamedPreferences.open(this, PREFS_NAME).edit()
-            .putString(PREF_SORT_OPTION, option.name)
-            .apply()
-    }
 
-    private fun loadSortPreference(): SortOption {
-        val stored = io.github.tabssh.storage.preferences.NamedPreferences.open(this, PREFS_NAME).getString(PREF_SORT_OPTION, null)
-            ?: return SortOption.NAME_ASC
-        return try {
-            SortOption.valueOf(stored)
-        } catch (e: IllegalArgumentException) {
-            SortOption.NAME_ASC
-        }
-    }
 
     // ── Navigation helpers ────────────────────────────────────────────────────
 

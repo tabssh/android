@@ -51,6 +51,8 @@ echo ""
 APK_PATH=""
 APK_TYPE=""
 
+# Build output lives under the project temp root, never in the checkout
+BUILD_OUT="${PROJECT_TMP_DIR:-${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh}/android/build/app/outputs"
 USER_APK="${1:-}"
 if [ -n "$USER_APK" ]; then
     # User-specified APK: absolute paths as given, relative ones resolved
@@ -65,22 +67,12 @@ if [ -n "$USER_APK" ]; then
         echo -e "${RED}❌ APK not found: $USER_APK${NC}"
         exit 1
     fi
-elif [ -f "binaries/tabssh-android-universal.apk" ]; then
-    APK_PATH="binaries/tabssh-android-universal.apk"
-    APK_TYPE="debug (binaries)"
-elif [ -f "app/build/outputs/apk/debug/tabssh-android-universal.apk" ]; then
-    APK_PATH="app/build/outputs/apk/debug/tabssh-android-universal.apk"
+elif [ -f "$BUILD_OUT/apk/debug/tabssh-android-universal.apk" ]; then
+    APK_PATH="$BUILD_OUT/apk/debug/tabssh-android-universal.apk"
     APK_TYPE="debug (build output)"
-elif [ -f "releases/tabssh-android-universal.apk" ]; then
-    APK_PATH="releases/tabssh-android-universal.apk"
+elif [ -f "$BUILD_OUT/apk/release/tabssh-android-universal.apk" ]; then
+    APK_PATH="$BUILD_OUT/apk/release/tabssh-android-universal.apk"
     APK_TYPE="release"
-# Legacy fallbacks for partially-rebuilt trees during the schema migration
-elif [ -f "binaries/tabssh-universal.apk" ]; then
-    APK_PATH="binaries/tabssh-universal.apk"
-    APK_TYPE="debug (legacy name, binaries)"
-elif [ -f "app/build/outputs/apk/debug/app-universal-debug.apk" ]; then
-    APK_PATH="app/build/outputs/apk/debug/app-universal-debug.apk"
-    APK_TYPE="debug (legacy AGP default, build output)"
 else
     echo -e "${RED}❌ No TabSSH APK found${NC}"
     echo ""

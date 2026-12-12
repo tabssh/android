@@ -19,6 +19,7 @@ default:
 
 variables:
   GIT_DEPTH: 0
+  PROJECT_TMP_DIR: /tmp/tabssh/tabssh
 
 # Gradle's own hashFiles-equivalent (GitHub-syntax providers) supports an
 # arbitrary glob; GitLab's cache:key:files hashes up to two named files —
@@ -43,11 +44,11 @@ variables:
     - |
       if [ -z "$KEYSTORE_BASE64" ]; then
         echo "ERROR: KEYSTORE_BASE64 CI/CD variable is not set. Add it under Settings > CI/CD > Variables (protected, masked)." >&2
-        exit 1
+        exit 78
       fi
       if [ -z "$KEYSTORE_PASSWORD" ]; then
         echo "ERROR: KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD is missing. Add it under Settings > CI/CD > Variables." >&2
-        exit 1
+        exit 78
       fi
       printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore.jks
       echo "Keystore decoded and ready"
@@ -83,15 +84,15 @@ variables:
   script:
     - |
       mkdir -p dist
-      cp app/build/outputs/apk/${BUILD_FLAVOR}/*-android-*.apk dist/
+      cp ${PROJECT_TMP_DIR}/android/build/app/outputs/apk/${BUILD_FLAVOR}/*-android-*.apk dist/
       PROJECT_NAME="$(basename "$(ls dist/*-android-universal.apk | head -1)" -android-universal.apk)"
-      cp app/build/outputs/mapping/${BUILD_FLAVOR}/mapping.txt dist/mapping.txt
+      cp ${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/${BUILD_FLAVOR}/mapping.txt dist/mapping.txt
       printf 'version: %s\ncommit: %s\nbuild_epoch: %s\n' \
         "${VERSION_IDENTITY}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > dist/version.txt
-      git archive --format=tar.gz -o "dist/${PROJECT_NAME}-${VERSION_IDENTITY}-source.tar.gz" HEAD
-      SBOM=$(find app/build \( -name '*.json' -a -path '*cyclonedx*' \) -o -name 'bom.json' | head -1)
+      git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
+      SBOM=$(find "${PROJECT_TMP_DIR}/android/build/app" \( -name '*.json' -a -path '*cyclonedx*' \) -o -name 'bom.json' | head -1)
       if [ -z "$SBOM" ]; then
-        echo "ERROR: CycloneDX SBOM not found under app/build" >&2
+        echo "ERROR: CycloneDX SBOM not found under $PROJECT_TMP_DIR/android/build/app" >&2
         exit 1
       fi
       cp "$SBOM" dist/${PROJECT_NAME}-sbom.cdx.json

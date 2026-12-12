@@ -11,17 +11,17 @@ services:
     image: casjaysdev/android:latest
     volumes:
       - ../:/workspace
-      # AI.md PART 4 pins GRADLE_USER_HOME to the project-scoped
-      # /workspace/.gradle so concurrent projects never share a cache.
-      # The named volume is mounted at that same path; if you change
-      # one, change both.
-      - gradle-cache:/workspace/.gradle
+      # AI.md PART 3 and PART 4: the Gradle cache and every module's build output live
+      # under the project temp root, mounted at /project-tmp. Export PROJECT_TMP_DIR
+      # (the Makefile default is ${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh) before `docker compose run`.
+      - ${PROJECT_TMP_DIR:?set PROJECT_TMP_DIR}:/project-tmp
     working_dir: /workspace
     environment:
-      - GRADLE_USER_HOME=/workspace/.gradle
+      - PROJECT_TMP_DIR=/project-tmp
+      - GRADLE_USER_HOME=/project-tmp/android/gradle
     command: >
       bash -c "
-        [ -d /workspace/.gradle/wrapper ] || cp -a /root/.gradle/wrapper /workspace/.gradle/;
+        mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/;
         echo '🚀 TabSSH - Docker Build Environment';
         echo '====================================';
         echo '';
@@ -41,20 +41,21 @@ services:
     image: casjaysdev/android:latest
     volumes:
       - ../:/workspace
-      - gradle-cache:/workspace/.gradle
+      - ${PROJECT_TMP_DIR:?set PROJECT_TMP_DIR}:/project-tmp
     working_dir: /workspace
     environment:
-      - GRADLE_USER_HOME=/workspace/.gradle
+      - PROJECT_TMP_DIR=/project-tmp
+      - GRADLE_USER_HOME=/project-tmp/android/gradle
     command: >
       bash -c "
-        [ -d /workspace/.gradle/wrapper ] || cp -a /root/.gradle/wrapper /workspace/.gradle/;
+        mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/;
         echo '🧪 TabSSH - Test Suite';
         echo '======================';
         ./gradlew test --console=plain;
         ./gradlew lintDebug --console=plain;
         echo '';
         echo '📊 Test Results Summary:';
-        find app/build/test-results -name '*.xml' -exec grep -l 'testsuite' {} \; | wc -l | xargs echo '   Test suites:';
+        find /project-tmp/android/build/app/test-results -name '*.xml' -exec grep -l 'testsuite' {} \; | wc -l | xargs echo '   Test suites:';
         echo '';
         echo '✅ Test validation complete!';
       "
@@ -63,26 +64,23 @@ services:
     image: casjaysdev/android:latest
     volumes:
       - ../:/workspace
-      - gradle-cache:/workspace/.gradle
+      - ${PROJECT_TMP_DIR:?set PROJECT_TMP_DIR}:/project-tmp
     working_dir: /workspace
     environment:
-      - GRADLE_USER_HOME=/workspace/.gradle
+      - PROJECT_TMP_DIR=/project-tmp
+      - GRADLE_USER_HOME=/project-tmp/android/gradle
       # Debug signs with signingConfigs.release, so the taskGraph keystore
       # guard needs these; defaults match the Makefile's dev-keystore ?= values
       - KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD:-password}
       - KEY_PASSWORD=${KEY_PASSWORD:-password}
     command: >
       bash -c "
-        [ -d /workspace/.gradle/wrapper ] || cp -a /root/.gradle/wrapper /workspace/.gradle/;
+        mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/;
         echo '📱 TabSSH - APK Build';
         echo '=====================';
         ./gradlew assembleDebug --console=plain;
-        ls -la app/build/outputs/apk/debug/;
+        ls -la /project-tmp/android/build/app/outputs/apk/debug/;
         echo '';
         echo '✅ APK build complete!';
-        echo 'Output: app/build/outputs/apk/debug/';
+        echo 'Output: $$PROJECT_TMP_DIR/android/build/app/outputs/apk/debug/';
       "
-
-volumes:
-  gradle-cache:
-    driver: local

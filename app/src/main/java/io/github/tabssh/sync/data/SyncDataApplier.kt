@@ -1615,7 +1615,7 @@ class SyncDataApplier {
                 try {
                     when (key) {
                         "gestureType"    -> defaultPrefs.edit()
-                            .putString("gesture_multiplexer_type", when (value) {
+                            .putString("mux.type", when (value) {
                                 is String -> value; is Number -> value.toString(); else -> "tmux"
                             }).apply()
                         "prefixTmux"    -> preferenceManager.setMultiplexerPrefix("tmux",   when (value) {
@@ -2047,7 +2047,7 @@ class SyncDataApplier {
                     "show_connection_notifications",
                     "show_error_notifications",
                     "show_file_transfer_notifications",
-                    "notification_vibrate" -> editor.putBoolean(key, value as Boolean)
+                    "notification_vibrate" -> editor.putBoolean(io.github.tabssh.storage.preferences.PreferenceKeys.current(key), value as Boolean)
                 }
                 count++
             } catch (e: CancellationException) {
@@ -2070,10 +2070,10 @@ class SyncDataApplier {
                     "monitoring_enabled",
                     "monitoring_run_in_battery_saver",
                     "monitoring_notify_down",
-                    "monitoring_notify_recovery" -> editor.putBoolean(key, value as Boolean)
+                    "monitoring_notify_recovery" -> editor.putBoolean(io.github.tabssh.storage.preferences.PreferenceKeys.current(key), value as Boolean)
                     // ListPreference value — stored as String, but toAnyMap() may have
                     // parsed a numeric string like "60" as Int. Coerce back to String.
-                    "monitoring_alert_cooldown_minutes" -> editor.putString(key, when (value) {
+                    "monitoring_alert_cooldown_minutes" -> editor.putString(io.github.tabssh.storage.preferences.PreferenceKeys.current(key), when (value) {
                         is String -> value
                         is Number -> value.toInt().toString()
                         else      -> "60"
@@ -2088,7 +2088,7 @@ class SyncDataApplier {
                             is String -> value.toIntOrNull() ?: 0
                             else -> 0
                         }
-                        editor.putInt(key, intVal)
+                        editor.putInt(io.github.tabssh.storage.preferences.PreferenceKeys.current(key), intVal)
                     }
                 }
                 count++

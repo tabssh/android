@@ -9,7 +9,7 @@
         app:showAsAction="ifRoom" />
 
     <item
-        android:id="@+id/action_filter"
+        android:id="@+id/action_filters"
         android:title="@string/log_menu_filter"
         android:icon="@drawable/ic_search"
         app:showAsAction="ifRoom" />

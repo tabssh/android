@@ -23,6 +23,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PROJECT_TMP_DIR: /tmp/tabssh/tabssh
+
 jobs:
   ensure-build-image:
     name: Ensure build image
@@ -87,11 +90,11 @@ jobs:
         # ephemeral/generated fallback keystore.
         if [ -z "$KEYSTORE_B64" ]; then
           echo "::error::KEYSTORE_BASE64 secret is not set. Add it under repo Settings > Actions > Secrets." >&2
-          exit 1
+          exit 78
         fi
         if [ -z "$KEYSTORE_PW" ]; then
           echo "::error::KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD is missing. Add it under repo Settings > Actions > Secrets." >&2
-          exit 1
+          exit 78
         fi
         printf '%s' "$KEYSTORE_B64" | base64 -d > keystore.jks
         echo "Keystore decoded and ready"
@@ -172,19 +175,19 @@ jobs:
         BUILD_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
       run: |
         mkdir -p dist
-        cp app/build/outputs/apk/devel/*-android-*.apk dist/
+        cp ${PROJECT_TMP_DIR}/android/build/app/outputs/apk/devel/*-android-*.apk dist/
         PROJECT_NAME="$(basename "$(ls dist/*-android-universal.apk | head -1)" -android-universal.apk)"
         echo "PROJECT_NAME=${PROJECT_NAME}" >> "$GITHUB_ENV"
-        cp app/build/outputs/mapping/devel/mapping.txt dist/mapping.txt
+        cp ${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/devel/mapping.txt dist/mapping.txt
 
         printf 'version: %s\ncommit: %s\nbuild_epoch: %s\n' \
           "${COMMIT_HASH}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > dist/version.txt
 
-        git archive --format=tar.gz -o "dist/${PROJECT_NAME}-${COMMIT_HASH}-source.tar.gz" HEAD
+        git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
 
-        SBOM=$(find app/build \( -name '*.json' -a -path '*cyclonedx*' \) -o -name 'bom.json' | head -1)
+        SBOM=$(find "${PROJECT_TMP_DIR}/android/build/app" \( -name '*.json' -a -path '*cyclonedx*' \) -o -name 'bom.json' | head -1)
         if [ -z "$SBOM" ]; then
-          echo "::error::CycloneDX SBOM not found under app/build" >&2
+          echo "::error::CycloneDX SBOM not found under $PROJECT_TMP_DIR/android/build/app" >&2
           exit 1
         fi
         cp "$SBOM" dist/${PROJECT_NAME}-sbom.cdx.json

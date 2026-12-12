@@ -19,13 +19,14 @@ object BuiltInSnippets {
         "  SUDO=\"sudo\"",
         "fi",
         "if command -v apt >/dev/null 2>&1; then",
-        "  \$SUDO apt update && \$SUDO apt upgrade -y && \$SUDO apt dist-upgrade -y",
+        "  APT=\"env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold\"",
+        "  \$SUDO apt-get update && \$SUDO \$APT upgrade && \$SUDO \$APT dist-upgrade",
         "elif command -v dnf >/dev/null 2>&1; then",
         "  \$SUDO dnf makecache && \$SUDO dnf upgrade -y",
         "elif command -v yum >/dev/null 2>&1; then",
         "  \$SUDO yum makecache && \$SUDO yum update -y",
         "elif command -v zypper >/dev/null 2>&1; then",
-        "  \$SUDO zypper refresh && \$SUDO zypper update -y",
+        "  \$SUDO zypper --non-interactive refresh && \$SUDO zypper --non-interactive update",
         "elif command -v pacman >/dev/null 2>&1; then",
         "  \$SUDO pacman -Syyu --noconfirm",
         "elif command -v apk >/dev/null 2>&1; then",
@@ -37,7 +38,7 @@ object BuiltInSnippets {
         "else",
         "  echo \"No supported package manager found\" >&2",
         "fi",
-        "unset SUDO"
+        "unset SUDO APT"
     ).joinToString("\n")
 
     private fun snippet(name: String, command: String, description: String, category: String, order: Int) =

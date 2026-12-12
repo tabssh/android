@@ -44,6 +44,6 @@ class ScreenshotPolicyTest {
     fun `before a level is saved the old switch decides`() {
         assertEquals(MODE_DISABLED, ScreenshotPolicy.modeFrom(Prefs(mapOf("security_prevent_screenshots" to true))))
         assertEquals(MODE_LIMITED, ScreenshotPolicy.modeFrom(Prefs(emptyMap())))
-        assertEquals(MODE_ALLOW, ScreenshotPolicy.modeFrom(Prefs(mapOf("security_screenshot_mode" to MODE_ALLOW, "security_prevent_screenshots" to true))))
+        assertEquals(MODE_ALLOW, ScreenshotPolicy.modeFrom(Prefs(mapOf("security.screenshots" to MODE_ALLOW, "security_prevent_screenshots" to true))))
     }
 }

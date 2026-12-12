@@ -35,15 +35,22 @@ KEY_PASSWORD ?= password
 KEYSTORE_ALIAS ?= tabssh
 export KEYSTORE_PASSWORD KEY_PASSWORD KEYSTORE_ALIAS
 
-# Directories
-BINARIES := binaries
-RELEASES := releases
-DEBUG_DIR := app/build/outputs/apk/debug
-RELEASE_DIR := app/build/outputs/apk/release
+# Project temp root (AI.md PART 3): one stable directory for the Gradle cache, every module's build output and
+# the offline Robolectric jars. Nothing the build produces or caches goes into the checkout.
+PROJECT_ORG := tabssh
+INTERNAL_NAME := tabssh
+TMP_ROOT ?= $(if $(TMPDIR),$(TMPDIR),$(HOME)/.local/tmp)
+PROJECT_TMP_DIR ?= $(TMP_ROOT)/$(PROJECT_ORG)/$(INTERNAL_NAME)
+export PROJECT_TMP_DIR
+
+# Where Gradle writes the APKs, on the host and inside the container
+DEBUG_DIR := $(PROJECT_TMP_DIR)/android/build/app/outputs/apk/debug
+RELEASE_DIR := $(PROJECT_TMP_DIR)/android/build/app/outputs/apk/release
+CONTAINER_DEBUG_DIR := /project-tmp/android/build/app/outputs/apk/debug
 
 # Docker run command (AI.md PART 4 run pattern)
 # ANDROID_HOME is preset in the image; never mount over /opt/android-sdk.
-# Gradle cache is project-scoped via GRADLE_USER_HOME=/workspace/.gradle so
+# Gradle cache is project-scoped via GRADLE_USER_HOME=/project-tmp/android/gradle so
 # concurrent projects never share caches; the wrapper dist is seeded from the
 # image's pre-warmed /root/.gradle so ./gradlew never re-downloads Gradle.
 # Recursively expanded (=) so the random container name regenerates on every
@@ -55,13 +62,18 @@ DOCKER_RUN = docker run --rm \
 	--name $(PROJECT)-$(shell tr -dc 'a-z0-9' </dev/urandom | head -c8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=$(DOCKER_CPU_SHARES) \
 	-v $(PWD):/workspace \
+	-v $(PROJECT_TMP_DIR):/project-tmp \
 	-w /workspace \
-	-e GRADLE_USER_HOME=/workspace/.gradle \
+	-e PROJECT_TMP_DIR=/project-tmp \
+	-e GRADLE_USER_HOME=/project-tmp/android/gradle \
 	-e KEYSTORE_PATH -e KEYSTORE_PASSWORD -e KEY_PASSWORD -e KEYSTORE_ALIAS \
 	-e VERSION -e BUILD_EPOCH
 
 # Seed the Gradle wrapper distribution from the image's pre-warmed cache
-GRADLE_SEED = [ -d /workspace/.gradle/wrapper ] || { mkdir -p /workspace/.gradle && cp -a /root/.gradle/wrapper /workspace/.gradle/ 2>/dev/null || true; }
+GRADLE_SEED = mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/
+
+# Keeps the Kotlin plugin's session data out of the checkout as well
+GRADLE_ARGS = --no-daemon --build-cache -Pkotlin.project.persistent.dir=/project-tmp/android/kotlin
 
 # Colors
 GREEN := \033[0;32m
@@ -79,25 +91,21 @@ help: ## Show available targets
 	@grep -E -- '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  $(BLUE)%-12s$(NC) %s\n", $$1, $$2}'
 
 check: _ensure-image ## Compile + lint + JVM unit tests in Docker (pre-commit gate)
-	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "$(GRADLE_SEED); ./gradlew kspDebugKotlin compileDebugKotlin lintDebug testDebugUnitTest processDebugResources --no-daemon --build-cache" \
+	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "$(GRADLE_SEED); ./gradlew kspDebugKotlin compileDebugKotlin lintDebug testDebugUnitTest processDebugResources $(GRADLE_ARGS)" \
 		&& echo -e "$(GREEN)✅ No errors$(NC)" \
 		|| { echo -e "$(YELLOW)❌ Errors found$(NC)"; exit 1; }
 
-build: _ensure-image fetch-mosh fetch-tor fetch-spice fetch-fonts ## Build debug APKs -> ./binaries/
+build: _ensure-image fetch-mosh fetch-tor fetch-spice fetch-fonts ## Build debug APKs -> $(PROJECT_TMP_DIR)/android/build/
 	@echo -e "$(GREEN)🚀 Building TabSSH v$(VERSION)...$(NC)"
-	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "$(GRADLE_SEED); ./gradlew clean assembleDebug --no-daemon --build-cache"
-	@mkdir -p $(BINARIES)
-	@cp $(DEBUG_DIR)/*.apk $(BINARIES)/ 2>/dev/null || true
+	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "$(GRADLE_SEED); ./gradlew clean assembleDebug $(GRADLE_ARGS)"
 	@echo -e "$(GREEN)✅ Done$(NC)"
-	@ls -lh $(BINARIES)/*.apk 2>/dev/null
+	@ls -lh $(DEBUG_DIR)/*.apk 2>/dev/null
 
-release: _ensure-image fetch-mosh fetch-tor fetch-spice fetch-fonts ## Build release APKs -> ./releases/ (local verification only)
+release: _ensure-image fetch-mosh fetch-tor fetch-spice fetch-fonts ## Build release APKs -> $(PROJECT_TMP_DIR)/android/build/ (local verification only)
 	@echo -e "$(GREEN)🚀 Building TabSSH v$(VERSION) (release)...$(NC)"
-	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "$(GRADLE_SEED); ./gradlew clean assembleRelease --no-daemon --build-cache"
-	@mkdir -p $(RELEASES)
-	@cp $(RELEASE_DIR)/*.apk $(RELEASES)/ 2>/dev/null || true
+	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "$(GRADLE_SEED); ./gradlew clean assembleRelease $(GRADLE_ARGS)"
 	@echo -e "$(GREEN)✅ Done$(NC)"
-	@ls -lh $(RELEASES)/*.apk 2>/dev/null
+	@ls -lh $(RELEASE_DIR)/*.apk 2>/dev/null
 
 # AI.md PART 11 requires instrumented tests before tagging a release. adb runs
 # inside the container (AI.md PART 1: host execution is orchestration only) and
@@ -117,9 +125,9 @@ test: check ## Everything in check, plus instrumented + UI tests when a device i
 		export ANDROID_SERIAL="$$SERIAL"; \
 		echo -e "$(BLUE)🧪 Instrumented tests on $$SERIAL...$(NC)"; \
 		$(GRADLE_SEED); \
-		./gradlew connectedDebugAndroidTest --no-daemon --build-cache; \
+		./gradlew connectedDebugAndroidTest $(GRADLE_ARGS); \
 		echo -e "$(GREEN)✅ Instrumented tests passed$(NC)"; \
-		bash scripts/ui-test.sh --serial "$$SERIAL" --apk app/build/outputs/apk/debug/tabssh-android-universal.apk $$UI_TESTS'
+		bash scripts/ui-test.sh --serial "$$SERIAL" --apk $(CONTAINER_DEBUG_DIR)/tabssh-android-universal.apk $$UI_TESTS'
 
 fetch-mosh: ## Fetch mosh-client binaries from latest GH release
 	@scripts/fetch-mosh-binaries.sh
@@ -133,8 +141,8 @@ fetch-spice: ## Fetch SPICE native libs (libtabssh_native.so) from latest GH rel
 fetch-fonts: ## Fetch Nerd Fonts (skip-if-present, --force to refresh)
 	@scripts/fetch-fonts.sh
 
-clean: ## Clean build artifacts
-	@rm -rf $(BINARIES)/*.apk $(RELEASES)/*.apk app/build/ .gradle/
+clean: ## Remove the build output under the project temp root (the Gradle cache stays)
+	@rm -rf $(PROJECT_TMP_DIR)/android/build
 	@echo -e "$(GREEN)✅ Cleaned$(NC)"
 
 ADB_SERVER_SOCKET ?= tcp:127.0.0.1:5037
@@ -155,7 +163,7 @@ adb-reconnect: ## Reconnect to phone over WireGuard (use after phone reboot)
 
 install: ## Install universal APK to device
 	@$(DOCKER_RUN) --network host -e "ADB_SERVER_SOCKET=$(ADB_SERVER_SOCKET)" \
-		$(BUILD_IMAGE) adb install -r /workspace/$(BINARIES)/tabssh-android-universal.apk
+		$(BUILD_IMAGE) adb install -r $(CONTAINER_DEBUG_DIR)/tabssh-android-universal.apk
 
 logs: ## View device logs
 	@$(DOCKER_RUN) --network host -e "ADB_SERVER_SOCKET=$(ADB_SERVER_SOCKET)" \

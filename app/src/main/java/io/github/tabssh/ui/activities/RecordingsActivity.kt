@@ -1,5 +1,6 @@
 package io.github.tabssh.ui.activities
 
+import androidx.activity.viewModels
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
@@ -26,6 +27,8 @@ import kotlinx.coroutines.withContext
  * (terminal today; VNC/SPICE consoles as they gain recording) share one list.
  */
 class RecordingsActivity : TabSSHActivity() {
+    private val filterModel: io.github.tabssh.ui.filters.ListFilterViewModel by viewModels()
+    private lateinit var filterSurface: io.github.tabssh.ui.filters.FilterSurface
 
     private lateinit var binding: ActivityRecordingsBinding
     private lateinit var adapter: RecordingAdapter
@@ -48,10 +51,29 @@ class RecordingsActivity : TabSSHActivity() {
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = adapter
 
-        binding.chipGroupFilter.setOnCheckedStateChangeListener { _, _ -> applyFilter() }
+        filterSurface = io.github.tabssh.ui.filters.FilterSurface(
+            this, filterModel,
+            listOf(R.string.recordings_filter_all, R.string.recordings_filter_videos, R.string.recordings_filter_casts, R.string.recordings_filter_transcripts),
+            emptyList()
+        ) { applyFilter() }
+        filterSurface.attach(binding.filterRowInclude.root, binding.filterRowInclude.filterChips, binding.filterRowInclude.filterSortButton)
 
         loadRecordings()
     }
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menuInflater.inflate(R.menu.menu_filters, menu)
+        filterSurface.prepareMenu(menu)
+        return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: android.view.Menu): Boolean {
+        filterSurface.prepareMenu(menu)
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean =
+        filterSurface.handle(item) || super.onOptionsItemSelected(item)
 
     private fun loadRecordings() {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -82,10 +104,10 @@ class RecordingsActivity : TabSSHActivity() {
     }
 
     private fun applyFilter() {
-        val filtered = when (binding.chipGroupFilter.checkedChipId) {
-            R.id.chip_filter_videos -> allItems.filter { it.kind == RecordingKind.VIDEO }
-            R.id.chip_filter_casts -> allItems.filter { it.kind == RecordingKind.CAST }
-            R.id.chip_filter_transcripts -> allItems.filter { it.kind == RecordingKind.TRANSCRIPT }
+        val filtered = when (filterModel.filter) {
+            1 -> allItems.filter { it.kind == RecordingKind.VIDEO }
+            2 -> allItems.filter { it.kind == RecordingKind.CAST }
+            3 -> allItems.filter { it.kind == RecordingKind.TRANSCRIPT }
             else -> allItems
         }
         adapter.submitList(filtered)

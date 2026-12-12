@@ -328,7 +328,7 @@ class TabTerminalActivity : TabSSHActivity() {
     // touches that begin in the middle fall through to the terminal (so
     // vim/tmux horizontal gestures and text selection aren't hijacked). 0
     // disables the gate (swipe from anywhere, legacy behaviour). Set from
-    // the "tab_swipe_edge_dp" preference in setupTerminalView().
+    // the "ui.swipe_edge_dp" preference in setupTerminalView().
     private var tabSwipeEdgePx: Int = 0
     // True only while text selection is active — fully suspends swipe
     // regardless of where the finger goes down (see edge-zone listener).

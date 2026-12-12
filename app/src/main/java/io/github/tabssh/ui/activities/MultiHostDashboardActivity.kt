@@ -128,6 +128,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         private const val TAG = "MultiHostDash"
 
         const val UNGROUPED_ID = "__ungrouped__"
+        private const val STATE_COLLAPSED = "dashboard_collapsed_sections"
         private const val PREF_FILE       = "multi_host_dashboard"
         private const val KEY_GROUPS      = "dash_groups_json"
         private const val KEY_HOSTS_PFX   = "dash_hosts_"
@@ -211,13 +212,13 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             val globalPrefs = TabPreferenceManager(context)
             bindThreshold(context, b.tvCpuThresholdLabel, b.tvCpuValue, b.sbCpu,
                 R.string.dashboard_cpu_threshold_label_fmt,
-                globalPrefs.getInt("monitoring_default_cpu_threshold", 85), cpuThreshold)
+                globalPrefs.getInt("mon.default_cpu_threshold", 85), cpuThreshold)
             bindThreshold(context, b.tvMemThresholdLabel, b.tvMemValue, b.sbMem,
                 R.string.dashboard_memory_threshold_label_fmt,
-                globalPrefs.getInt("monitoring_default_memory_threshold", 90), memoryThreshold)
+                globalPrefs.getInt("mon.default_memory_threshold", 90), memoryThreshold)
             bindThreshold(context, b.tvDiskThresholdLabel, b.tvDiskValue, b.sbDisk,
                 R.string.dashboard_disk_threshold_label_fmt,
-                globalPrefs.getInt("monitoring_default_disk_threshold", 80), diskThreshold)
+                globalPrefs.getInt("mon.default_disk_threshold", 80), diskThreshold)
             return b
         }
 
@@ -378,7 +379,18 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
+    // Which sections the user collapsed: UI-local, kept across rotation and process death, never saved, backed up or synced
+    private var restoredCollapsedGroups: Set<String> = emptySet()
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val collapsed = dashboardGroups.filter { it.collapsed }.map { it.id }.toMutableList()
+        if (ungroupedCollapsed) collapsed += UNGROUPED_ID
+        outState.putStringArrayList(STATE_COLLAPSED, ArrayList(collapsed))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        restoredCollapsedGroups = savedInstanceState?.getStringArrayList(STATE_COLLAPSED)?.toSet().orEmpty()
         super.onCreate(savedInstanceState)
         app = tabSSHApp
         binding = ActivityMultiHostDashboardBinding.inflate(layoutInflater)
@@ -471,7 +483,6 @@ class MultiHostDashboardActivity : TabSSHActivity() {
                 put("id",        g.id)
                 put("name",      g.name)
                 put("order",     i)
-                put("collapsed", g.collapsed)
             })
         }
         prefs.edit().putString(KEY_GROUPS, arr.toString()).apply()
@@ -488,7 +499,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
                     id        = o.getString("id"),
                     name      = o.getString("name"),
                     order     = o.optInt("order", it),
-                    collapsed = o.optBoolean("collapsed", false)
+                    collapsed = o.getString("id") in restoredCollapsedGroups
                 )
             }.sortedBy { it.order }.toMutableList()
         } catch (e: Exception) {
@@ -508,7 +519,15 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         return csv.split(",").filter { it.isNotBlank() }.toMutableSet()
     }
 
+    private var collapsedStateLoaded = false
+
     private fun loadPersistedState() {
+        // A reload keeps the sections the user has collapsed since the screen opened
+        if (collapsedStateLoaded) {
+            restoredCollapsedGroups = dashboardGroups.filter { it.collapsed }.map { it.id }.toSet() +
+                (if (ungroupedCollapsed) setOf(UNGROUPED_ID) else emptySet())
+        }
+        collapsedStateLoaded = true
         dashboardGroups.clear()
         dashboardGroups.addAll(loadGroups())
 
@@ -516,7 +535,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         dashboardGroups.forEach { g -> groupHosts[g.id] = loadGroupHosts(g.id) }
         groupHosts[UNGROUPED_ID] = loadGroupHosts(UNGROUPED_ID)
 
-        ungroupedCollapsed = prefs.getBoolean("dash_ungrouped_collapsed", false)
+        ungroupedCollapsed = UNGROUPED_ID in restoredCollapsedGroups
 
         val allIds = allHostIds()
         if (allIds.isEmpty()) {
@@ -751,15 +770,12 @@ class MultiHostDashboardActivity : TabSSHActivity() {
     private fun toggleGroupCollapsed(groupId: String) {
         if (groupId == UNGROUPED_ID) {
             ungroupedCollapsed = !ungroupedCollapsed
-            prefs.edit().putBoolean("dash_ungrouped_collapsed", ungroupedCollapsed).apply()
-            markModified()
         } else {
             val idx = dashboardGroups.indexOfFirst { it.id == groupId }
             if (idx >= 0) {
                 dashboardGroups[idx] = dashboardGroups[idx].copy(
                     collapsed = !dashboardGroups[idx].collapsed
                 )
-                saveGroups()
             }
         }
         rebuildAndSubmit()

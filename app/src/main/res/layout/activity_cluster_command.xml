@@ -11,7 +11,7 @@
         android:layout_height="wrap_content" />
 
     <io.github.tabssh.ui.views.ContentWidthNestedScrollView
-        app:contentWidth="@dimen/content_lg"
+        app:contentWidth="@dimen/content_xl"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
@@ -98,7 +98,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="@dimen/slide_animation_distance"
-                android:maxHeight="@dimen/space_300dp"
                 android:background="?attr/colorSurfaceVariant"
                 android:padding="@dimen/space_sm"
                 android:nestedScrollingEnabled="true" />
@@ -213,15 +212,14 @@
                 android:paddingTop="@dimen/space_lg"
                 android:paddingBottom="@dimen/space_sm" />
 
-            <androidx.recyclerview.widget.RecyclerView
+            <io.github.tabssh.ui.views.ContentWidthRecyclerView
                 android:id="@+id/results_view"
+                app:columnsRes="@integer/list_columns"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="@dimen/slide_animation_distance"
-                android:maxHeight="@dimen/space_300dp"
                 android:background="?attr/colorSurfaceVariant"
                 android:padding="@dimen/space_md"
-                android:nestedScrollingEnabled="true" />
+                android:nestedScrollingEnabled="false" />
 
         </LinearLayout>
 

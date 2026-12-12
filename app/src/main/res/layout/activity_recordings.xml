@@ -17,53 +17,11 @@
         android:orientation="vertical"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-        <HorizontalScrollView
+        <include
+            android:id="@+id/filter_row_include"
+            layout="@layout/include_filter_row"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:scrollbars="none"
-            android:paddingStart="@dimen/space_sm"
-            android:paddingEnd="@dimen/space_sm">
-
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/chip_group_filter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                app:singleSelection="true"
-                app:selectionRequired="true"
-                app:singleLine="true">
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_filter_all"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checked="true"
-                    android:text="@string/recordings_filter_all" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_filter_videos"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/recordings_filter_videos" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_filter_casts"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/recordings_filter_casts" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_filter_transcripts"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/recordings_filter_transcripts" />
-
-            </com.google.android.material.chip.ChipGroup>
-
-        </HorizontalScrollView>
+            android:layout_height="wrap_content" />
 
         <FrameLayout
             android:layout_width="match_parent"

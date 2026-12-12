@@ -41,7 +41,7 @@ data class ConnectionGroup(
     @ColumnInfo(name = "sort_order")
     val sortOrder: Int = 0,
 
-    // Expansion state (true = collapsed, false = expanded)
+    // Retired: a section's open or closed state is UI-local and kept in the screen state (AI.md PART 7). The column stays so the schema is unchanged; nothing reads or writes it.
     @ColumnInfo(name = "is_collapsed")
     val isCollapsed: Boolean = false,
 

@@ -2,6 +2,9 @@
 
 ## Wave 80 — container updates, trackers, and polish
 
+- Lists share one filter: a sheet on phones, a row of chips on wider screens, and it survives rotation.
+- Settings show two panes on wide screens, and cluster command output scrolls in a bounded box with a full-screen button.
+- The System update snippet no longer stops on config-file prompts and keeps your local changes.
 - Container updates no longer fail on slow healthchecks and now say why they failed. The new container gets as long as its own healthcheck needs, a failure shows the engine's error, exit code, last healthcheck output and last log lines, and recreated containers keep their TTY and healthcheck. Commands run on your hosts now find `docker` and `composemgr` in `/usr/local/bin` and `~/.local/bin`.
 - Cluster Commands now use each host's current jump host, route and identity, and a failed connect shows the real error.
 - The biometric and Debug Log switches in Settings now show the state the app actually uses.

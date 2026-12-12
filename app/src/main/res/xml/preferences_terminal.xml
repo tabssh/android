@@ -7,7 +7,7 @@
     android:title="@string/prefcat_terminal_appearance">
 
     <ListPreference
-      android:key="terminal_theme"
+      android:key="terminal.theme"
       android:title="@string/prefs_terminal_theme_title"
       android:summary="@string/prefs_terminal_theme_summary"
       android:entries="@array/terminal_theme_entries"
@@ -32,7 +32,7 @@
       android:icon="@drawable/ic_settings" />
 
     <ListPreference
-      android:key="terminal_font"
+      android:key="terminal.font"
       android:title="@string/prefs_terminal_font_title"
       android:summary="@string/prefs_terminal_font_summary"
       android:entries="@array/terminal_font_entries"
@@ -41,7 +41,7 @@
       app:useSimpleSummaryProvider="true" />
 
     <SeekBarPreference
-      android:key="terminal_font_size"
+      android:key="terminal.font_size"
       android:title="@string/prefs_terminal_font_size_title"
       android:summary="@string/prefs_terminal_font_size_summary"
       android:defaultValue="14"
@@ -50,7 +50,7 @@
       app:showSeekBarValue="true" />
 
     <SeekBarPreference
-      android:key="terminal_line_spacing"
+      android:key="terminal.line_spacing"
       android:title="@string/prefs_terminal_line_spacing_title"
       android:summary="@string/prefs_terminal_line_spacing_summary"
       android:defaultValue="120"
@@ -65,7 +65,7 @@
     android:title="@string/prefcat_terminal_cursor">
 
     <ListPreference
-      android:key="terminal_cursor_style"
+      android:key="terminal.cursor_style"
       android:title="@string/prefs_terminal_cursor_style_title"
       android:summary="@string/prefs_terminal_cursor_style_summary"
       android:entries="@array/cursor_style_entries"
@@ -74,7 +74,7 @@
       app:useSimpleSummaryProvider="true" />
 
     <SwitchPreferenceCompat
-      android:key="terminal_cursor_blink"
+      android:key="terminal.cursor_blink"
       android:title="@string/prefs_terminal_cursor_blink_title"
       android:summary="@string/prefs_terminal_cursor_blink_summary"
       android:defaultValue="true" />
@@ -86,26 +86,26 @@
     android:title="@string/prefcat_terminal_text">
 
     <SwitchPreferenceCompat
-      android:key="terminal_word_wrap"
+      android:key="terminal.word_wrap"
       android:title="@string/prefs_terminal_word_wrap_title"
       android:summary="@string/prefs_terminal_word_wrap_summary"
       android:defaultValue="true" />
 
     <EditTextPreference
-      android:key="terminal_scrollback"
+      android:key="terminal.scrollback"
       android:title="@string/prefs_terminal_scrollback_title"
       android:summary="@string/prefs_terminal_scrollback_summary"
       android:defaultValue="-1"
       android:inputType="numberSigned" />
 
     <SwitchPreferenceCompat
-      android:key="terminal_reverse_scroll"
+      android:key="terminal.reverse_scroll"
       android:title="@string/prefs_terminal_reverse_scroll_title"
       android:summary="@string/prefs_terminal_reverse_scroll_summary"
       android:defaultValue="false" />
 
     <EditTextPreference
-      android:key="terminal_wheel_lines_per_notch"
+      android:key="terminal.wheel_lines_per_notch"
       android:title="@string/prefs_terminal_wheel_lines_per_notch_title"
       android:summary="@string/prefs_terminal_wheel_lines_per_notch_summary"
       android:defaultValue="3"
@@ -118,7 +118,7 @@
     android:title="@string/prefcat_terminal_input">
 
     <ListPreference
-      android:key="volume_keys_action"
+      android:key="terminal.volume_keys"
       android:title="@string/prefs_volume_keys_action_title"
       android:summary="@string/prefs_volume_keys_action_summary"
       android:entries="@array/volume_keys_action_entries"
@@ -127,13 +127,13 @@
       app:useSimpleSummaryProvider="true" />
 
     <SwitchPreferenceCompat
-      android:key="terminal_copy_on_select"
+      android:key="terminal.copy_on_select"
       android:title="@string/prefs_terminal_copy_on_select_title"
       android:summary="@string/prefs_terminal_copy_on_select_summary"
       android:defaultValue="true" />
 
     <SwitchPreferenceCompat
-      android:key="detect_urls"
+      android:key="terminal.detect_urls"
       android:title="@string/prefs_detect_urls_title"
       android:summary="@string/prefs_detect_urls_summary"
       android:defaultValue="true" />
@@ -149,7 +149,7 @@
     android:title="@string/prefcat_terminal_multiplexer">
 
     <ListPreference
-      android:key="gesture_multiplexer_type"
+      android:key="mux.type"
       android:title="@string/prefs_gesture_multiplexer_type_title"
       android:summary="@string/prefs_gesture_multiplexer_type_summary"
       android:entries="@array/multiplexer_type_entries"
@@ -157,7 +157,7 @@
       android:defaultValue="tmux" />
 
     <EditTextPreference
-      android:key="multiplexer_custom_prefix_tmux"
+      android:key="mux.prefix_tmux"
       android:title="@string/prefs_multiplexer_custom_prefix_tmux_title"
       android:summary="@string/prefs_multiplexer_custom_prefix_tmux_summary"
       android:dialogMessage="@string/prefs_multiplexer_custom_prefix_tmux_dialog"
@@ -166,7 +166,7 @@
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="multiplexer_custom_prefix_zellij"
+      android:key="mux.prefix_zellij"
       android:title="@string/prefs_multiplexer_custom_prefix_zellij_title"
       android:summary="@string/prefs_multiplexer_custom_prefix_zellij_summary"
       android:dialogMessage="@string/prefs_multiplexer_custom_prefix_zellij_dialog"
@@ -175,7 +175,7 @@
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="multiplexer_custom_prefix_screen"
+      android:key="mux.prefix_screen"
       android:title="@string/prefs_multiplexer_custom_prefix_screen_title"
       android:summary="@string/prefs_multiplexer_custom_prefix_screen_summary"
       android:dialogMessage="@string/prefs_multiplexer_custom_prefix_screen_dialog"
@@ -184,7 +184,7 @@
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="multiplexer_custom_prefix_herdr"
+      android:key="mux.prefix_herdr"
       android:title="@string/prefs_multiplexer_custom_prefix_herdr_title"
       android:summary="@string/prefs_multiplexer_custom_prefix_herdr_summary"
       android:dialogMessage="@string/prefs_multiplexer_custom_prefix_herdr_dialog"
@@ -199,13 +199,13 @@
     android:title="@string/prefcat_terminal_keyboard">
 
     <SwitchPreferenceCompat
-      android:key="show_bottom_nav"
+      android:key="ui.bottom_nav"
       android:title="@string/prefs_show_bottom_nav_title"
       android:summary="@string/prefs_show_bottom_nav_summary"
       android:defaultValue="false" />
 
     <ListPreference
-      android:key="keyboard_row_count"
+      android:key="kbd.row_count"
       android:title="@string/prefs_keyboard_row_count_title"
       android:summary="@string/prefs_keyboard_row_count_summary"
       android:entries="@array/keyboard_row_entries"
@@ -231,24 +231,24 @@
     android:title="@string/prefcat_terminal_bell">
 
     <SwitchPreferenceCompat
-      android:key="terminal_bell"
+      android:key="terminal.bell"
       android:title="@string/prefs_terminal_bell_title"
       android:summary="@string/prefs_terminal_bell_summary"
       android:defaultValue="true" />
 
     <SwitchPreferenceCompat
-      android:key="terminal_bell_vibrate"
+      android:key="terminal.bell_vibrate"
       android:title="@string/prefs_terminal_bell_vibrate_title"
       android:summary="@string/prefs_terminal_bell_vibrate_summary"
       android:defaultValue="true"
-      android:dependency="terminal_bell" />
+      android:dependency="terminal.bell" />
 
     <SwitchPreferenceCompat
-      android:key="terminal_bell_visual"
+      android:key="terminal.bell_visual"
       android:title="@string/prefs_terminal_bell_visual_title"
       android:summary="@string/prefs_terminal_bell_visual_summary"
       android:defaultValue="true"
-      android:dependency="terminal_bell" />
+      android:dependency="terminal.bell" />
 
   </PreferenceCategory>
 
@@ -257,13 +257,13 @@
     android:title="@string/prefcat_terminal_display">
 
     <SwitchPreferenceCompat
-      android:key="ui_fullscreen_mode"
+      android:key="ui.fullscreen_mode"
       android:title="@string/prefs_ui_fullscreen_mode_title"
       android:summary="@string/prefs_ui_fullscreen_mode_summary"
       android:defaultValue="false" />
 
     <SwitchPreferenceCompat
-      android:key="show_performance_overlay"
+      android:key="terminal.performance_overlay"
       android:title="@string/prefs_show_performance_overlay_title"
       android:summary="@string/prefs_show_performance_overlay_summary"
       android:defaultValue="false" />

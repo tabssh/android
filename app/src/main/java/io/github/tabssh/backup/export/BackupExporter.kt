@@ -672,11 +672,11 @@ class BackupExporter(
         // PreferenceManager wrappers beyond the computed compound methods.
         val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         root.put("notifications", JSONObject().apply {
-            put("notifications_enabled",            defaultPrefs.getBoolean("notifications_enabled", true))
-            put("show_connection_notifications",     defaultPrefs.getBoolean("show_connection_notifications", true))
-            put("show_error_notifications",          defaultPrefs.getBoolean("show_error_notifications", true))
-            put("show_file_transfer_notifications",  defaultPrefs.getBoolean("show_file_transfer_notifications", true))
-            put("notification_vibrate",              defaultPrefs.getBoolean("notification_vibrate", true))
+            put("notifications_enabled",            defaultPrefs.getBoolean("notif.enabled", true))
+            put("show_connection_notifications",     defaultPrefs.getBoolean("notif.connection", true))
+            put("show_error_notifications",          defaultPrefs.getBoolean("notif.error", true))
+            put("show_file_transfer_notifications",  defaultPrefs.getBoolean("notif.file_transfer", true))
+            put("notification_vibrate",              defaultPrefs.getBoolean("notif.vibrate", true))
         })
 
         // Monitoring preferences (keys from preferences_monitoring.xml).
@@ -684,16 +684,16 @@ class BackupExporter(
         // rows, which are exported separately. These are the app-wide defaults
         // and the master enable switch.
         root.put("monitoring", JSONObject().apply {
-            put("monitoring_enabled",                     defaultPrefs.getBoolean("monitoring_enabled", true))
-            put("monitoring_run_in_battery_saver",        defaultPrefs.getBoolean("monitoring_run_in_battery_saver", false))
-            put("monitoring_notify_down",                  defaultPrefs.getBoolean("monitoring_notify_down", true))
-            put("monitoring_notify_recovery",              defaultPrefs.getBoolean("monitoring_notify_recovery", true))
-            put("monitoring_alert_cooldown_minutes",       defaultPrefs.getString("monitoring_alert_cooldown_minutes", "60"))
+            put("monitoring_enabled",                     defaultPrefs.getBoolean("mon.enabled", true))
+            put("monitoring_run_in_battery_saver",        defaultPrefs.getBoolean("mon.run_in_battery_saver", false))
+            put("monitoring_notify_down",                  defaultPrefs.getBoolean("mon.notify_down", true))
+            put("monitoring_notify_recovery",              defaultPrefs.getBoolean("mon.notify_recovery", true))
+            put("monitoring_alert_cooldown_minutes",       defaultPrefs.getString("mon.alert_cooldown_minutes", "60"))
             // SeekBarPreference stores its value as Int — read as Int so that restore
             // writes the correct type and the Preference UI does not crash.
-            put("monitoring_default_cpu_threshold",        defaultPrefs.getInt("monitoring_default_cpu_threshold", 85))
-            put("monitoring_default_memory_threshold",     defaultPrefs.getInt("monitoring_default_memory_threshold", 90))
-            put("monitoring_default_disk_threshold",       defaultPrefs.getInt("monitoring_default_disk_threshold", 80))
+            put("monitoring_default_cpu_threshold",        defaultPrefs.getInt("mon.default_cpu_threshold", 85))
+            put("monitoring_default_memory_threshold",     defaultPrefs.getInt("mon.default_memory_threshold", 90))
+            put("monitoring_default_disk_threshold",       defaultPrefs.getInt("mon.default_disk_threshold", 80))
         })
 
         root.put("connection", JSONObject().apply {
@@ -781,7 +781,7 @@ class BackupExporter(
         // (key name is historical — never rename a shipped key); per-type
         // prefix overrides in PreferenceManager.
         root.put("multiplexer", JSONObject().apply {
-            put("gestureType",    defaultPrefs.getString("gesture_multiplexer_type", "tmux"))
+            put("gestureType",    defaultPrefs.getString("mux.type", "tmux"))
             put("prefixTmux",     preferenceManager.getMultiplexerPrefix("tmux"))
             put("prefixScreen",   preferenceManager.getMultiplexerPrefix("screen"))
             put("prefixZellij",   preferenceManager.getMultiplexerPrefix("zellij"))

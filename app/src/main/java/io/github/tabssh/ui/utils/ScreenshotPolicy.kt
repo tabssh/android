@@ -13,7 +13,7 @@ import android.view.WindowManager
  */
 object ScreenshotPolicy {
 
-    const val KEY_MODE = "security_screenshot_mode"
+    const val KEY_MODE = "security.screenshots"
     private const val LEGACY_KEY_PREVENT = "security_prevent_screenshots"
 
     const val MODE_DISABLED = "disabled"

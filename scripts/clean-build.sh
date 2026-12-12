@@ -11,6 +11,9 @@ VERSION="202608142059-git"
 # of trusting the caller's working directory.
 cd -- "${BASH_SOURCE[0]%/*}/.." || exit 1
 
+# The build output and the Gradle cache live under the project temp root, never in the checkout
+PROJECT_TMP_DIR="${PROJECT_TMP_DIR:-${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh}"
+
 echo "🧹 TabSSH Clean Build"
 echo "====================="
 echo ""
@@ -21,18 +24,17 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 echo -e "${BLUE}[1/4]${NC} Cleaning Gradle cache..."
-rm -rf .gradle/
+rm -rf "$PROJECT_TMP_DIR/android/gradle/caches" "$PROJECT_TMP_DIR/android/kotlin"
 echo -e "${GREEN}✅ Gradle cache cleaned${NC}"
 echo ""
 
 echo -e "${BLUE}[2/4]${NC} Cleaning app build directory..."
-rm -rf app/build/
+rm -rf "$PROJECT_TMP_DIR/android/build"
 echo -e "${GREEN}✅ App build cleaned${NC}"
 echo ""
 
-echo -e "${BLUE}[3/4]${NC} Cleaning binaries..."
-rm -rf binaries/*.apk
-echo -e "${GREEN}✅ Binaries cleaned${NC}"
+echo -e "${BLUE}[3/4]${NC} Build output already cleaned above"
+echo -e "${GREEN}✅ Done${NC}"
 echo ""
 
 echo -e "${BLUE}[4/4]${NC} Running fresh Docker build..."
@@ -44,8 +46,8 @@ echo ""
 if [ $BUILD_EXIT -eq 0 ]; then
     echo -e "${GREEN}✅ Clean build completed successfully!${NC}"
     echo ""
-    echo "APKs available in: ./binaries/"
-    ls -lh binaries/*.apk 2>/dev/null | awk '{print "  " $9 " (" $5 ")"}'
+    echo "APKs available in: $PROJECT_TMP_DIR/android/build/app/outputs/apk/"
+    ls -lh "$PROJECT_TMP_DIR"/android/build/app/outputs/apk/debug/*.apk 2>/dev/null | awk '{print "  " $9 " (" $5 ")"}'
 else
     echo -e "\033[0;31m❌ Clean build failed${NC}"
     exit 1

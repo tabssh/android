@@ -33,7 +33,7 @@ class TerminalFontSizePreferenceTest {
         activity.setTheme(R.style.Theme_TabSSH)
         val screen = Screen()
         activity.supportFragmentManager.beginTransaction().add(screen, null).commitNow()
-        return screen to assertNotNull(screen.findPreference<SeekBarPreference>("terminal_font_size"))
+        return screen to assertNotNull(screen.findPreference<SeekBarPreference>("terminal.font_size"))
     }
 
     @Test
@@ -51,7 +51,7 @@ class TerminalFontSizePreferenceTest {
         first.value = 8
         val (_, second) = open()
         assertEquals(8, second.value)
-        assertEquals(8, PreferenceManager.getDefaultSharedPreferences(context).getInt("terminal_font_size", 14))
+        assertEquals(8, PreferenceManager.getDefaultSharedPreferences(context).getInt("terminal.font_size", 14))
         assertNotNull(SeekBar::class.java)
     }
 }

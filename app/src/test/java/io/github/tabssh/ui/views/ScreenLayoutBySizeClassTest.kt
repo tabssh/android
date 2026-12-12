@@ -216,4 +216,39 @@ class ScreenLayoutBySizeClassTest {
             assertEquals(2, columns(inflate(name, 900, envs[0])), "$name: editor and options not side by side at 900dp")
         }
     }
+
+    @Test
+    fun `a live list is one column at every width`() {
+        val liveLists = listOf(
+            "activity_cloud_manager", "activity_proxmox_manager", "activity_libvirt_manager", "activity_oci_manager",
+            "activity_vmware_manager", "activity_xcpng_manager", "activity_stack_detail", "fragment_container_list",
+            "fragment_container_hosts", "fragment_hypervisors"
+        )
+        for (name in liveLists) for (width in widths) {
+            walk(inflate(name, width, envs[0])) { v ->
+                if (v is ColumnsLayout) assertEquals(1, v.effectiveColumns, "$name: live list has ${v.effectiveColumns} columns at ${width}dp")
+            }
+        }
+    }
+
+    @Test
+    fun `an output region is bounded to output_max and opens full screen`() {
+        val context = RuntimeEnvironment.getApplication()
+        val max = context.resources.getDimensionPixelSize(R.dimen.output_max)
+        val root = inflate("item_cluster_result", 360, envs[0])
+        val region = root.findViewById<ViewGroup>(R.id.result_output_region)
+        val scroller = region.getChildAt(0)
+        val params = scroller.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+        assertEquals(max, params.matchConstraintMaxHeight, "output scroll region is not bounded by output_max")
+        assertTrue(params.constrainedHeight, "output scroll region is not constrained")
+        assertTrue(root.findViewById<View>(R.id.button_open_output) != null, "no action opens the output full screen")
+    }
+
+    @Test
+    fun `every boolean setting is a switch row`() {
+        val xml = java.io.File("src/main/res/xml").takeIf { it.isDirectory } ?: java.io.File("app/src/main/res/xml")
+        for (file in xml.listFiles { f -> f.name.startsWith("preferences_") }!!) {
+            assertTrue(!file.readText().contains("<CheckBoxPreference"), "${file.name}: a boolean setting is a checkbox, not a switch row")
+        }
+    }
 }

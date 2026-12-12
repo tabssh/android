@@ -36,6 +36,12 @@
             android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone" />
 
+        <include
+            android:id="@+id/filter_row_include"
+            layout="@layout/include_filter_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
         <io.github.tabssh.ui.views.ContentWidthRecyclerView
             android:id="@+id/recycler_vps_hosts"
             app:contentWidth="@dimen/content_lg"

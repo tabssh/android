@@ -180,4 +180,6 @@
     <!-- Narrowest a card in a grid gets, and the longest line of prose -->
     <dimen name="card_min">320dp</dimen>
     <dimen name="measure">640dp</dimen>
+    <!-- The tallest a block of command output or a log grows before it scrolls inside its own region -->
+    <dimen name="output_max">280dp</dimen>
 </resources>

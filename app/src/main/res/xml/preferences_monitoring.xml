@@ -8,7 +8,7 @@
 
     <!-- Master on/off switch for the background availability worker. -->
     <SwitchPreferenceCompat
-      android:key="monitoring_enabled"
+      android:key="mon.enabled"
       android:title="@string/prefs_monitoring_enabled_title"
       android:summary="@string/prefs_monitoring_enabled_summary"
       android:defaultValue="true" />
@@ -28,7 +28,7 @@
       android:icon="@drawable/ic_settings" />
 
     <SwitchPreferenceCompat
-      android:key="monitoring_run_in_battery_saver"
+      android:key="mon.run_in_battery_saver"
       android:title="@string/prefs_monitoring_run_in_battery_saver_title"
       android:summary="@string/prefs_monitoring_run_in_battery_saver_summary"
       android:defaultValue="false" />
@@ -41,19 +41,19 @@
 
     <!-- Global notification on/off. Per-host flags live in MonitorSlot. -->
     <SwitchPreferenceCompat
-      android:key="monitoring_notify_down"
+      android:key="mon.notify_down"
       android:title="@string/prefs_monitoring_notify_down_title"
       android:summary="@string/prefs_monitoring_notify_down_summary"
       android:defaultValue="true" />
 
     <SwitchPreferenceCompat
-      android:key="monitoring_notify_recovery"
+      android:key="mon.notify_recovery"
       android:title="@string/prefs_monitoring_notify_recovery_title"
       android:summary="@string/prefs_monitoring_notify_recovery_summary"
       android:defaultValue="true" />
 
     <ListPreference
-      android:key="monitoring_alert_cooldown_minutes"
+      android:key="mon.alert_cooldown_minutes"
       android:title="@string/prefs_monitoring_alert_cooldown_minutes_title"
       android:summary="@string/prefs_monitoring_alert_cooldown_minutes_summary"
       android:entries="@array/monitoring_cooldown_labels"
@@ -73,7 +73,7 @@
     android:title="@string/prefcat_monitoring_thresholds">
 
     <SeekBarPreference
-      android:key="monitoring_default_cpu_threshold"
+      android:key="mon.default_cpu_threshold"
       android:title="@string/prefs_monitoring_default_cpu_threshold_title"
       android:summary="@string/prefs_monitoring_default_cpu_threshold_summary"
       android:defaultValue="85"
@@ -82,7 +82,7 @@
       app:showSeekBarValue="true" />
 
     <SeekBarPreference
-      android:key="monitoring_default_memory_threshold"
+      android:key="mon.default_memory_threshold"
       android:title="@string/prefs_monitoring_default_memory_threshold_title"
       android:summary="@string/prefs_monitoring_default_memory_threshold_summary"
       android:defaultValue="90"
@@ -91,7 +91,7 @@
       app:showSeekBarValue="true" />
 
     <SeekBarPreference
-      android:key="monitoring_default_disk_threshold"
+      android:key="mon.default_disk_threshold"
       android:title="@string/prefs_monitoring_default_disk_threshold_title"
       android:summary="@string/prefs_monitoring_default_disk_threshold_summary"
       android:defaultValue="80"
@@ -107,14 +107,14 @@
 
     <!-- Master on/off switch for the container image update-check worker. -->
     <SwitchPreferenceCompat
-      android:key="container_update_check_enabled"
+      android:key="container.update_check_enabled"
       android:title="@string/container_update_check_title"
       android:summary="@string/container_update_check_summary"
       android:defaultValue="true" />
 
     <!-- Global default check interval; a host can override it on its Updates tab. -->
     <ListPreference
-      android:key="container_update_interval_hours"
+      android:key="container.update_interval_hours"
       android:title="@string/container_update_interval_title"
       android:entries="@array/container_update_interval_entries"
       android:entryValues="@array/container_update_interval_values"
@@ -123,7 +123,7 @@
 
     <!-- Global default for applying found updates unattended; hosts and images can override it. -->
     <SwitchPreferenceCompat
-      android:key="container_update_auto_apply"
+      android:key="container.update_auto_apply"
       android:title="@string/container_update_auto_apply_title"
       android:summary="@string/container_update_auto_apply_summary"
       android:defaultValue="false" />
@@ -136,7 +136,7 @@
 
     <!-- Master on/off switch for the domain/VPS renewal reminder worker. -->
     <SwitchPreferenceCompat
-      android:key="renewal_reminders_enabled"
+      android:key="renewal.reminders"
       android:title="@string/renewal_reminders_check_title"
       android:summary="@string/renewal_reminders_check_summary"
       android:defaultValue="true" />

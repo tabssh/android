@@ -60,6 +60,17 @@
                 app:tint="?android:attr/textColorSecondary" />
 
             <ImageButton
+                android:id="@+id/button_open_output"
+                android:layout_width="@dimen/min_touch_target"
+                android:layout_height="@dimen/min_touch_target"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cluster_result_fullscreen_desc"
+                android:src="@drawable/ic_open_in_full"
+                tools:targetApi="26"
+                android:tooltipText="@string/cluster_result_fullscreen_desc"
+                app:tint="?android:attr/textColorSecondary" />
+
+            <ImageButton
                 android:id="@+id/button_toggle_output"
                 android:layout_width="@dimen/min_touch_target"
                 android:layout_height="@dimen/min_touch_target"
@@ -72,17 +83,36 @@
 
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/result_output"
+        <!-- The output never grows the card past output_max: it scrolls inside its own region -->
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/result_output_region"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_sm"
-            android:textSize="@dimen/text_size_caption"
-            android:fontFamily="monospace"
-            android:background="?attr/colorSurface"
-            android:padding="@dimen/space_sm"
-            android:textIsSelectable="true"
-            android:text="@string/item_cluster_result_placeholder_output" />
+            android:layout_marginTop="@dimen/space_sm">
+
+            <androidx.core.widget.NestedScrollView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:background="?attr/colorSurface"
+                app:layout_constrainedHeight="true"
+                app:layout_constraintHeight_max="@dimen/output_max"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent">
+
+                <TextView
+                    android:id="@+id/result_output"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="@dimen/text_size_caption"
+                    android:fontFamily="monospace"
+                    android:padding="@dimen/space_sm"
+                    android:textIsSelectable="true"
+                    android:text="@string/item_cluster_result_placeholder_output" />
+
+            </androidx.core.widget.NestedScrollView>
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
 
     </LinearLayout>
 

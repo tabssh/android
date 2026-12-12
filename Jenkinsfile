@@ -19,6 +19,7 @@ pipeline {
     }
 
     environment {
+        PROJECT_TMP_DIR = '/tmp/tabssh/tabssh'
         BUILD_IMAGE = 'casjaysdev/android@sha256:40a926d7959f6bcaa635a6c4de2ede01f17071d8104af77723968522484b604e'
         TRUFFLEHOG_IMAGE = 'trufflesecurity/trufflehog@sha256:1cec88f18ca39e26e04e61fe9d886c9c4e5f2fc0ba4f2ed185cac0722bd8a076'
         // Captured once per run (AI.md PART 13); Gradle derives versionCode from it
@@ -134,11 +135,11 @@ pipeline {
                 sh '''
                     if [ -z "$KEYSTORE_BASE64" ]; then
                       echo "ERROR: KEYSTORE_BASE64 credential is not set." >&2
-                      exit 1
+                      exit 78
                     fi
                     if [ -z "$KEYSTORE_PASSWORD" ]; then
                       echo "ERROR: KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD is missing." >&2
-                      exit 1
+                      exit 78
                     fi
                     printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore.jks
                 '''
@@ -166,14 +167,14 @@ pipeline {
                 '''
                 sh '''
                     mkdir -p dist
-                    cp app/build/outputs/apk/devel/*-android-*.apk dist/
+                    cp ${PROJECT_TMP_DIR}/android/build/app/outputs/apk/devel/*-android-*.apk dist/
                     PROJECT_NAME="$(basename "$(ls dist/*-android-universal.apk | head -1)" -android-universal.apk)"
-                    cp app/build/outputs/mapping/devel/mapping.txt dist/mapping.txt
+                    cp ${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/devel/mapping.txt dist/mapping.txt
                     COMMIT_HASH=$(git rev-parse --short=7 HEAD)
                     printf 'version: %s\\ncommit: %s\\nbuild_epoch: %s\\n' \
                       "$COMMIT_HASH" "$(git rev-parse HEAD)" "$BUILD_EPOCH" > dist/version.txt
-                    git archive --format=tar.gz -o "dist/${PROJECT_NAME}-${COMMIT_HASH}-source.tar.gz" HEAD
-                    SBOM=$(find app/build \\( -name '*.json' -a -path '*cyclonedx*' \\) -o -name 'bom.json' | head -1)
+                    git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
+                    SBOM=$(find "${PROJECT_TMP_DIR}/android/build/app" \\( -name '*.json' -a -path '*cyclonedx*' \\) -o -name 'bom.json' | head -1)
                     cp "$SBOM" dist/${PROJECT_NAME}-sbom.cdx.json
                     cd dist
                     sha256sum -- * > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt
@@ -225,13 +226,13 @@ pipeline {
                 sh '''
                     mkdir -p dist
                     TAG_NAME="${TAG_NAME:-$(git describe --tags --exact-match)}"
-                    cp app/build/outputs/apk/release/*-android-*.apk dist/
+                    cp ${PROJECT_TMP_DIR}/android/build/app/outputs/apk/release/*-android-*.apk dist/
                     PROJECT_NAME="$(basename "$(ls dist/*-android-universal.apk | head -1)" -android-universal.apk)"
-                    cp app/build/outputs/mapping/release/mapping.txt dist/mapping.txt
+                    cp ${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/release/mapping.txt dist/mapping.txt
                     printf 'version: %s\\ncommit: %s\\nbuild_epoch: %s\\n' \
                       "$TAG_NAME" "$(git rev-parse HEAD)" "$BUILD_EPOCH" > dist/version.txt
-                    git archive --format=tar.gz -o "dist/${PROJECT_NAME}-${TAG_NAME}-source.tar.gz" HEAD
-                    SBOM=$(find app/build \\( -name '*.json' -a -path '*cyclonedx*' \\) -o -name 'bom.json' | head -1)
+                    git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
+                    SBOM=$(find "${PROJECT_TMP_DIR}/android/build/app" \\( -name '*.json' -a -path '*cyclonedx*' \\) -o -name 'bom.json' | head -1)
                     cp "$SBOM" dist/${PROJECT_NAME}-sbom.cdx.json
                     cd dist
                     sha256sum -- * > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt
@@ -297,13 +298,13 @@ pipeline {
                     mkdir -p dist
                     TAG_NAME="${TAG_NAME:-$(git describe --tags --exact-match)}"
                     VERSION="${TAG_NAME#v}"
-                    cp app/build/outputs/apk/release/*-android-*.apk dist/
+                    cp ${PROJECT_TMP_DIR}/android/build/app/outputs/apk/release/*-android-*.apk dist/
                     PROJECT_NAME="$(basename "$(ls dist/*-android-universal.apk | head -1)" -android-universal.apk)"
-                    cp app/build/outputs/mapping/release/mapping.txt dist/mapping.txt
+                    cp ${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/release/mapping.txt dist/mapping.txt
                     printf 'version: %s\\ncommit: %s\\nbuild_epoch: %s\\n' \
                       "$VERSION" "$(git rev-parse HEAD)" "$BUILD_EPOCH" > dist/version.txt
-                    git archive --format=tar.gz -o "dist/${PROJECT_NAME}-${VERSION}-source.tar.gz" HEAD
-                    SBOM=$(find app/build \\( -name '*.json' -a -path '*cyclonedx*' \\) -o -name 'bom.json' | head -1)
+                    git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
+                    SBOM=$(find "${PROJECT_TMP_DIR}/android/build/app" \\( -name '*.json' -a -path '*cyclonedx*' \\) -o -name 'bom.json' | head -1)
                     cp "$SBOM" dist/${PROJECT_NAME}-sbom.cdx.json
                     cd dist
                     sha256sum -- * > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt

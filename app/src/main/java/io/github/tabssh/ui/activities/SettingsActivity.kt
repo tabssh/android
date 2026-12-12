@@ -42,11 +42,15 @@ class SettingsActivity :
             supportFragmentManager
                 .beginTransaction()
                 .replace(R.id.settings_container, SettingsMainFragment())
+                .apply { if (isTwoPane()) replace(R.id.settings_detail_container, GeneralSettingsFragment()) }
                 .commit()
         }
 
         Logger.d("SettingsActivity", "onCreate completed")
     }
+
+    /** True when the layout for the expanded width is in use: the category list and the page are two panes. */
+    private fun isTwoPane(): Boolean = findViewById<android.view.View>(R.id.settings_detail_container) != null
 
     /**
      * gh #3 fix — instantiate and navigate to the preference's
@@ -60,6 +64,14 @@ class SettingsActivity :
         pref: Preference
     ): Boolean {
         val fragmentName = pref.fragment ?: return false
+        if (isTwoPane()) {
+            // From the expanded width the page opens beside the category list, not on top of it
+            val page = supportFragmentManager.fragmentFactory.instantiate(classLoader, fragmentName).apply {
+                arguments = pref.extras
+            }
+            supportFragmentManager.beginTransaction().replace(R.id.settings_detail_container, page).commit()
+            return true
+        }
         val fragment = supportFragmentManager.fragmentFactory.instantiate(
             classLoader,
             fragmentName
@@ -80,7 +92,7 @@ class SettingsMainFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.preferences_main, rootKey)
 
-        findPreference<Preference>("sync_settings")?.setOnPreferenceClickListener {
+        findPreference<Preference>("sync.items.settings")?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), SyncSettingsActivity::class.java))
             true
         }
@@ -138,7 +150,7 @@ class GeneralSettingsFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.preferences_general, rootKey)
 
-        findPreference<Preference>("app_language")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("ui.language")?.setOnPreferenceChangeListener { _, newValue ->
             val lang = newValue as String
             val localeList = if (lang.isBlank() || lang == "system") {
                 LocaleListCompat.getEmptyLocaleList()
@@ -149,7 +161,7 @@ class GeneralSettingsFragment : PreferenceFragmentCompat() {
             true
         }
 
-        findPreference<Preference>("app_theme")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("ui.theme")?.setOnPreferenceChangeListener { _, newValue ->
             val theme = newValue as String
             when (theme) {
                 "dark" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
@@ -167,7 +179,7 @@ class GeneralSettingsFragment : PreferenceFragmentCompat() {
 
         // Max open tabs bounds: 1..200. Anything above ~200 risks OOM on
         // low-end devices because every tab holds a Termux session buffer.
-        findPreference<Preference>("ui_max_tabs")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("ui.max_tabs")?.setOnPreferenceChangeListener { _, newValue ->
             val raw = (newValue as? String).orEmpty().trim()
             val n = raw.toIntOrNull()
             if (n == null || n < 1 || n > 200) {
@@ -231,7 +243,7 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.preferences_security, rootKey)
 
         // Show the effective level (a switch-era install has no saved level yet) and re-apply it at once.
-        findPreference<androidx.preference.ListPreference>("security_screenshot_mode")?.let { pref ->
+        findPreference<androidx.preference.ListPreference>("security.screenshots")?.let { pref ->
             val prefs = (requireActivity().application as TabSSHApplication).preferencesManager
             pref.value = prefs.getScreenshotMode()
         }
@@ -255,7 +267,7 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
         }
 
         // Security lock - enable/disable biometric based on lock state
-        findPreference<SwitchPreferenceCompat>("security_lock_enabled")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<SwitchPreferenceCompat>("security.lock")?.setOnPreferenceChangeListener { _, newValue ->
             val enabled = newValue as Boolean
             val message = if (enabled) {
                 R.string.settings_toast_security_lock_enabled
@@ -267,7 +279,7 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
         }
 
         // Biometric authentication
-        findPreference<SwitchPreferenceCompat>("biometric_auth")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<SwitchPreferenceCompat>("security.biometric")?.setOnPreferenceChangeListener { _, newValue ->
             val enabled = newValue as Boolean
             if (enabled) {
                 // Check if biometric is available
@@ -301,7 +313,7 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
         }
 
         // Lock timeout
-        findPreference<Preference>("security_lock_timeout")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("security.lock_timeout")?.setOnPreferenceChangeListener { _, newValue ->
             val timeout = newValue as String
             val minutes = timeout.toInt() / 60
             val message = resources.getQuantityString(
@@ -403,7 +415,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.preferences_terminal, rootKey)
 
         // Terminal theme change listener
-        findPreference<Preference>("terminal_theme")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("terminal.theme")?.setOnPreferenceChangeListener { _, newValue ->
             val themeName = newValue as String
             val message = getString(R.string.settings_toast_terminal_theme_changed, themeName)
             android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
@@ -418,7 +430,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         }
 
         // Terminal font change listener
-        findPreference<Preference>("terminal_font")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("terminal.font")?.setOnPreferenceChangeListener { _, newValue ->
             val fontName = newValue as String
             val message = getString(R.string.settings_toast_terminal_font_changed, fontName)
             android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
@@ -427,7 +439,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         }
 
         // Font size change listener
-        findPreference<Preference>("terminal_font_size")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("terminal.font_size")?.setOnPreferenceChangeListener { _, newValue ->
             val size = newValue as Int
             val message = getString(R.string.settings_toast_font_size, size)
             android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
@@ -436,7 +448,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         }
 
         // Cursor style change listener
-        findPreference<Preference>("terminal_cursor_style")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("terminal.cursor_style")?.setOnPreferenceChangeListener { _, newValue ->
             val style = newValue as String
             val message = getString(R.string.settings_toast_cursor_style, style)
             android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
@@ -446,7 +458,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
 
         // Scrollback summary — the simple summary provider showed the raw
         // stored value, so the default read as a bare "-1" with no meaning.
-        findPreference<androidx.preference.EditTextPreference>("terminal_scrollback")?.summaryProvider =
+        findPreference<androidx.preference.EditTextPreference>("terminal.scrollback")?.summaryProvider =
             androidx.preference.Preference.SummaryProvider<androidx.preference.EditTextPreference> { pref ->
                 when (val lines = pref.text?.toIntOrNull() ?: SCROLLBACK_UNLIMITED) {
                     SCROLLBACK_UNLIMITED -> getString(
@@ -462,7 +474,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
             }
 
         // Scrollback buffer change listener
-        findPreference<Preference>("terminal_scrollback")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("terminal.scrollback")?.setOnPreferenceChangeListener { _, newValue ->
             val lines = newValue as String
             try {
                 val numLines = lines.toInt()
@@ -553,13 +565,13 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
      * configured to send, not the upstream default.
      */
     private fun wireMultiplexerPrefixSummary() {
-        val multiplexerTypePref = findPreference<androidx.preference.ListPreference>("gesture_multiplexer_type")
+        val multiplexerTypePref = findPreference<androidx.preference.ListPreference>("mux.type")
         val prefixKeyFor: (String?) -> String = { type ->
             when (type) {
-                "screen" -> "multiplexer_custom_prefix_screen"
-                "zellij" -> "multiplexer_custom_prefix_zellij"
-                "herdr" -> "multiplexer_custom_prefix_herdr"
-                else -> "multiplexer_custom_prefix_tmux"
+                "screen" -> "mux.prefix_screen"
+                "zellij" -> "mux.prefix_zellij"
+                "herdr" -> "mux.prefix_herdr"
+                else -> "mux.prefix_tmux"
             }
         }
         val defaultPrefixFor: (String?) -> String = { type ->
@@ -588,11 +600,11 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         // fires AFTER the value has been committed — onPreferenceChange fires
         // before, so we'd read stale values from it.
         val sharedPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "gesture_multiplexer_type" ||
-                key == "multiplexer_custom_prefix_tmux" ||
-                key == "multiplexer_custom_prefix_screen" ||
-                key == "multiplexer_custom_prefix_zellij" ||
-                key == "multiplexer_custom_prefix_herdr") {
+            if (key == "mux.type" ||
+                key == "mux.prefix_tmux" ||
+                key == "mux.prefix_screen" ||
+                key == "mux.prefix_zellij" ||
+                key == "mux.prefix_herdr") {
                 multiplexerTypePref?.let { p ->
                     val sp = p.summaryProvider
                     p.summaryProvider = null
@@ -713,7 +725,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.preferences_connection, rootKey)
 
         // Default username change listener
-        findPreference<Preference>("default_username")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("ssh.default_username")?.setOnPreferenceChangeListener { _, newValue ->
             val username = newValue as String
             if (username.isBlank()) {
                 android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_username_empty), android.widget.Toast.LENGTH_SHORT).show()
@@ -726,7 +738,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
         }
 
         // Default port change listener
-        findPreference<Preference>("default_port")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("ssh.default_port")?.setOnPreferenceChangeListener { _, newValue ->
             val port = newValue as String
             try {
                 val portNum = port.toInt()
@@ -747,7 +759,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
         // Connection timeout change listener.
         // Bounds: 1..600 seconds. A 0 timeout would make connect() return
         // immediately; >600s blocks the UI for ten minutes on a dead host.
-        findPreference<Preference>("connect_timeout")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("ssh.connect_timeout")?.setOnPreferenceChangeListener { _, newValue ->
             val raw = (newValue as? String).orEmpty().trim()
             val seconds = raw.toIntOrNull()
             if (seconds == null || seconds < 1 || seconds > 600) {
@@ -766,7 +778,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
 
         // Server alive interval bounds: 0 disables keepalive, max 3600s (1h).
         // Negative values would be coerced to Int and rejected by JSch.
-        findPreference<Preference>("server_alive_interval")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("ssh.server_alive_interval")?.setOnPreferenceChangeListener { _, newValue ->
             val raw = (newValue as? String).orEmpty().trim()
             val seconds = raw.toIntOrNull()
             if (seconds == null || seconds < 0 || seconds > 3600) {
@@ -780,7 +792,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
         // File open size limit bounds: 1..2000 MB. RemoteFileOpener reads
         // this via PreferenceManager.getFileOpenSizeLimitMb() before every
         // file:// / SFTP "Open" download.
-        findPreference<Preference>("file_open_size_limit_mb")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("sftp.open_size_limit_mb")?.setOnPreferenceChangeListener { _, newValue ->
             val raw = (newValue as? String).orEmpty().trim()
             val mb = raw.toIntOrNull()
             if (mb == null || mb < 1 || mb > 2000) {
@@ -809,7 +821,7 @@ class AuditSettingsFragment : PreferenceFragmentCompat() {
         // MDM status banner — show and lock the toggle when an EMM policy is active.
         if (app.auditLogManager.isMdmManaged()) {
             findPreference<Preference>("audit_mdm_status")?.isVisible = true
-            findPreference<androidx.preference.SwitchPreferenceCompat>("audit_log_enabled")?.apply {
+            findPreference<androidx.preference.SwitchPreferenceCompat>("audit.enabled")?.apply {
                 isEnabled = false
                 // Reflect the MDM-forced value so the toggle shows the right state.
                 isChecked = app.auditLogManager.isEnabled()
@@ -818,7 +830,7 @@ class AuditSettingsFragment : PreferenceFragmentCompat() {
 
         // Bounds for audit log size: 1..10000 MB. Below 1MB would truncate
         // within seconds on a chatty session; above 10GB exhausts storage.
-        findPreference<Preference>("audit_log_max_size_mb")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("audit.max_size_mb")?.setOnPreferenceChangeListener { _, newValue ->
             val raw = (newValue as? String).orEmpty().trim()
             val n = raw.toIntOrNull()
             if (n == null || n < 1 || n > 10_000) {
@@ -830,7 +842,7 @@ class AuditSettingsFragment : PreferenceFragmentCompat() {
 
         // Bounds for retention: 1..3650 days (~10 years). Zero would prune
         // entries before they could be read; >10y is effectively unlimited.
-        findPreference<Preference>("audit_log_max_age_days")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("audit.max_age_days")?.setOnPreferenceChangeListener { _, newValue ->
             val raw = (newValue as? String).orEmpty().trim()
             val n = raw.toIntOrNull()
             if (n == null || n < 1 || n > 3650) {
@@ -945,7 +957,7 @@ class TaskerSettingsFragment : PreferenceFragmentCompat() {
 
         // Command timeout bounds: 100ms..1h (3_600_000ms). Below 100ms the
         // shell barely starts; above 1h Tasker tasks block forever.
-        findPreference<Preference>("tasker_command_timeout")?.setOnPreferenceChangeListener { _, newValue ->
+        findPreference<Preference>("tasker.command_timeout")?.setOnPreferenceChangeListener { _, newValue ->
             val raw = (newValue as? String).orEmpty().trim()
             val n = raw.toLongOrNull()
             if (n == null || n < 100 || n > 3_600_000) {
@@ -964,7 +976,7 @@ class TaskerSettingsFragment : PreferenceFragmentCompat() {
                     val entries = connections.map { it.name }.toTypedArray()
                     val values = connections.map { it.id }.toTypedArray()
 
-                    findPreference<androidx.preference.MultiSelectListPreference>("tasker_allowed_connections")?.apply {
+                    findPreference<androidx.preference.MultiSelectListPreference>("tasker.allowed_connections")?.apply {
                         this.entries = entries
                         this.entryValues = values
                     }
@@ -1005,16 +1017,16 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
      */
     private fun setupPasteServerVisibility() {
         val serviceKeys = mapOf(
-            "auto" to listOf("paste_auto_url"),
-            "cairnbin" to listOf("paste_cairnbin_url"),
-            "microbin" to listOf("paste_microbin_url"),
-            "lenpaste" to listOf("paste_lenpaste_url"),
-            "stikked" to listOf("paste_stikked_url"),
-            "pastebin" to listOf("paste_pastebin_url", "paste_pastebin_api_key"),
-            "hastebin" to listOf("paste_hastebin_url"),
-            "dpaste" to listOf("paste_dpaste_url"),
-            "nullpointer" to listOf("paste_nullpointer_url"),
-            "termbin" to listOf("paste_termbin_url")
+            "auto" to listOf("paste.auto_url"),
+            "cairnbin" to listOf("paste.cairnbin_url"),
+            "microbin" to listOf("paste.microbin_url"),
+            "lenpaste" to listOf("paste.lenpaste_url"),
+            "stikked" to listOf("paste.stikked_url"),
+            "pastebin" to listOf("paste.pastebin_url", "paste.pastebin_api_key"),
+            "hastebin" to listOf("paste.hastebin_url"),
+            "dpaste" to listOf("paste.dpaste_url"),
+            "nullpointer" to listOf("paste.nullpointer_url"),
+            "termbin" to listOf("paste.termbin_url")
         )
         fun apply(service: String) {
             val shown = serviceKeys[service].orEmpty()
@@ -1022,7 +1034,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
                 findPreference<androidx.preference.Preference>(key)?.isVisible = key in shown
             }
         }
-        val list = findPreference<androidx.preference.ListPreference>("paste_service") ?: return
+        val list = findPreference<androidx.preference.ListPreference>("paste.service") ?: return
         apply(list.value ?: "auto")
         list.setOnPreferenceChangeListener { _, newValue ->
             apply(newValue as String)
@@ -1096,7 +1108,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
     }
 
     private fun setupPasteFallbackPreference() {
-        val pref = findPreference<androidx.preference.EditTextPreference>("paste_fallback_url") ?: return
+        val pref = findPreference<androidx.preference.EditTextPreference>("paste.fallback_url") ?: return
         val prefs = (requireActivity().application as io.github.tabssh.TabSSHApplication).preferencesManager
         pref.setSummaryProvider {
             val url = prefs.getPasteFallbackUrl()
@@ -1140,7 +1152,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
             }
         }
 
-        findPreference<androidx.preference.SwitchPreferenceCompat>("debug_logging_enabled")
+        findPreference<androidx.preference.SwitchPreferenceCompat>("log.debug")
             ?.setDefaultValue(io.github.tabssh.BuildConfig.DEBUG_LOG)
 
         setupPasteFallbackPreference()
@@ -1159,7 +1171,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
         // `Logger.logFile` only updated on the next cold start. Now flipping
         // the switch creates the log file immediately (or stops writing
         // to it when turned off).
-        findPreference<androidx.preference.SwitchPreferenceCompat>("debug_logging_enabled")
+        findPreference<androidx.preference.SwitchPreferenceCompat>("log.debug")
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val enabled = newValue as? Boolean ?: false
                 val app = requireActivity().application as io.github.tabssh.TabSSHApplication
@@ -1176,7 +1188,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
         // Live-update the Logger min level when the user picks a new
         // value in the `debug_log_level` ListPreference, so the new
         // threshold takes effect immediately without a restart.
-        findPreference<androidx.preference.ListPreference>("debug_log_level")
+        findPreference<androidx.preference.ListPreference>("log.debug_level")
             ?.setOnPreferenceChangeListener { _, _ ->
                 // Defer to the next frame so SharedPreferences has the new
                 // value persisted before Logger re-reads it.
@@ -1190,7 +1202,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
         // (every byte typed at the terminal — including remote sudo/ssh
         // password prompts — flows through TermuxBridge). Static flag so
         // the bridge doesn't need to know about Context.
-        findPreference<androidx.preference.SwitchPreferenceCompat>("log_keystroke_bytes")
+        findPreference<androidx.preference.SwitchPreferenceCompat>("log.keystroke_bytes")
             ?.setOnPreferenceChangeListener { _, newValue ->
                 io.github.tabssh.terminal.TermuxBridge.logKeystrokeBytes = newValue as? Boolean ?: false
                 true
@@ -1199,7 +1211,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
         // the user touches the toggle).
         io.github.tabssh.terminal.TermuxBridge.logKeystrokeBytes =
             (requireActivity().application as io.github.tabssh.TabSSHApplication)
-                .preferencesManager.getBoolean("log_keystroke_bytes", false)
+                .preferencesManager.getBoolean("log.keystroke_bytes", false)
 
         // View Debug Log
         findPreference<Preference>("view_debug_log")?.setOnPreferenceClickListener {
@@ -1472,7 +1484,7 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
         // Embed the selected entry label into the cooldown summary sentence so
         // the user sees e.g. "1 hour between repeated 'still down' notifications"
         // rather than a bare value or a literal "%s".
-        findPreference<androidx.preference.ListPreference>("monitoring_alert_cooldown_minutes")
+        findPreference<androidx.preference.ListPreference>("mon.alert_cooldown_minutes")
             ?.summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { pref ->
                 val entry = pref.entry
                 if (entry.isNullOrEmpty()) {
@@ -1483,7 +1495,7 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
             }
 
         // Master toggle — schedule or cancel the background worker.
-        findPreference<androidx.preference.SwitchPreferenceCompat>("monitoring_enabled")
+        findPreference<androidx.preference.SwitchPreferenceCompat>("mon.enabled")
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val enabled = newValue as? Boolean ?: false
                 val ctx = requireContext()
@@ -1506,7 +1518,7 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
 
         // Container update-check toggle — the global tier only: per-host and per-image overrides
         // may still enable checks, so the worker keeps running and resolves each container itself.
-        findPreference<androidx.preference.SwitchPreferenceCompat>("container_update_check_enabled")
+        findPreference<androidx.preference.SwitchPreferenceCompat>("container.update_check_enabled")
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val enabled = newValue as? Boolean ?: false
                 val ctx = requireContext()
@@ -1603,9 +1615,9 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
         // the sync/backup subsystem wrote them as String — remove the corrupt entry
         // so the SeekBar can safely fall back to its XML defaultValue.
         private val SEEK_BAR_KEYS = listOf(
-            "monitoring_default_cpu_threshold",
-            "monitoring_default_memory_threshold",
-            "monitoring_default_disk_threshold"
+            "mon.default_cpu_threshold",
+            "mon.default_memory_threshold",
+            "mon.default_disk_threshold"
         )
 
         fun sanitizeSeekBarPrefs(context: android.content.Context) {

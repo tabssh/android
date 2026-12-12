@@ -7,23 +7,23 @@
     android:title="@string/prefcat_security_app_lock">
 
     <SwitchPreferenceCompat
-      android:key="security_lock_enabled"
+      android:key="security.lock"
       android:title="@string/prefs_security_lock_enabled_title"
       android:summary="@string/prefs_security_lock_enabled_summary"
       android:defaultValue="false" />
 
     <ListPreference
-      android:key="security_lock_timeout"
+      android:key="security.lock_timeout"
       android:title="@string/prefs_security_lock_timeout_title"
       android:summary="@string/prefs_security_lock_timeout_summary"
       android:entries="@array/lock_timeout_entries"
       android:entryValues="@array/lock_timeout_values"
       android:defaultValue="300"
-      android:dependency="security_lock_enabled"
+      android:dependency="security.lock"
       app:useSimpleSummaryProvider="true" />
 
     <SwitchPreferenceCompat
-      android:key="biometric_auth"
+      android:key="security.biometric"
       android:title="@string/prefs_biometric_auth_title"
       android:summary="@string/prefs_biometric_auth_summary"
       android:defaultValue="true" />
@@ -35,19 +35,19 @@
       android:summary="@string/prefs_app_lock_pin_setup_summary" />
 
     <SwitchPreferenceCompat
-      android:key="security_auto_lock_background"
+      android:key="security.autolock_background"
       android:title="@string/prefs_security_auto_lock_background_title"
       android:summary="@string/prefs_security_auto_lock_background_summary"
       android:defaultValue="false" />
 
     <ListPreference
-      android:key="security_auto_lock_timeout"
+      android:key="security.autolock_timeout"
       android:title="@string/prefs_security_auto_lock_timeout_title"
       android:summary="@string/prefs_security_auto_lock_timeout_summary"
       android:entries="@array/lock_timeout_entries"
       android:entryValues="@array/lock_timeout_values"
       android:defaultValue="300"
-      android:dependency="security_auto_lock_background"
+      android:dependency="security.autolock_background"
       app:useSimpleSummaryProvider="true" />
 
   </PreferenceCategory>
@@ -57,14 +57,14 @@
     android:title="@string/prefcat_security_privacy">
 
     <ListPreference
-      android:key="security_screenshot_mode"
+      android:key="security.screenshots"
       android:title="@string/prefs_security_screenshot_mode_title"
       android:entries="@array/screenshot_mode_labels"
       android:entryValues="@array/screenshot_mode_values"
       app:useSimpleSummaryProvider="true" />
 
     <ListPreference
-      android:key="security_clear_clipboard_timeout"
+      android:key="security.clipboard_clear"
       android:title="@string/prefs_security_clear_clipboard_timeout_title"
       android:summary="@string/prefs_security_clear_clipboard_timeout_summary"
       android:entries="@array/clipboard_timeout_entries"
@@ -79,13 +79,13 @@
     android:title="@string/prefcat_security_ssh">
 
     <SwitchPreferenceCompat
-      android:key="strict_host_key_checking"
+      android:key="security.strict_host_key"
       android:title="@string/prefs_strict_host_key_checking_title"
       android:summary="@string/prefs_strict_host_key_checking_summary"
       android:defaultValue="true" />
 
     <SwitchPreferenceCompat
-      android:key="port_knock_enabled_default"
+      android:key="ssh.port_knock"
       android:title="@string/prefs_port_knock_enabled_default_title"
       android:summary="@string/prefs_port_knock_enabled_default_summary"
       android:defaultValue="false" />

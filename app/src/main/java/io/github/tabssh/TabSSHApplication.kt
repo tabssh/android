@@ -60,9 +60,9 @@ class TabSSHApplication : Application() {
         // Docker-only identifiers replaced by the engine-agnostic container
         // naming — see migrateDockerNamingToContainer().
         private const val LEGACY_KEY_DOCKER_UPDATE_CHECK = "docker_update_check_enabled"
-        private const val KEY_CONTAINER_UPDATE_CHECK = "container_update_check_enabled"
+        private const val KEY_CONTAINER_UPDATE_CHECK = "container.update_check_enabled"
         private const val LEGACY_KEY_SYNC_DOCKER = "sync_docker"
-        private const val KEY_SYNC_CONTAINERS = "sync_containers"
+        private const val KEY_SYNC_CONTAINERS = "sync.items.containers"
         private const val LEGACY_TOMBSTONE_DOCKER_HOST = "docker_host"
 
         // Intent extras used to pass crash data directly to CrashReportActivity.
@@ -166,6 +166,11 @@ class TabSSHApplication : Application() {
         super.onCreate()
         io.github.tabssh.network.SharedHttpClient.initialize(this)
         INSTANCE = this
+
+        // Rename the shipped preference keys to the {section}.{key} scheme before any code reads them
+        io.github.tabssh.storage.preferences.PreferenceKeyMigration.run(
+            io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
+        )
 
         // Android ships a stripped "BC" provider that is missing KeyFactory/RSA
         // and other algorithms. Replace it with the full external BouncyCastle
@@ -759,7 +764,7 @@ class TabSSHApplication : Application() {
 
         // Schedule background host availability checks via WorkManager.
         // Uses ExistingPeriodicWorkPolicy.KEEP — idempotent, safe to call on
-        // every cold start. The master "monitoring_enabled" pref is checked
+        // every cold start. The master "mon.enabled" pref is checked
         // inside the worker itself so we don't need to conditionalize here.
         tryInit("HostMonitor") {
             io.github.tabssh.background.HostAvailabilityWorker.schedule(this)
@@ -774,7 +779,7 @@ class TabSSHApplication : Application() {
 
         // Schedule periodic container image update checks (12 h cycle). Same
         // KEEP-policy idempotence as HostMonitor; the master
-        // "container_update_check_enabled" pref is checked inside the worker.
+        // "container.update_check_enabled" pref is checked inside the worker.
         tryInit("ContainerUpdateCheck") {
             io.github.tabssh.background.ContainerUpdateCheckWorker.schedule(this)
         }
@@ -915,7 +920,7 @@ class TabSSHApplication : Application() {
     }
 
     private fun applySavedAppLanguage() {
-        // Apply the locale stored under "app_language" at startup so the setting
+        // Apply the locale stored under "ui.language" at startup so the setting
         // survives process death. Empty string / "system" clears the override
         // and follows the device locale.
         try {
@@ -934,7 +939,7 @@ class TabSSHApplication : Application() {
 
     private fun applySavedAppTheme() {
         // Read directly via PreferenceManager — same key as SettingsActivity
-        // (preferences_general.xml: `android:key="app_theme"`). Mode values:
+        // (preferences_general.xml: `android:key="ui.theme"`). Mode values:
         //   "light"  → MODE_NIGHT_NO
         //   "dark"   → MODE_NIGHT_YES
         //   "system" → MODE_NIGHT_FOLLOW_SYSTEM (Android 10+) or AUTO_BATTERY

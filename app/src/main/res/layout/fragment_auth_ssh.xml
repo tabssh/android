@@ -46,7 +46,6 @@
                 android:id="@+id/recycler_identities"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:maxHeight="@dimen/space_300dp"
                 android:nestedScrollingEnabled="true"
                 android:clipToPadding="false"
                 android:paddingStart="@dimen/space_sm"

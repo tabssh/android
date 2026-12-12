@@ -15,6 +15,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PROJECT_TMP_DIR: /tmp/tabssh/tabssh
+
 jobs:
   # Pull-only, fail-fast gate: every other job runs inside this image, so if it
   # is missing we stop immediately rather than provisioning a toolchain inline.

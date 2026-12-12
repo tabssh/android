@@ -24,26 +24,26 @@
     android:icon="@drawable/ic_info">
 
     <SwitchPreferenceCompat
-      android:key="debug_logging_enabled"
+      android:key="log.debug"
       android:title="@string/prefs_debug_logging_enabled_title"
       android:summary="@string/prefs_debug_logging_enabled_summary"
       android:defaultValue="@bool/debug_log_default" />
 
     <ListPreference
-      android:key="debug_log_level"
+      android:key="log.debug_level"
       android:title="@string/prefs_debug_log_level_title"
       android:summary="@string/prefs_debug_log_level_summary"
       android:entries="@array/log_levels"
       android:entryValues="@array/log_level_values"
       android:defaultValue="debug"
-      android:dependency="debug_logging_enabled" />
+      android:dependency="log.debug" />
 
     <SwitchPreferenceCompat
-      android:key="log_keystroke_bytes"
+      android:key="log.keystroke_bytes"
       android:title="@string/prefs_log_keystroke_bytes_title"
       android:summary="@string/prefs_log_keystroke_bytes_summary"
       android:defaultValue="false"
-      android:dependency="debug_logging_enabled" />
+      android:dependency="log.debug" />
 
     <!-- Hidden at runtime when BuildConfig.DEBUG_LOG is false. -->
     <Preference
@@ -60,7 +60,7 @@
     android:icon="@drawable/ic_computer">
 
     <SwitchPreferenceCompat
-      android:key="host_logging_enabled"
+      android:key="log.host"
       android:title="@string/prefs_host_logging_enabled_title"
       android:summary="@string/prefs_host_logging_enabled_summary"
       android:defaultValue="false" />
@@ -70,17 +70,17 @@
       android:title="@string/prefs_host_log_info_title"
       android:summary="@string/prefs_host_log_info_summary"
       android:selectable="false"
-      android:dependency="host_logging_enabled" />
+      android:dependency="log.host" />
 
     <SeekBarPreference
-      android:key="host_log_max_size_mb"
+      android:key="log.host_max_size_mb"
       android:title="@string/prefs_host_log_max_size_mb_title"
       android:summary="@string/prefs_host_log_max_size_mb_summary"
       android:defaultValue="1"
       app:min="1"
       android:max="10"
       app:showSeekBarValue="true"
-      android:dependency="host_logging_enabled" />
+      android:dependency="log.host" />
 
   </PreferenceCategory>
 
@@ -107,7 +107,7 @@
       android:title="@string/prefs_view_host_logs_title"
       android:summary="@string/prefs_view_host_logs_summary"
       android:icon="@drawable/ic_computer"
-      android:dependency="host_logging_enabled" />
+      android:dependency="log.host" />
 
     <Preference
       android:key="view_audit_log"
@@ -142,7 +142,7 @@
     android:icon="@drawable/ic_share">
 
     <ListPreference
-      android:key="paste_service"
+      android:key="paste.service"
       android:title="@string/prefs_paste_service_title"
       app:useSimpleSummaryProvider="true"
       android:entries="@array/paste_service_labels"
@@ -150,7 +150,7 @@
       android:defaultValue="auto" />
 
     <EditTextPreference
-      android:key="paste_fallback_url"
+      android:key="paste.fallback_url"
       android:title="@string/prefs_paste_fallback_title"
       android:dialogMessage="@string/prefs_paste_fallback_hint"
       android:inputType="textUri" />
@@ -166,76 +166,76 @@
       android:summary="@string/prefs_paste_my_pastes_summary" />
 
     <EditTextPreference
-      android:key="paste_auto_url"
+      android:key="paste.auto_url"
       android:title="@string/prefs_paste_auto_url_title"
       android:defaultValue="https://pste.us"
       android:inputType="textUri"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="paste_cairnbin_url"
+      android:key="paste.cairnbin_url"
       android:title="@string/prefs_paste_cairnbin_url_title"
       android:defaultValue="https://cb.pste.us"
       android:inputType="textUri"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="paste_stikked_url"
+      android:key="paste.stikked_url"
       android:title="@string/prefs_paste_stikked_url_title"
       android:defaultValue="https://stikked.pste.us"
       android:inputType="textUri"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="paste_microbin_url"
+      android:key="paste.microbin_url"
       android:title="@string/prefs_paste_microbin_url_title"
       android:defaultValue="https://mb.pste.us"
       android:inputType="textUri"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="paste_lenpaste_url"
+      android:key="paste.lenpaste_url"
       android:title="@string/prefs_paste_lenpaste_url_title"
       android:defaultValue="https://lp.pste.us"
       android:inputType="textUri"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="paste_pastebin_url"
+      android:key="paste.pastebin_url"
       android:title="@string/prefs_paste_pastebin_url_title"
       android:defaultValue="https://pastebin.com"
       android:inputType="textUri"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="paste_pastebin_api_key"
+      android:key="paste.pastebin_api_key"
       android:title="@string/prefs_paste_pastebin_api_key_title"
       android:summary="@string/prefs_paste_pastebin_api_key_summary"
       android:inputType="textPassword" />
 
     <EditTextPreference
-      android:key="paste_hastebin_url"
+      android:key="paste.hastebin_url"
       android:title="@string/prefs_paste_hastebin_url_title"
       android:defaultValue="https://hb.pste.us"
       android:inputType="textUri"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="paste_dpaste_url"
+      android:key="paste.dpaste_url"
       android:title="@string/prefs_paste_dpaste_url_title"
       android:defaultValue="https://dpaste.org"
       android:inputType="textUri"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="paste_nullpointer_url"
+      android:key="paste.nullpointer_url"
       android:title="@string/prefs_paste_nullpointer_url_title"
       android:defaultValue="https://0x0.pste.us"
       android:inputType="textUri"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="paste_termbin_url"
+      android:key="paste.termbin_url"
       android:title="@string/prefs_paste_termbin_url_title"
       android:defaultValue="termbin.com:9999"
       android:inputType="text"

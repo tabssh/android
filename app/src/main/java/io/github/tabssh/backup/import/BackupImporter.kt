@@ -914,26 +914,26 @@ class BackupImporter(
         val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         root.optJSONObject("notifications")?.let { n ->
             defaultPrefs.edit().apply {
-                putBoolean("notifications_enabled",           n.optBoolean("notifications_enabled", true))
-                putBoolean("show_connection_notifications",   n.optBoolean("show_connection_notifications", true))
-                putBoolean("show_error_notifications",        n.optBoolean("show_error_notifications", true))
-                putBoolean("show_file_transfer_notifications",n.optBoolean("show_file_transfer_notifications", true))
-                putBoolean("notification_vibrate",            n.optBoolean("notification_vibrate", true))
+                putBoolean("notif.enabled",           n.optBoolean("notifications_enabled", true))
+                putBoolean("notif.connection",   n.optBoolean("show_connection_notifications", true))
+                putBoolean("notif.error",        n.optBoolean("show_error_notifications", true))
+                putBoolean("notif.file_transfer",n.optBoolean("show_file_transfer_notifications", true))
+                putBoolean("notif.vibrate",            n.optBoolean("notification_vibrate", true))
             }.apply()
         }
         root.optJSONObject("monitoring")?.let { m ->
             defaultPrefs.edit().apply {
-                putBoolean("monitoring_enabled",              m.optBoolean("monitoring_enabled", true))
-                putBoolean("monitoring_run_in_battery_saver", m.optBoolean("monitoring_run_in_battery_saver", false))
-                putBoolean("monitoring_notify_down",           m.optBoolean("monitoring_notify_down", true))
-                putBoolean("monitoring_notify_recovery",       m.optBoolean("monitoring_notify_recovery", true))
+                putBoolean("mon.enabled",              m.optBoolean("monitoring_enabled", true))
+                putBoolean("mon.run_in_battery_saver", m.optBoolean("monitoring_run_in_battery_saver", false))
+                putBoolean("mon.notify_down",           m.optBoolean("monitoring_notify_down", true))
+                putBoolean("mon.notify_recovery",       m.optBoolean("monitoring_notify_recovery", true))
                 // ListPreference stores its value as String.
-                putString("monitoring_alert_cooldown_minutes", m.optString("monitoring_alert_cooldown_minutes", "60"))
+                putString("mon.alert_cooldown_minutes", m.optString("monitoring_alert_cooldown_minutes", "60"))
                 // SeekBarPreference stores its value as Int — must restore as Int to avoid
                 // ClassCastException when the Preference UI inflates.
-                putInt("monitoring_default_cpu_threshold",     m.optInt("monitoring_default_cpu_threshold",    85))
-                putInt("monitoring_default_memory_threshold",  m.optInt("monitoring_default_memory_threshold", 90))
-                putInt("monitoring_default_disk_threshold",    m.optInt("monitoring_default_disk_threshold",   80))
+                putInt("mon.default_cpu_threshold",     m.optInt("monitoring_default_cpu_threshold",    85))
+                putInt("mon.default_memory_threshold",  m.optInt("monitoring_default_memory_threshold", 90))
+                putInt("mon.default_disk_threshold",    m.optInt("monitoring_default_disk_threshold",   80))
             }.apply()
         }
         root.optJSONObject("connection")?.let { c ->
@@ -987,7 +987,7 @@ class BackupImporter(
         }
         root.optJSONObject("multiplexer")?.let { m ->
             defaultPrefs.edit().apply {
-                putString("gesture_multiplexer_type", m.optString("gestureType", "tmux"))
+                putString("mux.type", m.optString("gestureType", "tmux"))
             }.apply()
             preferenceManager.setMultiplexerPrefix("tmux",   m.optString("prefixTmux",   PreferenceManager.DEFAULT_PREFIX_TMUX))
             preferenceManager.setMultiplexerPrefix("screen", m.optString("prefixScreen", PreferenceManager.DEFAULT_PREFIX_SCREEN))

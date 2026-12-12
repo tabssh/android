@@ -58,8 +58,17 @@ class ClusterCommandActivity : TabSSHActivity() {
     private var allGroupNames = emptyMap<String, String>()
     private var connectionAdapter: ConnectionSelectionAdapter? = null
 
+    // Which result cards the user collapsed: UI-local state, kept across rotation and process death (not in preferences)
+    private var restoredCollapsed: IntArray? = null
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        resultsAdapter?.let { outState.putIntArray(STATE_COLLAPSED, it.collapsed().toIntArray()) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoredCollapsed = savedInstanceState?.getIntArray(STATE_COLLAPSED)
         setContentView(R.layout.activity_cluster_command)
         
         app = tabSSHApp
@@ -347,8 +356,8 @@ class ClusterCommandActivity : TabSSHActivity() {
 
         lifecycleScope.launch {
             try {
-                val timeoutMs = app.preferencesManager.getLong("cluster_timeout", 60000L)
-                val maxConcurrent = app.preferencesManager.getInt("cluster_max_concurrent", 10)
+                val timeoutMs = app.preferencesManager.getClusterTimeoutMs()
+                val maxConcurrent = app.preferencesManager.getClusterMaxConcurrent()
                 
                 val executionResults = executor.executeOnCluster(
                     selectedConnections,
@@ -385,15 +394,38 @@ class ClusterCommandActivity : TabSSHActivity() {
 
     private var resultsAdapter: ClusterResultsAdapter? = null
 
+    /** The whole output of one host in a scrollable, selectable dialog that uses the full screen height. */
+    private fun showFullOutput(title: String, output: String) {
+        val text = TextView(this).apply {
+            this.text = output
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            val pad = resources.getDimensionPixelSize(R.dimen.space_md)
+            setPadding(pad, pad, pad, pad)
+        }
+        val scroll = androidx.core.widget.NestedScrollView(this).apply { addView(text) }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setView(scroll)
+            .setPositiveButton(R.string.close, null)
+            .show()
+    }
+
+    private companion object {
+        const val STATE_COLLAPSED = "cluster_collapsed_results"
+    }
+
     private fun showResults(results: List<ClusterCommandExecutor.ExecutionResult>) {
         val current = resultsAdapter
         if (current != null && resultsView.adapter === current) {
             current.submit(results)
             return
         }
-        val adapter = ClusterResultsAdapter(results) { output ->
-            copyToClipboard(output)
+        val adapter = ClusterResultsAdapter(results, { output -> copyToClipboard(output) }) { title, output ->
+            showFullOutput(title, output)
         }
+        restoredCollapsed?.let { adapter.restoreCollapsed(it) }
+        restoredCollapsed = null
         resultsAdapter = adapter
         resultsView.adapter = adapter
     }
@@ -496,8 +528,16 @@ class ClusterCommandActivity : TabSSHActivity() {
 
     private class ClusterResultsAdapter(
         private var results: List<ClusterCommandExecutor.ExecutionResult>,
-        private val onCopyOutput: (String) -> Unit
+        private val onCopyOutput: (String) -> Unit,
+        private val onOpenOutput: (String, String) -> Unit
     ) : RecyclerView.Adapter<ClusterResultsAdapter.ViewHolder>() {
+
+        fun collapsed(): Set<Int> = collapsedItems
+
+        fun restoreCollapsed(positions: IntArray) {
+            collapsedItems.clear()
+            collapsedItems.addAll(positions.toList())
+        }
 
         /** Replace the rows as hosts finish or print more; collapsed rows stay collapsed. */
         fun submit(next: List<ClusterCommandExecutor.ExecutionResult>) {
@@ -512,6 +552,8 @@ class ClusterCommandActivity : TabSSHActivity() {
             val name: TextView = view.findViewById(R.id.result_name)
             val status: TextView = view.findViewById(R.id.result_status)
             val output: TextView = view.findViewById(R.id.result_output)
+            val outputRegion: View = view.findViewById(R.id.result_output_region)
+            val openButton: ImageButton = view.findViewById(R.id.button_open_output)
             val time: TextView = view.findViewById(R.id.result_time)
             val copyButton: ImageButton = view.findViewById(R.id.button_copy_output)
             val toggleButton: ImageButton = view.findViewById(R.id.button_toggle_output)
@@ -546,7 +588,7 @@ class ClusterCommandActivity : TabSSHActivity() {
 
             // Handle expanded state
             val isExpanded = !collapsedItems.contains(position)
-            holder.output.visibility = if (isExpanded) View.VISIBLE else View.GONE
+            holder.outputRegion.visibility = if (isExpanded) View.VISIBLE else View.GONE
             holder.toggleButton.setImageResource(
                 if (isExpanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more
             )
@@ -556,6 +598,8 @@ class ClusterCommandActivity : TabSSHActivity() {
                 if (!collapsedItems.remove(position)) collapsedItems.add(position)
                 notifyItemChanged(position)
             }
+
+            holder.openButton.setOnClickListener { onOpenOutput(result.profile.name, outputText) }
 
             // Copy button click
             holder.copyButton.setOnClickListener {

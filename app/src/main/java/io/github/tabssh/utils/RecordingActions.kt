@@ -92,7 +92,7 @@ object RecordingActions {
      */
     fun uploadCast(activity: AppCompatActivity, filename: String) {
         val serverUrl = (activity.application as TabSSHApplication).preferencesManager.getString(
-            "asciinema_server_url",
+            "asciinema.server_url",
             AsciinemaUploader.DEFAULT_SERVER_URL
         )
         Toast.makeText(activity, R.string.video_recording_upload_cast, Toast.LENGTH_SHORT).show()

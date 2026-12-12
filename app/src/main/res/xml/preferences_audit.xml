@@ -18,28 +18,28 @@
 
     <!-- Toggle is greyed out when MDM forces the value. -->
     <SwitchPreferenceCompat
-      android:key="audit_log_enabled"
+      android:key="audit.enabled"
       android:title="@string/prefs_audit_log_enabled_title"
       android:summary="@string/prefs_audit_log_enabled_summary"
       android:defaultValue="false"
       android:icon="@drawable/ic_logs" />
 
     <EditTextPreference
-      android:key="audit_log_max_size_mb"
+      android:key="audit.max_size_mb"
       android:title="@string/prefs_audit_log_max_size_mb_title"
       android:summary="@string/prefs_audit_log_max_size_mb_summary"
       android:defaultValue="100"
       android:inputType="number"
-      android:dependency="audit_log_enabled"
+      android:dependency="audit.enabled"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
-      android:key="audit_log_max_age_days"
+      android:key="audit.max_age_days"
       android:title="@string/prefs_audit_log_max_age_days_title"
       android:summary="@string/prefs_audit_log_max_age_days_summary"
       android:defaultValue="30"
       android:inputType="number"
-      android:dependency="audit_log_enabled"
+      android:dependency="audit.enabled"
       app:useSimpleSummaryProvider="true" />
 
   </PreferenceCategory>
@@ -49,18 +49,18 @@
     android:title="@string/prefcat_audit_events">
 
     <SwitchPreferenceCompat
-      android:key="audit_log_commands"
+      android:key="audit.commands"
       android:title="@string/prefs_audit_log_commands_title"
       android:summary="@string/prefs_audit_log_commands_summary"
       android:defaultValue="true"
-      android:dependency="audit_log_enabled" />
+      android:dependency="audit.enabled" />
 
     <SwitchPreferenceCompat
-      android:key="audit_log_output"
+      android:key="audit.output"
       android:title="@string/prefs_audit_log_output_title"
       android:summary="@string/prefs_audit_log_output_summary"
       android:defaultValue="false"
-      android:dependency="audit_log_enabled" />
+      android:dependency="audit.enabled" />
 
     <!-- Auth, host-key, SFTP, and port-forward events are always recorded
          when audit logging is enabled; they are not individually toggleable
@@ -70,7 +70,7 @@
       android:title="@string/prefs_audit_events_info_title"
       android:summary="@string/prefs_audit_events_info_summary"
       android:selectable="false"
-      android:dependency="audit_log_enabled" />
+      android:dependency="audit.enabled" />
 
   </PreferenceCategory>
 
@@ -82,19 +82,19 @@
       android:key="audit_log_viewer"
       android:title="@string/prefs_audit_log_viewer_title"
       android:summary="@string/prefs_audit_log_viewer_summary"
-      android:dependency="audit_log_enabled" />
+      android:dependency="audit.enabled" />
 
     <Preference
       android:key="audit_log_export"
       android:title="@string/prefs_audit_log_export_title"
       android:summary="@string/prefs_audit_log_export_summary"
-      android:dependency="audit_log_enabled" />
+      android:dependency="audit.enabled" />
 
     <Preference
       android:key="audit_log_clear"
       android:title="@string/prefs_audit_log_clear_title"
       android:summary="@string/prefs_audit_log_clear_summary"
-      android:dependency="audit_log_enabled" />
+      android:dependency="audit.enabled" />
 
   </PreferenceCategory>
 

@@ -23,6 +23,16 @@ plugins {
 
 // Repositories are now managed in settings.gradle
 
+// AI.md PART 3 and PART 4: every module builds outside the checkout, under the project temp root
+def projectTmpDir = System.getenv('PROJECT_TMP_DIR')
+if (projectTmpDir == null) {
+    throw new GradleException('PROJECT_TMP_DIR must point to the project temp root')
+}
+
+allprojects {
+    layout.buildDirectory.set(file("${projectTmpDir}/android/build/${path.replace(':', '/')}"))
+}
+
 tasks.register('clean', Delete) {
     delete rootProject.layout.buildDirectory
 }

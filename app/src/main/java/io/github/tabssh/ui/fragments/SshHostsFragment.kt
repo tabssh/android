@@ -66,6 +66,21 @@ class SshHostsFragment : Fragment() {
     private var currentSortOption = SortOption.NAME_ASC
     private var currentGroupSortOption = GroupSortOption.NAME_ASC
     private var ungroupedCollapsed = false
+
+    // Sections the user collapsed: UI-local, kept across rotation and process death, never stored, backed up or synced
+    private val collapsedGroupIds = mutableSetOf<String>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        savedInstanceState?.getStringArrayList(STATE_COLLAPSED_GROUPS)?.let { collapsedGroupIds.addAll(it) }
+        ungroupedCollapsed = savedInstanceState?.getBoolean(STATE_UNGROUPED_COLLAPSED, false) ?: false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList(STATE_COLLAPSED_GROUPS, ArrayList(collapsedGroupIds))
+        outState.putBoolean(STATE_UNGROUPED_COLLAPSED, ungroupedCollapsed)
+    }
     // Default to grouped view
     private var useGroupedView = true
 
@@ -222,7 +237,6 @@ class SshHostsFragment : Fragment() {
         currentSortOption = SortOption.entries.find { it.name == connectionsPref } ?: SortOption.NAME_ASC
         val groupsPref = prefs.getString("groups_sort", GroupSortOption.NAME_ASC.name)
         currentGroupSortOption = GroupSortOption.entries.find { it.name == groupsPref } ?: GroupSortOption.NAME_ASC
-        ungroupedCollapsed = prefs.getBoolean(PREF_UNGROUPED_COLLAPSED, false)
     }
 
     private fun setupRecyclerView() {
@@ -1102,11 +1116,11 @@ class SshHostsFragment : Fragment() {
                 items.add(ConnectionListItem.GroupHeader(
                     group = group,
                     connectionCount = groupConnections.size,
-                    isExpanded = !group.isCollapsed
+                    isExpanded = group.id !in collapsedGroupIds
                 ))
 
                 // Add connections if group is expanded
-                if (!group.isCollapsed) {
+                if (group.id !in collapsedGroupIds) {
                     groupConnections.forEach { connection ->
                         items.add(ConnectionListItem.Connection(
                             profile = connection,
@@ -1205,12 +1219,9 @@ class SshHostsFragment : Fragment() {
     private fun toggleGroupExpanded(groupHeader: ConnectionListItem.GroupHeader) {
         lifecycleScope.launch {
             try {
-                // If currently expanded (isExpanded=true), user wants to collapse → newCollapsed=true
-                // If currently collapsed (isExpanded=false), user wants to expand → newCollapsed=false
-                val newCollapsed = groupHeader.isExpanded
-                app.database.connectionGroupDao().updateGroupCollapsedState(groupHeader.group.id, newCollapsed)
-                Logger.d("SshHostsFragment", "Toggled group '${groupHeader.group.name}' collapsed=$newCollapsed")
-                // Reload will happen via Flow
+                // Expanded now means the user wants it collapsed. The state is UI-local: it is never stored.
+                if (groupHeader.isExpanded) collapsedGroupIds.add(groupHeader.group.id) else collapsedGroupIds.remove(groupHeader.group.id)
+                applyGroupedView()
             } catch (e: Exception) {
                 Logger.e("SshHostsFragment", "Failed to toggle group", e)
             }
@@ -1219,10 +1230,6 @@ class SshHostsFragment : Fragment() {
 
     private fun toggleUngroupedExpanded() {
         ungroupedCollapsed = !ungroupedCollapsed
-        io.github.tabssh.storage.preferences.NamedPreferences.open(requireContext(), "TabSSH")
-            .edit()
-            .putBoolean(PREF_UNGROUPED_COLLAPSED, ungroupedCollapsed)
-            .apply()
         applyGroupedView()
     }
     
@@ -1282,7 +1289,8 @@ class SshHostsFragment : Fragment() {
     }
 
     companion object {
-        private const val PREF_UNGROUPED_COLLAPSED = "ssh_hosts_ungrouped_collapsed"
+        private const val STATE_COLLAPSED_GROUPS = "hosts_collapsed_groups"
+        private const val STATE_UNGROUPED_COLLAPSED = "hosts_ungrouped_collapsed"
 
         fun newInstance() = SshHostsFragment()
     }

@@ -1373,15 +1373,15 @@ class SyncDataCollector {
     private fun collectNotificationPreferences(): Map<String, Any> {
         val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         val out = mutableMapOf<String, Any>()
-        val notifEnabled = defaultPrefs.getBoolean("notifications_enabled", true)
+        val notifEnabled = defaultPrefs.getBoolean("notif.enabled", true)
         if (!notifEnabled) out["notifications_enabled"] = notifEnabled
-        val connNotif = defaultPrefs.getBoolean("show_connection_notifications", true)
+        val connNotif = defaultPrefs.getBoolean("notif.connection", true)
         if (!connNotif) out["show_connection_notifications"] = connNotif
-        val errNotif = defaultPrefs.getBoolean("show_error_notifications", true)
+        val errNotif = defaultPrefs.getBoolean("notif.error", true)
         if (!errNotif) out["show_error_notifications"] = errNotif
-        val fileNotif = defaultPrefs.getBoolean("show_file_transfer_notifications", true)
+        val fileNotif = defaultPrefs.getBoolean("notif.file_transfer", true)
         if (!fileNotif) out["show_file_transfer_notifications"] = fileNotif
-        val vibrate = defaultPrefs.getBoolean("notification_vibrate", true)
+        val vibrate = defaultPrefs.getBoolean("notif.vibrate", true)
         if (!vibrate) out["notification_vibrate"] = vibrate
         return out
     }
@@ -1393,23 +1393,23 @@ class SyncDataCollector {
     private fun collectMonitoringPreferences(): Map<String, Any> {
         val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         val out = mutableMapOf<String, Any>()
-        val monitorEnabled = defaultPrefs.getBoolean("monitoring_enabled", true)
+        val monitorEnabled = defaultPrefs.getBoolean("mon.enabled", true)
         if (!monitorEnabled) out["monitoring_enabled"] = monitorEnabled
-        val batterySaver = defaultPrefs.getBoolean("monitoring_run_in_battery_saver", false)
+        val batterySaver = defaultPrefs.getBoolean("mon.run_in_battery_saver", false)
         if (batterySaver) out["monitoring_run_in_battery_saver"] = batterySaver
-        val notifyDown = defaultPrefs.getBoolean("monitoring_notify_down", true)
+        val notifyDown = defaultPrefs.getBoolean("mon.notify_down", true)
         if (!notifyDown) out["monitoring_notify_down"] = notifyDown
-        val notifyRecovery = defaultPrefs.getBoolean("monitoring_notify_recovery", true)
+        val notifyRecovery = defaultPrefs.getBoolean("mon.notify_recovery", true)
         if (!notifyRecovery) out["monitoring_notify_recovery"] = notifyRecovery
-        val cooldown = defaultPrefs.getString("monitoring_alert_cooldown_minutes", "60") ?: "60"
+        val cooldown = defaultPrefs.getString("mon.alert_cooldown_minutes", "60") ?: "60"
         if (cooldown != "60") out["monitoring_alert_cooldown_minutes"] = cooldown
         // SeekBarPreference stores its value as Int — read as Int to avoid
         // ClassCastException when the Preference UI inflates after a sync.
-        val cpuThresh = defaultPrefs.getInt("monitoring_default_cpu_threshold", 0)
+        val cpuThresh = defaultPrefs.getInt("mon.default_cpu_threshold", 0)
         if (cpuThresh > 0) out["monitoring_default_cpu_threshold"] = cpuThresh
-        val memThresh = defaultPrefs.getInt("monitoring_default_memory_threshold", 0)
+        val memThresh = defaultPrefs.getInt("mon.default_memory_threshold", 0)
         if (memThresh > 0) out["monitoring_default_memory_threshold"] = memThresh
-        val diskThresh = defaultPrefs.getInt("monitoring_default_disk_threshold", 0)
+        val diskThresh = defaultPrefs.getInt("mon.default_disk_threshold", 0)
         if (diskThresh > 0) out["monitoring_default_disk_threshold"] = diskThresh
         return out
     }
@@ -1417,7 +1417,7 @@ class SyncDataCollector {
     private fun collectMultiplexerPreferences(): Map<String, Any> {
         val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         return mapOf(
-            "gestureType"    to (defaultPrefs.getString("gesture_multiplexer_type", "tmux") ?: "tmux"),
+            "gestureType"    to (defaultPrefs.getString("mux.type", "tmux") ?: "tmux"),
             "prefixTmux"     to preferenceManager.getMultiplexerPrefix("tmux"),
             "prefixScreen"   to preferenceManager.getMultiplexerPrefix("screen"),
             "prefixZellij"   to preferenceManager.getMultiplexerPrefix("zellij")

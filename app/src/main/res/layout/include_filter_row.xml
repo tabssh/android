@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The filter row of a list from the medium width: filter chips and the sort button on one line. Hidden below that width, where the toolbar action opens the filter sheet. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/filter_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:visibility="gone">
+
+    <HorizontalScrollView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:scrollbars="none">
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/filter_chips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_md"
+            xmlns:app="http://schemas.android.com/apk/res-auto"
+            app:singleSelection="true"
+            app:selectionRequired="true"
+            app:singleLine="true" />
+
+    </HorizontalScrollView>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/filter_sort_button"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_sm"
+        android:layout_marginEnd="@dimen/space_md"
+        android:minHeight="@dimen/min_touch_target"
+        android:contentDescription="@string/menu_sort"
+        app:icon="@drawable/ic_sort"
+        xmlns:app="http://schemas.android.com/apk/res-auto" />
+
+</LinearLayout>

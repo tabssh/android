@@ -2,4 +2,6 @@
 <resources>
     <!-- Dark icons on the light system bars; the dark theme (values-night) flips it -->
     <bool name="light_system_bars">true</bool>
+    <!-- A list shows its filters in a row above it (true) or behind one Filters action that opens a sheet (false) -->
+    <bool name="filters_in_toolbar">false</bool>
 </resources>

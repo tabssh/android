@@ -57,6 +57,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Filters, one surface per list.** The trackers, recordings, audit log and log viewer share one filter surface: a bottom sheet on phones and a row of chips from medium width. Query, filters and sort survive rotation and no longer sit in preferences.
+- **Settings in two panes** from expanded width; live lists (dashboard, VM and instance managers, container lists) are one column at every size; summary tiles use columns.
+- **Cluster command output** scrolls inside a region at most 280 dp tall, with a button that opens it full screen; results sit in columns from medium width.
+- **Collapse state** of dashboard and host groups is kept while the screen is open only; it is no longer saved, backed up or synced.
+- **Preference keys** moved once to the `{section}.{key}` scheme by a versioned migration that keeps every value; backup and sync import still accept the old names.
+- **Builds** keep the Gradle cache, build output and Robolectric jars under the project temp root instead of the checkout; CI computes its own version, names the source archive `tabssh-source.tar.gz` and exits 78 when a signing secret is missing.
+- **System update snippet** runs apt, zypper and the other managers without prompts and keeps your local config files (the goaccess.conf conffile prompt no longer blocks it).
+
 - **Every screen is laid out for the window width.** The container, stack, cluster command, port forwarding, keyboard customization, recordings, stats, settings, QR import and host manager screens, and every list tab, are limited to one centered width and use two to four columns on wider windows. The connection, network route, port forward, sync settings and import/export forms are two columns from 840 dp with their buttons below, and the compose and run config editors put the editor and its options side by side. The terminal, SFTP and the pager hosts stay edge to edge on purpose. A test inflates every screen at four widths in light, dark, right-to-left and at font scale 2.0 and checks nothing clips, overlaps or sits off center.
 - **Fields, buttons and switches follow the spec.** Password fields carry a password autofill hint, username fields the username hint and no suggestions, search fields the search action, and port fields are numeric; icon-only buttons have a tooltip; every delete, remove and hard-reset button is the red danger button; result counts are announced; the keyboard row picker fits a phone and the radio buttons on the container host form are 48 dp tall. Tests check all of it.
 - **Settings are read through one wrapper.** Every preference key the app reads has a typed getter with its default in the preference wrapper and a row in the IDEA.md table, the 95 direct SharedPreferences calls are gone (a test fails if one comes back), and a blank custom multiplexer prefix falls back to its default.

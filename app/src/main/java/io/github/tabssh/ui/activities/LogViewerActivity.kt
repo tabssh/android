@@ -1,5 +1,6 @@
 package io.github.tabssh.ui.activities
 
+import androidx.activity.viewModels
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -38,6 +39,9 @@ class LogViewerActivity : TabSSHActivity() {
         val message: String
     )
     
+    private val filterModel: io.github.tabssh.ui.filters.ListFilterViewModel by viewModels()
+    private lateinit var filterSurface: io.github.tabssh.ui.filters.FilterSurface
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_log_viewer)
@@ -49,6 +53,9 @@ class LogViewerActivity : TabSSHActivity() {
         recyclerView = findViewById(R.id.recycler_logs)
         emptyView = findViewById(R.id.text_empty_logs)
         
+        filterSurface = io.github.tabssh.ui.filters.FilterSurface(this, filterModel, listOf(R.string.log_viewer_filter_all, R.string.log_viewer_filter_errors_only, R.string.log_viewer_filter_warnings, R.string.log_viewer_filter_info, R.string.log_viewer_filter_debug), emptyList()) { applyFilter(filterModel.filter) }
+        filterSurface.attach(findViewById(R.id.filter_row), findViewById(R.id.filter_chips), findViewById(R.id.filter_sort_button))
+
         // Setup RecyclerView
         adapter = LogEntryAdapter(logEntries)
         recyclerView.layoutManager = LinearLayoutManager(this)
@@ -60,7 +67,13 @@ class LogViewerActivity : TabSSHActivity() {
     
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.log_viewer_menu, menu)
+        filterSurface.prepareMenu(menu)
         return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        filterSurface.prepareMenu(menu)
+        return super.onPrepareOptionsMenu(menu)
     }
     
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -69,10 +82,7 @@ class LogViewerActivity : TabSSHActivity() {
                 copyLogsToClipboard()
                 true
             }
-            R.id.action_filter -> {
-                showFilterDialog()
-                true
-            }
+            R.id.action_filters -> filterSurface.handle(item)
             R.id.action_export -> {
                 exportLogs()
                 true
@@ -167,6 +177,8 @@ class LogViewerActivity : TabSSHActivity() {
                     recyclerView.visibility = View.VISIBLE
                     emptyView.visibility = View.GONE
                 }
+                // A filter chosen before a reload or a rotation still applies to the fresh set
+                if (filterModel.filter != 0) applyFilter(filterModel.filter)
 
             } catch (e: Exception) {
                 Logger.e("LogViewer", "Failed to load logs", e)
@@ -221,26 +233,6 @@ class LogViewerActivity : TabSSHActivity() {
         }
     }
     
-    /**
-     * Show filter dialog
-     */
-    private fun showFilterDialog() {
-        val filterOptions = arrayOf(
-            getString(R.string.log_viewer_filter_all),
-            getString(R.string.log_viewer_filter_errors_only),
-            getString(R.string.log_viewer_filter_warnings),
-            getString(R.string.log_viewer_filter_info),
-            getString(R.string.log_viewer_filter_debug)
-        )
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.log_viewer_filter_dialog_title)
-            .setItems(filterOptions) { _, which ->
-                applyFilter(which)
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
     
     /**
      * Apply filter to logs

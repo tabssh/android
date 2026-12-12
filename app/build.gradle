@@ -369,8 +369,9 @@ android {
             maxHeapSize = '2g'
             // Use pre-downloaded Robolectric android-all jars when present so a
             // rate-limited Maven Central (HTTP 429) cannot fail the Robolectric tests
-            def robolectricCache = rootProject.file('.robolectric-cache')
-            if (robolectricCache.isDirectory()) {
+            // The offline Robolectric jars live under the project temp root, never in the checkout (AI.md PART 3)
+            def robolectricCache = file("${System.getenv('PROJECT_TMP_DIR')}/android/robolectric-cache")
+            if (robolectricCache.isDirectory() && (robolectricCache.list() ?: new String[0]).any { it.endsWith(".jar") }) {
                 systemProperty 'robolectric.dependency.dir', robolectricCache.absolutePath
                 systemProperty 'robolectric.offline', 'true'
             }

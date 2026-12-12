@@ -65,12 +65,6 @@ interface ConnectionGroupDao {
     suspend fun deleteGroupById(groupId: String)
 
     /**
-     * Update group expansion state
-     */
-    @Query("UPDATE connection_groups SET is_collapsed = :isCollapsed WHERE id = :groupId")
-    suspend fun updateGroupCollapsedState(groupId: String, isCollapsed: Boolean)
-
-    /**
      * Update group sort order
      */
     @Query("UPDATE connection_groups SET sort_order = :sortOrder WHERE id = :groupId")

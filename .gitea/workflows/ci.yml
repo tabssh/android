@@ -17,6 +17,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PROJECT_TMP_DIR: /tmp/tabssh/tabssh
+
 jobs:
   ensure-build-image:
     name: Ensure build image

@@ -18,6 +18,8 @@ class PreferenceManager(private val context: Context) {
     }
 
     init {
+        // Move every flat key to the {section}.{key} scheme before anything reads a value; the stamp makes it a no-op afterwards
+        PreferenceKeyMigration.run(preferences)
         // Migrate old Integer preferences to String for ListPreference compatibility.
         // These keys are backed by ListPreference which always stores a String; any
         // slot that was previously written as an Int (via setInt / setAutoLockTimeout
@@ -59,69 +61,69 @@ class PreferenceManager(private val context: Context) {
 
         // Keystore alias + retired plaintext pref key for the Pastebin API key
         private const val ALIAS_PASTEBIN_API_KEY = "pastebin_api_key"
-        const val KEY_PASTE_FALLBACK_URL = "paste_fallback_url"
-        private const val LEGACY_KEY_PASTEBIN_API_KEY = "paste_pastebin_api_key"
+        const val KEY_PASTE_FALLBACK_URL = "paste.fallback_url"
+        private const val LEGACY_KEY_PASTEBIN_API_KEY = "paste.pastebin_api_key"
 
         // General preferences
-        private const val KEY_STARTUP_BEHAVIOR = "general_startup_behavior"
-        private const val KEY_AUTO_BACKUP = "general_auto_backup"
-        private const val KEY_LANGUAGE = "app_language"
+        private const val KEY_STARTUP_BEHAVIOR = "ui.startup"
+        private const val KEY_AUTO_BACKUP = "backup.auto"
+        private const val KEY_LANGUAGE = "ui.language"
         
         // Security preferences
-        private const val KEY_PASSWORD_STORAGE_LEVEL = "security_password_storage_level"
-        private const val KEY_REQUIRE_BIOMETRIC = "biometric_auth"
-        private const val KEY_AUTO_LOCK_ON_BACKGROUND = "security_auto_lock_background"
-        private const val KEY_AUTO_LOCK_TIMEOUT = "security_auto_lock_timeout"
-        private const val KEY_STRICT_HOST_KEY_CHECKING = "strict_host_key_checking"
-        private const val KEY_CLEAR_CLIPBOARD_TIMEOUT = "security_clear_clipboard_timeout"
+        private const val KEY_PASSWORD_STORAGE_LEVEL = "security.password_storage"
+        private const val KEY_REQUIRE_BIOMETRIC = "security.biometric"
+        private const val KEY_AUTO_LOCK_ON_BACKGROUND = "security.autolock_background"
+        private const val KEY_AUTO_LOCK_TIMEOUT = "security.autolock_timeout"
+        private const val KEY_STRICT_HOST_KEY_CHECKING = "security.strict_host_key"
+        private const val KEY_CLEAR_CLIPBOARD_TIMEOUT = "security.clipboard_clear"
         
         // Terminal preferences
-        private const val KEY_THEME = "terminal_theme"
-        private const val KEY_FONT_FAMILY = "terminal_font"
-        private const val KEY_FONT_SIZE = "terminal_font_size"
-        private const val KEY_LINE_SPACING = "terminal_line_spacing"
-        private const val KEY_CURSOR_STYLE = "terminal_cursor_style"
-        private const val KEY_CURSOR_BLINK = "terminal_cursor_blink"
-        private const val KEY_SCROLLBACK_LINES = "terminal_scrollback"
+        private const val KEY_THEME = "terminal.theme"
+        private const val KEY_FONT_FAMILY = "terminal.font"
+        private const val KEY_FONT_SIZE = "terminal.font_size"
+        private const val KEY_LINE_SPACING = "terminal.line_spacing"
+        private const val KEY_CURSOR_STYLE = "terminal.cursor_style"
+        private const val KEY_CURSOR_BLINK = "terminal.cursor_blink"
+        private const val KEY_SCROLLBACK_LINES = "terminal.scrollback"
 
         // Usable transcript-row range for the Termux emulator; the settings
         // screen enforces the same 250 floor and treats -1 as unlimited.
         private const val MIN_TRANSCRIPT_ROWS = 250
         private const val MAX_TRANSCRIPT_ROWS = 50000
 
-        private const val KEY_REVERSE_SCROLL = "terminal_reverse_scroll"
-        private const val KEY_WHEEL_LINES_PER_NOTCH = "terminal_wheel_lines_per_notch"
-        private const val KEY_WORD_WRAP = "terminal_word_wrap"
-        private const val KEY_COPY_ON_SELECT = "terminal_copy_on_select"
-        private const val KEY_BELL_NOTIFICATION = "terminal_bell"
-        private const val KEY_BELL_VIBRATE = "terminal_bell_vibrate"
-        private const val KEY_BELL_VISUAL = "terminal_bell_visual"
+        private const val KEY_REVERSE_SCROLL = "terminal.reverse_scroll"
+        private const val KEY_WHEEL_LINES_PER_NOTCH = "terminal.wheel_lines_per_notch"
+        private const val KEY_WORD_WRAP = "terminal.word_wrap"
+        private const val KEY_COPY_ON_SELECT = "terminal.copy_on_select"
+        private const val KEY_BELL_NOTIFICATION = "terminal.bell"
+        private const val KEY_BELL_VIBRATE = "terminal.bell_vibrate"
+        private const val KEY_BELL_VISUAL = "terminal.bell_visual"
 
         // Keyboard preferences
-        private const val KEY_KEYBOARD_ROW_COUNT = "keyboard_row_count"
-        private const val KEY_KEYBOARD_LAYOUT = "keyboard_layout_json"
-        const val KEY_LAYOUT_VERSION = "keyboard_layout_version"
-        const val KEY_LAYOUT_CUSTOMIZED = "keyboard_layout_customized"
+        private const val KEY_KEYBOARD_ROW_COUNT = "kbd.row_count"
+        private const val KEY_KEYBOARD_LAYOUT = "kbd.layout"
+        const val KEY_LAYOUT_VERSION = "kbd.layout_version"
+        const val KEY_LAYOUT_CUSTOMIZED = "kbd.layout_customized"
 
         // UI preferences
-        private const val KEY_MAX_TABS = "ui_max_tabs"
-        private const val KEY_CONFIRM_TAB_CLOSE = "ui_confirm_tab_close"
-        private const val KEY_FULLSCREEN_MODE = "ui_fullscreen_mode"
-        private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
-        // Key MUST match preferences_general.xml's `<ListPreference android:key="app_theme"/>`
+        private const val KEY_MAX_TABS = "ui.max_tabs"
+        private const val KEY_CONFIRM_TAB_CLOSE = "ui.confirm_tab_close"
+        private const val KEY_FULLSCREEN_MODE = "ui.fullscreen_mode"
+        private const val KEY_KEEP_SCREEN_ON = "ui.keep_screen_on"
+        // Key MUST match preferences_general.xml's `<ListPreference android:key="ui.theme"/>`
         // — they share `getDefaultSharedPreferences`, so different keys means
         // SettingsActivity's writes and getAppTheme()'s reads land in
         // different slots and the saved theme is never applied on startup
         // (the visible "only has dark mode" symptom).
-        private const val KEY_APP_THEME = "app_theme"
-        private const val KEY_DYNAMIC_COLORS = "ui_dynamic_colors"
+        private const val KEY_APP_THEME = "ui.theme"
+        private const val KEY_DYNAMIC_COLORS = "ui.dynamic_colors"
 
         // Notification preferences
-        private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
-        private const val KEY_SHOW_CONNECTION_NOTIFICATIONS = "show_connection_notifications"
-        private const val KEY_SHOW_ERROR_NOTIFICATIONS = "show_error_notifications"
-        private const val KEY_SHOW_FILE_TRANSFER_NOTIFICATIONS = "show_file_transfer_notifications"
-        private const val KEY_NOTIFICATION_VIBRATE = "notification_vibrate"
+        private const val KEY_NOTIFICATIONS_ENABLED = "notif.enabled"
+        private const val KEY_SHOW_CONNECTION_NOTIFICATIONS = "notif.connection"
+        private const val KEY_SHOW_ERROR_NOTIFICATIONS = "notif.error"
+        private const val KEY_SHOW_FILE_TRANSFER_NOTIFICATIONS = "notif.file_transfer"
+        private const val KEY_NOTIFICATION_VIBRATE = "notif.vibrate"
 
         // Connection preferences
         // These keys MUST match the `android:key` values in
@@ -129,76 +131,76 @@ class PreferenceManager(private val context: Context) {
         // mismatched names mean every "Connection settings" preference the
         // user toggles silently goes nowhere. Same root cause as the
         // app_theme bug fixed in this commit.
-        private const val KEY_DEFAULT_USERNAME = "default_username"
-        private const val KEY_DEFAULT_PORT = "default_port"
-        private const val KEY_CONNECT_TIMEOUT = "connect_timeout"
-        private const val KEY_AUTO_RECONNECT = "auto_reconnect"
-        private const val KEY_COMPRESSION = "compression_enabled"
-        private const val KEY_SERVER_ALIVE_INTERVAL = "server_alive_interval"
-        private const val KEY_X11_FORWARDING_DEFAULT = "x11_forwarding_default"
-        private const val KEY_AGENT_FORWARDING_DEFAULT = "agent_forwarding_default"
-        private const val KEY_FILE_OPEN_SIZE_LIMIT_MB = "file_open_size_limit_mb"
-        private const val KEY_SFTP_LOCAL_SAF_TREE_URI = "sftp_local_saf_tree_uri"
+        private const val KEY_DEFAULT_USERNAME = "ssh.default_username"
+        private const val KEY_DEFAULT_PORT = "ssh.default_port"
+        private const val KEY_CONNECT_TIMEOUT = "ssh.connect_timeout"
+        private const val KEY_AUTO_RECONNECT = "ssh.auto_reconnect"
+        private const val KEY_COMPRESSION = "ssh.compression"
+        private const val KEY_SERVER_ALIVE_INTERVAL = "ssh.server_alive_interval"
+        private const val KEY_X11_FORWARDING_DEFAULT = "ssh.x11_forwarding"
+        private const val KEY_AGENT_FORWARDING_DEFAULT = "ssh.agent_forwarding"
+        private const val KEY_FILE_OPEN_SIZE_LIMIT_MB = "sftp.open_size_limit_mb"
+        private const val KEY_SFTP_LOCAL_SAF_TREE_URI = "sftp.local_tree_uri"
 
 
         // Accessibility preferences
-        private const val KEY_HIGH_CONTRAST = "accessibility_high_contrast"
-        private const val KEY_LARGE_TOUCH_TARGETS = "accessibility_large_touch_targets"
-        private const val KEY_SCREEN_READER_ENABLED = "accessibility_screen_reader"
+        private const val KEY_HIGH_CONTRAST = "a11y.high_contrast"
+        private const val KEY_LARGE_TOUCH_TARGETS = "a11y.large_touch_targets"
+        private const val KEY_SCREEN_READER_ENABLED = "a11y.screen_reader"
 
         // Multiplexer prefix preferences (per-type)
-        private const val KEY_MULTIPLEXER_PREFIX_TMUX = "multiplexer_custom_prefix_tmux"
-        private const val KEY_MULTIPLEXER_PREFIX_SCREEN = "multiplexer_custom_prefix_screen"
-        private const val KEY_MULTIPLEXER_PREFIX_ZELLIJ = "multiplexer_custom_prefix_zellij"
-        private const val KEY_MULTIPLEXER_PREFIX_HERDR = "multiplexer_custom_prefix_herdr"
+        private const val KEY_MULTIPLEXER_PREFIX_TMUX = "mux.prefix_tmux"
+        private const val KEY_MULTIPLEXER_PREFIX_SCREEN = "mux.prefix_screen"
+        private const val KEY_MULTIPLEXER_PREFIX_ZELLIJ = "mux.prefix_zellij"
+        private const val KEY_MULTIPLEXER_PREFIX_HERDR = "mux.prefix_herdr"
 
         // Audit log preferences — keys MUST match preferences_audit.xml.
         // audit_log_max_size_mb / audit_log_max_age_days are EditTextPreference
         // (String-backed in SharedPreferences) so they route through
         // getStringAsInt(), same pattern as getMaxTabs()/getDefaultPort().
-        private const val KEY_AUDIT_LOG_ENABLED = "audit_log_enabled"
-        private const val KEY_AUDIT_LOG_MAX_SIZE_MB = "audit_log_max_size_mb"
-        private const val KEY_AUDIT_LOG_MAX_AGE_DAYS = "audit_log_max_age_days"
-        private const val KEY_AUDIT_LOG_COMMANDS = "audit_log_commands"
-        private const val KEY_AUDIT_LOG_OUTPUT = "audit_log_output"
+        private const val KEY_AUDIT_LOG_ENABLED = "audit.enabled"
+        private const val KEY_AUDIT_LOG_MAX_SIZE_MB = "audit.max_size_mb"
+        private const val KEY_AUDIT_LOG_MAX_AGE_DAYS = "audit.max_age_days"
+        private const val KEY_AUDIT_LOG_COMMANDS = "audit.commands"
+        private const val KEY_AUDIT_LOG_OUTPUT = "audit.output"
 
         // Sync Log retention — same String-backed EditTextPreference pattern as
         // the audit log's max-age setting above.
-        private const val KEY_SYNC_LOG_MAX_AGE_DAYS = "sync_log_max_age_days"
+        private const val KEY_SYNC_LOG_MAX_AGE_DAYS = "sync.log_max_age_days"
 
         // Monitoring preferences — keys MUST match preferences_monitoring.xml.
-        private const val KEY_MONITORING_ENABLED = "monitoring_enabled"
-        private const val KEY_MONITORING_NOTIFY_DOWN = "monitoring_notify_down"
-        private const val KEY_MONITORING_NOTIFY_RECOVERY = "monitoring_notify_recovery"
-        private const val KEY_MONITORING_ALERT_COOLDOWN_MINUTES = "monitoring_alert_cooldown_minutes"
-        private const val KEY_MONITORING_DEFAULT_CPU_THRESHOLD = "monitoring_default_cpu_threshold"
-        private const val KEY_MONITORING_DEFAULT_MEMORY_THRESHOLD = "monitoring_default_memory_threshold"
-        private const val KEY_MONITORING_DEFAULT_DISK_THRESHOLD = "monitoring_default_disk_threshold"
-        private const val KEY_MONITORING_RUN_IN_BATTERY_SAVER = "monitoring_run_in_battery_saver"
+        private const val KEY_MONITORING_ENABLED = "mon.enabled"
+        private const val KEY_MONITORING_NOTIFY_DOWN = "mon.notify_down"
+        private const val KEY_MONITORING_NOTIFY_RECOVERY = "mon.notify_recovery"
+        private const val KEY_MONITORING_ALERT_COOLDOWN_MINUTES = "mon.alert_cooldown_minutes"
+        private const val KEY_MONITORING_DEFAULT_CPU_THRESHOLD = "mon.default_cpu_threshold"
+        private const val KEY_MONITORING_DEFAULT_MEMORY_THRESHOLD = "mon.default_memory_threshold"
+        private const val KEY_MONITORING_DEFAULT_DISK_THRESHOLD = "mon.default_disk_threshold"
+        private const val KEY_MONITORING_RUN_IN_BATTERY_SAVER = "mon.run_in_battery_saver"
 
         // Container update-check preferences — keys MUST match preferences_monitoring.xml.
-        private const val KEY_CONTAINER_UPDATE_CHECK_ENABLED = "container_update_check_enabled"
-        private const val KEY_CONTAINER_UPDATE_INTERVAL_HOURS = "container_update_interval_hours"
-        private const val KEY_CONTAINER_UPDATE_AUTO_APPLY = "container_update_auto_apply"
-        private const val KEY_RENEWAL_REMINDERS_ENABLED = "renewal_reminders_enabled"
+        private const val KEY_CONTAINER_UPDATE_CHECK_ENABLED = "container.update_check_enabled"
+        private const val KEY_CONTAINER_UPDATE_INTERVAL_HOURS = "container.update_interval_hours"
+        private const val KEY_CONTAINER_UPDATE_AUTO_APPLY = "container.update_auto_apply"
+        private const val KEY_RENEWAL_REMINDERS_ENABLED = "renewal.reminders"
 
         // Tasker preferences — keys MUST match preferences_tasker.xml.
         // tasker_command_timeout is EditTextPreference (String-backed), routed
         // through getStringAsInt(). tasker_allowed_connections is a
         // MultiSelectListPreference (String set), routed through getStringSet().
-        private const val KEY_TASKER_ENABLED = "tasker_enabled"
-        private const val KEY_TASKER_REQUIRE_UNLOCK = "tasker_require_unlock"
-        private const val KEY_TASKER_ALLOWED_CONNECTIONS = "tasker_allowed_connections"
-        private const val KEY_TASKER_INCLUDE_OUTPUT = "tasker_include_output"
-        private const val KEY_TASKER_LOG_EVENTS = "tasker_log_events"
-        private const val KEY_TASKER_COMMAND_TIMEOUT = "tasker_command_timeout"
+        private const val KEY_TASKER_ENABLED = "tasker.enabled"
+        private const val KEY_TASKER_REQUIRE_UNLOCK = "tasker.require_unlock"
+        private const val KEY_TASKER_ALLOWED_CONNECTIONS = "tasker.allowed_connections"
+        private const val KEY_TASKER_INCLUDE_OUTPUT = "tasker.include_output"
+        private const val KEY_TASKER_LOG_EVENTS = "tasker.log_events"
+        private const val KEY_TASKER_COMMAND_TIMEOUT = "tasker.command_timeout"
 
         // Logging preferences — keys MUST match preferences_logging.xml.
-        private const val KEY_DEBUG_LOGGING_ENABLED = "debug_logging_enabled"
-        private const val KEY_DEBUG_LOG_LEVEL = "debug_log_level"
-        private const val KEY_LOG_KEYSTROKE_BYTES = "log_keystroke_bytes"
-        private const val KEY_HOST_LOGGING_ENABLED = "host_logging_enabled"
-        private const val KEY_HOST_LOG_MAX_SIZE_MB = "host_log_max_size_mb"
+        private const val KEY_DEBUG_LOGGING_ENABLED = "log.debug"
+        private const val KEY_DEBUG_LOG_LEVEL = "log.debug_level"
+        private const val KEY_LOG_KEYSTROKE_BYTES = "log.keystroke_bytes"
+        private const val KEY_HOST_LOGGING_ENABLED = "log.host"
+        private const val KEY_HOST_LOG_MAX_SIZE_MB = "log.host_max_size_mb"
 
         // Defaults
         // tmux default — C-Space (dfmgr tmux.conf: `set -g prefix C-Space`)
@@ -629,139 +631,139 @@ class PreferenceManager(private val context: Context) {
      * (connect directly). The sentinel NetworkRoute.DIRECT can also be stored
      * to make "direct" the explicit global default.
      */
-    fun getDefaultRouteId(): String? = getString("default_route_id", "").takeIf { it.isNotBlank() }
-    fun setDefaultRouteId(routeId: String?) = setString("default_route_id", routeId ?: "")
+    fun getDefaultRouteId(): String? = getString("net.default_route", "").takeIf { it.isNotBlank() }
+    fun setDefaultRouteId(routeId: String?) = setString("net.default_route", routeId ?: "")
 
     // Sync preferences
-    fun isSyncEnabled(): Boolean = getBoolean("sync_enabled", false)
-    fun setSyncEnabled(enabled: Boolean) = setBoolean("sync_enabled", enabled)
+    fun isSyncEnabled(): Boolean = getBoolean("sync.enabled", false)
+    fun setSyncEnabled(enabled: Boolean) = setBoolean("sync.enabled", enabled)
 
-    fun getSyncFrequency(): String = getString("sync_frequency", "1h")
-    fun setSyncFrequency(frequency: String) = setString("sync_frequency", frequency)
+    fun getSyncFrequency(): String = getString("sync.frequency", "1h")
+    fun setSyncFrequency(frequency: String) = setString("sync.frequency", frequency)
 
 
-    fun getLastSyncTime(): Long = preferences.getLong("sync_last_time", 0)
-    fun setLastSyncTime(timestamp: Long) = preferences.edit().putLong("sync_last_time", timestamp).apply()
+    fun getLastSyncTime(): Long = preferences.getLong("sync.last_time", 0)
+    fun setLastSyncTime(timestamp: Long) = preferences.edit().putLong("sync.last_time", timestamp).apply()
 
-    fun isSyncWifiOnly(): Boolean = getBoolean("sync_wifi_only", false)
-    fun setSyncWifiOnly(wifiOnly: Boolean) = setBoolean("sync_wifi_only", wifiOnly)
+    fun isSyncWifiOnly(): Boolean = getBoolean("sync.wifi_only", false)
+    fun setSyncWifiOnly(wifiOnly: Boolean) = setBoolean("sync.wifi_only", wifiOnly)
 
-    fun isSyncConnectionsEnabled(): Boolean = getBoolean("sync_connections", true)
-    fun setSyncConnectionsEnabled(enabled: Boolean) = setBoolean("sync_connections", enabled)
+    fun isSyncConnectionsEnabled(): Boolean = getBoolean("sync.items.connections", true)
+    fun setSyncConnectionsEnabled(enabled: Boolean) = setBoolean("sync.items.connections", enabled)
 
-    fun isSyncKeysEnabled(): Boolean = getBoolean("sync_keys", true)
-    fun setSyncKeysEnabled(enabled: Boolean) = setBoolean("sync_keys", enabled)
+    fun isSyncKeysEnabled(): Boolean = getBoolean("sync.items.keys", true)
+    fun setSyncKeysEnabled(enabled: Boolean) = setBoolean("sync.items.keys", enabled)
 
-    fun isSyncIdentitiesEnabled(): Boolean = getBoolean("sync_identities", true)
-    fun setSyncIdentitiesEnabled(enabled: Boolean) = setBoolean("sync_identities", enabled)
+    fun isSyncIdentitiesEnabled(): Boolean = getBoolean("sync.items.identities", true)
+    fun setSyncIdentitiesEnabled(enabled: Boolean) = setBoolean("sync.items.identities", enabled)
 
-    fun isSyncSnippetsEnabled(): Boolean = getBoolean("sync_snippets", true)
-    fun setSyncSnippetsEnabled(enabled: Boolean) = setBoolean("sync_snippets", enabled)
+    fun isSyncSnippetsEnabled(): Boolean = getBoolean("sync.items.snippets", true)
+    fun setSyncSnippetsEnabled(enabled: Boolean) = setBoolean("sync.items.snippets", enabled)
 
-    fun isSyncSettingsEnabled(): Boolean = getBoolean("sync_settings", true)
-    fun setSyncSettingsEnabled(enabled: Boolean) = setBoolean("sync_settings", enabled)
+    fun isSyncSettingsEnabled(): Boolean = getBoolean("sync.items.settings", true)
+    fun setSyncSettingsEnabled(enabled: Boolean) = setBoolean("sync.items.settings", enabled)
 
-    fun isSyncThemesEnabled(): Boolean = getBoolean("sync_themes", true)
-    fun setSyncThemesEnabled(enabled: Boolean) = setBoolean("sync_themes", enabled)
+    fun isSyncThemesEnabled(): Boolean = getBoolean("sync.items.themes", true)
+    fun setSyncThemesEnabled(enabled: Boolean) = setBoolean("sync.items.themes", enabled)
 
-    fun isSyncHostKeysEnabled(): Boolean = getBoolean("sync_host_keys", true)
-    fun setSyncHostKeysEnabled(enabled: Boolean) = setBoolean("sync_host_keys", enabled)
+    fun isSyncHostKeysEnabled(): Boolean = getBoolean("sync.items.host_keys", true)
+    fun setSyncHostKeysEnabled(enabled: Boolean) = setBoolean("sync.items.host_keys", enabled)
 
-    fun isSyncGroupsEnabled(): Boolean = getBoolean("sync_groups", true)
-    fun setSyncGroupsEnabled(enabled: Boolean) = setBoolean("sync_groups", enabled)
+    fun isSyncGroupsEnabled(): Boolean = getBoolean("sync.items.groups", true)
+    fun setSyncGroupsEnabled(enabled: Boolean) = setBoolean("sync.items.groups", enabled)
 
-    fun isSyncWorkspacesEnabled(): Boolean = getBoolean("sync_workspaces", true)
-    fun setSyncWorkspacesEnabled(enabled: Boolean) = setBoolean("sync_workspaces", enabled)
+    fun isSyncWorkspacesEnabled(): Boolean = getBoolean("sync.items.workspaces", true)
+    fun setSyncWorkspacesEnabled(enabled: Boolean) = setBoolean("sync.items.workspaces", enabled)
 
-    fun isSyncMacrosEnabled(): Boolean = getBoolean("sync_macros", true)
-    fun setSyncMacrosEnabled(enabled: Boolean) = setBoolean("sync_macros", enabled)
+    fun isSyncMacrosEnabled(): Boolean = getBoolean("sync.items.macros", true)
+    fun setSyncMacrosEnabled(enabled: Boolean) = setBoolean("sync.items.macros", enabled)
 
-    fun isSyncMonitorSlotsEnabled(): Boolean = getBoolean("sync_monitor_slots", true)
-    fun setSyncMonitorSlotsEnabled(enabled: Boolean) = setBoolean("sync_monitor_slots", enabled)
+    fun isSyncMonitorSlotsEnabled(): Boolean = getBoolean("sync.items.monitor_slots", true)
+    fun setSyncMonitorSlotsEnabled(enabled: Boolean) = setBoolean("sync.items.monitor_slots", enabled)
 
-    fun isSyncHypervisorsEnabled(): Boolean = getBoolean("sync_hypervisors", true)
-    fun setSyncHypervisorsEnabled(enabled: Boolean) = setBoolean("sync_hypervisors", enabled)
+    fun isSyncHypervisorsEnabled(): Boolean = getBoolean("sync.items.hypervisors", true)
+    fun setSyncHypervisorsEnabled(enabled: Boolean) = setBoolean("sync.items.hypervisors", enabled)
 
-    fun isSyncHypervisorAccountsEnabled(): Boolean = getBoolean("sync_hypervisor_accounts", true)
-    fun setSyncHypervisorAccountsEnabled(enabled: Boolean) = setBoolean("sync_hypervisor_accounts", enabled)
+    fun isSyncHypervisorAccountsEnabled(): Boolean = getBoolean("sync.items.hypervisor_accounts", true)
+    fun setSyncHypervisorAccountsEnabled(enabled: Boolean) = setBoolean("sync.items.hypervisor_accounts", enabled)
 
-    fun isSyncVncHostsEnabled(): Boolean = getBoolean("sync_vnc_hosts", true)
-    fun setSyncVncHostsEnabled(enabled: Boolean) = setBoolean("sync_vnc_hosts", enabled)
+    fun isSyncVncHostsEnabled(): Boolean = getBoolean("sync.items.vnc_hosts", true)
+    fun setSyncVncHostsEnabled(enabled: Boolean) = setBoolean("sync.items.vnc_hosts", enabled)
 
-    fun isSyncVncIdentitiesEnabled(): Boolean = getBoolean("sync_vnc_identities", true)
-    fun setSyncVncIdentitiesEnabled(enabled: Boolean) = setBoolean("sync_vnc_identities", enabled)
+    fun isSyncVncIdentitiesEnabled(): Boolean = getBoolean("sync.items.vnc_identities", true)
+    fun setSyncVncIdentitiesEnabled(enabled: Boolean) = setBoolean("sync.items.vnc_identities", enabled)
 
-    fun isSyncCloudAccountsEnabled(): Boolean = getBoolean("sync_cloud_accounts", true)
-    fun setSyncCloudAccountsEnabled(enabled: Boolean) = setBoolean("sync_cloud_accounts", enabled)
+    fun isSyncCloudAccountsEnabled(): Boolean = getBoolean("sync.items.cloud_accounts", true)
+    fun setSyncCloudAccountsEnabled(enabled: Boolean) = setBoolean("sync.items.cloud_accounts", enabled)
 
-    fun isSyncCertificatesEnabled(): Boolean = getBoolean("sync_certificates", true)
-    fun setSyncCertificatesEnabled(enabled: Boolean) = setBoolean("sync_certificates", enabled)
+    fun isSyncCertificatesEnabled(): Boolean = getBoolean("sync.items.certificates", true)
+    fun setSyncCertificatesEnabled(enabled: Boolean) = setBoolean("sync.items.certificates", enabled)
 
-    fun isSyncPortForwardsEnabled(): Boolean = getBoolean("sync_port_forwards", true)
-    fun setSyncPortForwardsEnabled(enabled: Boolean) = setBoolean("sync_port_forwards", enabled)
+    fun isSyncPortForwardsEnabled(): Boolean = getBoolean("sync.items.port_forwards", true)
+    fun setSyncPortForwardsEnabled(enabled: Boolean) = setBoolean("sync.items.port_forwards", enabled)
 
-    fun isSyncNetworkRoutesEnabled(): Boolean = getBoolean("sync_network_routes", true)
-    fun setSyncNetworkRoutesEnabled(enabled: Boolean) = setBoolean("sync_network_routes", enabled)
+    fun isSyncNetworkRoutesEnabled(): Boolean = getBoolean("sync.items.network_routes", true)
+    fun setSyncNetworkRoutesEnabled(enabled: Boolean) = setBoolean("sync.items.network_routes", enabled)
 
-    fun isSyncPaneGroupsEnabled(): Boolean = getBoolean("sync_pane_groups", true)
-    fun setSyncPaneGroupsEnabled(enabled: Boolean) = setBoolean("sync_pane_groups", enabled)
+    fun isSyncPaneGroupsEnabled(): Boolean = getBoolean("sync.items.pane_groups", true)
+    fun setSyncPaneGroupsEnabled(enabled: Boolean) = setBoolean("sync.items.pane_groups", enabled)
 
-    fun isSyncTelnetHostsEnabled(): Boolean = getBoolean("sync_telnet_hosts", true)
-    fun setSyncTelnetHostsEnabled(enabled: Boolean) = setBoolean("sync_telnet_hosts", enabled)
+    fun isSyncTelnetHostsEnabled(): Boolean = getBoolean("sync.items.telnet_hosts", true)
+    fun setSyncTelnetHostsEnabled(enabled: Boolean) = setBoolean("sync.items.telnet_hosts", enabled)
 
-    fun isSyncDomainsEnabled(): Boolean = getBoolean("sync_domains", true)
-    fun setSyncDomainsEnabled(enabled: Boolean) = setBoolean("sync_domains", enabled)
+    fun isSyncDomainsEnabled(): Boolean = getBoolean("sync.items.domains", true)
+    fun setSyncDomainsEnabled(enabled: Boolean) = setBoolean("sync.items.domains", enabled)
 
-    fun isSyncVpsHostsEnabled(): Boolean = getBoolean("sync_vps_hosts", true)
-    fun setSyncVpsHostsEnabled(enabled: Boolean) = setBoolean("sync_vps_hosts", enabled)
+    fun isSyncVpsHostsEnabled(): Boolean = getBoolean("sync.items.vps_hosts", true)
+    fun setSyncVpsHostsEnabled(enabled: Boolean) = setBoolean("sync.items.vps_hosts", enabled)
 
     // Registry credentials, compose stacks, single-container configs, and
     // container auto-update policies have no per-entity toggle — they all
     // gate on this one, matching SyncDataCollector.
-    fun isSyncContainersEnabled(): Boolean = getBoolean("sync_containers", true)
-    fun setSyncContainersEnabled(enabled: Boolean) = setBoolean("sync_containers", enabled)
+    fun isSyncContainersEnabled(): Boolean = getBoolean("sync.items.containers", true)
+    fun setSyncContainersEnabled(enabled: Boolean) = setBoolean("sync.items.containers", enabled)
 
     // Dashboard config is per-device by default — the user must explicitly opt in to sync it
     // so that each device keeps its own dashboard layout. Useful for migrating to a new device.
-    fun isSyncDashboardEnabled(): Boolean = getBoolean("sync_dashboard", false)
-    fun setSyncDashboardEnabled(enabled: Boolean) = setBoolean("sync_dashboard", enabled)
+    fun isSyncDashboardEnabled(): Boolean = getBoolean("sync.items.dashboard", false)
+    fun setSyncDashboardEnabled(enabled: Boolean) = setBoolean("sync.items.dashboard", enabled)
 
-    fun isSyncOnChangeEnabled(): Boolean = getBoolean("sync_on_change", true)
-    fun setSyncOnChangeEnabled(enabled: Boolean) = setBoolean("sync_on_change", enabled)
+    fun isSyncOnChangeEnabled(): Boolean = getBoolean("sync.on_change", true)
+    fun setSyncOnChangeEnabled(enabled: Boolean) = setBoolean("sync.on_change", enabled)
 
-    fun isAutoResolveConflictsEnabled(): Boolean = getBoolean("sync_auto_resolve", true)
-    fun setAutoResolveConflicts(enabled: Boolean) = setBoolean("sync_auto_resolve", enabled)
+    fun isAutoResolveConflictsEnabled(): Boolean = getBoolean("sync.auto_resolve", true)
+    fun setAutoResolveConflicts(enabled: Boolean) = setBoolean("sync.auto_resolve", enabled)
 
     // Note: SAF sync settings (file URI, password) are stored in SAFSyncManager's own SharedPreferences
     // The settings above are used by SyncWorkScheduler for scheduling decisions
 
-    fun getPreferencesLastModified(): Long = preferences.getLong("preferences_last_modified", 0)
+    fun getPreferencesLastModified(): Long = preferences.getLong("app.last_modified", 0)
     fun setPreferencesLastModified(timestamp: Long = System.currentTimeMillis()) =
-        preferences.edit().putLong("preferences_last_modified", timestamp).apply()
+        preferences.edit().putLong("app.last_modified", timestamp).apply()
 
     // Issue reporting — paste service
-    fun getPasteService(): String = getString("paste_service", io.github.tabssh.utils.paste.PasteServices.AUTO)
-    fun setPasteService(service: String) = setString("paste_service", service)
+    fun getPasteService(): String = getString("paste.service", io.github.tabssh.utils.paste.PasteServices.AUTO)
+    fun setPasteService(service: String) = setString("paste.service", service)
 
-    fun getPasteMicrobinUrl(): String = getString("paste_microbin_url", "https://mb.pste.us").trimEnd('/')
-    fun setPasteMicrobinUrl(url: String) = setString("paste_microbin_url", url)
+    fun getPasteMicrobinUrl(): String = getString("paste.microbin_url", "https://mb.pste.us").trimEnd('/')
+    fun setPasteMicrobinUrl(url: String) = setString("paste.microbin_url", url)
 
-    fun getPasteLenpasteUrl(): String = getString("paste_lenpaste_url", "https://lp.pste.us").trimEnd('/')
-    fun setPasteLenpasteUrl(url: String) = setString("paste_lenpaste_url", url)
+    fun getPasteLenpasteUrl(): String = getString("paste.lenpaste_url", "https://lp.pste.us").trimEnd('/')
+    fun setPasteLenpasteUrl(url: String) = setString("paste.lenpaste_url", url)
 
-    fun getPasteStikkedUrl(): String = getString("paste_stikked_url", "https://stikked.pste.us").trimEnd('/')
-    fun setPasteStikkedUrl(url: String) = setString("paste_stikked_url", url)
+    fun getPasteStikkedUrl(): String = getString("paste.stikked_url", "https://stikked.pste.us").trimEnd('/')
+    fun setPasteStikkedUrl(url: String) = setString("paste.stikked_url", url)
 
-    fun getPastebinUrl(): String = getString("paste_pastebin_url", "https://pastebin.com").trimEnd('/')
-    fun setPastebinUrl(url: String) = setString("paste_pastebin_url", url)
+    fun getPastebinUrl(): String = getString("paste.pastebin_url", "https://pastebin.com").trimEnd('/')
+    fun setPastebinUrl(url: String) = setString("paste.pastebin_url", url)
 
     // Per-service server URL. The four original services keep their historic keys;
     // newer services use paste_<id>_url. Blank values fall back to the service default.
     private fun pasteUrlKey(serviceId: String): String = when (serviceId) {
-        "microbin" -> "paste_microbin_url"
-        "lenpaste" -> "paste_lenpaste_url"
-        "stikked"  -> "paste_stikked_url"
-        "pastebin" -> "paste_pastebin_url"
+        "microbin" -> "paste.microbin_url"
+        "lenpaste" -> "paste.lenpaste_url"
+        "stikked"  -> "paste.stikked_url"
+        "pastebin" -> "paste.pastebin_url"
         else       -> "paste_${serviceId}_url"
     }
 
@@ -984,65 +986,68 @@ class PreferenceManager(private val context: Context) {
 
     // --- Keys the settings screens own, read elsewhere in the app (one default each, listed in IDEA.md) ---
 
-    fun getAsciinemaServerUrl(): String = getString("asciinema_server_url", "https://asciinema.org")
-    fun isAutoRecordSessions(): Boolean = getBoolean("auto_record_sessions", false)
-    fun isConfirmExit(): Boolean = getBoolean("confirm_exit", false)
-    fun isDetectUrls(): Boolean = getBoolean("detect_urls", true)
-    fun getGestureMultiplexerType(): String = getString("gesture_multiplexer_type", "tmux")
+    fun getAsciinemaServerUrl(): String = getString("asciinema.server_url", "https://asciinema.org")
+    fun isAutoRecordSessions(): Boolean = getBoolean("rec.auto_transcript", false)
+    fun isConfirmExit(): Boolean = getBoolean("ui.confirm_exit", false)
+    fun isDetectUrls(): Boolean = getBoolean("terminal.detect_urls", true)
+    fun getGestureMultiplexerType(): String = getString("mux.type", "tmux")
     fun getTmuxPrefix(): String = getMultiplexerPrefix("tmux")
     fun getScreenPrefix(): String = getMultiplexerPrefix("screen")
     fun getZellijPrefix(): String = getMultiplexerPrefix("zellij")
     fun getHerdrPrefix(): String = getMultiplexerPrefix("herdr")
-    fun isPortKnockEnabledDefault(): Boolean = getBoolean("port_knock_enabled_default", false)
-    fun isSecurityLockEnabled(): Boolean = getBoolean("security_lock_enabled", false)
-    fun getSecurityLockTimeoutSec(): Int = getStringAsInt("security_lock_timeout", 300)
-    fun isShowBottomNav(): Boolean = getBoolean("show_bottom_nav", false)
-    fun isShowPerformanceOverlay(): Boolean = getBoolean("show_performance_overlay", false)
-    fun isSwipeBetweenTabs(): Boolean = getBoolean("swipe_between_tabs", true)
-    fun getTabSwipeEdgeDp(): Int = getStringAsInt("tab_swipe_edge_dp", 96)
+    fun isPortKnockEnabledDefault(): Boolean = getBoolean("ssh.port_knock", false)
+    fun isSecurityLockEnabled(): Boolean = getBoolean("security.lock", false)
+    fun getSecurityLockTimeoutSec(): Int = getStringAsInt("security.lock_timeout", 300)
+    fun isShowBottomNav(): Boolean = getBoolean("ui.bottom_nav", false)
+    fun isShowPerformanceOverlay(): Boolean = getBoolean("terminal.performance_overlay", false)
+    fun isSwipeBetweenTabs(): Boolean = getBoolean("ui.swipe_tabs", true)
+    fun getTabSwipeEdgeDp(): Int = getStringAsInt("ui.swipe_edge_dp", 96)
     // Older builds stored a boolean (volume_keys_font_size); the first read after the upgrade turns it into the new choice.
     fun getVolumeKeysAction(): String {
-        val current = getString("volume_keys_action", "")
+        val current = getString("terminal.volume_keys", "")
         if (current.isNotEmpty()) return current
-        val migrated = if (getBoolean("volume_keys_font_size", true)) "font_size" else "off"
-        if (preferences.contains("volume_keys_font_size")) setString("volume_keys_action", migrated)
+        val migrated = if (getBoolean("terminal.volume_keys_font_size", true)) "font_size" else "off"
+        if (preferences.contains("terminal.volume_keys_font_size")) setString("terminal.volume_keys", migrated)
         return migrated
     }
-    fun setVolumeKeysAction(action: String) = setString("volume_keys_action", action)
-    fun getVideoRecordingQuality(): String = getString("video_recording_quality", "medium")
-    fun isVideoRecordingIncludeCastByDefault(): Boolean = getBoolean("video_recording_include_cast_by_default", false)
+    fun setVolumeKeysAction(action: String) = setString("terminal.volume_keys", action)
+    fun getVideoRecordingQuality(): String = getString("rec.video_quality", "medium")
+    fun isVideoRecordingIncludeCastByDefault(): Boolean = getBoolean("rec.include_cast", false)
     fun getFontSizeSp(): Int = getFontSize().toInt()
     fun getLineSpacingPercent(): Int = (getLineSpacing() * 100).toInt()
-    fun isMonitoringNotificationsEnabled(): Boolean = getBoolean("monitoring_notifications_enabled", true)
+    fun isMonitoringNotificationsEnabled(): Boolean = getBoolean("mon.notifications_enabled", true)
 
     // Paste service picker and the per-service server URLs
-    fun getPasteAutoUrl(): String = getString("paste_auto_url", "https://pste.us")
-    fun getPasteCairnbinUrl(): String = getString("paste_cairnbin_url", "https://cb.pste.us")
-    fun getPasteDpasteUrl(): String = getString("paste_dpaste_url", "https://dpaste.org")
-    fun getPasteHastebinUrl(): String = getString("paste_hastebin_url", "https://hb.pste.us")
-    fun getPasteNullpointerUrl(): String = getString("paste_nullpointer_url", "https://0x0.pste.us")
-    fun getPasteTermbinUrl(): String = getString("paste_termbin_url", "termbin.com:9999")
+    fun getPasteAutoUrl(): String = getString("paste.auto_url", "https://pste.us")
+    fun getPasteCairnbinUrl(): String = getString("paste.cairnbin_url", "https://cb.pste.us")
+    fun getPasteDpasteUrl(): String = getString("paste.dpaste_url", "https://dpaste.org")
+    fun getPasteHastebinUrl(): String = getString("paste.hastebin_url", "https://hb.pste.us")
+    fun getPasteNullpointerUrl(): String = getString("paste.nullpointer_url", "https://0x0.pste.us")
+    fun getPasteTermbinUrl(): String = getString("paste.termbin_url", "termbin.com:9999")
 
     // --- App lock (PIN) ---
 
-    fun isAppLockEnabled(): Boolean = getBoolean("app_lock_enabled", false)
-    fun setAppLockEnabled(enabled: Boolean) = setBoolean("app_lock_enabled", enabled)
-    fun getAppLockPinHash(): String = getString("app_lock_pin_hash", "")
-    fun setAppLockPinHash(hash: String) = setString("app_lock_pin_hash", hash)
-    fun clearAppLockPinHash() = remove("app_lock_pin_hash")
+    fun isAppLockEnabled(): Boolean = getBoolean("lock.enabled", false)
+    fun setAppLockEnabled(enabled: Boolean) = setBoolean("lock.enabled", enabled)
+    fun getAppLockPinHash(): String = getString("lock.pin_hash", "")
+    fun setAppLockPinHash(hash: String) = setString("lock.pin_hash", hash)
+    fun clearAppLockPinHash() = remove("lock.pin_hash")
 
     // --- Runtime state: the last choice the user made on a screen (never synced) ---
 
-    fun getLastMainTab(default: Int): Int = getInt("ui_last_main_tab_index", default)
-    fun setLastMainTab(index: Int) = setInt("ui_last_main_tab_index", index)
-    fun getLastHostsSubTab(): String? = preferences.getString("ui_last_hosts_sub_tab_key", null)
-    fun setLastHostsSubTab(key: String) = setString("ui_last_hosts_sub_tab_key", key)
-    fun getLastInfraSubTab(): Int = getInt("ui_last_infra_sub_tab_index", 0)
-    fun setLastInfraSubTab(index: Int) = setInt("ui_last_infra_sub_tab_index", index)
-    fun getLastAuthSubTab(): Int = getInt("ui_last_auth_sub_tab_index", 0)
-    fun setLastAuthSubTab(index: Int) = setInt("ui_last_auth_sub_tab_index", index)
-    fun getLastPerformanceConnectionId(): String? = preferences.getString("perf_last_connection_id", null)
-    fun setLastPerformanceConnectionId(id: String?) = if (id == null) remove("perf_last_connection_id") else setString("perf_last_connection_id", id)
-    fun getLastBackgroundedAt(): Long = getLong("ui_last_backgrounded_at", 0L)
-    fun setLastBackgroundedAt(millis: Long) = preferences.edit().putLong("ui_last_backgrounded_at", millis).apply()
+    fun getClusterTimeoutMs(): Long = getLong("cluster.timeout", 60000L)
+    fun getClusterMaxConcurrent(): Int = getInt("cluster.max_concurrent", 10)
+
+    fun getLastMainTab(default: Int): Int = getInt("ui.last_main_tab_index", default)
+    fun setLastMainTab(index: Int) = setInt("ui.last_main_tab_index", index)
+    fun getLastHostsSubTab(): String? = preferences.getString("ui.last_hosts_sub_tab_key", null)
+    fun setLastHostsSubTab(key: String) = setString("ui.last_hosts_sub_tab_key", key)
+    fun getLastInfraSubTab(): Int = getInt("ui.last_infra_sub_tab_index", 0)
+    fun setLastInfraSubTab(index: Int) = setInt("ui.last_infra_sub_tab_index", index)
+    fun getLastAuthSubTab(): Int = getInt("ui.last_auth_sub_tab_index", 0)
+    fun setLastAuthSubTab(index: Int) = setInt("ui.last_auth_sub_tab_index", index)
+    fun getLastPerformanceConnectionId(): String? = preferences.getString("ui.last_performance_connection", null)
+    fun setLastPerformanceConnectionId(id: String?) = if (id == null) remove("ui.last_performance_connection") else setString("ui.last_performance_connection", id)
+    fun getLastBackgroundedAt(): Long = getLong("ui.last_backgrounded_at", 0L)
+    fun setLastBackgroundedAt(millis: Long) = preferences.edit().putLong("ui.last_backgrounded_at", millis).apply()
 }

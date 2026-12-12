@@ -372,127 +372,167 @@ Screen kinds ("Layouts by size class"): content width tokens `content_xs` 448 dp
 
 ### Preferences
 
-One row per preference key. The wrapper test (`PreferenceDefaultsTest`) asserts that every wrapper getter returns the default listed here on a fresh install, that every default written in a preference screen (`res/xml`) equals it, and that no screen has a key that is missing here. Keys shipped before the key naming scheme (`{section}.{key}`) keep their names (AI.md PART 5: never rename a shipped key).
+One row per preference key. The wrapper test (`PreferenceDefaultsTest`) asserts that every wrapper getter returns the default listed here on a fresh install, that every default written in a preference screen (`res/xml`) equals it, and that no screen has a key that is missing here. Every key follows the `{section}.{key}` scheme. One versioned migration (`PreferenceKeyMigration`, stamp `app.key_scheme`) moved the flat keys of earlier releases to it; `PreferenceKeyMigrationTest` covers it with a fixture of the old keys. From here on a shipped key is never renamed (AI.md PART 5).
 
 | Key | Type | Default | Wrapper getter | Description |
 |-----|------|---------|----------------|-------------|
-| `accessibility_high_contrast` | Boolean | `false` | `isHighContrastMode` | high contrast mode |
-| `accessibility_large_touch_targets` | Boolean | `false` | `isLargeTouchTargets` | large touch targets |
-| `accessibility_screen_reader` | Boolean | `false` | `isScreenReaderEnabled` | screen reader enabled |
-| `agent_forwarding_default` | Boolean | `false` | `isAgentForwardingDefault` | agent forwarding default |
-| `app_language` | String | `en` | `getLanguage` | language |
-| `app_theme` | String | `dark` | `getAppTheme` | app theme |
-| `asciinema_server_url` | String | `https://asciinema.org` | `getAsciinemaServerUrl` | Asciinema Server |
-| `audit_log_commands` | Boolean | `true` | `isAuditLogCommandsEnabled` | audit log commands enabled |
-| `audit_log_enabled` | Boolean | `false` | `isAuditLogEnabled` | audit log enabled |
-| `audit_log_max_age_days` | Int | `30` | `getAuditLogMaxAgeDays` | audit log max age days |
-| `audit_log_max_size_mb` | Int | `100` | `getAuditLogMaxSizeMb` | audit log max size mb |
-| `audit_log_output` | Boolean | `false` | `isAuditLogOutputEnabled` | audit log output enabled |
-| `auto_reconnect` | Boolean | `true` | `isAutoReconnect` | auto reconnect |
-| `auto_record_sessions` | Boolean | `false` | `isAutoRecordSessions` | Auto-Transcript Sessions |
-| `biometric_auth` | Boolean | `true` | `isRequireBiometricForSensitive` | require biometric for sensitive |
-| `compression_enabled` | Boolean | `true` | `isCompressionEnabled` | compression enabled |
-| `confirm_exit` | Boolean | `false` | `isConfirmExit` | Confirm on exit |
-| `connect_timeout` | Int | `15` | `getConnectTimeout` | connect timeout |
-| `container_update_auto_apply` | Boolean | `false` | `isContainerAutoApplyEnabled` | container auto apply enabled |
-| `container_update_check_enabled` | Boolean | `true` | `isContainerUpdateCheckEnabled` | container update check enabled |
-| `container_update_interval_hours` | String | `12` | `getContainerUpdateIntervalHours` | Check interval |
-| `debug_log_level` | String | `debug` | `getDebugLogLevel` | debug log level |
-| `debug_logging_enabled` | Boolean | `BuildConfig.DEBUG_LOG` | `isDebugLoggingEnabled` | debug logging enabled |
-| `default_port` | Int | `22` | `getDefaultPort` | default port |
-| `default_username` | String | `root` | `getDefaultUsername` | default username |
-| `detect_urls` | Boolean | `true` | `isDetectUrls` | Detect URLs |
-| `file_open_size_limit_mb` | Int | `20` | `getFileOpenSizeLimitMb` | file open size limit mb |
-| `general_auto_backup` | Boolean | `true` | `isAutoBackupEnabled` | auto backup enabled |
-| `general_startup_behavior` | String | `connections` | `getStartupBehavior` | startup behavior |
-| `gesture_multiplexer_type` | String | `tmux` | `getGestureMultiplexerType` | Default Multiplexer |
-| `host_log_max_size_mb` | Int | `1` | `getHostLogMaxSizeMb` | host log max size mb |
-| `host_logging_enabled` | Boolean | `false` | `isHostLoggingEnabled` | host logging enabled |
-| `keep_screen_on` | Boolean | `false` | `isKeepScreenOn` | keep screen on |
-| `keyboard_layout_customized` | Boolean | `false` | `isKeyboardLayoutCustomized` | keyboard layout customized |
-| `keyboard_layout_version` | Int | `0` | `getKeyboardLayoutVersion` | keyboard layout version |
-| `keyboard_row_count` | String | `3` | `getKeyboardRowCount` | Keyboard Rows |
-| `log_keystroke_bytes` | Boolean | `false` | `isLogKeystrokeBytesEnabled` | log keystroke bytes enabled |
-| `monitoring_alert_cooldown_minutes` | Int | `60` | `getMonitoringAlertCooldownMinutes` | monitoring alert cooldown minutes |
-| `monitoring_default_cpu_threshold` | Int | `85` | `getMonitoringDefaultCpuThreshold` | monitoring default cpu threshold |
-| `monitoring_default_disk_threshold` | Int | `80` | `getMonitoringDefaultDiskThreshold` | monitoring default disk threshold |
-| `monitoring_default_memory_threshold` | Int | `90` | `getMonitoringDefaultMemoryThreshold` | monitoring default memory threshold |
-| `monitoring_enabled` | Boolean | `true` | `isMonitoringEnabled` | monitoring enabled |
-| `monitoring_notify_down` | Boolean | `true` | `isMonitoringNotifyDownEnabled` | monitoring notify down enabled |
-| `monitoring_notify_recovery` | Boolean | `true` | `isMonitoringNotifyRecoveryEnabled` | monitoring notify recovery enabled |
-| `monitoring_run_in_battery_saver` | Boolean | `false` | `isMonitoringRunInBatterySaverEnabled` | monitoring run in battery saver enabled |
-| `multiplexer_custom_prefix_herdr` | String | `C-b` | `getHerdrPrefix` | Herdr prefix |
-| `multiplexer_custom_prefix_screen` | String | `C-x` | `getScreenPrefix` | screen prefix |
-| `multiplexer_custom_prefix_tmux` | String | `C-Space` | `getTmuxPrefix` | tmux prefix |
-| `multiplexer_custom_prefix_zellij` | String | `C-Space` | `getZellijPrefix` | zellij prefix |
-| `notification_vibrate` | Boolean | `true` | `isNotificationVibrateEnabled` | Vibrate |
-| `notifications_enabled` | Boolean | `true` | `areNotificationsEnabled` | are notifications enabled |
-| `paste_auto_url` | String | `https://pste.us` | `getPasteAutoUrl` | Autodetect Server |
-| `paste_cairnbin_url` | String | `https://cb.pste.us` | `getPasteCairnbinUrl` | Cairnbin Server |
-| `paste_dpaste_url` | String | `https://dpaste.org` | `getPasteDpasteUrl` | dpaste Server |
-| `paste_fallback_url` | String | `https://cb.pste.us` | `getPasteFallbackUrl` | Fallback paste server |
-| `paste_hastebin_url` | String | `https://hb.pste.us` | `getPasteHastebinUrl` | Hastebin Server |
-| `paste_lenpaste_url` | String | `https://lp.pste.us` | `getPasteLenpasteUrl` | Lenpaste Server |
-| `paste_microbin_url` | String | `https://mb.pste.us` | `getPasteMicrobinUrl` | MicroBin Server |
-| `paste_nullpointer_url` | String | `https://0x0.pste.us` | `getPasteNullpointerUrl` | 0x0 Server (0x0.st style) |
-| `paste_pastebin_api_key` | String | `` | - | Pastebin API key (the value is kept in the Keystore-backed store under the alias `pastebin_api_key`, never in preferences) |
-| `paste_pastebin_url` | String | `https://pastebin.com` | `getPastebinUrl` | Pastebin Server |
-| `paste_service` | String | `auto` | `getPasteService` | Paste Service |
-| `paste_stikked_url` | String | `https://stikked.pste.us` | `getPasteStikkedUrl` | Stikked Server |
-| `paste_termbin_url` | String | `termbin.com:9999` | `getPasteTermbinUrl` | termbin Server (host:port) |
-| `port_knock_enabled_default` | Boolean | `false` | `isPortKnockEnabledDefault` | Enable Port Knocking by Default |
-| `renewal_reminders_enabled` | Boolean | `true` | `isRenewalRemindersEnabled` | Domain & VPS renewal reminders |
-| `security_auto_lock_background` | Boolean | `false` | `isAutoLockOnBackground` | auto lock on background |
-| `security_auto_lock_timeout` | Int | `300` | `getAutoLockTimeout` | auto lock timeout |
-| `security_clear_clipboard_timeout` | Int | `0` | `getClearClipboardTimeout` | clear clipboard timeout |
-| `security_lock_enabled` | Boolean | `false` | `isSecurityLockEnabled` | Security Lock |
-| `security_lock_timeout` | String | `300` | `getSecurityLockTimeoutSec` | Lock Timeout |
-| `security_password_storage_level` | String | `encrypted` | `getPasswordStorageLevel` | password storage level |
-| `security_screenshot_mode` | String | `limited (disabled when the old Prevent screenshots switch was on)` | - | Screenshots |
-| `server_alive_interval` | Int | `60` | `getServerAliveIntervalSec` | server alive interval sec |
-| `show_bottom_nav` | Boolean | `false` | `isShowBottomNav` | Show bottom nav bar |
-| `show_connection_notifications` | Boolean | `true` | `showConnectionNotifications` | Connection Notifications |
-| `show_error_notifications` | Boolean | `true` | `showErrorNotifications` | Error Notifications |
-| `show_file_transfer_notifications` | Boolean | `true` | `showFileTransferNotifications` | File Transfer Notifications |
-| `show_performance_overlay` | Boolean | `false` | `isShowPerformanceOverlay` | Show Performance Overlay |
-| `strict_host_key_checking` | Boolean | `true` | `isStrictHostKeyChecking` | strict host key checking |
-| `swipe_between_tabs` | Boolean | `true` | `isSwipeBetweenTabs` | Swipe Between Tabs |
-| `sync_log_max_age_days` | Int | `30` | `getSyncLogMaxAgeDays` | sync log max age days |
-| `tab_swipe_edge_dp` | String | `96` | `getTabSwipeEdgeDp` | Tab Swipe Edge Zone |
-| `tasker_allowed_connections` | StringSet | `[]` | `getTaskerAllowedConnections` | Allowed Connections |
-| `tasker_command_timeout` | Int | `30000` | `getTaskerCommandTimeoutMs` | tasker command timeout ms |
-| `tasker_enabled` | Boolean | `false` | `isTaskerEnabled` | tasker enabled |
-| `tasker_include_output` | Boolean | `false` | `isTaskerIncludeOutputEnabled` | tasker include output enabled |
-| `tasker_log_events` | Boolean | `true` | `isTaskerLogEventsEnabled` | tasker log events enabled |
-| `tasker_require_unlock` | Boolean | `false` | `isTaskerRequireUnlockEnabled` | tasker require unlock enabled |
-| `terminal_bell` | Boolean | `true` | `isBellNotificationEnabled` | bell notification enabled |
-| `terminal_bell_vibrate` | Boolean | `true` | `isBellVibrate` | bell vibrate |
-| `terminal_bell_visual` | Boolean | `true` | `isBellVisual` | bell visual |
-| `terminal_copy_on_select` | Boolean | `true` | `isCopyOnSelect` | copy on select |
-| `terminal_cursor_blink` | Boolean | `true` | `isCursorBlinkEnabled` | cursor blink enabled |
-| `terminal_cursor_style` | String | `bar` | `getCursorStyle` | cursor style |
-| `terminal_font` | String | `hack_nerd` | `getFontFamily` | font family |
-| `terminal_font_size` | Int | `14` | `getFontSizeSp` | Font Size |
-| `terminal_line_spacing` | Int | `120` | `getLineSpacingPercent` | Line Spacing |
-| `terminal_reverse_scroll` | Boolean | `false` | `isReverseScrollDirection` | reverse scroll direction |
-| `terminal_scrollback` | Int | `-1` | `getScrollbackLines` | scrollback lines |
-| `terminal_theme` | String | `dracula` | `getTheme` | theme |
-| `terminal_wheel_lines_per_notch` | Int | `3` | `getWheelLinesPerNotch` | wheel lines per notch |
-| `terminal_word_wrap` | Boolean | `true` | `isWordWrap` | word wrap |
-| `ui_confirm_tab_close` | Boolean | `true` | `isConfirmTabClose` | confirm tab close |
-| `ui_dynamic_colors` | Boolean | `true` | `isDynamicColors` | dynamic colors |
-| `ui_fullscreen_mode` | Boolean | `false` | `isFullscreenMode` | fullscreen mode |
-| `ui_max_tabs` | Int | `20` | `getMaxTabs` | max tabs |
-| `video_recording_include_cast_by_default` | Boolean | `false` | `isVideoRecordingIncludeCastByDefault` | Include Terminal Cast by Default |
-| `video_recording_quality` | String | `medium` | `getVideoRecordingQuality` | Video Recording Quality |
-| `volume_keys_action` | String | `font_size` | `getVolumeKeysAction` | Volume Key Action |
-| `x11_forwarding_default` | Boolean | `false` | `isX11ForwardingDefault` | x11 forwarding default |
-| `monitoring_notifications_enabled` | Boolean | `true` | `isMonitoringNotificationsEnabled` | Monitoring notifications |
-| `ui_last_hosts_sub_tab_key` | String | `null` | `getLastHostsSubTab` | last Hosts sub-tab (runtime state) |
-| `ui_last_infra_sub_tab_index` | Int | `0` | `getLastInfraSubTab` | last Infra sub-tab (runtime state) |
-| `ui_last_auth_sub_tab_index` | Int | `0` | `getLastAuthSubTab` | last Auth sub-tab (runtime state) |
-| `perf_last_connection_id` | String | `null` | `getLastPerformanceConnectionId` | last Performance connection (runtime state) |
-| `ui_last_backgrounded_at` | Long | `0` | `getLastBackgroundedAt` | time the app last went to the background (runtime state) |
+| `a11y.high_contrast` | Boolean | `false` | `isHighContrastMode` | high contrast mode |
+| `a11y.large_touch_targets` | Boolean | `false` | `isLargeTouchTargets` | large touch targets |
+| `a11y.screen_reader` | Boolean | `false` | `isScreenReaderEnabled` | screen reader enabled |
+| `app.last_modified` | Long | `0` | `getPreferencesLastModified` | time the preferences last changed, used by sync |
+| `asciinema.server_url` | String | `https://asciinema.org` | `getAsciinemaServerUrl` | Asciinema Server |
+| `audit.commands` | Boolean | `true` | `isAuditLogCommandsEnabled` | audit log commands enabled |
+| `audit.enabled` | Boolean | `false` | `isAuditLogEnabled` | audit log enabled |
+| `audit.max_age_days` | Int | `30` | `getAuditLogMaxAgeDays` | audit log max age days |
+| `audit.max_size_mb` | Int | `100` | `getAuditLogMaxSizeMb` | audit log max size mb |
+| `audit.output` | Boolean | `false` | `isAuditLogOutputEnabled` | audit log output enabled |
+| `backup.auto` | Boolean | `true` | `isAutoBackupEnabled` | auto backup enabled |
+| `cluster.max_concurrent` | Int | `10` | `getClusterMaxConcurrent` | hosts a cluster command runs on at once |
+| `cluster.timeout` | Long | `60000` | `getClusterTimeoutMs` | cluster command timeout in milliseconds |
+| `container.update_auto_apply` | Boolean | `false` | `isContainerAutoApplyEnabled` | container auto apply enabled |
+| `container.update_check_enabled` | Boolean | `true` | `isContainerUpdateCheckEnabled` | container update check enabled |
+| `container.update_interval_hours` | String | `12` | `getContainerUpdateIntervalHours` | Check interval |
+| `kbd.layout_customized` | Boolean | `false` | `isKeyboardLayoutCustomized` | keyboard layout customized |
+| `kbd.layout_version` | Int | `0` | `getKeyboardLayoutVersion` | keyboard layout version |
+| `kbd.layout` | String | `` | - | custom keyboard layout (JSON) |
+| `kbd.row_count` | String | `3` | `getKeyboardRowCount` | Keyboard Rows |
+| `lock.enabled` | Boolean | `false` | `isAppLockEnabled` | app lock enabled |
+| `lock.pin_hash` | String | `` | `getAppLockPinHash` | app lock PIN, stored only as a SHA-256 hash |
+| `log.debug_level` | String | `debug` | `getDebugLogLevel` | debug log level |
+| `log.debug` | Boolean | `BuildConfig.DEBUG_LOG` | `isDebugLoggingEnabled` | debug logging enabled |
+| `log.host_max_size_mb` | Int | `1` | `getHostLogMaxSizeMb` | host log max size mb |
+| `log.host` | Boolean | `false` | `isHostLoggingEnabled` | host logging enabled |
+| `log.keystroke_bytes` | Boolean | `false` | `isLogKeystrokeBytesEnabled` | log keystroke bytes enabled |
+| `mon.alert_cooldown_minutes` | Int | `60` | `getMonitoringAlertCooldownMinutes` | monitoring alert cooldown minutes |
+| `mon.default_cpu_threshold` | Int | `85` | `getMonitoringDefaultCpuThreshold` | monitoring default cpu threshold |
+| `mon.default_disk_threshold` | Int | `80` | `getMonitoringDefaultDiskThreshold` | monitoring default disk threshold |
+| `mon.default_memory_threshold` | Int | `90` | `getMonitoringDefaultMemoryThreshold` | monitoring default memory threshold |
+| `mon.enabled` | Boolean | `true` | `isMonitoringEnabled` | monitoring enabled |
+| `mon.notifications_enabled` | Boolean | `true` | `isMonitoringNotificationsEnabled` | Monitoring notifications |
+| `mon.notify_down` | Boolean | `true` | `isMonitoringNotifyDownEnabled` | monitoring notify down enabled |
+| `mon.notify_recovery` | Boolean | `true` | `isMonitoringNotifyRecoveryEnabled` | monitoring notify recovery enabled |
+| `mon.run_in_battery_saver` | Boolean | `false` | `isMonitoringRunInBatterySaverEnabled` | monitoring run in battery saver enabled |
+| `mux.prefix_herdr` | String | `C-b` | `getHerdrPrefix` | Herdr prefix |
+| `mux.prefix_screen` | String | `C-x` | `getScreenPrefix` | screen prefix |
+| `mux.prefix_tmux` | String | `C-Space` | `getTmuxPrefix` | tmux prefix |
+| `mux.prefix_zellij` | String | `C-Space` | `getZellijPrefix` | zellij prefix |
+| `mux.type` | String | `tmux` | `getGestureMultiplexerType` | Default Multiplexer |
+| `net.default_route` | String | `` | - | id of the default network route |
+| `notif.connection` | Boolean | `true` | `showConnectionNotifications` | Connection Notifications |
+| `notif.enabled` | Boolean | `true` | `areNotificationsEnabled` | are notifications enabled |
+| `notif.error` | Boolean | `true` | `showErrorNotifications` | Error Notifications |
+| `notif.file_transfer` | Boolean | `true` | `showFileTransferNotifications` | File Transfer Notifications |
+| `notif.vibrate` | Boolean | `true` | `isNotificationVibrateEnabled` | Vibrate |
+| `paste.auto_url` | String | `https://pste.us` | `getPasteAutoUrl` | Autodetect Server |
+| `paste.cairnbin_url` | String | `https://cb.pste.us` | `getPasteCairnbinUrl` | Cairnbin Server |
+| `paste.dpaste_url` | String | `https://dpaste.org` | `getPasteDpasteUrl` | dpaste Server |
+| `paste.fallback_url` | String | `https://cb.pste.us` | `getPasteFallbackUrl` | Fallback paste server |
+| `paste.hastebin_url` | String | `https://hb.pste.us` | `getPasteHastebinUrl` | Hastebin Server |
+| `paste.lenpaste_url` | String | `https://lp.pste.us` | `getPasteLenpasteUrl` | Lenpaste Server |
+| `paste.microbin_url` | String | `https://mb.pste.us` | `getPasteMicrobinUrl` | MicroBin Server |
+| `paste.nullpointer_url` | String | `https://0x0.pste.us` | `getPasteNullpointerUrl` | 0x0 Server (0x0.st style) |
+| `paste.pastebin_api_key` | String | `` | - | Pastebin API key (the value is kept in the Keystore-backed store under the alias `pastebin_api_key`, never in preferences) |
+| `paste.pastebin_url` | String | `https://pastebin.com` | `getPastebinUrl` | Pastebin Server |
+| `paste.service` | String | `auto` | `getPasteService` | Paste Service |
+| `paste.stikked_url` | String | `https://stikked.pste.us` | `getPasteStikkedUrl` | Stikked Server |
+| `paste.termbin_url` | String | `termbin.com:9999` | `getPasteTermbinUrl` | termbin Server (host:port) |
+| `rec.auto_transcript` | Boolean | `false` | `isAutoRecordSessions` | Auto-Transcript Sessions |
+| `rec.include_cast` | Boolean | `false` | `isVideoRecordingIncludeCastByDefault` | Include Terminal Cast by Default |
+| `rec.video_quality` | String | `medium` | `getVideoRecordingQuality` | Video Recording Quality |
+| `renewal.reminders` | Boolean | `true` | `isRenewalRemindersEnabled` | Domain & VPS renewal reminders |
+| `security.autolock_background` | Boolean | `false` | `isAutoLockOnBackground` | auto lock on background |
+| `security.autolock_timeout` | Int | `300` | `getAutoLockTimeout` | auto lock timeout |
+| `security.biometric` | Boolean | `true` | `isRequireBiometricForSensitive` | require biometric for sensitive |
+| `security.clipboard_clear` | Int | `0` | `getClearClipboardTimeout` | clear clipboard timeout |
+| `security.lock_timeout` | String | `300` | `getSecurityLockTimeoutSec` | Lock Timeout |
+| `security.lock` | Boolean | `false` | `isSecurityLockEnabled` | Security Lock |
+| `security.password_storage` | String | `encrypted` | `getPasswordStorageLevel` | password storage level |
+| `security.screenshots` | String | `limited (disabled when the old Prevent screenshots switch was on)` | - | Screenshots |
+| `security.strict_host_key` | Boolean | `true` | `isStrictHostKeyChecking` | strict host key checking |
+| `sftp.local_tree_uri` | String | `` | - | SAF tree of the local SFTP pane |
+| `sftp.open_size_limit_mb` | Int | `20` | `getFileOpenSizeLimitMb` | file open size limit mb |
+| `ssh.agent_forwarding` | Boolean | `false` | `isAgentForwardingDefault` | agent forwarding default |
+| `ssh.auto_reconnect` | Boolean | `true` | `isAutoReconnect` | auto reconnect |
+| `ssh.compression` | Boolean | `true` | `isCompressionEnabled` | compression enabled |
+| `ssh.connect_timeout` | Int | `15` | `getConnectTimeout` | connect timeout |
+| `ssh.default_port` | Int | `22` | `getDefaultPort` | default port |
+| `ssh.default_username` | String | `root` | `getDefaultUsername` | default username |
+| `ssh.port_knock` | Boolean | `false` | `isPortKnockEnabledDefault` | Enable Port Knocking by Default |
+| `ssh.server_alive_interval` | Int | `60` | `getServerAliveIntervalSec` | server alive interval sec |
+| `ssh.x11_forwarding` | Boolean | `false` | `isX11ForwardingDefault` | x11 forwarding default |
+| `sync.auto_resolve` | Boolean | `true` | `isAutoResolveConflictsEnabled` | resolve sync conflicts automatically |
+| `sync.enabled` | Boolean | `false` | `isSyncEnabled` | sync enabled |
+| `sync.frequency` | String | `1h` | `getSyncFrequency` | sync frequency |
+| `sync.items.certificates` | Boolean | `true` | `isSyncCertificatesEnabled` | sync certificates |
+| `sync.items.cloud_accounts` | Boolean | `true` | `isSyncCloudAccountsEnabled` | sync cloud accounts |
+| `sync.items.connections` | Boolean | `true` | `isSyncConnectionsEnabled` | sync connections |
+| `sync.items.containers` | Boolean | `true` | `isSyncContainersEnabled` | sync containers |
+| `sync.items.dashboard` | Boolean | `false` | `isSyncDashboardEnabled` | sync dashboard |
+| `sync.items.domains` | Boolean | `true` | `isSyncDomainsEnabled` | sync domains |
+| `sync.items.groups` | Boolean | `true` | `isSyncGroupsEnabled` | sync groups |
+| `sync.items.host_keys` | Boolean | `true` | `isSyncHostKeysEnabled` | sync host keys |
+| `sync.items.hypervisor_accounts` | Boolean | `true` | `isSyncHypervisorAccountsEnabled` | sync hypervisor accounts |
+| `sync.items.hypervisors` | Boolean | `true` | `isSyncHypervisorsEnabled` | sync hypervisors |
+| `sync.items.identities` | Boolean | `true` | `isSyncIdentitiesEnabled` | sync identities |
+| `sync.items.keys` | Boolean | `true` | `isSyncKeysEnabled` | sync keys |
+| `sync.items.macros` | Boolean | `true` | `isSyncMacrosEnabled` | sync macros |
+| `sync.items.monitor_slots` | Boolean | `true` | `isSyncMonitorSlotsEnabled` | sync monitor slots |
+| `sync.items.network_routes` | Boolean | `true` | `isSyncNetworkRoutesEnabled` | sync network routes |
+| `sync.items.pane_groups` | Boolean | `true` | `isSyncPaneGroupsEnabled` | sync pane groups |
+| `sync.items.port_forwards` | Boolean | `true` | `isSyncPortForwardsEnabled` | sync port forwards |
+| `sync.items.settings` | Boolean | `true` | `isSyncSettingsEnabled` | sync settings |
+| `sync.items.snippets` | Boolean | `true` | `isSyncSnippetsEnabled` | sync snippets |
+| `sync.items.telnet_hosts` | Boolean | `true` | `isSyncTelnetHostsEnabled` | sync telnet hosts |
+| `sync.items.themes` | Boolean | `true` | `isSyncThemesEnabled` | sync themes |
+| `sync.items.vnc_hosts` | Boolean | `true` | `isSyncVncHostsEnabled` | sync vnc hosts |
+| `sync.items.vnc_identities` | Boolean | `true` | `isSyncVncIdentitiesEnabled` | sync vnc identities |
+| `sync.items.vps_hosts` | Boolean | `true` | `isSyncVpsHostsEnabled` | sync vps hosts |
+| `sync.items.workspaces` | Boolean | `true` | `isSyncWorkspacesEnabled` | sync workspaces |
+| `sync.last_time` | Long | `0` | `getLastSyncTime` | time of the last sync |
+| `sync.log_max_age_days` | Int | `30` | `getSyncLogMaxAgeDays` | sync log max age days |
+| `sync.on_change` | Boolean | `true` | `isSyncOnChangeEnabled` | sync when data changes |
+| `sync.wifi_only` | Boolean | `false` | `isSyncWifiOnly` | sync on Wi-Fi only |
+| `tasker.allowed_connections` | StringSet | `[]` | `getTaskerAllowedConnections` | Allowed Connections |
+| `tasker.command_timeout` | Int | `30000` | `getTaskerCommandTimeoutMs` | tasker command timeout ms |
+| `tasker.enabled` | Boolean | `false` | `isTaskerEnabled` | tasker enabled |
+| `tasker.include_output` | Boolean | `false` | `isTaskerIncludeOutputEnabled` | tasker include output enabled |
+| `tasker.log_events` | Boolean | `true` | `isTaskerLogEventsEnabled` | tasker log events enabled |
+| `tasker.require_unlock` | Boolean | `false` | `isTaskerRequireUnlockEnabled` | tasker require unlock enabled |
+| `terminal.bell_vibrate` | Boolean | `true` | `isBellVibrate` | bell vibrate |
+| `terminal.bell_visual` | Boolean | `true` | `isBellVisual` | bell visual |
+| `terminal.bell` | Boolean | `true` | `isBellNotificationEnabled` | bell notification enabled |
+| `terminal.copy_on_select` | Boolean | `true` | `isCopyOnSelect` | copy on select |
+| `terminal.cursor_blink` | Boolean | `true` | `isCursorBlinkEnabled` | cursor blink enabled |
+| `terminal.cursor_style` | String | `bar` | `getCursorStyle` | cursor style |
+| `terminal.detect_urls` | Boolean | `true` | `isDetectUrls` | Detect URLs |
+| `terminal.font_size` | Int | `14` | `getFontSizeSp` | Font Size |
+| `terminal.font` | String | `hack_nerd` | `getFontFamily` | font family |
+| `terminal.line_spacing` | Int | `120` | `getLineSpacingPercent` | Line Spacing |
+| `terminal.performance_overlay` | Boolean | `false` | `isShowPerformanceOverlay` | Show Performance Overlay |
+| `terminal.reverse_scroll` | Boolean | `false` | `isReverseScrollDirection` | reverse scroll direction |
+| `terminal.scrollback` | Int | `-1` | `getScrollbackLines` | scrollback lines |
+| `terminal.theme` | String | `dracula` | `getTheme` | theme |
+| `terminal.volume_keys` | String | `font_size` | `getVolumeKeysAction` | Volume Key Action |
+| `terminal.wheel_lines_per_notch` | Int | `3` | `getWheelLinesPerNotch` | wheel lines per notch |
+| `terminal.word_wrap` | Boolean | `true` | `isWordWrap` | word wrap |
+| `ui.bottom_nav` | Boolean | `false` | `isShowBottomNav` | Show bottom nav bar |
+| `ui.confirm_exit` | Boolean | `false` | `isConfirmExit` | Confirm on exit |
+| `ui.confirm_tab_close` | Boolean | `true` | `isConfirmTabClose` | confirm tab close |
+| `ui.dynamic_colors` | Boolean | `true` | `isDynamicColors` | dynamic colors |
+| `ui.fullscreen_mode` | Boolean | `false` | `isFullscreenMode` | fullscreen mode |
+| `ui.keep_screen_on` | Boolean | `false` | `isKeepScreenOn` | keep screen on |
+| `ui.language` | String | `en` | `getLanguage` | language |
+| `ui.last_auth_sub_tab_index` | Int | `0` | `getLastAuthSubTab` | last Auth sub-tab (runtime state) |
+| `ui.last_backgrounded_at` | Long | `0` | `getLastBackgroundedAt` | time the app last went to the background (runtime state) |
+| `ui.last_hosts_sub_tab_key` | String | `null` | `getLastHostsSubTab` | last Hosts sub-tab (runtime state) |
+| `ui.last_infra_sub_tab_index` | Int | `0` | `getLastInfraSubTab` | last Infra sub-tab (runtime state) |
+| `ui.last_main_tab_index` | Int | `0` | - | last main tab shown |
+| `ui.last_performance_connection` | String | `null` | `getLastPerformanceConnectionId` | last Performance connection (runtime state) |
+| `ui.max_tabs` | Int | `20` | `getMaxTabs` | max tabs |
+| `ui.startup` | String | `connections` | `getStartupBehavior` | startup behavior |
+| `ui.swipe_edge_dp` | String | `96` | `getTabSwipeEdgeDp` | Tab Swipe Edge Zone |
+| `ui.swipe_tabs` | Boolean | `true` | `isSwipeBetweenTabs` | Swipe Between Tabs |
+| `ui.theme` | String | `dark` | `getAppTheme` | app theme |
 
 ### Release
 

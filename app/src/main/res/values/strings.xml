@@ -4400,4 +4400,11 @@
     <string name="power_action_label_reset">Reset</string>
     <string name="power_action_label_soft_stop">Soft stop</string>
     <string name="power_action_label_soft_reset">Soft reset</string>
+    <string name="cluster_result_fullscreen_desc">Open output full screen</string>
+    <string name="filters_title">Filters</string>
+    <string name="filters_title_count_fmt">Filters (%1$d)</string>
+    <string name="filters_show_label">Show</string>
+    <string name="filters_sort_label">Sort by</string>
+    <string name="filters_reset">Reset</string>
+    <string name="filters_done">Done</string>
 </resources>

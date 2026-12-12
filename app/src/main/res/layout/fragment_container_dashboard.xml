@@ -21,6 +21,12 @@
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="@dimen/space_xl"
             android:visibility="gone" />
+        <!-- Equal-weight summary tiles: one column on a phone, more from the medium width -->
+        <io.github.tabssh.ui.views.ColumnsLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:columnsRes="@integer/panel_columns">
+
 
         <!-- Host identity: the host's own name and the engine it runs -->
         <com.google.android.material.card.MaterialCardView
@@ -209,6 +215,8 @@
             </LinearLayout>
 
         </com.google.android.material.card.MaterialCardView>
+        </io.github.tabssh.ui.views.ColumnsLayout>
+
 
         <!-- Partial-failure notice: counts that could not be read -->
         <TextView
