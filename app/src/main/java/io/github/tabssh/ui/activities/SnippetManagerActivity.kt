@@ -97,41 +97,40 @@ class SnippetManagerActivity : TabSSHActivity() {
     }
 
     private fun setupCategoryChips() {
-        // Add "All" chip
-        val allChip = Chip(this).apply {
-            text = getString(R.string.snippet_mgr_category_all)
-            isCheckable = true
-            isChecked = currentCategory == null
-            setOnClickListener {
-                currentCategory = null
-                filterByCategory(null)
-            }
+        categoryChipGroup.isSingleSelection = true
+        categoryChipGroup.isSelectionRequired = true
+        categoryChipGroup.setOnCheckedStateChangeListener { group, checkedIds ->
+            if (rebuildingChips) return@setOnCheckedStateChangeListener
+            val chip = checkedIds.firstOrNull()?.let { group.findViewById<Chip>(it) }
+            // The "All" chip carries no tag; a category chip carries its category name
+            currentCategory = chip?.tag as? String
+            filterByCategory(currentCategory)
         }
-        categoryChipGroup.addView(allChip)
+        updateCategoryChips(emptyList())
     }
 
-    private fun updateCategoryChips(categories: List<String>) {
-        // Keep "All" chip and add category chips
-        val allChip = categoryChipGroup.getChildAt(0) as? Chip
-        
-        // Remove old category chips (keep "All")
-        while (categoryChipGroup.childCount > 1) {
-            categoryChipGroup.removeViewAt(1)
-        }
+    private var rebuildingChips = false
 
-        // Add category chips
-        categories.sorted().forEach { category ->
-            val chip = Chip(this).apply {
-                text = category
-                isCheckable = true
-                isChecked = category == currentCategory
-                setOnClickListener {
-                    allChip?.isChecked = false
-                    currentCategory = category
-                    filterByCategory(category)
-                }
+    private fun updateCategoryChips(categories: List<String>) {
+        val names = categories.filter { it.isNotBlank() }.distinct().sorted()
+        // A category that no longer exists falls back to "All"
+        if (currentCategory != null && currentCategory !in names) currentCategory = null
+        rebuildingChips = true
+        try {
+            categoryChipGroup.removeAllViews()
+            val inflater = android.view.LayoutInflater.from(this)
+            fun addChip(label: String, category: String?) {
+                val chip = inflater.inflate(R.layout.chip_filter, categoryChipGroup, false) as Chip
+                chip.id = android.view.View.generateViewId()
+                chip.text = label
+                chip.tag = category
+                categoryChipGroup.addView(chip)
+                chip.isChecked = category == currentCategory
             }
-            categoryChipGroup.addView(chip)
+            addChip(getString(R.string.snippet_mgr_category_all), null)
+            names.forEach { addChip(it, it) }
+        } finally {
+            rebuildingChips = false
         }
     }
 
@@ -157,11 +156,10 @@ class SnippetManagerActivity : TabSSHActivity() {
                     allSnippets.addAll(snippetList)
                     
                     runOnUiThread {
-                        filterByCategory(currentCategory)
-                        
-                        // Update category chips
+                        // Chips first: a category that no longer exists resets to "All" before the list is filtered
                         val categories = snippetList.map { it.category }.distinct()
                         updateCategoryChips(categories)
+                        filterByCategory(currentCategory)
                     }
                     
                     Logger.d("SnippetManagerActivity", "Loaded ${snippetList.size} snippets")
