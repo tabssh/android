@@ -361,7 +361,7 @@ jobs:
 
         Found a bug? Report it: ${{ github.server_url }}/${{ github.repository }}/issues
         EOF
-        SECTION="$(awk 'index($0,"## [Unreleased]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md)"
+        SECTION="$(awk 'index($0,"## [Unreleased]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md | awk -v max=100000 '{n+=length($0)+1} n>max{print "... trimmed to fit the release body limit; the full list is in CHANGELOG.md"; exit} {print}')"
         {
           echo ""
           echo "## Changelog"
