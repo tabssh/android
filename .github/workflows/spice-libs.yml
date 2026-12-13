@@ -22,8 +22,9 @@ on:
         required: false
         default: '0.42.1'
 
+# Read-only baseline; only the release job below is granted write access.
 permissions:
-  contents: write   # need write to create the release
+  contents: read
 
 jobs:
   build:
@@ -41,13 +42,13 @@ jobs:
 
       - name: Build cross-compile image
         run: |
-          docker build -t tabssh/spice-build:latest deps/prereqs/spice/
+          docker build -t local/spice-build:latest deps/prereqs/spice/
 
       - name: Cross-compile SPICE stack for ${{ matrix.abi }}
         run: |
           docker run --rm \
             -v "${{ github.workspace }}/deps/prereqs/spice:/work" \
-            tabssh/spice-build:latest \
+            local/spice-build:latest \
             /work/build-android.sh ${{ matrix.abi }}
 
       - name: Verify library
@@ -70,6 +71,9 @@ jobs:
     name: Publish GitHub release
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      # create the release and upload its assets
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

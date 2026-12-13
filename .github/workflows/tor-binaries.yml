@@ -26,8 +26,9 @@ on:
         required: false
         default: 'false'
 
+# Read-only baseline; only the release job below is granted write access.
 permissions:
-  contents: write   # need write to create the release
+  contents: read
 
 jobs:
   check-version:
@@ -110,13 +111,13 @@ jobs:
 
       - name: Build cross-compile image
         run: |
-          docker build -t tabssh/tor-build:latest deps/prereqs/tor/
+          docker build -t local/tor-build:latest deps/prereqs/tor/
 
       - name: Cross-compile tor for ${{ matrix.abi }}
         run: |
           docker run --rm \
             -v "${{ github.workspace }}/deps/prereqs/tor:/work" \
-            tabssh/tor-build:latest \
+            local/tor-build:latest \
             /work/build-android.sh ${{ matrix.abi }}
 
       - name: Verify binary
@@ -141,6 +142,9 @@ jobs:
     needs: [check-version, build]
     if: needs.check-version.outputs.should_build == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      # create the release and upload its assets
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

@@ -19,7 +19,7 @@ default:
 
 variables:
   GIT_DEPTH: 0
-  PROJECT_TMP_DIR: /tmp/tabssh/tabssh
+  PROJECT_TMP_DIR: /tmp/$CI_PROJECT_PATH
 
 # Gradle's own hashFiles-equivalent (GitHub-syntax providers) supports an
 # arbitrary glob; GitLab's cache:key:files hashes up to two named files —
@@ -78,6 +78,31 @@ variables:
         exit 1
       fi
 
+# Bounded retry (3 attempts) of a Gradle invocation, for transient plugin and
+# dependency resolution failures only; any other failure fails on the first
+# attempt. Defines the shell function `gw`, used in place of ./gradlew.
+.gradle_retry:
+  script:
+    - |
+      gw() {
+        local attempt rc log
+        log="$(mktemp)"
+        for attempt in 1 2 3; do
+          { ./gradlew "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}; } || true
+          if [ "$rc" -eq 0 ]; then
+            rm -f "$log"
+            return 0
+          fi
+          if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
+            echo "WARNING: Gradle attempt $attempt failed on a transient resolution error; retrying in 20s" >&2
+            sleep 20
+            continue
+          fi
+          rm -f "$log"
+          return "$rc"
+        done
+      }
+
 # No provenance-attestation fragment — actions/attest-build-provenance is
 # GitHub-only (AI.md PART 13 release-channel skeleton).
 .stage_release_assets:
@@ -102,10 +127,52 @@ variables:
       ls -lh
       cd ..
 
+# Release notes: title with the project name and heading, optional intro, the
+# Downloads list, a pointer to the checksum manifests, then the changelog
+# section. Inputs (shell variables): NOTES_HEADING, NOTES_INTRO (may be empty),
+# CL_VERSION (stable channel only: changelog section to prefer; empty means
+# [Unreleased]). The guard fails the job when the generated text still holds
+# an unexpanded variable or placeholder, or a listed APK is not staged.
+.release_notes:
+  script:
+    - |
+      {
+        printf '# %s %s\n\n' "$PROJECT_NAME" "$NOTES_HEADING"
+        if [ -n "${NOTES_INTRO:-}" ]; then
+          printf '%s\n\n' "$NOTES_INTRO"
+        fi
+        printf '## Downloads\n\n'
+        printf -- '- **%s-android-universal.apk** - Recommended (works on all devices)\n' "$PROJECT_NAME"
+        printf -- '- **%s-android-arm64.apk** - Modern ARM 64-bit devices\n' "$PROJECT_NAME"
+        printf -- '- **%s-android-arm.apk** - Older ARM 32-bit devices\n' "$PROJECT_NAME"
+        printf -- '- **%s-android-amd64.apk** - x86_64 (emulators, Chromebooks)\n' "$PROJECT_NAME"
+        printf -- '- **%s-android-x86.apk** - x86 32-bit (older emulators)\n\n' "$PROJECT_NAME"
+        printf 'Checksums: see `sha256.txt` / `sha512.txt` release assets.\n\n'
+      } > dist-release-notes.md
+      if grep -nE '\$\{|\{\{|\{(project_name|project_org|version)\}' dist-release-notes.md; then
+        echo "ERROR: dist-release-notes.md still contains an unexpanded variable or placeholder. Build it with printf so shell variables expand." >&2
+        exit 1
+      fi
+      for apk in universal arm64 arm amd64 x86; do
+        if [ ! -f "dist/${PROJECT_NAME}-android-${apk}.apk" ]; then
+          echo "ERROR: release notes list ${PROJECT_NAME}-android-${apk}.apk but it is not among the staged assets in dist/. Check the APK splits the build produced." >&2
+          exit 1
+        fi
+      done
+      SECTION=""
+      if [ -n "${CL_VERSION:-}" ]; then
+        SECTION="$(awk -v v="$CL_VERSION" 'index($0,"## [" v "]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md)"
+      fi
+      if [ -z "$SECTION" ]; then
+        SECTION="$(awk 'index($0,"## [Unreleased]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md)"
+      fi
+      printf '## Changelog\n\n%s\n' "$SECTION" >> dist-release-notes.md
+
 # ── build + test + security stages (ci.yml equivalent) ─────────────────
 
 validate:
   stage: build
+  interruptible: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_PIPELINE_SOURCE == "web"'
   cache:
@@ -114,33 +181,88 @@ validate:
     <<: *gradle_env
   before_script:
     - chmod +x gradlew
+    - !reference [.gradle_retry, script]
   script:
     - export BUILD_EPOCH="$(date -u +%s)"
-    - ./gradlew kspDebugKotlin compileDebugKotlin lintDebug testDebugUnitTest --no-daemon
-    - |
-      test -f "app/build.gradle" && echo "App build.gradle exists"
-      test -f "app/src/main/AndroidManifest.xml" && echo "AndroidManifest.xml exists"
-      test -f "app/src/main/java/io/github/tabssh/TabSSHApplication.kt" && echo "Application class exists"
+    - gw kspDebugKotlin compileDebugKotlin lintDebug testDebugUnitTest --no-daemon
     - |
       for f in README.md CHANGELOG.md AI.md IDEA.md LICENSE.md; do
         if [ ! -f "$f" ]; then
-          echo "ERROR: $f missing" >&2
+          echo "ERROR: required root file $f is missing. Add it to the repository root." >&2
           exit 1
         fi
       done
       if git ls-files | grep -E '(\.jks|\.keystore)$|(^|/)\.env' | grep -v -- '\.env\.example$' | grep -q .; then
-        echo "ERROR: a keystore or .env file is tracked by git" >&2
+        echo "ERROR: a keystore or .env file is tracked by git. Remove it from the index and add it to .gitignore." >&2
         exit 1
       fi
       APP_ID="$(sed -n 's/^app_id:[[:space:]]*//p' IDEA.md | head -1)"
       GRADLE_ID="$(sed -n 's/^[[:space:]]*applicationId[[:space:]]*["'"'"']\([^"'"'"']*\)["'"'"'].*/\1/p' app/build.gradle | head -1)"
       if [ -z "$APP_ID" ] || [ "$APP_ID" != "$GRADLE_ID" ]; then
-        echo "ERROR: applicationId '$GRADLE_ID' does not match IDEA.md app_id '$APP_ID'" >&2
+        echo "ERROR: applicationId '$GRADLE_ID' in app/build.gradle does not match app_id '$APP_ID' in IDEA.md. Fix whichever is wrong; a shipped applicationId never changes." >&2
+        exit 1
+      fi
+      PKG_DIR="app/src/main/java/$(printf '%s' "$APP_ID" | tr . /)"
+      test -f "app/build.gradle" && echo "App build.gradle exists"
+      test -f "app/src/main/AndroidManifest.xml" && echo "AndroidManifest.xml exists"
+      test -f "${PKG_DIR}/ssh/connection/SSHSessionManager.kt" && echo "SSH manager exists"
+      test -f "${PKG_DIR}/terminal/emulator/TerminalEmulator.kt" && echo "Terminal emulator exists"
+      test -f "${PKG_DIR}/ui/activities/MainActivity.kt" && echo "Main activity exists"
+    - |
+      if [ -f "metadata/${APP_ID}.yml" ]; then
+        if grep -q "Categories:" "metadata/${APP_ID}.yml" && \
+           grep -q "License: MIT" "metadata/${APP_ID}.yml" && \
+           grep -q "Summary:" "metadata/${APP_ID}.yml"; then
+          echo "F-Droid metadata is valid"
+        else
+          echo "ERROR: F-Droid metadata metadata/${APP_ID}.yml is incomplete (needs Categories, License: MIT, Summary)." >&2
+          exit 1
+        fi
+      else
+        echo "ERROR: F-Droid metadata metadata/${APP_ID}.yml is missing." >&2
+        exit 1
+      fi
+    - |
+      # Exclusions: '"xxxxx"' = the credential-masking convention used by
+      # redacting toString() overrides, not a secret; '\["password"\]' = map-key
+      # lookups of parsed user input, not literals.
+      if grep -raE 'password.*=.*"[^"]{6,}"' app/src/main/java/ | grep -v "// " | grep -v "test-password" | grep -v "getString" | grep -v "optString" | grep -v "text.toString()" | grep -v "fun set.*Password" | grep -v "= setString" | grep -v '\.summary = "' | grep -v 'Password set' | grep -v 'passwordIcon' | grep -v 'hasPassword' | grep -v '\.hint = "' | grep -v "Logger.kt" | grep -v "Regex(" | grep -v "JsonObject\|JsonArray\|jsonObject\|jsonArray\|Map<String" | grep -v "encryptedLabel" | grep -v '\.error = "' | grep -v '"xxxxx"' | grep -v '\["password"\]'; then
+        echo "ERROR: hardcoded passwords found. Move them to the encrypted credential store." >&2
+        exit 1
+      fi
+      echo "No hardcoded passwords found"
+    - |
+      REQUIRED_FILES="
+      ${PKG_DIR}/TabSSHApplication.kt
+      ${PKG_DIR}/storage/database/TabSSHDatabase.kt
+      ${PKG_DIR}/ssh/connection/SSHSessionManager.kt
+      ${PKG_DIR}/terminal/emulator/TerminalEmulator.kt
+      ${PKG_DIR}/ui/tabs/TabManager.kt
+      ${PKG_DIR}/crypto/storage/SecurePasswordManager.kt
+      ${PKG_DIR}/themes/definitions/ThemeManager.kt
+      ${PKG_DIR}/sftp/SFTPManager.kt
+      "
+      MISSING_COUNT=0
+      for file in $REQUIRED_FILES; do
+        if [ ! -f "$file" ]; then
+          echo "Missing: $file" >&2
+          MISSING_COUNT=$((MISSING_COUNT + 1))
+        fi
+      done
+      if [ "$MISSING_COUNT" -ne 0 ]; then
+        echo "ERROR: $MISSING_COUNT critical files missing." >&2
+        exit 1
+      fi
+      if grep -q "Features" README.md && grep -q "Installation" README.md; then
+        echo "README.md is comprehensive"
+      else
+        echo "ERROR: README.md is incomplete (needs Features and Installation sections)." >&2
         exit 1
       fi
 
 secret-scan:
   stage: security
+  interruptible: true
   # Digest-pinned, not :latest — same rule as the default image above.
   image: trufflesecurity/trufflehog@sha256:1cec88f18ca39e26e04e61fe9d886c9c4e5f2fc0ba4f2ed185cac0722bd8a076
   variables:
@@ -157,6 +279,7 @@ secret-scan:
 
 workflow-policy:
   stage: security
+  interruptible: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"'
   script:
@@ -188,19 +311,21 @@ dependency-check:
     <<: *gradle_env
   before_script:
     - chmod +x gradlew
+    - !reference [.gradle_retry, script]
   script:
     # CVSS >= 7.0 fails the build; suppressions come from the shared file
     - |
       if [ -z "${NVD_API_KEY:-}" ]; then
         echo "DependencyCheck skipped: NVD_API_KEY is not set"
       else
-        ./gradlew dependencyCheckAggregate --no-daemon
+        gw dependencyCheckAggregate --no-daemon
       fi
 
 # ── devel stage (devel.yml equivalent) ─────────────────────
 
 devel:
   stage: release
+  interruptible: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
@@ -212,6 +337,7 @@ devel:
     BUILD_FLAVOR: devel
   before_script:
     - chmod +x gradlew
+    - !reference [.gradle_retry, script]
     - !reference [.decode_keystore, script]
   script:
     - COMMIT_HASH=$(git rev-parse --short=7 HEAD)
@@ -220,17 +346,21 @@ devel:
     - export VERSION VERSION_IDENTITY="$COMMIT_HASH" BUILD_EPOCH SOURCE_DATE_EPOCH="$BUILD_EPOCH"
     - !reference [.fetch_native_libs, script]
     - !reference [.verify_native_libs, script]
-    - ./gradlew assembleDevel --no-daemon
-    - ./gradlew :app:cyclonedxBom --no-daemon
+    - gw assembleDevel --no-daemon
+    - gw :app:cyclonedxBom --no-daemon
     - !reference [.stage_release_assets, script]
+    - NOTES_HEADING="Devel Build ${COMMIT_HASH}"
+    - NOTES_INTRO="This is a devel/testing build, not for production use. It replaces the previous devel build."
+    - CL_VERSION=""
+    - !reference [.release_notes, script]
     - |
       # Rolling release: delete + recreate as the final step, after the build and staging
       # succeeded (AI.md PART 13). The image ships only gh, curl and jq, so REST does the work.
       export PROVIDER=gitlab API_URL="$CI_API_V4_URL" REPO="$CI_PROJECT_ID" TOKEN="${GITLAB_TOKEN:-$CI_JOB_TOKEN}" PACKAGE="$CI_PROJECT_NAME"
-      printf "Devel build %s: rolling prerelease, not for production use.\n" "$COMMIT_HASH" > dist-release-notes.md
       bash scripts/provider-release.sh delete devel || true
       bash scripts/provider-release.sh create devel "Devel Build ${COMMIT_HASH}" dist-release-notes.md true "$CI_COMMIT_SHA" dist/*
   artifacts:
+    expire_in: 7 days
     paths:
       - dist/
 
@@ -238,6 +368,7 @@ devel:
 
 beta:
   stage: release
+  interruptible: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "beta"'
     - if: '$CI_PIPELINE_SOURCE == "web"'
@@ -248,6 +379,7 @@ beta:
     BUILD_FLAVOR: release
   before_script:
     - chmod +x gradlew
+    - !reference [.gradle_retry, script]
     - !reference [.decode_keystore, script]
   script:
     - BUILD_EPOCH=$(date -u +%s)
@@ -256,14 +388,18 @@ beta:
     - export VERSION VERSION_IDENTITY="$TAG_NAME" BUILD_EPOCH SOURCE_DATE_EPOCH="$BUILD_EPOCH"
     - !reference [.fetch_native_libs, script]
     - !reference [.verify_native_libs, script]
-    - ./gradlew assembleRelease --no-daemon
-    - ./gradlew :app:cyclonedxBom --no-daemon
+    - gw assembleRelease --no-daemon
+    - gw :app:cyclonedxBom --no-daemon
     - !reference [.stage_release_assets, script]
-    - cat CHANGELOG.md > dist-release-notes.md
+    - NOTES_HEADING="${TAG_NAME} - Beta Release"
+    - NOTES_INTRO="Beta build for testing, expect rough edges. Use stable releases for production."
+    - CL_VERSION=""
+    - !reference [.release_notes, script]
     - |
       export PROVIDER=gitlab API_URL="$CI_API_V4_URL" REPO="$CI_PROJECT_ID" TOKEN="${GITLAB_TOKEN:-$CI_JOB_TOKEN}" PACKAGE="$CI_PROJECT_NAME"
       bash scripts/provider-release.sh create "$TAG_NAME" "$TAG_NAME" dist-release-notes.md true "$CI_COMMIT_SHA" dist/*
   artifacts:
+    expire_in: 7 days
     paths:
       - dist/
 
@@ -282,6 +418,7 @@ release:
     BUILD_FLAVOR: release
   before_script:
     - chmod +x gradlew
+    - !reference [.gradle_retry, script]
     - !reference [.decode_keystore, script]
   script:
     - |
@@ -293,7 +430,7 @@ release:
         echo "ERROR: the tag name contains whitespace or control characters. Delete the tag and push a clean vX.Y.Z tag." >&2
         exit 1
       fi
-    - ./gradlew test --no-daemon
+    - gw test --no-daemon
     # Aggregate, not Analyze: the plugin is applied to the root project,
     # which declares no dependencies of its own — dependencyCheckAnalyze
     # would scan an empty configuration set. Aggregate walks :app too.
@@ -303,25 +440,29 @@ release:
       if [ -z "${NVD_API_KEY:-}" ]; then
         echo "DependencyCheck skipped: NVD_API_KEY is not set"
       else
-        ./gradlew dependencyCheckAggregate --no-daemon
+        gw dependencyCheckAggregate --no-daemon
       fi
-    - ./gradlew jacocoTestReport jacocoTestCoverageVerification --no-daemon
+    - gw jacocoTestReport jacocoTestCoverageVerification --no-daemon
     - TAG_NAME="$CI_COMMIT_TAG"
     - VERSION="${TAG_NAME#v}"
     - BUILD_EPOCH=$(date -u +%s)
     - export VERSION VERSION_IDENTITY="$VERSION" BUILD_EPOCH SOURCE_DATE_EPOCH="$BUILD_EPOCH" RELEASE_BUILD=true
     - !reference [.fetch_native_libs, script]
     - !reference [.verify_native_libs, script]
-    - ./gradlew assembleRelease --no-daemon
-    - ./gradlew assembleFdroidRelease --no-daemon
-    - ./gradlew :app:cyclonedxBom --no-daemon
+    - gw assembleRelease --no-daemon
+    - gw assembleFdroidRelease --no-daemon
+    - gw :app:cyclonedxBom --no-daemon
     - !reference [.stage_release_assets, script]
-    - cat CHANGELOG.md > dist-release-notes.md
+    - NOTES_HEADING="$VERSION"
+    - NOTES_INTRO=""
+    - CL_VERSION="$VERSION"
+    - !reference [.release_notes, script]
     - |
       export PROVIDER=gitlab API_URL="$CI_API_V4_URL" REPO="$CI_PROJECT_ID" TOKEN="${GITLAB_TOKEN:-$CI_JOB_TOKEN}" PACKAGE="$CI_PROJECT_NAME"
       bash scripts/provider-release.sh delete "$TAG_NAME" || true
       bash scripts/provider-release.sh create "$TAG_NAME" "v$VERSION" dist-release-notes.md false "$CI_COMMIT_SHA" dist/*
     - ./scripts/notify-release.sh "$TAG_NAME"
   artifacts:
+    expire_in: 7 days
     paths:
       - dist/

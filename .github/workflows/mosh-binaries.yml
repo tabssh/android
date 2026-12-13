@@ -26,8 +26,9 @@ on:
         required: false
         default: 'false'
 
+# Read-only baseline; only the release job below is granted write access.
 permissions:
-  contents: write   # need write to create the release
+  contents: read
 
 jobs:
   check-version:
@@ -100,20 +101,20 @@ jobs:
       matrix:
         abi: [arm64-v8a, armeabi-v7a, x86_64, x86]
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build cross-compile image
         run: |
-          docker build -t tabssh/mosh-build:latest deps/prereqs/mosh/
+          docker build -t local/mosh-build:latest deps/prereqs/mosh/
 
       - name: Cross-compile mosh-client for ${{ matrix.abi }}
         run: |
           docker run --rm \
             -v "${{ github.workspace }}/deps/prereqs/mosh:/work" \
-            tabssh/mosh-build:latest \
+            local/mosh-build:latest \
             /work/build-android.sh ${{ matrix.abi }}
 
       - name: Verify binary
@@ -138,6 +139,9 @@ jobs:
     needs: [check-version, build]
     if: needs.check-version.outputs.should_build == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      # create the release and upload its assets
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

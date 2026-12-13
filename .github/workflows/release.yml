@@ -37,7 +37,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_TMP_DIR: /tmp/tabssh/tabssh
+  PROJECT_TMP_DIR: /tmp/${{ github.repository }}
 
 jobs:
   # Pull-only, fail-fast gate: the release runs inside this image, so if it is
@@ -105,6 +105,31 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    - name: Install Gradle retry helper
+      run: |
+        # Bounded retry (3 attempts) for transient plugin/dependency resolution
+        # failures only; any other failure fails on the first attempt.
+        mkdir -p "$RUNNER_TEMP/bin"
+        cat > "$RUNNER_TEMP/bin/gw" << 'EOF'
+        #!/usr/bin/env bash
+        set -uo pipefail
+        log="$(mktemp)"
+        trap 'rm -f "$log"' EXIT
+        for attempt in 1 2 3; do
+          ./gradlew "$@" 2>&1 | tee "$log"
+          rc=${PIPESTATUS[0]}
+          [ "$rc" -eq 0 ] && exit 0
+          if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
+            echo "::warning::Gradle attempt $attempt failed on a transient resolution error; retrying in 20s" >&2
+            sleep 20
+            continue
+          fi
+          exit "$rc"
+        done
+        EOF
+        chmod +x "$RUNNER_TEMP/bin/gw"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
     - name: Gradle cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -136,7 +161,7 @@ jobs:
         echo "✅ Keystore decoded and ready"
 
     - name: Run all tests
-      run: ./gradlew test --no-daemon
+      run: gw test --no-daemon
 
     - name: Run security scan
       env:
@@ -149,11 +174,11 @@ jobs:
         if [ -z "$NVD_API_KEY" ]; then
           echo "DependencyCheck skipped: NVD_API_KEY is not set"
         else
-          ./gradlew dependencyCheckAggregate --no-daemon
+          gw dependencyCheckAggregate --no-daemon
         fi
 
     - name: Verify test coverage
-      run: ./gradlew jacocoTestReport jacocoTestCoverageVerification --no-daemon
+      run: gw jacocoTestReport jacocoTestCoverageVerification --no-daemon
 
     - name: Capture build identity
       id: version
@@ -228,7 +253,7 @@ jobs:
         fi
 
     - name: Build release APK
-      run: ./gradlew assembleRelease --no-daemon
+      run: gw assembleRelease --no-daemon
       env:
         RELEASE_BUILD: true
         SOURCE_DATE_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
@@ -249,7 +274,7 @@ jobs:
         # servers, signing with F-Droid keys), so we never upload the APK
         # ourselves — uploading our-key-signed F-Droid builds to GitHub
         # would just be a confusing duplicate that nobody can use.
-        ./gradlew assembleFdroidRelease --no-daemon
+        gw assembleFdroidRelease --no-daemon
         echo "✅ F-Droid build succeeded — proguard-fdroid.pro is healthy"
         ls -lh ${PROJECT_TMP_DIR}/android/build/app/outputs/apk/fdroidRelease/*.apk
       env:
@@ -264,7 +289,7 @@ jobs:
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
     - name: Generate SBOM
-      run: ./gradlew :app:cyclonedxBom --no-daemon
+      run: gw :app:cyclonedxBom --no-daemon
       env:
         BUILD_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
         VERSION: ${{ steps.version.outputs.VERSION }}
@@ -326,7 +351,33 @@ jobs:
           echo "Checksums: see \`sha256.txt\` / \`sha512.txt\` release assets."
           echo ""
         } > RELEASE_NOTES.md
-        cat CHANGELOG.md >> RELEASE_NOTES.md
+
+    - name: Check generated text
+      run: |
+        if grep -nE '\$\{|\{\{|\{(project_name|project_org|version)\}' RELEASE_NOTES.md; then
+          echo "::error::RELEASE_NOTES.md still contains an unexpanded variable or placeholder. Build it with an unquoted heredoc or printf so shell variables expand." >&2
+          exit 1
+        fi
+        for apk in universal arm64 arm amd64 x86; do
+          if [ ! -f "dist/${PROJECT_NAME}-android-${apk}.apk" ]; then
+            echo "::error::Release notes list ${PROJECT_NAME}-android-${apk}.apk but it is not among the staged assets in dist/. Check the APK splits the build produced." >&2
+            exit 1
+          fi
+        done
+
+    - name: Append changelog section
+      env:
+        VERSION: ${{ steps.version.outputs.VERSION }}
+      run: |
+        SECTION="$(awk -v v="$VERSION" 'index($0,"## [" v "]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md)"
+        if [ -z "$SECTION" ]; then
+          SECTION="$(awk 'index($0,"## [Unreleased]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md)"
+        fi
+        {
+          echo "## Changelog"
+          echo ""
+          printf '%s\n' "$SECTION"
+        } >> RELEASE_NOTES.md
 
     - name: Delete existing release if exists
       continue-on-error: true

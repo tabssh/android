@@ -6,8 +6,16 @@ name: Validation Tests
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.claude/**'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.claude/**'
   workflow_dispatch: {}
 
 concurrency:
@@ -18,7 +26,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_TMP_DIR: /tmp/tabssh/tabssh
+  PROJECT_TMP_DIR: /tmp/${{ github.repository }}
 
 jobs:
   ensure-build-image:
@@ -53,10 +61,35 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
+
+    - name: Install Gradle retry helper
+      run: |
+        # Bounded retry (3 attempts) for transient plugin/dependency resolution
+        # failures only; any other failure fails on the first attempt.
+        mkdir -p "$RUNNER_TEMP/bin"
+        cat > "$RUNNER_TEMP/bin/gw" << 'EOF'
+        #!/usr/bin/env bash
+        set -uo pipefail
+        log="$(mktemp)"
+        trap 'rm -f "$log"' EXIT
+        for attempt in 1 2 3; do
+          ./gradlew "$@" 2>&1 | tee "$log"
+          rc=${PIPESTATUS[0]}
+          [ "$rc" -eq 0 ] && exit 0
+          if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
+            echo "::warning::Gradle attempt $attempt failed on a transient resolution error; retrying in 20s" >&2
+            sleep 20
+            continue
+          fi
+          exit "$rc"
+        done
+        EOF
+        chmod +x "$RUNNER_TEMP/bin/gw"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
     - name: Gradle cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -68,24 +101,34 @@ jobs:
         restore-keys: |
           gradle-${{ runner.os }}-
 
+    - name: Resolve application id and package directory
+      run: |
+        APP_ID="$(sed -n 's/^app_id:[[:space:]]*//p' IDEA.md | head -1)"
+        if [ -z "$APP_ID" ]; then
+          echo "::error::app_id is missing from IDEA.md. Add the app_id line (the applicationId)." >&2
+          exit 1
+        fi
+        echo "APP_ID=${APP_ID}" >> "$GITHUB_ENV"
+        echo "PKG_DIR=app/src/main/java/$(printf '%s' "$APP_ID" | tr . /)" >> "$GITHUB_ENV"
+
     - name: Compile, lint, unit tests (mirrors make check)
       run: |
         echo "Compiling, linting, and unit-testing project..."
         export BUILD_EPOCH="$(date -u +%s)"
-        ./gradlew kspDebugKotlin compileDebugKotlin lintDebug testDebugUnitTest --no-daemon
+        gw kspDebugKotlin compileDebugKotlin lintDebug testDebugUnitTest --no-daemon
         echo "Compile + lint + unit tests succeeded"
 
     - name: Validate project structure
       run: |
-        echo "Validating TabSSH project structure..."
+        echo "Validating project structure..."
 
         test -f "app/build.gradle" && echo "App build.gradle exists"
         test -f "app/src/main/AndroidManifest.xml" && echo "AndroidManifest.xml exists"
-        test -f "app/src/main/java/io/github/tabssh/TabSSHApplication.kt" && echo "Application class exists"
+        test -f "${PKG_DIR}/TabSSHApplication.kt" && echo "Application class exists"
 
-        test -f "app/src/main/java/io/github/tabssh/ssh/connection/SSHSessionManager.kt" && echo "SSH manager exists"
-        test -f "app/src/main/java/io/github/tabssh/terminal/emulator/TerminalEmulator.kt" && echo "Terminal emulator exists"
-        test -f "app/src/main/java/io/github/tabssh/ui/activities/MainActivity.kt" && echo "Main activity exists"
+        test -f "${PKG_DIR}/ssh/connection/SSHSessionManager.kt" && echo "SSH manager exists"
+        test -f "${PKG_DIR}/terminal/emulator/TerminalEmulator.kt" && echo "Terminal emulator exists"
+        test -f "${PKG_DIR}/ui/activities/MainActivity.kt" && echo "Main activity exists"
 
 
         # Required root files
@@ -116,12 +159,12 @@ jobs:
       run: |
         echo "Validating F-Droid metadata..."
 
-        if [ -f "metadata/io.github.tabssh.yml" ]; then
+        if [ -f "metadata/${APP_ID}.yml" ]; then
           echo "F-Droid metadata exists"
 
-          if grep -q "Categories:" metadata/io.github.tabssh.yml && \
-             grep -q "License: MIT" metadata/io.github.tabssh.yml && \
-             grep -q "Summary:" metadata/io.github.tabssh.yml; then
+          if grep -q "Categories:" metadata/${APP_ID}.yml && \
+             grep -q "License: MIT" metadata/${APP_ID}.yml && \
+             grep -q "Summary:" metadata/${APP_ID}.yml; then
             echo "F-Droid metadata is valid"
           else
             echo "F-Droid metadata incomplete"
@@ -150,7 +193,7 @@ jobs:
           echo "No hardcoded passwords found"
         fi
 
-        if grep -q "StrictHostKeyChecking.*yes" app/src/main/java/io/github/tabssh/ssh/connection/SSHConnection.kt; then
+        if grep -q "StrictHostKeyChecking.*yes" ${PKG_DIR}/ssh/connection/SSHConnection.kt; then
           echo "Secure SSH defaults found"
         fi
 
@@ -170,14 +213,14 @@ jobs:
         echo "   Resource files: $RESOURCE_FILES"
 
         REQUIRED_FILES=(
-          "app/src/main/java/io/github/tabssh/TabSSHApplication.kt"
-          "app/src/main/java/io/github/tabssh/storage/database/TabSSHDatabase.kt"
-          "app/src/main/java/io/github/tabssh/ssh/connection/SSHSessionManager.kt"
-          "app/src/main/java/io/github/tabssh/terminal/emulator/TerminalEmulator.kt"
-          "app/src/main/java/io/github/tabssh/ui/tabs/TabManager.kt"
-          "app/src/main/java/io/github/tabssh/crypto/storage/SecurePasswordManager.kt"
-          "app/src/main/java/io/github/tabssh/themes/definitions/ThemeManager.kt"
-          "app/src/main/java/io/github/tabssh/sftp/SFTPManager.kt"
+          "${PKG_DIR}/TabSSHApplication.kt"
+          "${PKG_DIR}/storage/database/TabSSHDatabase.kt"
+          "${PKG_DIR}/ssh/connection/SSHSessionManager.kt"
+          "${PKG_DIR}/terminal/emulator/TerminalEmulator.kt"
+          "${PKG_DIR}/ui/tabs/TabManager.kt"
+          "${PKG_DIR}/crypto/storage/SecurePasswordManager.kt"
+          "${PKG_DIR}/themes/definitions/ThemeManager.kt"
+          "${PKG_DIR}/sftp/SFTPManager.kt"
         )
 
         MISSING_COUNT=0
@@ -212,8 +255,7 @@ jobs:
           echo "$f exists"
         done
 
-        if grep -q "TabSSH" README.md && \
-           grep -q "Features" README.md && \
+        if grep -q "Features" README.md && \
            grep -q "Installation" README.md; then
           echo "README.md is comprehensive"
         else
@@ -226,7 +268,7 @@ jobs:
     - name: Final validation summary
       run: |
         echo ""
-        echo "TabSSH - Validation Complete!"
+        echo "Validation Complete!"
         echo "====================================="
         echo ""
         echo "Project structure validated"
@@ -235,13 +277,7 @@ jobs:
         echo "Feature implementation verified"
         echo "Documentation validated"
         echo ""
-        echo "TabSSH is ready for release!"
-        echo ""
-        echo "Release artifacts will include:"
-        echo "   - tabssh-android-{arm64,arm,amd64,x86,universal}.apk"
-        echo "   - mapping.txt, version.txt, tabssh-sbom.cdx.json"
-        echo "   - sha256.txt / sha512.txt"
-        echo "   - Complete F-Droid submission package"
+        echo "Validation passed, ready for release!"
         echo ""
         echo "Ready for production deployment!"
 
