@@ -309,22 +309,24 @@ class SFTPActivity : TabSSHActivity() {
     private fun rebuildSftpTabsStrip() {
         val strip = findViewById<com.google.android.material.chip.ChipGroup>(R.id.sftp_tabs_strip)
         strip.removeAllViews()
+        strip.isSingleSelection = true
+        strip.isSelectionRequired = true
+        val inflater = android.view.LayoutInflater.from(this)
         sftpTabs.forEachIndexed { index, tab ->
-            val chip = com.google.android.material.chip.Chip(this).apply {
-                text = tab.displayName
-                isCheckable = true
-                isChecked = (index == activeSftpTabIndex)
-                isCloseIconVisible = sftpTabs.size > 1
-                setOnClickListener { switchToSftpTab(index) }
-                setOnCloseIconClickListener { closeSftpTab(index) }
-            }
+            val chip = inflater.inflate(R.layout.chip_filter, strip, false) as com.google.android.material.chip.Chip
+            chip.id = android.view.View.generateViewId()
+            chip.text = tab.displayName
+            chip.isCloseIconVisible = sftpTabs.size > 1
+            chip.setOnClickListener { switchToSftpTab(index) }
+            chip.setOnCloseIconClickListener { closeSftpTab(index) }
             strip.addView(chip)
+            chip.isChecked = (index == activeSftpTabIndex)
         }
-        val addChip = com.google.android.material.chip.Chip(this).apply {
-            setText(R.string.sftp_tab_add_chip)
-            isCheckable = false
-            setOnClickListener { showAddSftpTabPicker() }
-        }
+        val addChip = inflater.inflate(R.layout.chip_filter, strip, false) as com.google.android.material.chip.Chip
+        addChip.id = android.view.View.generateViewId()
+        addChip.setText(R.string.sftp_tab_add_chip)
+        addChip.isCheckable = false
+        addChip.setOnClickListener { showAddSftpTabPicker() }
         strip.addView(addChip)
     }
 
