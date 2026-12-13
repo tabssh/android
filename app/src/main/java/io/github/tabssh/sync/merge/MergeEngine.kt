@@ -588,6 +588,21 @@ class MergeEngine {
         // Same synced content on both sides is never a conflict.
         if (syncedView(local) == syncedView(remote)) return if (local.modifiedAt >= remote.modifiedAt) local else remote
 
+        // Only this device changed the fingerprint since the last sync (for
+        // example the user accepted a changed key here) while the remote still
+        // holds the common ancestor: that is a deliberate local decision, not a
+        // divergence, so it is kept and uploaded without asking again.
+        if (local.fingerprint != remote.fingerprint &&
+            local.fingerprint != base.fingerprint &&
+            remote.fingerprint == base.fingerprint
+        ) {
+            return local.copy(
+                firstSeen = minOf(local.firstSeen, remote.firstSeen),
+                lastVerified = maxOf(local.lastVerified, remote.lastVerified),
+                modifiedAt = maxOf(local.modifiedAt, remote.modifiedAt)
+            )
+        }
+
         if (local.fingerprint != remote.fingerprint) {
             conflicts.add(
                 Conflict(

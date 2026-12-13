@@ -221,9 +221,12 @@ class ConflictResolver(
     ) {
         when (option) {
             ConflictResolutionOption.KEEP_LOCAL -> {
+                // A deferred conflict carries the row as it was when the sync ran; the user may
+                // have accepted another key since, so the stored row is the choice, not the snapshot
+                val current = database.hostKeyDao().getHostKeyById(conflict.entityId)
                 val local = conflict.localEntity as? HostKeyEntry
-                if (local != null) {
-                    database.hostKeyDao().updateHostKey(local)
+                if (current == null && local != null) {
+                    database.hostKeyDao().insertHostKey(local)
                 }
             }
             ConflictResolutionOption.KEEP_REMOTE -> {

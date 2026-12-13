@@ -26,6 +26,9 @@ interface PendingSyncConflictDao {
     @Query("DELETE FROM pending_sync_conflicts WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    @Query("DELETE FROM pending_sync_conflicts WHERE entity_type = :entityType AND entity_id = :entityId")
+    suspend fun deleteByEntity(entityType: String, entityId: String)
+
     @Query("DELETE FROM pending_sync_conflicts")
     suspend fun deleteAll()
 

@@ -1,6 +1,7 @@
 package io.github.tabssh.sync.merge
 
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.storage.database.entities.HostKeyEntry
 import io.github.tabssh.sync.models.ConflictType
 import org.junit.Before
 import org.junit.Test
@@ -146,5 +147,51 @@ class MergeEngineThreeWayTest {
         val result = engine.mergeConnections(mapOf("c1" to base), listOf(base), listOf(remote))
 
         assertEquals("10.0.0.2", result.updated.single().host)
+    }
+
+    private fun hostKey(fingerprint: String, modifiedAt: Long = 1_000L) = HostKeyEntry(
+        id = "h:22",
+        hostname = "h",
+        port = 22,
+        keyType = "ssh-ed25519",
+        publicKey = "pk-$fingerprint",
+        fingerprint = fingerprint,
+        firstSeen = 1_000L,
+        lastVerified = 1_000L,
+        modifiedAt = modifiedAt
+    )
+
+    @Test
+    fun `host key accepted only on this device is kept without a conflict`() {
+        val base = hostKey("old")
+        val local = hostKey("new", modifiedAt = 2_000L)
+
+        val result = engine.mergeHostKeys(mapOf(base.id to base), listOf(local), listOf(base))
+
+        assertTrue(result.conflicts.isEmpty(), "a local-only key change is not a divergence")
+        assertEquals("new", result.merged.single().fingerprint)
+    }
+
+    @Test
+    fun `host key changed on both devices still conflicts`() {
+        val base = hostKey("old")
+
+        val result = engine.mergeHostKeys(
+            mapOf(base.id to base), listOf(hostKey("mine")), listOf(hostKey("theirs"))
+        )
+
+        assertEquals(ConflictType.FIELD_MODIFIED_BOTH_SIDES, result.conflicts.single().conflictType)
+    }
+
+    @Test
+    fun `host key changed only by the peer is never adopted silently`() {
+        val base = hostKey("old")
+
+        val result = engine.mergeHostKeys(
+            mapOf(base.id to base), listOf(base), listOf(hostKey("theirs", modifiedAt = 2_000L))
+        )
+
+        assertEquals(1, result.conflicts.size)
+        assertEquals("old", result.merged.single().fingerprint)
     }
 }

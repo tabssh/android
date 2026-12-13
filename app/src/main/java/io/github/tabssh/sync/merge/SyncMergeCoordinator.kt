@@ -173,6 +173,14 @@ class SyncMergeCoordinator(private val context: Context) {
         val conflicts = connResult.conflicts + keyResult.conflicts +
             themeResult.conflicts + hostKeyResult.conflicts
 
+        // A deferred conflict that this merge no longer reports (the user settled it on this
+        // device, or the peer caught up) is stale; showing it later would offer a choice that
+        // no longer exists and could write back an outdated row.
+        val stillConflicted = conflicts.map { it.entityType to it.entityId }.toSet()
+        for (row in pendingSyncConflictDao.getAll()) {
+            if ((row.entityType to row.entityId) !in stillConflicted) pendingSyncConflictDao.deleteById(row.id)
+        }
+
         // 6. Decide up front whether conflicts will be deferred, because that
         //    changes what may be written in this pass. MergeEngine puts the
         //    timestamp winner of a conflicted row into `updated`; applying that
@@ -254,9 +262,7 @@ class SyncMergeCoordinator(private val context: Context) {
                     }
                     if (autoUnresolvable.isNotEmpty()) {
                         deferredConflicts = autoUnresolvable.size
-                        pendingSyncConflictDao.insertAll(
-                            autoUnresolvable.map { PendingSyncConflictCodec.fromConflict(it) }
-                        )
+                        storePending(autoUnresolvable)
                         for (conflict in autoUnresolvable) {
                             syncLogManager.recordDeferred(conflict)
                         }
@@ -270,7 +276,7 @@ class SyncMergeCoordinator(private val context: Context) {
                 // nothing is lost, only postponed until a human can choose.
                 else -> {
                     deferredConflicts = conflicts.size
-                    pendingSyncConflictDao.insertAll(conflicts.map { PendingSyncConflictCodec.fromConflict(it) })
+                    storePending(conflicts)
                     for (conflict in conflicts) {
                         syncLogManager.recordDeferred(conflict)
                     }
@@ -295,6 +301,15 @@ class SyncMergeCoordinator(private val context: Context) {
         }
 
         return MergeOutcome(totalConflicts = conflicts.size, deferredConflicts = deferredConflicts)
+    }
+
+    /**
+     * Persist deferred conflicts, one row per entity: a conflict deferred again by a later sync
+     * replaces the earlier row instead of piling up beside it.
+     */
+    private suspend fun storePending(conflicts: List<Conflict>) {
+        for (c in conflicts) pendingSyncConflictDao.deleteByEntity(c.entityType, c.entityId)
+        pendingSyncConflictDao.insertAll(conflicts.map { PendingSyncConflictCodec.fromConflict(it) })
     }
 
     /**
