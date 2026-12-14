@@ -1,3 +1,7 @@
+[] fix the proxmox token not persisting as it keeps getting reverted to old password
+[] fix issue number 18
+[] see if issue 17 is possible and implement if it is
+
 [x] fix Settings>Sync not opening working
 [x] read debug log for issues: https://pste.us/raw/7TA3KEkj and fix
 [x] fix the hypervisor setup as changing the hypervisor type should change the required fields, ports, user/pass type, etc. for example changing type from proxmox to qemu/libvirt should change port tp 22, username, password/ssh key, etc
