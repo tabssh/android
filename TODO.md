@@ -1,6 +1,7 @@
 [] fix the proxmox token not persisting as it keeps getting reverted to old password
 [] fix issue number 18
 [] see if issue 17 is possible and implement if it is
+[] fix mouse cursor so it adheres to accessibility rules.
 
 [x] fix Settings>Sync not opening working
 [x] read debug log for issues: https://pste.us/raw/7TA3KEkj and fix
