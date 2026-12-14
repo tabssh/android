@@ -92,7 +92,7 @@ class SettingsMainFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.preferences_main, rootKey)
 
-        findPreference<Preference>("sync.items.settings")?.setOnPreferenceClickListener {
+        findPreference<Preference>("sync_settings")?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), SyncSettingsActivity::class.java))
             true
         }

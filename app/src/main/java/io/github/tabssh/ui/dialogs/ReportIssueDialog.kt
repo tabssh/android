@@ -16,6 +16,8 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.widget.NestedScrollView
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -44,10 +46,7 @@ import io.github.tabssh.utils.tabSSHApp
 class ReportIssueDialog : BottomSheetDialogFragment() {
 
     companion object {
-        private const val ARG_LOG_CONTENT = "log_content"
         private const val ARG_LOG_TYPE    = "log_type"
-        // Fragment arguments cross Binder (1 MB limit, strings travel as UTF-16), so they stay small.
-        private const val MAX_ARG_BYTES = 256 * 1024
         // First upload attempt; a service that answers HTTP 413 gets half as much, newest lines first.
         private const val MAX_UPLOAD_BYTES = 1024 * 1024
 
@@ -59,20 +58,27 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
          */
         fun create(logContent: String, logType: String = "app"): ReportIssueDialog =
             ReportIssueDialog().apply {
-                arguments = Bundle().apply {
-                    // Fragment arguments are persisted through onSaveInstanceState via
-                    // Android IPC, which has a hard ~1 MB transaction limit. Cap here so
-                    // a large log never causes TransactionTooLargeException during swipe
-                    // or any other state-save event. The upload path caps at the same
-                    // limit in preparedContent(), so nothing is lost on the send side.
-                    putString(ARG_LOG_CONTENT, io.github.tabssh.utils.paste.LogUploadFit.fit(logContent, MAX_ARG_BYTES))
-                    putString(ARG_LOG_TYPE, logType)
-                }
+                // The log never goes into the fragment arguments: they are saved through Binder when
+                // the activity stops, and a log of a few hundred KB made that transaction fail and
+                // crashed the app. It is handed to the dialog's ViewModel instead, which stays in memory.
+                staged = logContent
+                arguments = Bundle().apply { putString(ARG_LOG_TYPE, logType) }
             }
+
+        // The log of the dialog being opened; the dialog's ViewModel takes it on first use
+        @Volatile private var staged: String? = null
 
         /** Open with empty content — user can still manually paste anything they want. */
         fun createStandalone(): ReportIssueDialog = create("", "app")
     }
+
+    /** The log being reported; survives rotation, and is empty after the process was killed. */
+    class Content : ViewModel() {
+        var text: String = ""
+        var loaded = false
+    }
+
+    private val content: Content by viewModels()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -80,7 +86,12 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
         savedInstanceState: Bundle?
     ): View {
         val ctx         = requireContext()
-        val logContent  = arguments?.getString(ARG_LOG_CONTENT) ?: ""
+        if (!content.loaded) {
+            content.text = staged ?: ""
+            staged = null
+            content.loaded = true
+        }
+        val logContent  = content.text
         val logType     = arguments?.getString(ARG_LOG_TYPE) ?: "app"
 
         val app   = tabSSHApp
