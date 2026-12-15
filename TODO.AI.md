@@ -1,3 +1,4 @@
 # TODO
 
 - Support `ssh-mldsa44-ed25519` keys (issue #17) once the SSH library ships ML-DSA key and signature support. JSch 2.28.9 has only the ML-KEM key exchanges; the key format and signature must come from the library or a published spec, not be guessed.
+- After closing nvim in a split pane, leftover nvim rows stay on screen (top line, `1 [] fix splits...`, and the sign-column numbers down the left edge) beside the shell prompt. Needs a debug log showing the `TerminalView.AltScreen` transitions and whether a multiplexer was running (the user's `$TERM` is `screen-256color`, so likely tmux/screen; not reproducible on demand) to tell whether nvim used the alternate screen at all; the Termux emulator (`TermuxBridge`) owns the buffer, `TerminalView.renderTermuxBuffer` paints it with a full invalidate, so the stale cells are in the emulator state, not a missed redraw.
