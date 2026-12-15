@@ -128,6 +128,22 @@ class TabManager(
      */
     fun createTab(profile: ConnectionProfile, cursorStyle: Int = 2, transcriptRows: Int = 2000): SSHTab? = synchronized(tabsLock) {
         if (tabs.size >= maxTabs) {
+            // Tabs restored from a saved session come back without a connection, so enough of them
+            // used to fill the limit and lock the user out of every new connection until they were
+            // closed by hand. A tab with no connection never blocks a live one: the oldest is closed.
+            val deadIndex = tabs.indices.firstOrNull { i ->
+                val entry = tabs[i]
+                i != activeTabIndex && entry is Tab.Ssh && entry.sshTab.connectionState.value.let {
+                    it == io.github.tabssh.ssh.connection.ConnectionState.DISCONNECTED ||
+                        it == io.github.tabssh.ssh.connection.ConnectionState.ERROR
+                }
+            }
+            if (deadIndex != null) {
+                Logger.i("TabManager", "At the tab limit ($maxTabs): closing the unconnected tab at $deadIndex")
+                closeTab(deadIndex)
+            }
+        }
+        if (tabs.size >= maxTabs) {
             Logger.w("TabManager", "Maximum tabs reached: $maxTabs")
             return null
         }

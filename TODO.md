@@ -1,7 +1,9 @@
-[] fix the proxmox token not persisting as it keeps getting reverted to old password
-[] fix issue number 18
-[] see if issue 17 is possible and implement if it is
-[] fix mouse cursor so it adheres to accessibility rules.
+[x] fix splits as clicking between panes also toggles the keyboard, and see screenshot from https://pste.us/raw/0tvvFkjB
+[] also need to fix this issue: https://pste.us/raw/yb1RTeAQ(screenshot)
+[x] fix the proxmox token not persisting as it keeps getting reverted to old password
+[x] fix issue number 18
+[x] see if issue 17 is possible and implement if it is (not possible yet: the SSH library, JSch, has no ML-DSA keys or signatures; tracked in TODO.AI.md)
+[x] fix mouse cursor so it adheres to accessibility rules.
 
 [x] fix Settings>Sync not opening working
 [x] read debug log for issues: https://pste.us/raw/7TA3KEkj and fix

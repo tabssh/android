@@ -7,6 +7,7 @@ import io.github.tabssh.storage.database.entities.PendingSyncConflictCodec
 import io.github.tabssh.storage.preferences.PreferenceManager
 import io.github.tabssh.sync.data.ApplyResult
 import io.github.tabssh.sync.data.SyncDataApplier
+import io.github.tabssh.sync.data.SyncDataCollector
 import io.github.tabssh.sync.log.SyncLogManager
 import io.github.tabssh.sync.models.Conflict
 import io.github.tabssh.sync.models.ConflictResolution
@@ -86,16 +87,17 @@ class SyncMergeCoordinator(private val context: Context) {
         // A failed remainder apply used to be discarded, so a sync in which
         // every row failed to write still reported success and still advanced
         // the base snapshot, corrupting the ancestor for every later merge.
-        when (val remainderResult = applier.applyAll(remainder)) {
+        // The ancestor is loaded first: the secret rule needs it while the remainder is applied.
+        val base = password?.let { snapshotStore.load(it) }
+        when (val remainderResult = applier.applyAll(remainder, base?.secretHashes)) {
             is ApplyResult.Error -> throw MergeAbortedException(
                 "Failed to apply remote data: ${remainderResult.message}"
             )
             is ApplyResult.Success -> Unit
         }
 
-        // 2. Load the shared ancestor. Absent on first sync -> empty maps ->
+        // 2. The shared ancestor was loaded above. Absent on first sync -> empty maps ->
         //    MergeEngine degrades to last-write-wins with no false conflicts.
-        val base = password?.let { snapshotStore.load(it) }
 
         // 3. Rebuild the same group UUID remap applyAll uses, then rewrite the
         //    remote connections' groupId into local UUID space so merged rows
@@ -295,7 +297,8 @@ class SyncMergeCoordinator(private val context: Context) {
                 connections = database.connectionDao().getAllConnectionsList(),
                 keys = database.keyDao().getAllKeysList(),
                 themes = database.themeDao().getAllThemesList(),
-                hostKeys = database.hostKeyDao().getAllHostKeysList()
+                hostKeys = database.hostKeyDao().getAllHostKeysList(),
+                secretHashes = SyncDataCollector(context).currentSecretHashes()
             )
             snapshotStore.save(snapshot, password)
         }

@@ -1307,13 +1307,17 @@ class TabTerminalActivity : TabSSHActivity() {
         val splitPane = findViewById<View>(R.id.split_bottom_pane)
         if (isTouchInsideView(event, findViewById(R.id.split_bottom_controls))) return
         if (isTouchInsideView(event, splitPane)) {
+            val moved = !bottomPaneFocused
             setBottomPaneFocused(true)
+            if (moved) bottomTerminalView?.focusSwitchTouchAt = event.eventTime
             return
         }
 
         val topPane = if (swipeEnabled) viewPager else terminalView
         if (topPane != null && isTouchInsideView(event, topPane)) {
+            val moved = bottomPaneFocused
             setBottomPaneFocused(false)
+            if (moved) getActiveTerminalView()?.focusSwitchTouchAt = event.eventTime
         }
     }
 

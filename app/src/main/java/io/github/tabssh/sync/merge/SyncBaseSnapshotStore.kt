@@ -34,8 +34,21 @@ data class SyncBaseSnapshot(
     val connections: List<ConnectionProfile> = emptyList(),
     val keys: List<StoredKey> = emptyList(),
     val themes: List<ThemeDefinition> = emptyList(),
-    val hostKeys: List<HostKeyEntry> = emptyList()
+    val hostKeys: List<HostKeyEntry> = emptyList(),
+    /**
+     * SHA-256 of every synced secret as it stood after the last sync, by sync alias. A secret has no
+     * timestamp of its own, so this is what tells a value changed on this device since then from one
+     * only the peer changed. Hashes only: the plaintext never goes into the snapshot.
+     */
+    val secretHashes: Map<String, String> = emptyMap()
 )
+
+/** Hash used for [SyncBaseSnapshot.secretHashes]. */
+object SecretHashes {
+    fun of(value: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+}
 
 /**
  * Loads and persists the encrypted base snapshot in the app's private files dir.

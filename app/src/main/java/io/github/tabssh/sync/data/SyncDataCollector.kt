@@ -991,6 +991,10 @@ class SyncDataCollector {
      * a credential whose category is excluded from sync must not leak into
      * the sync payload even though it always belongs in a backup.
      */
+    /** Hash of every synced secret as it is now, for the base snapshot's three-way secret rule. */
+    suspend fun currentSecretHashes(): Map<String, String> =
+        collectSecrets().mapValues { (_, v) -> io.github.tabssh.sync.merge.SecretHashes.of(v) }
+
     private suspend fun collectSecrets(): Map<String, String> {
         val out = mutableMapOf<String, String>()
         val pm: SecurePasswordManager? = app?.securePasswordManager

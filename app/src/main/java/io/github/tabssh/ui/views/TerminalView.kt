@@ -2599,7 +2599,10 @@ class TerminalView @JvmOverloads constructor(
     private fun drawTrackpadPointer(canvas: Canvas) {
         if (termuxBridge?.touchMouseMode != true || cellHeight <= 0f) return
         ensureTrackpadPointer()
-        val s = cellHeight * 1.15f
+        val density = resources.displayMetrics.density
+        val prefs = (context.applicationContext as? io.github.tabssh.TabSSHApplication)?.preferencesManager
+        val enhanced = prefs?.let { it.isHighContrastMode() || it.isLargeTouchTargets() } == true
+        val s = TrackpadPointerStyle.sizePx(cellHeight, density, enhanced)
         val x = tpPointerX
         val y = tpPointerY
         tpPointerPath.reset()
@@ -2611,9 +2614,9 @@ class TerminalView @JvmOverloads constructor(
         tpPointerPath.lineTo(x + 0.36f * s, y + 0.6f * s)
         tpPointerPath.lineTo(x + 0.64f * s, y + 0.6f * s)
         tpPointerPath.close()
-        tpFillPaint.color = textPaint.color
-        tpStrokePaint.color = backgroundPaint.color
-        tpStrokePaint.strokeWidth = resources.displayMetrics.density * 1.5f
+        tpFillPaint.color = TrackpadPointerStyle.fillColor(backgroundPaint.color)
+        tpStrokePaint.color = TrackpadPointerStyle.outlineColor(backgroundPaint.color)
+        tpStrokePaint.strokeWidth = TrackpadPointerStyle.outlineWidthPx(density, enhanced)
         canvas.drawPath(tpPointerPath, tpStrokePaint)
         canvas.drawPath(tpPointerPath, tpFillPaint)
     }
@@ -3391,6 +3394,14 @@ class TerminalView @JvmOverloads constructor(
                 Logger.d("TerminalView", "Single tap — pane focus selected")
                 return true
             }
+            // A tap whose touch just moved focus between the two quick-split panes only selects the pane:
+            // toggling here would hide a keyboard the user is typing with, or raise one they put away.
+            if (android.os.SystemClock.uptimeMillis() - focusSwitchTouchAt < FOCUS_SWITCH_TAP_WINDOW_MS) {
+                focusSwitchTouchAt = 0L
+                inputMethodManager.restartInput(this@TerminalView)
+                Logger.d("TerminalView", "Single tap — pane focus moved, keyboard left as it was")
+                return true
+            }
             // Single tap = toggle keyboard.
             toggleKeyboard()
             Logger.d("TerminalView", "Single tap — toggling keyboard")
@@ -3468,6 +3479,13 @@ class TerminalView @JvmOverloads constructor(
      * keyboard behaviour is unchanged.
      */
     var onPaneTapped: (() -> Unit)? = null
+
+    /**
+     * Uptime of the touch that moved focus to this view between the two quick-split panes, set by the
+     * host activity; the tap that touch turns into only selects the pane and does not toggle the keyboard.
+     */
+    @Volatile
+    var focusSwitchTouchAt: Long = 0L
 
     // ─────────────────────────────────────────────────────────────────
     // Drag-to-select range copy — public API
@@ -4545,6 +4563,10 @@ class TerminalView @JvmOverloads constructor(
     }
 
     companion object {
+        // Long enough for a tap to be confirmed after the double-tap window, short enough that a
+        // scroll or long press that never became a tap cannot swallow a later real tap
+        private const val FOCUS_SWITCH_TAP_WINDOW_MS = 700L
+
         /** Pointer travel per pixel of finger travel in trackpad mode. */
         private const val TRACKPAD_GAIN = 1.5f
 
