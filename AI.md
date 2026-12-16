@@ -751,8 +751,8 @@ DOCKER_IMAGE ?= casjaysdev/android:latest
 PROJECT_NAME ?= {project_name}
 PROJECT_ORG ?= {project_org}
 INTERNAL_NAME ?= {internal_name}
-# 6g, not 4g: a full test run with the complete DNS provider validation is killed (exit 137) at 4g and passes at 6g
-DOCKER_MEM   ?= 6g
+# 8g like the go and rust templates: a full test run is killed (exit 137) at 4g and passes at 6g, and 8g leaves headroom for the Gradle and Kotlin daemons
+DOCKER_MEM   ?= 8g
 DOCKER_CPUS  ?= 2
 
 # CPU weight under contention (Docker's default is 1024): a build never starves the host's other work
@@ -1422,7 +1422,7 @@ build (`VERSION` per the channel rule and `BUILD_EPOCH` captured once, both pass
 
 | Channel | Workflow | Trigger | Tag | Version identity | Variant | Prerelease |
 |---|---|---|---|---|---|---|
-| stable | `release.yml` | tag push | `vX.Y.Z` or `X.Y.Z` | tag without `v` | `release` | no |
+| stable | `release.yml` | tag push | `vX.Y.Z` | tag without `v` | `release` | no |
 | beta | `beta.yml` | push to `beta` branch | `YYYYMMDDHHMMSS-beta`, created by the workflow | the timestamp, computed once per run | `release` | yes |
 | devel | `devel.yml` | daily schedule + push to main | rolling `devel` — release and tag deleted + recreated on every run | short commit id | `devel` | yes |
 
@@ -1433,7 +1433,7 @@ build (`VERSION` per the channel rule and `BUILD_EPOCH` captured once, both pass
 
 ## Versioning
 
-- Version identity uses the same rule as the go and rust templates: CI release = the stable tag without `v` (`vX.Y.Z` or `X.Y.Z` gives `X.Y.Z`); beta = `YYYYMMDDHHMMSS-beta` (computed once in CI, also the tag the workflow creates); devel = the short commit id; local Makefile builds = `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git). CI never reads `release.txt` and never takes the version from the Makefile: it computes `VERSION` by this rule and passes it to Gradle.
+- Version identity uses the same rule as the go and rust templates: CI release = the stable tag without `v` (`vX.Y.Z` gives `X.Y.Z`; a stable release tag is `v` plus SemVer only, and a tag without the `v` is not a release tag); beta = `YYYYMMDDHHMMSS-beta` (computed once in CI, also the tag the workflow creates); devel = the short commit id; local Makefile builds = `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git). CI never reads `release.txt` and never takes the version from the Makefile: it computes `VERSION` by this rule and passes it to Gradle.
 - `release.txt` is optional and read only by the Makefile for local builds (`make build`, `make release`, the local `version.txt`); empty or missing means the devel rule.
 - `versionName` is that `VERSION` in every channel and flavor, exposed as `BuildConfig.VERSION_NAME`; Gradle reads the `VERSION` environment variable (falling back to `devel` for IDE builds) and it is never hand-edited in `app/build.gradle`.
 - `versionCode` is `BUILD_EPOCH / 60` (integer minutes since the Unix epoch) in every channel and flavor — never hand-maintained, so IDEA.md carries no version-code scheme. Stable tags are semver `vX.Y.Z`.

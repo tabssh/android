@@ -88,6 +88,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **`make check` and CI now run ktlint.** Kotlin style (ktlint 1.8.0, Android Studio style) is checked on every build; existing violations are recorded in `app/ktlint-baseline.xml`, so only new ones fail. detekt is not added yet because its stable release does not support Kotlin 2.4.
 - **Filters, one surface per list.** The trackers, recordings, audit log and log viewer share one filter surface: a bottom sheet on phones and a row of chips from medium width. Query, filters and sort survive rotation and no longer sit in preferences.
 - **Settings in two panes** from expanded width; live lists (dashboard, VM and instance managers, container lists) are one column at every size; summary tiles use columns.
 - **Cluster command output** scrolls inside a region at most 280 dp tall, with a button that opens it full screen; results sit in columns from medium width.
@@ -129,6 +130,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **The scrollback thumb is now a persistent desktop-style scrollbar (konsole/xfce4-terminal), not a transient overlay** — the auto-fading thumb introduced right after 1.0.0 never appeared in mouse-tracking/alt-screen sessions and vanished 1.2 s after every scroll; `TerminalView` now always draws a full-height right-edge track (faint) with a thumb that maps the terminal's local scrollback position, and the thumb fills the whole track when there is nothing to scroll back through (empty scrollback, alt-screen app, mosh) — visible but inert, exactly like a desktop terminal with an empty history; dragging the thumb scrolls only the terminal's own scrollback and still yields to horizontal movement, so left/right tab-switch swipes are unaffected; all fade timers and show/hide state are gone
 
 ### Fixed
+
+- **Tor no longer stalls at 0% after sitting idle.** Tor saves that it went dormant after ten idle minutes and, on the next start, stayed dormant and never downloaded a network consensus, while the app waited for it to bootstrap before sending any traffic, so the route timed out. Tor now starts awake.
 
 - **Opening a connection no longer fails with "Tab limit reached" when no tab is really open.** Tabs restored from a saved session have no connection, and enough of them filled the limit. At the limit, the oldest unconnected tab is now closed to make room.
 - **A Proxmox token (or any saved password) you changed here is no longer put back to the old one by sync.** Sync applied the peer's older secret before uploading. A secret changed on this device since the last sync is now kept and uploaded.
