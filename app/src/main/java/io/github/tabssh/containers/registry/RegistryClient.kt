@@ -295,7 +295,7 @@ open class RegistryClient(
             val challenge = parseWwwAuthenticate(challengeHeader)
             val authValue: String? = when {
                 authType == "token" -> "Bearer $secret"
-                challenge?.scheme.equals("bearer", ignoreCase = true) -> exchangeForVerify(challenge!!, apiHost, username, secret)
+                challenge != null && challenge.scheme.equals("bearer", ignoreCase = true) -> exchangeForVerify(challenge, apiHost, username, secret)
                 challenge?.scheme.equals("basic", ignoreCase = true) -> basicAuthValue(username, secret)
                 else -> null
             }

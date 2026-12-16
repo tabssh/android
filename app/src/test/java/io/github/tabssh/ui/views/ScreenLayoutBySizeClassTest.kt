@@ -126,8 +126,8 @@ class ScreenLayoutBySizeClassTest {
                 val limited = v is ContentWidthNestedScrollView || v is ContentWidthScrollView ||
                     v is ContentWidthFrameLayout || v is ContentWidthLinearLayout || v is ContentWidthRecyclerView
                 if (limited && v.paddingLeft != v.paddingRight) problems += "$where: ${v.javaClass.simpleName} is off center"
-                // No visible text shows a key-shaped value.
-                if (v is android.widget.TextView && v.visibility == View.VISIBLE && v !is android.widget.EditText) {
+                // No visible text shows a key-shaped value; a literal host name, file name, protocol name or URL carries the tag "literal".
+                if (v is android.widget.TextView && v.visibility == View.VISIBLE && v !is android.widget.EditText && v.tag != "literal") {
                     val text = v.text?.toString().orEmpty()
                     if (keyShape.matches(text)) problems += "$where: text shows a key-shaped value \"$text\""
                 }

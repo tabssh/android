@@ -49,12 +49,15 @@ class ThemeValidatorTest {
             id = "low_contrast",
             name = "Low Contrast",
             isDark = true,
-            background = 0xFF000000.toInt(), // Black
-            foreground = 0xFF333333.toInt(), // Dark gray (low contrast)
+            // Black
+            background = 0xFF000000.toInt(),
+            // Dark gray (low contrast)
+            foreground = 0xFF333333.toInt(),
             cursor = 0xFF333333.toInt(),
             selection = 0x44404040.toInt(),
             highlight = 0xFF404040.toInt(),
-            ansiColors = IntArray(16) { 0xFF333333.toInt() } // All low contrast
+            // All low contrast
+            ansiColors = IntArray(16) { 0xFF333333.toInt() }
         )
         
         val result = validator.validateTheme(lowContrastTheme)
@@ -68,13 +71,16 @@ class ThemeValidatorTest {
     fun `test contrast ratio calculation`() {
         // Test known contrast ratios
         val blackOnWhite = Theme.calculateContrastRatio(0xFF000000.toInt(), 0xFFFFFFFF.toInt())
-        assertEquals(21.0, blackOnWhite, 0.1) // Perfect contrast
+        // Perfect contrast
+        assertEquals(21.0, blackOnWhite, 0.1)
         
         val whiteOnBlack = Theme.calculateContrastRatio(0xFFFFFFFF.toInt(), 0xFF000000.toInt())
-        assertEquals(21.0, whiteOnBlack, 0.1) // Same as black on white
+        // Same as black on white
+        assertEquals(21.0, whiteOnBlack, 0.1)
         
         val grayOnGray = Theme.calculateContrastRatio(0xFF808080.toInt(), 0xFF808080.toInt())
-        assertEquals(1.0, grayOnGray, 0.1) // No contrast
+        // No contrast
+        assertEquals(1.0, grayOnGray, 0.1)
     }
     
     @Test
@@ -84,7 +90,8 @@ class ThemeValidatorTest {
             name = "Low Contrast",
             isDark = true,
             background = 0xFF000000.toInt(),
-            foreground = 0xFF333333.toInt(), // Too dark
+            // Too dark
+            foreground = 0xFF333333.toInt(),
             cursor = 0xFF333333.toInt(),
             selection = 0x44404040.toInt(),
             highlight = 0xFF404040.toInt(),
@@ -99,7 +106,8 @@ class ThemeValidatorTest {
         val fixedContrast = Theme.calculateContrastRatio(fixedTheme.foreground, fixedTheme.background)
         
         assertTrue(fixedContrast > originalContrast)
-        assertTrue(fixedContrast >= 4.5) // Should meet AA standard
+        // Should meet AA standard
+        assertTrue(fixedContrast >= 4.5)
     }
     
     @Test
@@ -109,7 +117,8 @@ class ThemeValidatorTest {
             name = "Test Theme",
             isDark = true,
             background = 0xFF000000.toInt(),
-            foreground = 0xFF333333.toInt(), // Low contrast
+            // Low contrast
+            foreground = 0xFF333333.toInt(),
             cursor = 0xFF333333.toInt(),
             selection = 0x44404040.toInt(),
             highlight = 0xFF404040.toInt(),
@@ -143,9 +152,12 @@ class ThemeValidatorTest {
         // Create theme with some ANSI colors that have low contrast
         val ansiColors = IntArray(16) { index ->
             when (index) {
-                0 -> 0xFF000000.toInt() // Black on black - no contrast
-                1 -> 0xFF111111.toInt() // Very dark red - low contrast
-                else -> 0xFFFFFFFF.toInt() // White - good contrast
+                // Black on black - no contrast
+                0 -> 0xFF000000.toInt()
+                // Very dark red - low contrast
+                1 -> 0xFF111111.toInt()
+                // White - good contrast
+                else -> 0xFFFFFFFF.toInt()
             }
         }
         
@@ -188,8 +200,10 @@ class ThemeValidatorTest {
             selection = 0x44404040.toInt(),
             highlight = 0xFF404040.toInt(),
             ansiColors = IntArray(16) { if (it < 8) 0xFF000000.toInt() else 0xFF808080.toInt() },
-            primary = 0xFFEEEEEE.toInt(), // Light gray
-            onPrimary = 0xFFDDDDDD.toInt() // Slightly darker gray (low contrast)
+            // Light gray
+            primary = 0xFFEEEEEE.toInt(),
+            // Slightly darker gray (low contrast)
+            onPrimary = 0xFFDDDDDD.toInt()
         )
         
         val result = validator.validateTheme(theme)
@@ -227,7 +241,8 @@ class ThemeValidatorTest {
         val highContrastContrast = Theme.calculateContrastRatio(highContrastTheme.foreground, highContrastTheme.background)
         
         assertTrue(highContrastContrast >= originalContrast)
-        assertTrue(highContrastContrast >= 7.0) // Should meet AAA standard
+        // Should meet AAA standard
+        assertTrue(highContrastContrast >= 7.0)
     }
     
     @Test
@@ -254,11 +269,13 @@ class ThemeValidatorTest {
         result.addIssue(infoIssue)
         result.addIssue(warningIssue)
         
-        assertTrue(result.isValid()) // No errors yet
+        // No errors yet
+        assertTrue(result.isValid())
         assertTrue(result.hasWarnings())
         
         result.addIssue(errorIssue)
-        assertFalse(result.isValid()) // Now has errors
+        // Now has errors
+        assertFalse(result.isValid())
         assertTrue(result.hasErrors())
     }
     

@@ -197,7 +197,8 @@ class ANSIParserTest {
     fun `test scroll region`() {
         // Set scroll region from line 5 to 20: ESC[5;20r
         parser.processText("\u001B[5;20r")
-        verify(mockBuffer).setScrollRegion(4, 19) // Convert to 0-based
+        // Convert to 0-based
+        verify(mockBuffer).setScrollRegion(4, 19)
     }
     
     @Test
@@ -235,7 +236,8 @@ class ANSIParserTest {
         parser.processText(complexText)
         
         // Should handle: normal text, color change, reset, clear screen, home, bold
-        verify(mockBuffer).setCharacterAttributes(fgColor = 1) // Red
+        // Red
+        verify(mockBuffer).setCharacterAttributes(fgColor = 1)
         verify(mockBuffer).resetCharacterAttributes()
         verify(mockBuffer).clearScreen()
         verify(mockBuffer).setCursorPositionAbsolute(0, 0)

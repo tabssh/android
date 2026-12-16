@@ -65,17 +65,20 @@ class TerminalBufferTest {
         // CR returns to column 0, so "Hi" overwrites the start of "Hello".
         assertEquals('H', buffer.getChar(0, 0)?.char)
         assertEquals('i', buffer.getChar(0, 1)?.char)
-        assertEquals('l', buffer.getChar(0, 2)?.char) // Rest of "Hello" remains
+        // Rest of "Hello" remains
+        assertEquals('l', buffer.getChar(0, 2)?.char)
     }
 
     @Test
     fun `test tab handling`() {
         buffer.writeChar('\t')
-        assertEquals(8, buffer.getCursorCol()) // Tab stops every 8 columns
+        // Tab stops every 8 columns
+        assertEquals(8, buffer.getCursorCol())
 
         buffer.writeChar('X')
         buffer.writeChar('\t')
-        assertEquals(16, buffer.getCursorCol()) // Next tab stop
+        // Next tab stop
+        assertEquals(16, buffer.getCursorCol())
     }
 
     @Test
@@ -148,8 +151,10 @@ class TerminalBufferTest {
         assertEquals(0, buffer.getCursorRow())
 
         buffer.setCursorPosition(100, 100)
-        assertEquals(79, buffer.getCursorCol()) // cols - 1
-        assertEquals(23, buffer.getCursorRow()) // rows - 1
+        // cols - 1
+        assertEquals(79, buffer.getCursorCol())
+        // rows - 1
+        assertEquals(23, buffer.getCursorRow())
     }
 
     @Test

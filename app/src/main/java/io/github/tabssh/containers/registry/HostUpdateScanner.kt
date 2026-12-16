@@ -77,7 +77,7 @@ class HostUpdateScanner(
         // other copy could never be confirmed or cleared and would stay listed.
         val byName = hostPolicies.filter { it.scope != SCOPE_STACK }
             .groupBy { it.containerNameOrStackName }
-            .mapValues { (_, rows) -> rows.maxByOrNull { it.id }!! }
+            .mapValues { (_, rows) -> rows.maxBy { it.id } }
         for ((name, rows) in hostPolicies.filter { it.scope != SCOPE_STACK }.groupBy { it.containerNameOrStackName }) {
             if (rows.size > 1) {
                 val keep = byName.getValue(name)

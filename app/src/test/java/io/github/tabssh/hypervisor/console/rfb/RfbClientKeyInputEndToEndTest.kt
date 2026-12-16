@@ -89,16 +89,26 @@ class RfbClientKeyInputEndToEndTest {
         // ServerInit: 640x480, 32bpp true-colour pixel format, neutral name.
         dout.writeShort(640)
         dout.writeShort(480)
-        dout.writeByte(32)   // bits-per-pixel
-        dout.writeByte(24)   // depth
-        dout.writeByte(0)    // big-endian flag
-        dout.writeByte(1)    // true-colour flag
-        dout.writeShort(255) // red max
-        dout.writeShort(255) // green max
-        dout.writeShort(255) // blue max
-        dout.writeByte(16)   // red shift
-        dout.writeByte(8)    // green shift
-        dout.writeByte(0)    // blue shift
+        // bits-per-pixel
+        dout.writeByte(32)
+        // depth
+        dout.writeByte(24)
+        // big-endian flag
+        dout.writeByte(0)
+        // true-colour flag
+        dout.writeByte(1)
+        // red max
+        dout.writeShort(255)
+        // green max
+        dout.writeShort(255)
+        // blue max
+        dout.writeShort(255)
+        // red shift
+        dout.writeByte(16)
+        // green shift
+        dout.writeByte(8)
+        // blue shift
+        dout.writeByte(0)
         dout.write(ByteArray(3))
         val name = "fake-rfb-test-server".toByteArray(Charsets.US_ASCII)
         dout.writeInt(name.size)
@@ -203,8 +213,10 @@ class RfbClientKeyInputEndToEndTest {
         // The TerminalPagerAdapter wiring: VncView.onKeyEvent forwards both
         // states raw — a modifier chord must arrive held-down, not collapsed.
         ch.sendRawKeyEvent(RfbConstants.KEY_CTRL_L, true)
-        ch.sendRawKeyEvent(0x63L, true)   // 'c' down
-        ch.sendRawKeyEvent(0x63L, false)  // 'c' up
+        // 'c' down
+        ch.sendRawKeyEvent(0x63L, true)
+        // 'c' up
+        ch.sendRawKeyEvent(0x63L, false)
         ch.sendRawKeyEvent(RfbConstants.KEY_CTRL_L, false)
         assertEquals(Key(RfbConstants.KEY_CTRL_L, true), nextKey())
         assertEquals(Key(0x63L, true), nextKey())

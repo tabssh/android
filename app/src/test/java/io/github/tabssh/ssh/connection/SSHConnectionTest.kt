@@ -54,7 +54,8 @@ class SSHConnectionTest {
         assertEquals(AuthType.PUBLIC_KEY, keyProfile.getAuthTypeEnum())
         
         val invalidProfile = connectionProfile.copy(authType = "INVALID")
-        assertEquals(AuthType.PASSWORD, invalidProfile.getAuthTypeEnum()) // Default fallback
+        // Default fallback
+        assertEquals(AuthType.PASSWORD, invalidProfile.getAuthTypeEnum())
     }
     
     @Test
@@ -92,7 +93,8 @@ class SSHConnectionTest {
         assertEquals(AuthType.PASSWORD, AuthType.fromString("PASSWORD"))
         assertEquals(AuthType.PUBLIC_KEY, AuthType.fromString("PUBLIC_KEY"))
         assertEquals(AuthType.PUBLIC_KEY, AuthType.fromString("KEY"))
-        assertEquals(AuthType.PASSWORD, AuthType.fromString(null)) // Default
+        // Default
+        assertEquals(AuthType.PASSWORD, AuthType.fromString(null))
         assertEquals(AuthType.PASSWORD, AuthType.fromString("INVALID")) // Default
     }
     

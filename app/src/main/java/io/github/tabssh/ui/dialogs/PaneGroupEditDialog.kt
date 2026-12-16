@@ -192,7 +192,8 @@ object PaneGroupEditDialog {
         block: () -> Unit
     ) {
         scope.launch {
-            delay(delayMs) // slightly longer than RETRY_SHOW_DELAY_MS
+            // slightly longer than RETRY_SHOW_DELAY_MS
+            delay(delayMs)
             block()
         }
     }

@@ -756,7 +756,7 @@ class SyncDataApplier {
                 }
             }
 
-            } // end withTransaction
+            }
 
             // Preferences touch SharedPreferences, UI state and ThemeManager;
             // apply them after the database transaction commits so they cannot

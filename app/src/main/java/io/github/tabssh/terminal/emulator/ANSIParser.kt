@@ -641,22 +641,38 @@ class ANSIParser(private val buffer: TerminalBuffer) {
 
     /** Standard xterm 16-color palette RGB values, indices 0-15. */
     private val ansi16Palette = arrayOf(
-        intArrayOf(0, 0, 0),       // 0  black
-        intArrayOf(128, 0, 0),     // 1  red
-        intArrayOf(0, 128, 0),     // 2  green
-        intArrayOf(128, 128, 0),   // 3  yellow
-        intArrayOf(0, 0, 128),     // 4  blue
-        intArrayOf(128, 0, 128),   // 5  magenta
-        intArrayOf(0, 128, 128),   // 6  cyan
-        intArrayOf(192, 192, 192), // 7  white
-        intArrayOf(128, 128, 128), // 8  bright black (gray)
-        intArrayOf(255, 0, 0),     // 9  bright red
-        intArrayOf(0, 255, 0),     // 10 bright green
-        intArrayOf(255, 255, 0),   // 11 bright yellow
-        intArrayOf(0, 0, 255),     // 12 bright blue
-        intArrayOf(255, 0, 255),   // 13 bright magenta
-        intArrayOf(0, 255, 255),   // 14 bright cyan
-        intArrayOf(255, 255, 255)  // 15 bright white
+        // 0  black
+        intArrayOf(0, 0, 0),
+        // 1  red
+        intArrayOf(128, 0, 0),
+        // 2  green
+        intArrayOf(0, 128, 0),
+        // 3  yellow
+        intArrayOf(128, 128, 0),
+        // 4  blue
+        intArrayOf(0, 0, 128),
+        // 5  magenta
+        intArrayOf(128, 0, 128),
+        // 6  cyan
+        intArrayOf(0, 128, 128),
+        // 7  white
+        intArrayOf(192, 192, 192),
+        // 8  bright black (gray)
+        intArrayOf(128, 128, 128),
+        // 9  bright red
+        intArrayOf(255, 0, 0),
+        // 10 bright green
+        intArrayOf(0, 255, 0),
+        // 11 bright yellow
+        intArrayOf(255, 255, 0),
+        // 12 bright blue
+        intArrayOf(0, 0, 255),
+        // 13 bright magenta
+        intArrayOf(255, 0, 255),
+        // 14 bright cyan
+        intArrayOf(0, 255, 255),
+        // 15 bright white
+        intArrayOf(255, 255, 255)
     )
 
     /**

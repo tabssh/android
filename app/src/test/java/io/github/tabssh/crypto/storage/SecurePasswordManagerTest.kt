@@ -53,7 +53,8 @@ class SecurePasswordManagerTest {
         assertEquals(SecurePasswordManager.StorageLevel.ENCRYPTED, 
             SecurePasswordManager.StorageLevel.fromValue(2))
         assertEquals(SecurePasswordManager.StorageLevel.ENCRYPTED,
-            SecurePasswordManager.StorageLevel.fromValue(-1)) // Invalid defaults to ENCRYPTED
+            // Invalid defaults to ENCRYPTED
+            SecurePasswordManager.StorageLevel.fromValue(-1))
     }
     
     @Test
@@ -222,6 +223,7 @@ class SecurePasswordManagerTest {
         
         // Result depends on test device/emulator capabilities
         // Just verify the method works
-        assertTrue(isAvailable || !isAvailable) // Always true, just testing no crash
+        // Always true, just testing no crash
+        assertTrue(isAvailable || !isAvailable)
     }
 }
