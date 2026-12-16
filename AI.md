@@ -328,7 +328,7 @@ Update these when their subject changes:
 
 - **ALWAYS resolve placeholders from `IDEA.md ## Project variables`** — `AI.md` is read-only; never edit placeholders in place
 - **ALWAYS load PARTs by slice** — `grep -n "^# PART N" AI.md`, read only that slice; cross-refs inside a slice: finish the slice first, then follow
-- **ALWAYS check the IDEA.md `### Applicability` matrix before applying a conditional PART** (5 database, 8 notifications/services/background/media, 9 network, 10 backup/sync) — an app that doesn't use the capability skips the PART entirely
+- **ALWAYS check the IDEA.md `### Applicability` matrix before applying a conditional PART** (5 database, 8 notifications/services/background/media, 9 network, 10 backup/sync) — an app that doesn't use the capability skips the conditional part of the PART (for PART 5 only the Room/database sections: its Preferences and Files sections apply to every app)
 - **ALWAYS treat `{app_id}` as immutable** — never change `applicationId` in an app that has shipped (a fork is a different app: it resets `{app_id}` at first setup)
 - **ALWAYS build inside Docker** using `casjaysdev/android:latest` (PART 4) — never install the Android SDK, Gradle, or a JDK on the host
 - **ALWAYS ship a Room migration with any schema change** (PART 5) — never destructive-migrate
@@ -434,7 +434,7 @@ Getting code correct on the first try is much harder than iterating with feedbac
 | Kotlin / library logic | Run `make check` (JVM unit tests) inside the container, and `make test` as well when an emulator/device is reachable; compare output against expected |
 | Behavior-preserving refactor | Diff outputs of old vs. new path on representative inputs (don't trust that the diff "looks right") |
 | UI change | Build, run on an emulator (PART 11), capture a screenshot; compare against the canonical flow in IDEA.md |
-| Room schema change | Run the migration test (`MigrationTestHelper` against committed schemas) — never ship an untested migration |
+| Room schema change | Run the migration test (`MigrationTestHelper` against committed schemas, a JVM test that `make check` runs) — never ship an untested migration |
 | Bug fix | Reproduce the bug FIRST so you have a failing signal, then verify the fix makes it disappear; add a regression test where feasible |
 | Configuration / preferences | Exercise defaults on first run; verify validation rejects bad input with a useful error |
 | Build / Gradle / Docker change | `make check` + `make build`; confirm APKs land under `$PROJECT_TMP_DIR/android/build/` |
@@ -496,7 +496,7 @@ Getting code correct on the first try is much harder than iterating with feedbac
 6. Re-read `COMMIT_MESS` against the diff; rewrite if anything is missing or wrong.
 7. `gitcommit --dir {dir} all` — the only commit path; never bare `git commit` or `git push` (they bypass signing and the unified commit+push wrapper), never `-m`/`--message`. Call it as plain `gitcommit` with no path prefix and never read its script. `gitcommit --dir {dir} spec` commits only markdown spec files.
 
-**Format:** `{emoji} Title (≤64 chars) {emoji}` + blank line + body + `- path: change` bullets. Emoji map: ✨ feat · 🐛 fix · 📝 docs · 🎨 style · ♻️ refactor · ⚡ perf · ✅ test · 🔧 chore · 🔒 security · 🗑️ remove · 🚀 deploy · 📦 deps. No bare `@` handles (they notify and link a GitHub user); no AI attribution trailers; never invent a role label such as "operator decision" for who made a change — state the fact plainly ("removed at the user's request") or leave the attribution out.
+**Format:** `{emoji} {Verb} {specific subject} {emoji}`, at most 64 characters INCLUDING the two emojis, + blank line + body + `- path: change` bullets. Emoji map: ✨ feat · 🐛 fix · 📝 docs · 🎨 style · ♻️ refactor · ⚡ perf · ✅ test · 🔧 chore · 🔒 security · 🗑️ remove · 🚀 deploy · 📦 deps. No bare `@` handles (they notify and link a GitHub user); no AI attribution trailers; never invent a role label such as "operator decision" for who made a change — state the fact plainly ("removed at the user's request") or leave the attribution out.
 
 **Scope:** a commit's scope is the resolved unit of work, not "one fix" by default — decide the scope BEFORE fixing, in this order (first match wins): **(1)** user states or implies a single commit → everything for that request in one commit, overriding every rule below (never the gates); **(2)** ad hoc "fix X and anything else you find" → one commit for the whole request; **(3)** multi-file bug fixes → one commit per group of files actually coupled by dependency/root cause, split when files are independent; **(4)** findings-based work (audits, reviews, numbered fix-lists) → one commit per finding by default, batched only when genuinely inseparable; **(5)** feature work → one commit for the entire feature plus directly-related bugs, never split per part. Never commit a half-finished or inconsistent state. Unrelated bugs found mid-feature go to `TODO.AI.md`, except app-breaking bugs, which must be fixed immediately.
 
@@ -512,7 +512,7 @@ Getting code correct on the first try is much harder than iterating with feedbac
 
 **Hook blocks and overrides:** a hook that blocks a commit (test/lint gate, doc-sync, `COMMIT_MESS` coverage) is reported to the user and never bypassed automatically. The `TEST_LINT_GATE_OVERRIDE=1` and `DOC_SYNC_GATE_OVERRIDE=1` prefixes exist only for a user who explicitly directs the bypass after confirming the underlying check passed.
 
-**`TODO.AI.md` completion:** a committed TODO file must be true at the moment of the commit. (1) Implement the task; (2) delete its item from `TODO.AI.md` in that same change, before `COMMIT_MESS` is written, so the commit never leaves finished work listed; (3) run `gitcommit`, and if it fails put the item back and fix the cause (an item never disappears while its work is uncommitted or failing); (4) a partly done item is rewritten to the remaining work, never left unchanged; (5) before every commit re-read `TODO.AI.md`, `TODO.md` and `PLAN.AI.md` and confirm nothing this commit completes is still open and nothing is listed done that is not implemented; (6) the commit that deletes the LAST item is titled for the work it completes like any other commit, never `all todo items have been completed` or any other status line; the title is `{emoji} {Verb} {specific subject} {emoji}` (at most 64 characters) that a reader of `git log --oneline` understands without the TODO file, and each body bullet is a specific `- path: change` line, never `Task 1 completed`. The human-owned `TODO.md` is never emptied or truncated by AI — only individual items are marked done in place.
+**`TODO.AI.md` completion:** a committed TODO file must be true at the moment of the commit. (1) Implement the task; (2) delete its item from `TODO.AI.md` in that same change, before `COMMIT_MESS` is written, so the commit never leaves finished work listed; (3) run `gitcommit`, and if it fails put the item back and fix the cause (an item never disappears while its work is uncommitted or failing); (4) a partly done item is rewritten to the remaining work, never left unchanged; (5) before every commit re-read `TODO.AI.md`, `TODO.md` and `PLAN.AI.md` and confirm nothing this commit completes is still open and nothing is listed done that is not implemented; (6) the commit that deletes the LAST item is titled for the work it completes like any other commit, never `all todo items have been completed` or any other status line; the title is `{emoji} {Verb} {specific subject} {emoji}` (at most 64 characters including the two emojis) that a reader of `git log --oneline` understands without the TODO file, and each body bullet is a specific `- path: change` line, never `Task 1 completed`. The human-owned `TODO.md` is never emptied or truncated by AI — only individual items are marked done in place.
 
 ## Terminology
 
@@ -758,7 +758,6 @@ DOCKER_CPUS  ?= 2
 # CPU weight under contention (Docker's default is 1024): a build never starves the host's other work
 DOCKER_CPU_SHARES ?= 256
 TMP_ROOT ?= $(if $(TMPDIR),$(TMPDIR),$(HOME)/.local/tmp)
-INTERNAL_NAME ?= $(PROJECT_NAME)
 PROJECT_TMP_DIR ?= $(TMP_ROOT)/$(PROJECT_ORG)/$(INTERNAL_NAME)
 # Local builds only: VERSION env > non-empty release.txt > devel rule (short commit id, devel outside git)
 VERSION      ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
@@ -779,7 +778,7 @@ Rules:
 - Source tree → `/workspace`; the single project Gradle cache → `GRADLE_USER_HOME=/project-tmp/android/gradle`; all module build outputs → `/project-tmp/android/build` (configure each module's `layout.buildDirectory` from `PROJECT_TMP_DIR`).
 - The image's pre-warmed wrapper distribution lives at `/root/.gradle`; seed it once into the canonical Gradle cache: `mkdir -p /project-tmp/android/gradle; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/` as the first container step.
 - **Never volume-mount `/opt/android-sdk`** — it overlays the baked SDK. `ANDROID_HOME` is preset in the image.
-- `--rm --name {project_name}-XXXXXX` on every run; resource limits always set; never `-it` for batch commands.
+- `--rm --name {project_name}-{8 hex characters}` on every run (the suffix of the sample: `head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8`); resource limits always set; never `-it` for batch commands.
 - Native (JNI/NDK) projects: `cmake`/`ndk` versions are pinned in `app/build.gradle` AND pre-baked into the toolchain image at those same versions — Gradle must never lazily download SDK components mid-build (nondeterministic, and corrupt mid-build `sdkmanager` downloads are a known CI flake).
 - The container receives `VERSION` and `BUILD_EPOCH` as `-e` flags on every Gradle run (they feed `versionName`/`versionCode`, PART 13 → Versioning), plus `KEYSTORE_PASSWORD`/`KEY_PASSWORD` for signed builds.
 - In Makefiles use `$(PWD)`; in direct shell commands use `$PWD` (never `$(pwd)`).
@@ -812,6 +811,7 @@ The Room/database sections apply only if the IDEA.md `### Applicability` matrix 
 
 - A single typed preference wrapper owns all keys and defaults — no raw store access outside it.
 - **New apps:** Preferences DataStore behind that wrapper (Flow-based reads, suspend writes). **Existing apps:** keep `SharedPreferences` — migrate only as a declared IDEA.md task, one-way via DataStore's `SharedPreferencesMigration`; never read the same key from both stores.
+- **A `views` app binds `PreferenceFragmentCompat` to the wrapper, never around it:** the screen sets a `PreferenceDataStore` that is only an adapter onto the wrapper (it reads the wrapper's current values, writes through the wrapper's setters, and holds no key or default of its own), and the preference XML carries no `android:defaultValue` and no key that is not in the IDEA.md `### Preferences` table, so the default stays defined ONCE in the wrapper and the wrapper's DataStore stays the only store.
 - Preference keys are stable identifiers: never rename a shipped key; migrate values if semantics change. The one exception is the one-time migration to the key scheme below: an app whose shipped keys do not follow it renames them all once, in one versioned migration that copies each value to its new key, deletes the old key and is covered by a test with a fixture of the old keys; after it, the never-rename rule applies again.
 - Key names follow the template scheme: `{section}.{key}` or `{section}.{group}.{key}`, up to four levels when a group is well named, short singular sections (`ui`, `net`, `sync`), lower-case words, `_` only inside one setting's name. Every key, its type and its default is defined ONCE in the wrapper and listed ONCE in the IDEA.md `### Preferences` table; a wrapper test asserts each default against the table, and a key outside the table is a defect.
 - Runtime-only state (open tabs, per-device caches) never goes in synced/backed-up storage.
@@ -837,35 +837,12 @@ The Room/database sections apply only if the IDEA.md `### Applicability` matrix 
 Offer per-credential persistence levels where secrets are cached:
 `NEVER` (always prompt) · `SESSION_ONLY` (cleared on process death) · `ENCRYPTED` (Keystore-persisted, optional biometric gate, no expiry).
 
-**`ENCRYPTED` credentials never expire — no TTL.** An earlier revision of this
-spec paired `ENCRYPTED` with a TTL. Implementations built against that
-revision used a 24h expiry, which silently deleted saved passwords once it
-lapsed, surfacing only as user bug reports ("my saved password disappeared")
-with no error or warning at delete time. `ENCRYPTED` means persisted until
-the user explicitly removes the credential or the app is uninstalled —
-re-authentication (biometric/device-credential) gates *read access* to an
-already-stored credential, it must never be implemented as an automatic
-deletion timer. If a time-boxed credential is a genuine product requirement,
-model it as `SESSION_ONLY` (or a new, explicitly named persistence level) —
-never bolt a silent-delete TTL onto `ENCRYPTED`.
+**`ENCRYPTED` credentials never expire — no TTL.** `ENCRYPTED` means persisted until the user explicitly removes the credential or the app is uninstalled. Re-authentication (biometric or device credential) gates *read access* to an already-stored credential and is never an automatic deletion timer: a silent delete would surface only as a lost saved password. A time-boxed credential is `SESSION_ONLY` or a new, explicitly named persistence level, never a TTL on `ENCRYPTED`.
 
 ## Hardening defaults
 
 - `FLAG_SECURE` on screens showing secrets (toggleable).
-- Clipboard auto-clear timeout after copying sensitive values — **ownership-checked, never
-  a blind wall-clock clear.** An earlier revision of this spec described a plain timeout:
-  clear the clipboard N seconds after this app copies a secret. Implementations built
-  against that revision cleared the system clipboard unconditionally when the timer fired,
-  with no check that the clipboard still held what this app put there. Real bug reports
-  followed: a user copies something in another app (e.g. a browser), switches into this
-  app briefly, then switches away again (e.g. to Facebook) within the timeout window — the
-  timer fires and wipes clipboard content that this app never set and has nothing to do
-  with. The correct behavior: on copy, record a reference to what was placed on the
-  clipboard (e.g. a hash of the copied value, or the `ClipDescription` timestamp where the
-  platform exposes one); when the timer fires, compare the clipboard's *current* primary
-  clip against that reference and clear only on a match — if the clipboard content has
-  changed (this app's own subsequent copy counts as a change too), skip the clear
-  silently. Never clear on timeout alone without first re-checking current ownership.
+- Clipboard auto-clear timeout after copying sensitive values — **ownership-checked, never a blind wall-clock clear.** On copy, record a reference to what was placed on the clipboard (a hash of the copied value, or the `ClipDescription` timestamp where the platform exposes one); when the timer fires, compare the clipboard's *current* primary clip with that reference and clear only on a match. If the content changed (this app's own later copy counts as a change), skip the clear silently: a clipboard value this app never set is never wiped. Never clear on timeout alone without re-checking ownership.
 - Certificate/host trust: TOFU with explicit user confirmation on change; never silent trust-all. TLS bypass, if offered, is per-entity opt-in with a warning.
 - Constant-time comparison for any secret verification.
 - Logger sanitizes: regex-masks anything matching credential patterns; never log raw tokens.
@@ -1157,8 +1134,14 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 | Bounded output | A `ConstraintLayout` child with `layout_constrainedHeight="true"` and `layout_constraintHeight_max="@dimen/output_max"` around a `NestedScrollView`, never `android:maxHeight` (`RecyclerView` and `ScrollView` ignore it) |
 | Cards and switch rows | `MaterialCardView` with one trailing action group; `MaterialSwitch` or `SwitchPreferenceCompat` rows at least 48 dp tall |
 | State | `ViewModel` with `SavedStateHandle` for query, filters and sort; `onSaveInstanceState` for collapse state |
+| Segmented picker | `MaterialButtonToggleGroup` with `singleSelection="true"` (or a `ChipGroup` with `singleSelection` of one size); selected is filled, never only an outline |
+| Five button roles | `MaterialButton` styles: primary `Widget.Material3.Button`, secondary `Widget.Material3.Button.TonalButton` or `Widget.Material3.Button.OutlinedButton`, danger a button with a theme overlay that sets the error colors, ghost `Widget.Material3.Button.TextButton`, icon `Widget.Material3.Button.IconButton`; no other style or per-feature color |
+| Labeled read-only value | A `TextInputLayout` with a non-editable `TextInputEditText` (`android:focusable="false"`, `android:cursorVisible="false"`), or a labeled `TextView`, with `android:accessibilityLiveRegion="polite"` |
+| Icon-only tooltip | `TooltipCompat.setTooltipText(view, text)` together with `android:contentDescription` |
+| Filter result count | A `TextView` with `android:accessibilityLiveRegion="polite"` |
+| Every string is a resource, with the `literal` tag | `android:text="@string/..."` or `getString`, the `HardcodedText` lint as in Compose; an untranslated literal value (host name, file name, protocol name, URL) carries `android:tag="literal"`, which the tests read with `findViewWithTag` |
 
-**Tests (instrumented or Robolectric, part of "Spec-Driven Tests"):** a `views` app runs the same assertions as below on the inflated view hierarchy, with `@Config(qualifiers = "w360dp-h800dp")`, `w700dp`, `w900dp` and `w1280dp`, each also with `+night`, a right-to-left language and `fontScale` 2.0 (bounds inside the parent and the window, no overlap, 48 dp targets, a content description on every icon-only view, equal end edges of the card actions of one grid, a switch row per setting, one column for a live list, an output region no taller than `output_max`).
+**Tests (instrumented or Robolectric, part of "Spec-Driven Tests"):** a `views` app runs the same assertions as below on the inflated view hierarchy (a view tagged `literal` is exempt from the key-shape assertion), with `@Config(qualifiers = "w360dp-h800dp")`, `w700dp`, `w900dp` and `w1280dp`, each also with `+night`, a right-to-left language and `fontScale` 2.0 (bounds inside the parent and the window, no overlap, 48 dp targets, a content description on every icon-only view, equal end edges of the card actions of one grid, a switch row per setting, one column for a live list, an output region no taller than `output_max`).
 
 **Tests (instrumented or Robolectric Compose tests, part of "Spec-Driven Tests"):** each screen kind is rendered at `compact`, `medium`, `expanded` and `large` widths, in dark and light, in a right-to-left locale and at font scale 2.0, and the test asserts: no node's bounds extend past its parent or the window; no two text or interactive nodes overlap; every interactive node is at least 48 dp; no semantics text matches a key shape or the placeholder words above (a literal host name, file name, protocol name or URL, which may contain dots, is exempt: it carries the test tag `literal`); every icon-only node has a content description; the card action groups of one grid share an end edge; a settings screen has a `Switch` row per item; a live list is one column at every width; an output region is no taller than `Dimens.outputMax`. A unit test asserts every foreground and background pair of the theme at 4.5:1 (text) and 3:1 (control borders, icons), in both themes, with a WCAG contrast helper.
 
@@ -1197,6 +1180,7 @@ This rule governs the entire spec — it is not restricted to the Theming sectio
 - **Voice Input** — `SpeechRecognizer`/`RecognizerIntent` as an alternative input method for text fields where declared in IDEA.md; never the only way to enter required data.
 - **Stylus & Pen Input** — low-latency ink via stylus `MotionEvent` data where the app supports drawing/annotation; pressure/tilt are enhancements, never required for basic use.
 - **Biometric Authentication Overlay** — `BiometricPrompt` for app-lock/sensitive-action gating; always ship a device-credential (PIN/pattern/password) fallback — biometric-only lockout is never acceptable.
+- **Views equivalents (`ui_toolkit: views`)** — the Compose names above map to: swipe-to-dismiss and drag reorder `ItemTouchHelper`; pull-to-refresh `SwipeRefreshLayout`; collapsing headers `AppBarLayout` with `CollapsingToolbarLayout` and its `scroll` flags; scroll position and UI-local state `onSaveInstanceState` (with `SavedStateHandle` in the `ViewModel`) in place of `rememberSaveable`. Every rule of this section applies unchanged with the Views construct.
 
 ---
 
@@ -1305,10 +1289,10 @@ Include only if the IDEA.md `### Applicability` matrix declares `backup_sync: ye
 |---|---|---|
 | Unit (JVM) | `app/src/test/` | every `make check` — and therefore every commit and every CI run |
 | Instrumented/UI | `app/src/androidTest/` | on an emulator/device when reachable; in release CI only when the runner provides an emulator |
-| Migration tests | `app/src/androidTest/` + committed schemas | every Room version bump |
+| Migration tests | `app/src/test/` (JVM, Robolectric) + committed schemas | every `make check`, so every Room version bump is proven by the gate; an instrumented copy in `app/src/androidTest/` is optional |
 
 - New behavior ships with a test that fails before and passes after.
-- Room migrations are tested with `MigrationTestHelper` against the committed schema JSON.
+- Room migrations are tested with `MigrationTestHelper` against the committed schema JSON, on the JVM under Robolectric in `app/src/test/` (the committed schema directory is a test asset source), so the device-free `make check` gate runs them; they need no emulator.
 - Instrumented tests are **required** — not best-effort — before tagging a release and for changes touching crypto, storage, transport, or exported components whenever an emulator/device is reachable (PART 1 commit workflow).
 
 ## Spec-Driven Tests (What the Tests Must Catch)
@@ -1391,11 +1375,11 @@ Creation order: security-only workflows first, `ci.yml` and the channel workflow
 - **No Makefile in CI:** workflow steps run explicit commands (Gradle tasks inside the toolchain image) with all environment variables inlined — never `make {target}`. The Makefile is for local convenience only, so CI cannot drift with it.
 - **Portability:** no hardcoded org, project name, official site or registry in any workflow; use the provider's variable for the org (`${{ github.repository_owner }}` and equivalents). The project name is never taken from the repository name (an Android repository is often just `android`) and never left as a spec placeholder: the workflow derives it at runtime from the staged APK names (`{project_name}-android-universal.apk`, PART 4 naming), so a fork works without edits.
 - **Generated text is fully expanded:** every release name, description, asset name and link a workflow generates contains real values, never a literal `${VAR}`, `${{ … }}` or `{project_name}`. GitHub, Gitea and Forgejo YAML values use `${{ env.X }}`; GitLab keywords outside `script:` expand only `$VAR` / `${VAR}` (never `${VAR:0:7}`), so compute the value in an upstream job and pass it with a dotenv report; Jenkins Groovy `"…"` strings interpolate and `'…'` strings do not.
-- **Release notes:** each channel writes its notes to a file in the job and hands that file to the provider release through the CLI's notes-file option, never an inline body. Variables must expand: build the file with an unquoted heredoc (`<< EOF`) or `printf`; a quoted heredoc (`<< 'EOF'`) is only for text that must stay literal. Contents: a title with the project name and version, the Downloads list (the five APK names from PART 4, each with a one-line description, the universal APK marked recommended), a pointer to `sha256.txt` / `sha512.txt`, then the changelog section. A guard step fails the job with `::error::` when the notes file still contains `${`, `{{` or a spec placeholder such as `{project_name}`, or when a listed APK is not among the staged assets, so an unexpanded variable can never reach a published release.
+- **Release notes:** each channel writes its notes to a file in the job and hands that file to the provider release through the CLI's notes-file option, never an inline body. Variables must expand: build the file with an unquoted heredoc (`<< EOF`) or `printf`; a quoted heredoc (`<< 'EOF'`) is only for text that must stay literal. Contents: a title with the project name and version, the Downloads list (the five APK names from PART 4, each with a one-line description, the universal APK marked recommended), a pointer to `sha256.txt` / `sha512.txt`, then the changelog section. A guard step fails the job with `::error::` when the GENERATED part of the notes (everything above the changelog section, checked before the section is appended) still contains `${`, `{{` or a spec placeholder such as `{project_name}`, or when a listed APK is not among the staged assets, so an unexpanded variable can never reach a published release. The changelog section is copied verbatim and is exempt from the guard, because it is the project's own literal text (an entry may quote `${VAR}` or `{{ }}`). The section is capped at 100000 characters (a provider rejects a release body over 125000, such as GitHub): a longer section is cut after the last whole entry that fits and ends with a link line to `CHANGELOG.md` at the tag; the cap is one step of the shared notes script, the same in every provider's workflow.
 - **Fork PRs:** they receive no secrets and no publish permissions; PR runs never need the keystore. The keystore hard-fail applies to the three release channels only.
 - **Pull requests and merges:** a pull request (from a fork or a bot branch, the only kind there is) runs `ci.yml` and `security.yml` only — it never publishes a release. Merging into `main` is a push to `main`, which triggers `ci.yml`, `security.yml` and `devel.yml` (the rolling `devel` release); merging into `beta` triggers `beta.yml`; a stable release is a tag push, never a merge. A PR and its target branch have different refs, so their concurrency groups never cancel each other.
 - **Weekly security run:** `security.yml` also runs on a weekly cron (`0 6 * * 1`); the scheduled secret scan covers the full history (`verified` results only) and DependencyCheck (when `NVD_API_KEY` is set) re-checks the pinned dependencies against current advisories.
-- **Structure validation** (in `ci.yml`): the required root files exist (`README.md`, `CHANGELOG.md`, `AI.md`, `IDEA.md`, `LICENSE.md`), no keystore or `.env*` file is committed (`*.jks`, `*.keystore`), and `applicationId` in `app/build.gradle` equals IDEA.md `app_id`.
+- **Structure validation** (in `ci.yml`): the required root files exist (`README.md`, `CHANGELOG.md`, `AI.md`, `IDEA.md`, `LICENSE.md`), no keystore or environment file is committed (`*.jks`, `*.keystore`, `.env` and `.env.*`), and `applicationId` in `app/build.gradle` equals IDEA.md `app_id`.
 - **Workflow policy** (in `security.yml`): fails when any `uses:` line in `.github/`, `.gitea/` or `.forgejo/` is not pinned to a 40-character commit SHA.
 - **Release pre-flight:** the devel and beta jobs own their tag. `devel.yml` deletes the `devel` release and tag and recreates them at the current commit, as its final step and only after the build and asset staging succeeded, so a failed or cancelled run never removes the previous devel release; `beta.yml` creates the `YYYYMMDDHHMMSS-beta` tag at the current commit. Both check out with `fetch-depth: 0`, and `contents: write` covers the tag push. `release.yml` fails with an `::error::` message when it is not triggered by a tag ref or the tag contains whitespace or control characters. Every validation failure uses `::error::` with a message that says what failed and what to do next.
 
