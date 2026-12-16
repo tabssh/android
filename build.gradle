@@ -19,6 +19,8 @@ plugins {
     // Kotlin, check https://github.com/google/ksp/releases for the
     // newest KSP and bump it too.
     id 'com.google.devtools.ksp' version '2.3.10' apply false
+    // ktlint (AI.md PART 0 Kotlin Style & Idioms); the app module applies it with a baseline of existing violations
+    id 'org.jlleitschuh.gradle.ktlint' version '15.0.1' apply false
 }
 
 // Repositories are now managed in settings.gradle

@@ -280,7 +280,7 @@ pipeline {
                     }
                     steps {
                         sh 'chmod +x gradlew'
-                        sh(prelude() + '''gw lintDebug testDebugUnitTest --no-daemon
+                        sh(prelude() + '''gw lintDebug ktlintCheck testDebugUnitTest --no-daemon
 ''')
                         sh(prelude() + validateShell())
                     }

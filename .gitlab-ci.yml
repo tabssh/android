@@ -184,7 +184,7 @@ validate:
     - !reference [.gradle_retry, script]
   script:
     - export BUILD_EPOCH="$(date -u +%s)"
-    - gw kspDebugKotlin compileDebugKotlin lintDebug testDebugUnitTest --no-daemon
+    - gw kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest --no-daemon
     - |
       for f in README.md CHANGELOG.md AI.md IDEA.md LICENSE.md; do
         if [ ! -f "$f" ]; then

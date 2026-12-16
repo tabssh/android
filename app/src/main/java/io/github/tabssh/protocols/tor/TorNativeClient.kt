@@ -106,8 +106,14 @@ object TorNativeClient {
         )
         if (tuned) {
             // Battery: go dormant (no circuit building or keep-alives) after a while without use, and
-            // send less padding traffic, the same setting Tor uses for mobile clients.
-            args += listOf("--DormantClientTimeout", "10 minutes", "--ReducedConnectionPadding", "1")
+            // send less padding traffic, the same setting Tor uses for mobile clients. Tor saves the
+            // dormant state and would restart dormant, never fetching a consensus, while the caller
+            // waits for bootstrap before sending any traffic; DormantCanceledByStartup wakes it.
+            args += listOf(
+                "--DormantClientTimeout", "10 minutes",
+                "--DormantCanceledByStartup", "1",
+                "--ReducedConnectionPadding", "1"
+            )
         }
         val pb = ProcessBuilder(args).apply {
             redirectErrorStream(true)

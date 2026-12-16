@@ -10,6 +10,7 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.serialization' version '2.4.21'
     id 'com.google.devtools.ksp'
     id 'jacoco'
+    id 'org.jlleitschuh.gradle.ktlint'
     // CycloneDX SBOM generation — release channels attach {project}-sbom.cdx.json
     id 'org.cyclonedx.bom' version '3.4.1'
 }
@@ -320,6 +321,16 @@ android {
     
     kotlinOptions {
         jvmTarget = '17'
+    }
+
+    // Existing violations live in the baseline, so only new ones fail the check
+    ktlint {
+        version = "1.8.0"
+        android = true
+        baseline = file("ktlint-baseline.xml")
+        reporters {
+            reporter "plain"
+        }
     }
     
     buildFeatures {

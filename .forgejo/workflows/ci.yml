@@ -115,7 +115,7 @@ jobs:
       run: |
         echo "Compiling, linting, and unit-testing project..."
         export BUILD_EPOCH="$(date -u +%s)"
-        gw kspDebugKotlin compileDebugKotlin lintDebug testDebugUnitTest --no-daemon
+        gw kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest --no-daemon
         echo "Compile + lint + unit tests succeeded"
 
     - name: Validate project structure
