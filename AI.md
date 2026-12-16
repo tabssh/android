@@ -1388,12 +1388,19 @@ Creation order: security-only workflows first, `ci.yml` and the channel workflow
 `act --list -W {file}` and a local `make check`-equivalent pass only prove the workflow's syntax/job graph is valid and the code works in the local environment — they are not the real CI build. Every push to `main` triggers a real CI run on the provider's infrastructure with real secrets, real matrix jobs, and the real `casjaysdev/android:latest` toolchain image; any of those can fail even when every local check passed. Treating "local checks passed" as equivalent to "the build is green" is itself a bug.
 
 After every push, check the triggered run's status:
-- **GitHub**: `gh run list --branch {branch} --commit {sha} --limit 1` then `gh run watch {run-id}` (or `gh run view {run-id} --json status,conclusion`)
+- **GitHub**: `gh run list --branch {branch} --commit {sha} --limit 1` then `gh run watch {run-id} --interval 60 --exit-status` (or one `gh run view {run-id} --json status,conclusion`)
 - **GitLab**: `curl -qsSf -H "PRIVATE-TOKEN: $GITLAB_TOKEN" ".../repository/commits/{sha}/statuses"`
 - **Gitea / Forgejo**: `curl -qsSf -H "Authorization: token $TOKEN" ".../commits/{sha}/status"`
-- **Jenkins**: poll the job's `lastBuild/api/json` for `result`
+- **Jenkins**: read the job's `lastBuild/api/json` for `result` (no faster than every 60 seconds)
 
-Build failed → this is a bug, not a note for later; diagnose the root cause and fix it with a follow-up commit — never leave the default branch red. Build pending/running → the task is not done yet; wait and re-check. No CI config in the project → this step is a no-op.
+Build failed → this is a bug, not a note for later; diagnose the root cause and fix it with a follow-up commit — never leave the default branch red. Build pending/running → the task is not done yet; wait as "Waiting for CI" below says (never a tight polling loop). No CI config in the project → this step is a no-op.
+
+**Waiting for CI (rate-limit safe).** A run takes minutes to tens of minutes, and every status call counts against the provider's API limit (GitHub allows 5,000 authenticated requests an hour, and `gh run watch` polls every 3 seconds by default), so the wait is ONE bounded wait, never a loop of status calls:
+- **Find the run once:** `gh run list --branch {branch} --commit {sha} --limit 1`; the run normally appears within seconds, so retry that lookup at most 3 times, 15 seconds apart, and then stop and report "no run was triggered".
+- **Then one long wait, in the background:** `gh run watch {run-id} --interval 60 --exit-status` started as a tracked background task whose exit wakes the work (its exit code is the result), or, with no `gh`, one `curl` status call every 60 seconds or slower. Never `gh run view` or `curl` in a loop shorter than 60 seconds, never several waits for one push, and never a wait for a run that cannot exist (a `[skip ci]` commit, a documentation-only push, a project with no CI config).
+- **Budget:** at most about 30 status calls for one run. If the run is still going after the budget, report it as running with its URL and stop; do not keep polling.
+- **Rate limit hit:** a `403` or `429` (or `gh api rate_limit` showing `remaining` near 0) ends the wait immediately: report the reset time and do not retry before it. Several repositories pushed in one task are checked one after another, once each, and only the latest push of a repository is checked.
+- **Result:** one final `gh run view {run-id} --json status,conclusion,url` after the watch returns (or the last status call); a failure is then diagnosed from that run's failed-job log, fetched once.
 
 ---
 
