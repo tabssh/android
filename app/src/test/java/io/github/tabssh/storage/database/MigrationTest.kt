@@ -1,11 +1,22 @@
 package io.github.tabssh.storage.database
 
+import android.app.Application
+import android.app.Instrumentation
+import android.content.Context
+import android.content.res.AssetManager
 import androidx.room.testing.MigrationTestHelper
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
+import java.io.File
+import java.io.FileInputStream
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.junit.Assert.assertTrue
 
 /**
@@ -22,16 +33,32 @@ import org.junit.Assert.assertTrue
  * Versions 1 and 2 never shipped to real users and have no schema JSON;
  * v3 is the effective baseline, so they are intentionally not covered here.
  */
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class MigrationTest {
 
     private val testDbName = "tabssh_migration_test"
 
     @get:Rule
     val helper: MigrationTestHelper = MigrationTestHelper(
-        InstrumentationRegistry.getInstrumentation(),
+        schemaInstrumentation(),
         TabSSHDatabase::class.java
     )
+
+    // Room's helper reads the schema JSON from the instrumentation context's assets; a JVM run serves the committed
+    // app/schemas files from disk through a stub context and keeps the real target context for the database files.
+    private fun schemaInstrumentation(): Instrumentation {
+        val schemas = listOf(File("schemas"), File("app/schemas")).first { it.isDirectory }
+        val assets = mock<AssetManager> {
+            on { open(any()) } doAnswer { FileInputStream(File(schemas, it.getArgument<String>(0))) }
+        }
+        val context = mock<Context> { on { getAssets() } doReturn assets }
+        val real = InstrumentationRegistry.getInstrumentation()
+        return mock<Instrumentation> {
+            on { getContext() } doReturn context
+            on { getTargetContext() } doReturn real.targetContext
+        }
+    }
 
     // -------------------------------------------------------------------------
     // v3 → v4: keep_alive_in_background column added to vnc_hosts
