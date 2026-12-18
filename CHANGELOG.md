@@ -131,6 +131,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Check Tor Status no longer closes the Tor window.** The result is shown inside the window: an error stays on screen, with its reason, until you close it (you can run the check again), and on success the window closes by itself after a moment. Before, the window closed at once and the result flashed by as a toast you could miss.
 - **Tor no longer stalls at 0% after sitting idle.** Tor saves that it went dormant after ten idle minutes and, on the next start, stayed dormant and never downloaded a network consensus, while the app waited for it to bootstrap before sending any traffic, so the route timed out. Tor now starts awake.
 
 - **Opening a connection no longer fails with "Tab limit reached" when no tab is really open.** Tabs restored from a saved session have no connection, and enough of them filled the limit. At the limit, the oldest unconnected tab is now closed to make room.

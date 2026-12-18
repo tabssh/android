@@ -24,6 +24,7 @@ import io.github.tabssh.ui.adapters.NetworkRouteAdapter
 import io.github.tabssh.ui.adapters.PortForwardAdapter
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -128,19 +129,34 @@ class PortForwardingActivity : TabSSHActivity() {
             is io.github.tabssh.protocols.tor.TorStatus.Failed -> getString(R.string.route_tor_status_failed, st.reason)
             else -> getString(R.string.route_tor_status_stopped)
         }
-        MaterialAlertDialogBuilder(this)
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.route_type_tor)
             .setMessage(getString(R.string.route_tor_info_message, state))
-            .setPositiveButton(R.string.route_tor_test_button) { _, _ ->
-                lifecycleScope.launch {
-                    val result = withContext(Dispatchers.IO) { runCatching { tor.checkStatus() } }
-                    val message = result.exceptionOrNull()?.let { getString(R.string.route_tor_status_failed, it.message.orEmpty()) }
-                        ?: getString(R.string.route_tor_check_success)
-                    android.widget.Toast.makeText(this@PortForwardingActivity, message, android.widget.Toast.LENGTH_LONG).show()
-                }
-            }
+            .setPositiveButton(R.string.route_tor_test_button, null)
             .setNegativeButton(R.string.close, null)
             .show()
+        // The check button is wired after show() so a tap does not dismiss the dialog: the result is
+        // shown inside it, an error stays until the user closes it, and success closes it by itself.
+        val checkButton = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+        checkButton.setOnClickListener {
+            checkButton.isEnabled = false
+            dialog.setMessage(getString(R.string.route_tor_checking))
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { tor.checkStatus() } }
+                if (!dialog.isShowing) return@launch
+                val error = result.exceptionOrNull()
+                if (error == null) {
+                    dialog.setMessage(getString(R.string.route_tor_check_success))
+                    delay(TOR_CHECK_SUCCESS_CLOSE_MS)
+                    if (dialog.isShowing) dialog.dismiss()
+                } else {
+                    val reason = error.message?.takeIf { it.isNotBlank() }
+                        ?: getString(R.string.route_tor_check_failed_unknown)
+                    dialog.setMessage(getString(R.string.route_tor_check_failed, reason))
+                    checkButton.isEnabled = true
+                }
+            }
+        }
     }
 
     private fun observeRoutes() {
@@ -386,5 +402,6 @@ class PortForwardingActivity : TabSSHActivity() {
 
     companion object {
         const val EXTRA_CONNECTION_ID = "connection_id"
+        private const val TOR_CHECK_SUCCESS_CLOSE_MS = 1500L
     }
 }

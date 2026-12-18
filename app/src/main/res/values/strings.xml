@@ -358,6 +358,7 @@
     <string name="route_tor_always_enabled">Bundled Tor is always enabled on this device.</string>
     <string name="route_tor_test_button">Check Tor Status</string>
     <string name="route_tor_check_success">Tor bootstrapped and the SOCKS5 listener responded successfully.</string>
+    <string name="route_tor_checking">Checking Tor… this can take up to a minute.</string>
     <string name="route_tor_check_failed">Tor status check failed: %1$s</string>
     <string name="route_tor_check_failed_unknown">Unknown error</string>
     <string name="conn_route_unavailable">Selected route is unavailable on this device</string>
