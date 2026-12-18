@@ -21,15 +21,12 @@ name: Beta Release
 
 on:
   push:
-    branches: [ beta ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.claude/**'
+    tags:
+      - '*-beta'
   workflow_dispatch: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -72,6 +69,21 @@ jobs:
         shell: bash
 
     steps:
+    - name: Validate beta tag
+      run: |
+        case "$GITHUB_REF" in
+          refs/tags/*) ;;
+          *)
+            echo "::error::beta.yml must run from a tag ref, got $GITHUB_REF. Push a YYYYMMDDHHMMSS-beta or MAJOR.MINOR.PATCH-beta tag, or start the workflow from that tag." >&2
+            exit 1
+            ;;
+        esac
+        TAG_CHECK="${GITHUB_REF#refs/tags/}"
+        if ! printf '%s' "$TAG_CHECK" | grep -Eq '^([0-9]{14}|[vV]?[0-9]+\.[0-9]+\.[0-9]+)-beta$'; then
+          echo "::error::The tag $TAG_CHECK is not a beta tag. Delete it and push YYYYMMDDHHMMSS-beta or MAJOR.MINOR.PATCH-beta (an optional leading v or V is allowed)." >&2
+          exit 1
+        fi
+
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -142,9 +154,10 @@ jobs:
       id: version
       run: |
         BUILD_EPOCH=$(date -u +%s)
-        BETA_TS=$(date -u -d "@${BUILD_EPOCH}" +%Y%m%d%H%M%S)
-        TAG_NAME="${BETA_TS}-beta"
+        TAG_NAME=${GITHUB_REF#refs/tags/}
+        VERSION=${TAG_NAME#[vV]}
         echo "TAG_NAME=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+        echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
         echo "BUILD_EPOCH=${BUILD_EPOCH}" >> "$GITHUB_OUTPUT"
         echo "Building beta release: ${TAG_NAME}"
 
@@ -195,7 +208,7 @@ jobs:
       env:
         SOURCE_DATE_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
         BUILD_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
-        VERSION: ${{ steps.version.outputs.TAG_NAME }}
+        VERSION: ${{ steps.version.outputs.VERSION }}
         KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
@@ -203,7 +216,7 @@ jobs:
       run: gw :app:cyclonedxBom --no-daemon
       env:
         BUILD_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
-        VERSION: ${{ steps.version.outputs.TAG_NAME }}
+        VERSION: ${{ steps.version.outputs.VERSION }}
 
     - name: Stage release assets
       env:
@@ -217,7 +230,7 @@ jobs:
         cp ${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/release/mapping.txt dist/mapping.txt
 
         printf 'version: %s\ncommit: %s\nbuild_epoch: %s\n' \
-          "${TAG_NAME}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > dist/version.txt
+          "${TAG_NAME#[vV]}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > dist/version.txt
 
         git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
 
@@ -288,10 +301,7 @@ jobs:
         TOKEN: ${{ secrets.GITEA_TOKEN }}
         TAG_NAME: ${{ steps.version.outputs.TAG_NAME }}
       run: |
-        # This workflow owns the beta tag: create it at the commit being built
-        # (checkout is fetch-depth 0; contents: write covers the tag push).
-        git tag "$TAG_NAME" "$GITHUB_SHA"
-        git push origin "refs/tags/$TAG_NAME"
+        # The -beta tag that triggered this run already exists: it is never created, moved or deleted here.
         for attempt in 1 2 3; do
           if bash scripts/provider-release.sh create "$TAG_NAME" "$TAG_NAME" RELEASE_NOTES_BETA.md true "$GITHUB_SHA" dist/*; then
             echo "Release created on attempt $attempt"

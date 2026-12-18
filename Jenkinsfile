@@ -375,7 +375,7 @@ REL_REPLACE=true
 
         stage('Beta') {
             when {
-                branch 'beta'
+                tag pattern: '^(([0-9]{14})|([vV]?[0-9]+\\.[0-9]+\\.[0-9]+))-beta$', comparator: 'REGEXP'
             }
             agent {
                 docker {
@@ -396,8 +396,14 @@ REL_REPLACE=true
             steps {
                 sh 'git config --global --add safe.directory "$WORKSPACE"'
                 sh 'chmod +x gradlew'
-                sh(prelude() + keystoreShell() + nativeShell() + '''TAG_NAME="$(date -u -d "@${BUILD_EPOCH}" +%Y%m%d%H%M%S)-beta"
-export VERSION="$TAG_NAME" SOURCE_DATE_EPOCH="$BUILD_EPOCH"
+                sh(prelude() + '''if [ -z "${TAG_NAME:-}" ]; then
+  TAG_NAME="$(git describe --tags --exact-match)"
+fi
+if ! printf '%s' "$TAG_NAME" | grep -Eq '^([0-9]{14}|[vV]?[0-9]+\\.[0-9]+\\.[0-9]+)-beta$'; then
+  echo "ERROR: the tag $TAG_NAME is not a beta tag. Delete it and push YYYYMMDDHHMMSS-beta or MAJOR.MINOR.PATCH-beta (an optional leading v or V is allowed)." >&2
+  exit 1
+fi
+''' + keystoreShell() + nativeShell() + '''export VERSION="${TAG_NAME#[vV]}" SOURCE_DATE_EPOCH="$BUILD_EPOCH"
 gw assembleRelease --no-daemon
 gw :app:cyclonedxBom --no-daemon
 ''' + stageShell('release') + '''NOTES_HEADING="${TAG_NAME} - Beta Release"
@@ -416,7 +422,7 @@ REL_REPLACE=false
 
         stage('Release') {
             when {
-                tag pattern: '^(v.+|[^ ]+\\.[^ ]+\\.[^ ]+)$', comparator: 'REGEXP'
+                tag pattern: '^[vV]?[0-9]+\\.[0-9]+\\.[0-9]+$', comparator: 'REGEXP'
             }
             agent {
                 docker {
@@ -445,6 +451,10 @@ if printf '%s' "$TAG_NAME" | LC_ALL=C grep -q '[[:space:][:cntrl:]]'; then
   echo "ERROR: the tag name contains whitespace or control characters. Delete the tag and push a clean vX.Y.Z tag." >&2
   exit 1
 fi
+if ! printf '%s' "$TAG_NAME" | grep -Eq '^[vV]?[0-9]+\\.[0-9]+\\.[0-9]+$'; then
+  echo "ERROR: the tag $TAG_NAME is not a stable release tag. Delete it and push MAJOR.MINOR.PATCH with an optional leading v or V (a -beta tag is released by the Beta stage)." >&2
+  exit 1
+fi
 ''' + keystoreShell() + '''gw test --no-daemon
 # Aggregate, not Analyze - see AI.md PART 12; CVSS >= 7.0 fails; suppressions
 # read from the shared .github/dependency-check-suppressions.xml path.
@@ -454,7 +464,7 @@ else
   gw dependencyCheckAggregate --no-daemon
 fi
 gw jacocoTestReport jacocoTestCoverageVerification --no-daemon
-''' + nativeShell() + '''VERSION="${TAG_NAME#v}"
+''' + nativeShell() + '''VERSION="${TAG_NAME#[vV]}"
 export VERSION SOURCE_DATE_EPOCH="$BUILD_EPOCH" RELEASE_BUILD=true
 gw assembleRelease --no-daemon
 gw assembleFdroidRelease --no-daemon
@@ -463,7 +473,7 @@ gw :app:cyclonedxBom --no-daemon
 NOTES_INTRO=""
 CL_VERSION="$VERSION"
 ''' + notesShell() + '''REL_TAG="$TAG_NAME"
-REL_TITLE="v$VERSION"
+REL_TITLE="$TAG_NAME"
 REL_FLAG=--latest
 REL_PRE=false
 REL_REPLACE=true

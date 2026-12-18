@@ -67,8 +67,8 @@ def computeBuildEpochSeconds = {
 final long buildEpochSecondsValue = computeBuildEpochSeconds()
 def resolveBuildEpochSeconds = { buildEpochSecondsValue }
 
-// versionName is the channel VERSION (AI.md PART 13): the stable tag without
-// `v`, the beta tag, or the short commit id. CI and the Makefile pass it as an
+// versionName is the channel VERSION (AI.md PART 13): the stable or -beta tag without
+// a leading `v` or `V`, or the short commit id. CI and the Makefile pass it as an
 // environment variable; IDE builds fall back to `devel`. Never hand-edited here.
 def resolveVersionName = {
     def v = System.getenv("VERSION")

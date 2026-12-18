@@ -370,8 +370,7 @@ beta:
   stage: release
   interruptible: true
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "beta"'
-    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_TAG =~ /-beta$/'
   cache:
     <<: *gradle_cache
   variables:
@@ -382,10 +381,19 @@ beta:
     - !reference [.gradle_retry, script]
     - !reference [.decode_keystore, script]
   script:
+    - |
+      if [ -z "${CI_COMMIT_TAG:-}" ]; then
+        echo "ERROR: the beta job must run from a tag, got none. Push a YYYYMMDDHHMMSS-beta or MAJOR.MINOR.PATCH-beta tag, or start the pipeline from that tag." >&2
+        exit 1
+      fi
+      if ! printf '%s' "$CI_COMMIT_TAG" | grep -Eq '^([0-9]{14}|[vV]?[0-9]+\.[0-9]+\.[0-9]+)-beta$'; then
+        echo "ERROR: the tag $CI_COMMIT_TAG is not a beta tag. Delete it and push YYYYMMDDHHMMSS-beta or MAJOR.MINOR.PATCH-beta (an optional leading v or V is allowed)." >&2
+        exit 1
+      fi
     - BUILD_EPOCH=$(date -u +%s)
-    - TAG_NAME="$(date -u -d "@${BUILD_EPOCH}" +%Y%m%d%H%M%S)-beta"
-    - VERSION="$TAG_NAME"
-    - export VERSION VERSION_IDENTITY="$TAG_NAME" BUILD_EPOCH SOURCE_DATE_EPOCH="$BUILD_EPOCH"
+    - TAG_NAME="$CI_COMMIT_TAG"
+    - VERSION="${TAG_NAME#[vV]}"
+    - export VERSION VERSION_IDENTITY="$VERSION" BUILD_EPOCH SOURCE_DATE_EPOCH="$BUILD_EPOCH"
     - !reference [.fetch_native_libs, script]
     - !reference [.verify_native_libs, script]
     - gw assembleRelease --no-daemon
@@ -408,9 +416,7 @@ beta:
 release:
   stage: release
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v/'
-    - if: '$CI_COMMIT_TAG =~ /^[^ ]+\.[^ ]+\.[^ ]+$/'
-    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_TAG =~ /^[vV]?[0-9]+\.[0-9]+\.[0-9]+$/'
   cache:
     <<: *gradle_cache
   variables:
@@ -430,6 +436,10 @@ release:
         echo "ERROR: the tag name contains whitespace or control characters. Delete the tag and push a clean vX.Y.Z tag." >&2
         exit 1
       fi
+      if ! printf '%s' "$CI_COMMIT_TAG" | grep -Eq '^[vV]?[0-9]+\.[0-9]+\.[0-9]+$'; then
+        echo "ERROR: the tag $CI_COMMIT_TAG is not a stable release tag. Delete it and push MAJOR.MINOR.PATCH with an optional leading v or V (a -beta tag is released by the beta job)." >&2
+        exit 1
+      fi
     - gw test --no-daemon
     # Aggregate, not Analyze: the plugin is applied to the root project,
     # which declares no dependencies of its own — dependencyCheckAnalyze
@@ -444,7 +454,7 @@ release:
       fi
     - gw jacocoTestReport jacocoTestCoverageVerification --no-daemon
     - TAG_NAME="$CI_COMMIT_TAG"
-    - VERSION="${TAG_NAME#v}"
+    - VERSION="${TAG_NAME#[vV]}"
     - BUILD_EPOCH=$(date -u +%s)
     - export VERSION VERSION_IDENTITY="$VERSION" BUILD_EPOCH SOURCE_DATE_EPOCH="$BUILD_EPOCH" RELEASE_BUILD=true
     - !reference [.fetch_native_libs, script]
@@ -460,7 +470,7 @@ release:
     - |
       export PROVIDER=gitlab API_URL="$CI_API_V4_URL" REPO="$CI_PROJECT_ID" TOKEN="${GITLAB_TOKEN:-$CI_JOB_TOKEN}" PACKAGE="$CI_PROJECT_NAME"
       bash scripts/provider-release.sh delete "$TAG_NAME" || true
-      bash scripts/provider-release.sh create "$TAG_NAME" "v$VERSION" dist-release-notes.md false "$CI_COMMIT_SHA" dist/*
+      bash scripts/provider-release.sh create "$TAG_NAME" "$TAG_NAME" dist-release-notes.md false "$CI_COMMIT_SHA" dist/*
     - ./scripts/notify-release.sh "$TAG_NAME"
   artifacts:
     expire_in: 7 days

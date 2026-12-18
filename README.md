@@ -323,7 +323,7 @@ make test       # check + instrumented/UI tests when a device is reachable
 make clean      # Remove build artifacts
 ```
 
-Production releases are built by the `release.yml` workflow on tag push (`v*`).
+Production releases are built by the `release.yml` workflow when a stable tag is pushed (`MAJOR.MINOR.PATCH` with an optional leading `v` or `V`). Beta releases are built by `beta.yml` when a `-beta` tag is pushed (`YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta`); there is no beta branch.
 
 ### Project Structure
 

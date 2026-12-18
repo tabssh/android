@@ -3,9 +3,10 @@ name: Beta Release
 # ─────────────────────────────────────────────────────────────────────────
 # RELEASE CHANNEL: beta (AI.md PART 12/13)
 #
-# Fires on a push to the `beta` branch. Builds the `release` variant,
-# creates the `YYYYMMDDHHMMSS-beta` tag at the current commit and publishes
-# the canonical asset set as a prerelease. Version identity is that tag; asset names are
+# Fires on the push of a `-beta` tag (`YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta`,
+# optional leading `v` or `V`) created by the maintainer; there is no beta branch. Builds the
+# `release` variant and publishes the canonical asset set as a prerelease. Version identity is
+# that tag without a leading `v` or `V`; asset names are
 # identical across channels — channel identity lives in the tag, the
 # release object, and version.txt, never in mutated filenames.
 #
@@ -15,16 +16,13 @@ name: Beta Release
 
 on:
   push:
-    branches: [ beta ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.claude/**'
+    tags:
+      - '*-beta'
   workflow_dispatch: {}
 
-# A newer push to the beta branch cancels the in-flight beta build.
+# A newer run of the same beta tag cancels the in-flight beta build.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -73,6 +71,21 @@ jobs:
         shell: bash
 
     steps:
+    - name: Validate beta tag
+      run: |
+        case "$GITHUB_REF" in
+          refs/tags/*) ;;
+          *)
+            echo "::error::beta.yml must run from a tag ref, got $GITHUB_REF. Push a YYYYMMDDHHMMSS-beta or MAJOR.MINOR.PATCH-beta tag, or start the workflow from that tag." >&2
+            exit 1
+            ;;
+        esac
+        TAG_CHECK="${GITHUB_REF#refs/tags/}"
+        if ! printf '%s' "$TAG_CHECK" | grep -Eq '^([0-9]{14}|[vV]?[0-9]+\.[0-9]+\.[0-9]+)-beta$'; then
+          echo "::error::The tag $TAG_CHECK is not a beta tag. Delete it and push YYYYMMDDHHMMSS-beta or MAJOR.MINOR.PATCH-beta (an optional leading v or V is allowed)." >&2
+          exit 1
+        fi
+
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -145,15 +158,14 @@ jobs:
     - name: Capture build identity
       id: version
       run: |
-        # Beta-channel version identity is the `YYYYMMDDHHMMSS-beta` timestamp computed
-        # once here; the same value is the tag this workflow creates
-        # (AI.md PART 13). BUILD_EPOCH is captured exactly once here and
-        # exported as SOURCE_DATE_EPOCH so BuildConfig.BUILD_EPOCH
-        # matches version.txt.
+        # Beta-channel version identity is the pushed -beta tag without a leading v or V (AI.md PART 13).
+        # BUILD_EPOCH is captured exactly once here and exported as SOURCE_DATE_EPOCH so
+        # BuildConfig.BUILD_EPOCH matches version.txt.
         BUILD_EPOCH=$(date -u +%s)
-        BETA_TS=$(date -u -d "@${BUILD_EPOCH}" +%Y%m%d%H%M%S)
-        TAG_NAME="${BETA_TS}-beta"
+        TAG_NAME=${GITHUB_REF#refs/tags/}
+        VERSION=${TAG_NAME#[vV]}
         echo "TAG_NAME=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+        echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
         echo "BUILD_EPOCH=${BUILD_EPOCH}" >> "$GITHUB_OUTPUT"
         echo "📦 Building beta release: ${TAG_NAME}"
 
@@ -219,7 +231,7 @@ jobs:
       env:
         SOURCE_DATE_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
         BUILD_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
-        VERSION: ${{ steps.version.outputs.TAG_NAME }}
+        VERSION: ${{ steps.version.outputs.VERSION }}
         # KEYSTORE_PASSWORD is required to sign. KEY_PASSWORD is optional —
         # when the secret is absent GitHub expands it to an empty string and
         # build.gradle uses the store password for the key, which is how this
@@ -231,7 +243,7 @@ jobs:
       run: gw :app:cyclonedxBom --no-daemon
       env:
         BUILD_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
-        VERSION: ${{ steps.version.outputs.TAG_NAME }}
+        VERSION: ${{ steps.version.outputs.VERSION }}
 
     - name: Stage release assets
       env:
@@ -248,7 +260,7 @@ jobs:
         cp ${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/release/mapping.txt dist/mapping.txt
 
         printf 'version: %s\ncommit: %s\nbuild_epoch: %s\n' \
-          "${TAG_NAME}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > dist/version.txt
+          "${TAG_NAME#[vV]}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > dist/version.txt
 
         git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
 
@@ -325,10 +337,7 @@ jobs:
         # runner (large APK assets); the gh CLI's own upload path doesn't
         # share that failure mode, so it drives release creation directly,
         # deleting any partial release and retrying on failure.
-        # This workflow owns the beta tag: create it at the commit being built
-        # (checkout is fetch-depth 0; contents: write covers the tag push).
-        git tag "$TAG_NAME" "$GITHUB_SHA"
-        git push origin "refs/tags/$TAG_NAME"
+        # The -beta tag that triggered this run already exists: it is never created, moved or deleted here.
         for attempt in 1 2 3; do
           if gh release create "$TAG_NAME" dist/* \
             --verify-tag \

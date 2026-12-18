@@ -88,6 +88,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **A beta release is now made by pushing a `-beta` tag, and stable tags may start with `V`.** Pushing `YYYYMMDDHHMMSS-beta` or `X.Y.Z-beta` (optional leading `v` or `V`) builds and publishes the beta; the old `beta` branch trigger is gone, and the workflow no longer creates or moves the tag. A stable release tag is `X.Y.Z` with an optional `v` or `V`, never `-beta`, and each release is titled with the tag as pushed. A tag of any other shape stops with a message saying what to push instead. This applies to GitHub, Gitea, Forgejo, GitLab and Jenkins.
 - **`make check` and CI now run ktlint.** Kotlin style (ktlint 1.8.0, Android Studio style) is checked on every build; existing violations are recorded in `app/ktlint-baseline.xml`, so only new ones fail. detekt is not added yet because its stable release does not support Kotlin 2.4.
 - **Filters, one surface per list.** The trackers, recordings, audit log and log viewer share one filter surface: a bottom sheet on phones and a row of chips from medium width. Query, filters and sort survive rotation and no longer sit in preferences.
 - **Settings in two panes** from expanded width; live lists (dashboard, VM and instance managers, container lists) are one column at every size; summary tiles use columns.

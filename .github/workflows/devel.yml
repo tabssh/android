@@ -14,7 +14,7 @@ name: Devel Build
 # are identical across channels — channel identity lives in the tag,
 # the release object, and version.txt, never in mutated filenames.
 #
-# The other channels: beta.yml (tag *beta) and release.yml (tag v*).
+# The other channels: beta.yml (a pushed -beta tag) and release.yml (a stable tag).
 # ─────────────────────────────────────────────────────────────────────────
 
 on:

@@ -537,7 +537,7 @@ One row per preference key. The wrapper test (`PreferenceDefaultsTest`) asserts 
 ### Release
 
 - Keystore escrow: no production keystore file exists in the repo or on any dev machine (AI.md PART 13). It is escrowed as the `KEYSTORE_BASE64` + `KEYSTORE_PASSWORD` (and optional `KEY_PASSWORD`) repo secrets under Settings > Secrets and Variables > Actions; every release channel hard-fails with an actionable error if either required secret is missing, with no ephemeral/generated fallback keystore ever produced.
-- Release cadence: `stable` is on-demand, triggered by pushing a `vX.Y.Z` or `X.Y.Z` tag; `beta` is on-demand, triggered by a push to the `beta` branch (the workflow creates the `YYYYMMDDHHMMSS-beta` tag at that commit); `devel` runs daily on a schedule plus on every push to `main`, with its rolling `devel` tag/release deleted and recreated each run.
+- Release cadence: `stable` is on-demand, triggered by pushing a `vX.Y.Z`, `VX.Y.Z` or `X.Y.Z` tag; `beta` is on-demand, triggered by pushing a `-beta` tag (`YYYYMMDDHHMMSS-beta` or `X.Y.Z-beta`, created by the maintainer; there is no beta branch); `devel` runs daily on a schedule plus on every push to `main`, with its rolling `devel` tag/release deleted and recreated each run.
 - No ACRA-style crash-reporting endpoint is configured — crash reporting stays the AI.md PART 2 default (on-device log + user-triggered export) per the "no analytics/crash-reporting SDK without opt-in" constraint above.
 
 ### Accepted design decisions

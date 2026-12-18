@@ -3,10 +3,11 @@ name: Production Release
 # ─────────────────────────────────────────────────────────────────────────
 # RELEASE CHANNEL: stable (AI.md PART 12/13)
 #
-# Fires on push of a `v*` tag (e.g. v0.0.9, v1.0.0). Runs the full test +
+# Fires on push of a stable tag (`MAJOR.MINOR.PATCH` with an optional leading `v` or `V`,
+# e.g. v0.0.9, 1.0.0), never a `-beta` tag. Runs the full test +
 # DependencyCheck + coverage gates, builds the `release` variant, then
 # publishes the canonical asset set as a non-prerelease GitHub release.
-# Version identity is the tag without the `v` prefix; asset names are
+# Version identity is the tag without a leading `v` or `V`; asset names are
 # identical across channels — channel identity lives in the tag, the
 # release object, and version.txt, never in mutated filenames.
 #
@@ -23,7 +24,9 @@ on:
   push:
     tags:
       - 'v*'
+      - 'V*'
       - '*.*.*'
+      - '!*-beta'
   workflow_dispatch: {}
 
 # Group by tag ref — re-pushing the same tag cancels any in-flight rebuild
@@ -91,6 +94,10 @@ jobs:
         TAG_CHECK="${GITHUB_REF#refs/tags/}"
         if printf '%s' "$TAG_CHECK" | LC_ALL=C grep -q '[[:space:][:cntrl:]]'; then
           echo "::error::The tag name contains whitespace or control characters. Delete the tag and push a clean vX.Y.Z tag." >&2
+          exit 1
+        fi
+        if ! printf '%s' "$TAG_CHECK" | grep -Eq '^[vV]?[0-9]+\.[0-9]+\.[0-9]+$'; then
+          echo "::error::The tag $TAG_CHECK is not a stable release tag. Delete it and push MAJOR.MINOR.PATCH with an optional leading v or V (a -beta tag is released by beta.yml)." >&2
           exit 1
         fi
 
@@ -188,7 +195,7 @@ jobs:
         # exported as SOURCE_DATE_EPOCH so BuildConfig.BUILD_EPOCH matches
         # version.txt.
         TAG_NAME=${GITHUB_REF#refs/tags/}
-        VERSION=${TAG_NAME#v}
+        VERSION=${TAG_NAME#[vV]}
         BUILD_EPOCH=$(date -u +%s)
         echo "TAG_NAME=${TAG_NAME}" >> "$GITHUB_OUTPUT"
         echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
@@ -404,7 +411,7 @@ jobs:
         for attempt in 1 2 3; do
           if gh release create "$TAG_NAME" dist/* \
             --latest \
-            --title "v$VERSION" \
+            --title "$TAG_NAME" \
             --notes-file RELEASE_NOTES.md; then
             echo "✅ Release created on attempt $attempt"
             exit 0
