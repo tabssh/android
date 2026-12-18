@@ -219,6 +219,22 @@
             android:textColor="?attr/colorOnSurfaceVariant" />
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_pane_layout"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/button_height"
+            android:paddingStart="@dimen/space_md"
+            android:paddingEnd="@dimen/space_md"
+            android:gravity="start|center_vertical"
+            android:text="@string/terminal_menu_pane_layout"
+            android:visibility="gone"
+            app:icon="@drawable/ic_dashboard"
+            app:iconGravity="start"
+            app:iconPadding="@dimen/space_12dp"
+            app:iconSize="@dimen/icon_size_action" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_cluster_broadcast"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="match_parent"

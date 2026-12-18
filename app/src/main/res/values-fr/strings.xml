@@ -3383,9 +3383,6 @@
     <string name="connectable_host_badge_cloud">Cloud</string>
     <string name="connectable_host_badge_telnet">Telnet</string>
     <string name="connectable_host_badge_container">Hôte de conteneurs</string>
-    <string name="pane_group_split_direction_label">Sens de la division</string>
-    <string name="pane_group_split_horizontal">Horizontal (côte à côte)</string>
-    <string name="pane_group_split_vertical">Vertical (empilé)</string>
     <string name="identity_menu_edit">✏️ Modifier</string>
     <string name="identity_menu_apply_to_connections">📋 Appliquer aux connexions</string>
 
@@ -4002,4 +3999,11 @@
     <string name="filters_sort_label">Trier par</string>
     <string name="filters_reset">Réinitialiser</string>
     <string name="filters_done">Terminé</string>
+    <string name="pane_layout_title">Disposition des volets</string>
+    <string name="pane_layout_grid">Grille automatique</string>
+    <string name="pane_layout_row">Côte à côte</string>
+    <string name="pane_layout_column">Empilés</string>
+    <string name="pane_layout_main_left">Un grand volet à gauche</string>
+    <string name="pane_layout_main_top">Un grand volet en haut</string>
+    <string name="terminal_menu_pane_layout">Changer la disposition des volets</string>
 </resources>

@@ -4,9 +4,7 @@
     android:layout_height="440dp"
     android:orientation="vertical">
 
-    <!-- Only shown when the group has exactly 2 windows, see
-         PaneGroupEditDialog.showStep2; default "horizontal" matches the
-         original side-by-side layout. -->
+    <!-- Only shown when the group has 2 or more windows, see PaneGroupEditDialog.showStep2. -->
     <LinearLayout
         android:id="@+id/group_pane_split_direction"
         android:layout_width="match_parent"
@@ -19,31 +17,15 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/pane_group_split_direction_label"
+            android:text="@string/pane_layout_title"
             android:textStyle="bold" />
 
-        <RadioGroup
-            android:id="@+id/radio_pane_split_direction"
+        <Spinner
+            android:id="@+id/spinner_pane_layout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <RadioButton
-                android:id="@+id/radio_pane_split_horizontal"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:checked="true"
-                android:text="@string/pane_group_split_horizontal" />
-
-            <RadioButton
-                android:id="@+id/radio_pane_split_vertical"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/pane_group_split_vertical" />
-
-        </RadioGroup>
+            android:minHeight="@dimen/min_touch_target"
+            android:contentDescription="@string/pane_layout_title" />
 
     </LinearLayout>
 

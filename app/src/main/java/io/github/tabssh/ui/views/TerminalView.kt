@@ -4910,14 +4910,11 @@ private class TerminalInputConnection(private val terminalView: TerminalView) : 
         suppressNextDeleteUntilMs = 0L
         text?.let {
             val raw = it.toString()
-            // Multiline commits — e.g. an IME (Gboard, etc.) delivering a
-            // clipboard paste through commitText() — must go through the
-            // bracketed-paste path. sendText() would emit each line break as a
-            // bare CR, which the remote shell reads as an Enter keypress and so
-            // executes only the first line. pasteText() wraps the payload in
-            // ESC[200~…ESC[201~ when the remote enabled ?2004 and normalizes
-            // newlines itself, so all lines arrive as one paste.
-            if (raw.contains('\n') || raw.contains('\r')) {
+            // Multiline commits with other text — e.g. an IME (Gboard, etc.) delivering a
+            // clipboard paste through commitText() — go through the paste path, which never
+            // presses Enter (see PastePayload). A commit of only line breaks is the Enter key
+            // itself and falls through to be sent as CR below.
+            if ((raw.contains('\n') || raw.contains('\r')) && raw.any { c -> c != '\n' && c != '\r' }) {
                 terminalView.consumePendingPrefix()
                 terminalView.pasteText(raw)
                 return true

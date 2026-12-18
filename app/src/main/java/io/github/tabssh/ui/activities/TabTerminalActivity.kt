@@ -1160,6 +1160,13 @@ class TabTerminalActivity : TabSSHActivity() {
         val broadcastButton = view.findViewById<MaterialButton>(R.id.btn_cluster_broadcast)
         if (activeTabSealed is Tab.Panes) {
             val panesTab = activeTabSealed.panesTab
+            view.findViewById<MaterialButton>(R.id.btn_pane_layout)?.apply {
+                visibility = View.VISIBLE
+                setOnClickListener {
+                    bottomSheet.dismiss()
+                    showPanesLayoutDialog(panesTab)
+                }
+            }
             broadcastButton?.text = if (panesTab.syncInputEnabled.value) {
                 getString(R.string.terminal_menu_sync_input_disable)
             } else {
@@ -2107,6 +2114,30 @@ class TabTerminalActivity : TabSSHActivity() {
                     }
                     .show()
             }
+            .show()
+    }
+
+    /**
+     * Let the user rearrange an open Panes tab (auto grid, side by side, stacked, one large pane on
+     * the left or on top). The tab redraws at once and the choice is saved on the group, so it is
+     * kept the next time the group opens and travels with sync and backup.
+     */
+    private fun showPanesLayoutDialog(panesTab: io.github.tabssh.ui.tabs.PanesTab) {
+        val layouts = io.github.tabssh.ui.views.PanesLayout.ALL
+        val count = panesTab.currentEntries().size
+        val current = io.github.tabssh.ui.views.PanesLayout.resolve(panesTab.layout.value, count)
+        val labels = layouts.map { getString(io.github.tabssh.ui.views.PanesLayout.labelRes(it)) }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.pane_layout_title)
+            .setSingleChoiceItems(labels, layouts.indexOf(current).coerceAtLeast(0)) { dialog, which ->
+                val chosen = layouts[which]
+                panesTab.setLayout(chosen)
+                app.applicationScope.launch(Dispatchers.IO) {
+                    app.database.paneGroupDao().updateLayout(panesTab.groupId, chosen, System.currentTimeMillis())
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 

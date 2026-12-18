@@ -24,7 +24,7 @@ import io.github.tabssh.storage.database.entities.ConnectableHost
 import io.github.tabssh.storage.database.entities.PaneGroup
 import io.github.tabssh.storage.database.entities.PaneWindowConfig
 import io.github.tabssh.storage.registry.ConnectableHostRegistry
-import io.github.tabssh.ui.views.PanesSplitDirection
+import io.github.tabssh.ui.views.PanesLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -215,18 +215,20 @@ object PaneGroupEditDialog {
             dialogView.findViewById<RecyclerView>(R.id.recycler_pane_group_windows)
         val splitDirectionSection =
             dialogView.findViewById<View>(R.id.group_pane_split_direction)
-        val splitDirectionRadioGroup =
-            dialogView.findViewById<android.widget.RadioGroup>(R.id.radio_pane_split_direction)
-        val radioVertical =
-            dialogView.findViewById<android.widget.RadioButton>(R.id.radio_pane_split_vertical)
+        val layoutSpinner =
+            dialogView.findViewById<android.widget.Spinner>(R.id.spinner_pane_layout)
+        layoutSpinner.adapter = android.widget.ArrayAdapter(
+            context,
+            android.R.layout.simple_spinner_dropdown_item,
+            PanesLayout.ALL.map { context.getString(PanesLayout.labelRes(it)) }
+        )
 
-        // Split direction only makes sense for exactly 2 windows — see
-        // PanesSplitDirection in PanesGridView.kt.
-        if (windowCount == 2) {
+        // One window has nothing to arrange; two or more can use any layout — see PanesLayout.
+        if (windowCount >= 2) {
             splitDirectionSection.visibility = View.VISIBLE
-            if ((existing?.splitDirection ?: PanesSplitDirection.HORIZONTAL) == PanesSplitDirection.VERTICAL) {
-                radioVertical.isChecked = true
-            }
+            layoutSpinner.setSelection(
+                PanesLayout.ALL.indexOf(PanesLayout.resolve(existing?.splitDirection, windowCount)).coerceAtLeast(0)
+            )
         }
 
         // Seed each slot from the existing window at that index, if any —
@@ -265,10 +267,10 @@ object PaneGroupEditDialog {
                 Toast.makeText(context, R.string.pane_group_window_host_required_toast, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val splitDirection = if (windowCount == 2 && splitDirectionRadioGroup.checkedRadioButtonId == R.id.radio_pane_split_vertical) {
-                PanesSplitDirection.VERTICAL
+            val splitDirection = if (windowCount >= 2) {
+                PanesLayout.ALL.getOrElse(layoutSpinner.selectedItemPosition) { PanesLayout.GRID }
             } else {
-                PanesSplitDirection.HORIZONTAL
+                PanesLayout.GRID
             }
             dialog.dismiss()
             val now = System.currentTimeMillis()

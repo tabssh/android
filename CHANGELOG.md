@@ -17,6 +17,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **You can change how panes are arranged.** A pane group can now be laid out as an automatic grid, side by side, stacked, one large pane on the left, or one large pane on top, with any number of panes (before, only a group of exactly two could pick side by side or stacked, and three or more were always a fixed grid). Change it while the group is open from the terminal menu (Change Pane Layout) or when you edit the group; it is saved on the group, so it comes back the next time and travels with sync and backups. Groups you already saved keep their old arrangement. On a phone the automatic grid still stacks the panes in a column, and a layout you pick applies as chosen.
 - **Compose command visibility.** Stack action output now begins with the exact command selected: `composemgr --dir …`, `docker compose`, or `docker-compose`.
 - **Paste server token screen.** Settings > Logging > Paste server token shows, copies, changes or removes the Cairnbin owner token for a server.
 - **Update check status.** The Container Updates page says what the last check did per host (checked, no SSH connection, container list unreadable, no internet, failed container checks), so an old list is never shown as freshly confirmed.
@@ -132,6 +133,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Panes now fill the screen after you close one.** On a phone each pane in a group had a fixed height, so closing one left blank space under the rest. The panes now share the whole height and grow when one closes; with many panes they keep a minimum height and the list scrolls.
+- **Pasting never runs a command.** A paste with line breaks used to reach the shell as Enter presses whenever the program had not turned on bracketed paste, so the first pasted line ran at once. Now the text is pasted as typed text: with bracketed paste on it goes in as one block, and without it the line breaks become spaces. A pasted end-of-paste marker is also dropped so it cannot cut the paste short. This covers the Paste menu, the custom keyboard and keyboard clipboard suggestions; only pressing Enter sends a command.
+- **Cluster Commands results no longer squeeze the host name into a thin column.** Each result row had the status, the time and three buttons all beside the name, so on a phone the name was left about one letter wide and wrapped one character per line. The status and time now sit on their own line under the name, and the name uses the full width left beside the buttons (up to two lines).
 - **Check Tor Status no longer closes the Tor window.** The result is shown inside the window: an error stays on screen, with its reason, until you close it (you can run the check again), and on success the window closes by itself after a moment. Before, the window closed at once and the result flashed by as a toast you could miss.
 - **Tor no longer stalls at 0% after sitting idle.** Tor saves that it went dormant after ten idle minutes and, on the next start, stayed dormant and never downloaded a network consensus, while the app waited for it to bootstrap before sending any traffic, so the route timed out. Tor now starts awake.
 

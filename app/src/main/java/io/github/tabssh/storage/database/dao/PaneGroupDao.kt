@@ -17,6 +17,9 @@ interface PaneGroupDao {
     @Query("SELECT * FROM pane_groups ORDER BY sort_order, name")
     suspend fun getAllList(): List<PaneGroup>
 
+    @Query("UPDATE pane_groups SET split_direction = :layout, modified_at = :modifiedAt WHERE id = :id")
+    suspend fun updateLayout(id: String, layout: String, modifiedAt: Long)
+
     @Query("SELECT * FROM pane_groups WHERE id = :id")
     suspend fun getById(id: String): PaneGroup?
 

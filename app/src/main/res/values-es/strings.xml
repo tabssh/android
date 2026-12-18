@@ -3383,9 +3383,6 @@
     <string name="connectable_host_badge_cloud">Nube</string>
     <string name="connectable_host_badge_telnet">Telnet</string>
     <string name="connectable_host_badge_container">Host de contenedores</string>
-    <string name="pane_group_split_direction_label">Dirección de la división</string>
-    <string name="pane_group_split_horizontal">Horizontal (lado a lado)</string>
-    <string name="pane_group_split_vertical">Vertical (apilado)</string>
     <string name="identity_menu_edit">✏️ Editar</string>
     <string name="identity_menu_apply_to_connections">📋 Aplicar a las conexiones</string>
 
@@ -4002,4 +3999,11 @@
     <string name="filters_sort_label">Ordenar por</string>
     <string name="filters_reset">Restablecer</string>
     <string name="filters_done">Listo</string>
+    <string name="pane_layout_title">Disposición de paneles</string>
+    <string name="pane_layout_grid">Cuadrícula automática</string>
+    <string name="pane_layout_row">Lado a lado</string>
+    <string name="pane_layout_column">Apilados</string>
+    <string name="pane_layout_main_left">Un panel grande a la izquierda</string>
+    <string name="pane_layout_main_top">Un panel grande arriba</string>
+    <string name="terminal_menu_pane_layout">Cambiar disposición de paneles</string>
 </resources>

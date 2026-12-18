@@ -2,6 +2,7 @@ package io.github.tabssh.terminal.emulator
 
 import android.os.Handler
 import android.os.Looper
+import io.github.tabssh.terminal.PastePayload
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,8 +30,6 @@ class TerminalEmulator(private val buffer: TerminalBuffer) {
 
     companion object {
         private const val READ_BUFFER_SIZE = 4096
-        private const val BRACKETED_PASTE_START = "\u001b[200~"
-        private const val BRACKETED_PASTE_END = "\u001b[201~"
     }
 
     // ANSI Parser for proper escape sequence handling
@@ -177,34 +176,21 @@ class TerminalEmulator(private val buffer: TerminalBuffer) {
     }
 
     /**
-     * Send clipboard text to the remote, applying bracketed paste mode markers
-     * (ESC[200~ / ESC[201~) when the remote has enabled ?2004.
-     * Line endings are normalised: CRLF and bare LF both become CR.
+     * Send clipboard text to the remote. A paste never presses Enter: see [PastePayload].
      */
     fun pasteText(text: String) {
         val stream = outputStream ?: run {
             Logger.w("TerminalEmulator", "Cannot paste - output stream not connected")
             return
         }
-        val normalized = text.replace("\r\n", "\r").replace('\n', '\r')
         val bracketed = buffer.isBracketedPasteModeActive()
+        val payload = PastePayload.build(text, bracketed)
         postWrite {
             try {
-                // Always send the whole paste -- markers and body -- as a
-                // single write()/flush() so it reaches the remote
-                // atomically, no matter how large. See
-                // TermuxBridge.pasteText() for why splitting the markers
-                // into their own separate writes risks the remote's
-                // bracketed-paste parser seeing a broken
-                // ESC[200~...ESC[201~ block across multiple socket reads.
-                val payload = buildString {
-                    if (bracketed) append(BRACKETED_PASTE_START)
-                    append(normalized)
-                    if (bracketed) append(BRACKETED_PASTE_END)
-                }
+                // One write()/flush() so the markers and body reach the remote in order.
                 stream.write(payload.toByteArray(currentCharset))
                 stream.flush()
-                Logger.d("TerminalEmulator", "Pasted ${normalized.length} chars (bracketed=$bracketed)")
+                Logger.d("TerminalEmulator", "Pasted ${text.length} chars (bracketed=$bracketed)")
             } catch (e: Exception) {
                 Logger.e("TerminalEmulator", "Error pasting text", e)
                 listeners.forEach { it.onTerminalError(e) }

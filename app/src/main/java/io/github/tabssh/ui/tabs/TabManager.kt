@@ -265,7 +265,7 @@ class TabManager(
         groupId: String,
         groupName: String,
         entries: List<PaneWindow>,
-        splitDirection: String = "horizontal"
+        splitDirection: String = "grid"
     ): PanesTab? = synchronized(tabsLock) {
         if (entries.isEmpty()) {
             Logger.w("TabManager", "Rejected empty Panes tab for group $groupId")

@@ -62,11 +62,18 @@ class PanesTab(
     val groupId: String,
     groupName: String,
     initialEntries: List<PaneWindow>,
-    // Consulted only when this tab has exactly 2 windows — "horizontal"
-    // (default, side by side) or "vertical" (stacked). See
-    // PanesSplitDirection in PanesGridView.kt / PaneGroup.splitDirection.
-    val splitDirection: String = "horizontal"
+    // The stored layout of the group this tab was opened from (see PanesLayout and
+    // PaneGroup.splitDirection); the user can change it while the tab is open.
+    splitDirection: String = "grid"
 ) {
+
+    private val _layout = MutableStateFlow(splitDirection)
+    val layout: StateFlow<String> = _layout.asStateFlow()
+
+    /** Rearrange the windows; the grid redraws at once. The caller saves it on the group. */
+    fun setLayout(newLayout: String) {
+        _layout.value = newLayout
+    }
 
     val tabId: String = UUID.randomUUID().toString()
 

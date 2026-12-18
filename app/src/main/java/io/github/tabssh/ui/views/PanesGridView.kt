@@ -18,12 +18,6 @@ import com.google.android.material.button.MaterialButton
 import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
 
-/** Split direction for a 2-window Panes group. Persisted on [io.github.tabssh.storage.database.entities.PaneGroup.splitDirection]. */
-object PanesSplitDirection {
-    const val HORIZONTAL = "horizontal"
-    const val VERTICAL = "vertical"
-}
-
 /**
  * Tiled grid ViewGroup for a Panes tab (up to 6 [TerminalView]s in one
  * tab-strip slot). Computes a row/column layout from the pane count,
@@ -31,14 +25,13 @@ object PanesSplitDirection {
  * (matching the plan's narrow-screen requirement), and highlights the
  * focused tile's border on tap.
  *
- * For exactly 2 windows, [PanesSplitDirection.HORIZONTAL] (default) keeps
- * the original side-by-side (1 row x 2 columns) layout; VERTICAL stacks
- * them (2 rows x 1 column) — see `PaneGroup.splitDirection`.
+ * The arrangement is chosen per group (see [PanesLayout]): auto grid, side by
+ * side, stacked, one large pane on the left, or one large pane on top. The
+ * choice can be changed while the tab is open.
  *
- * Reordering/resizing beyond the auto grid is intentionally out of scope
- * for this cut — windows are laid out in [PaneWindow.gridPosition] order in a
- * fixed near-square grid; see TODO.AI.md for drag-to-resize/reorder as a
- * follow-up.
+ * Reordering/resizing beyond these layouts is intentionally out of scope
+ * for this cut — windows are laid out in [PaneWindow.gridPosition] order; see
+ * TODO.AI.md for drag-to-resize/reorder as a follow-up.
  */
 class PanesGridView @JvmOverloads constructor(
     context: Context,
@@ -185,7 +178,7 @@ class PanesGridView @JvmOverloads constructor(
 
     private var tiles: List<Tile> = emptyList()
     private var onTileClicked: ((Int) -> Unit)? = null
-    private var splitDirection: String = PanesSplitDirection.HORIZONTAL
+    private var layoutMode: String = PanesLayout.GRID
 
     init {
         addView(gridContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -197,18 +190,17 @@ class PanesGridView @JvmOverloads constructor(
 
     /**
      * Set the pane content views (in grid order), the focus-tap callback,
-     * the per-window close and reconnect callbacks, and (for exactly 2
-     * windows) the split direction to use.
+     * the per-window close and reconnect callbacks, and the [PanesLayout] to use.
      */
     fun setContents(
         contents: List<View>,
-        splitDirection: String = PanesSplitDirection.HORIZONTAL,
+        layout: String = PanesLayout.GRID,
         onTileClicked: (Int) -> Unit,
         onTileClosed: (Int) -> Unit,
         onTileReconnect: (Int) -> Unit
     ) {
         this.onTileClicked = onTileClicked
-        this.splitDirection = splitDirection
+        this.layoutMode = layout
 
         // Re-entrant call carrying the same views (the holder's `entries`
         // collector re-runs this on every emission, including the redundant
@@ -268,14 +260,12 @@ class PanesGridView @JvmOverloads constructor(
         gridContainer.removeAllViews()
         removeView(stackScroll)
 
-        if (isNarrowScreen()) {
+        if (useStack()) {
+            val tileHeight = stackedTileHeight()
             tiles.forEach { tile ->
                 stackContainer.addView(
                     tile,
-                    LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        resources.getDimensionPixelSize(R.dimen.pane_stacked_tile_height)
-                    )
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, tileHeight)
                 )
             }
             addView(stackScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -306,80 +296,63 @@ class PanesGridView @JvmOverloads constructor(
         tiles.forEachIndexed { i, tile -> tile.setDisconnected(i in disconnectedIndices) }
     }
 
+    /**
+     * Height of each stacked tile on a narrow screen: the available height shared by the tiles, so
+     * the panes always fill the space (closing one makes the rest grow), but never below the
+     * minimum tile height, in which case the stack scrolls.
+     */
+    private fun stackedTileHeight(): Int {
+        val minHeight = resources.getDimensionPixelSize(R.dimen.pane_stacked_tile_height)
+        if (tiles.isEmpty() || height <= 0) return minHeight
+        return maxOf(minHeight, height / tiles.size)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (h == oldh || tiles.isEmpty() || !useStack()) return
+        val tileHeight = stackedTileHeight()
+        for (i in 0 until stackContainer.childCount) {
+            val child = stackContainer.getChildAt(i)
+            val params = child.layoutParams
+            if (params != null && params.height != tileHeight) {
+                params.height = tileHeight
+                child.layoutParams = params
+            }
+        }
+    }
+
+    /** A phone stacks the tiles in a scrolling column, unless the user picked a layout on purpose. */
+    private fun useStack(): Boolean = isNarrowScreen() && !PanesLayout.isExplicit(layoutMode)
+
     private fun isNarrowScreen(): Boolean {
         val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
         return widthDp < NARROW_WIDTH_DP
     }
 
-    /**
-     * Master-row/stack-row split for [count] panes (1..6), tiling-window-
-     * manager style — each row's panes sit side by side (horizontal), and
-     * for 3+ panes the rows stack vertically with the larger row on top:
-     * 1→1x1, 2→1x2 (or 2x1 if [splitDirection] is vertical), 3→2x2
-     * (row-fill gives 2 top, 1 bottom), 4→2x2 (2 top, 2 bottom), 5→2x3
-     * (3 top, 2 bottom), 6→2x3 (3 top, 3 bottom).
-     */
-    private fun gridDimensions(count: Int): Pair<Int, Int> = when (count) {
-        1 -> 1 to 1
-        2 -> if (splitDirection == PanesSplitDirection.VERTICAL) 2 to 1 else 1 to 2
-        3 -> 2 to 2
-        4 -> 2 to 2
-        5 -> 2 to 3
-        else -> 2 to 3
-    }
-
     private fun layoutGrid() {
-        val count = tiles.size
-        if (count == 0) return
-        val (rows, cols) = gridDimensions(count)
-        var index = 0
-        for (row in 0 until rows) {
-            val remaining = count - index
-            val colsThisRow = if (row == rows - 1) remaining.coerceAtMost(cols) else cols
-            for (col in 0 until colsThisRow) {
-                val tile = tiles[index]
-                gridContainer.addView(tile, LayoutParams(0, 0))
-                index++
-            }
-        }
+        tiles.forEach { tile -> gridContainer.addView(tile, LayoutParams(0, 0)) }
         // Deferred to onLayout via requestLayout — actual pixel placement
-        // happens in onLayout below since row/col counts vary per pane count.
+        // happens in onLayout below since the cells depend on the size.
         requestLayout()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (tiles.isEmpty() || isNarrowScreen()) return
-        val count = tiles.size
-        val (rows, cols) = gridDimensions(count)
-        val w = right - left
-        val h = bottom - top
-        if (w <= 0 || h <= 0) return
-        val rowHeight = h / rows
-        var index = 0
-        for (row in 0 until rows) {
-            val remaining = count - index
-            val colsThisRow = if (row == rows - 1) remaining.coerceAtMost(cols) else cols
-            if (colsThisRow == 0) continue
-            val colWidth = w / colsThisRow
-            for (col in 0 until colsThisRow) {
-                val tile = tiles.getOrNull(index) ?: continue
-                val tileLeft = col * colWidth
-                val tileTop = row * rowHeight
-                // Bug fix: children added to gridContainer via LayoutParams(0, 0)
-                // (an exact-zero measure request) were never re-measured before
-                // this manual layout() call — View.layout() sets final bounds
-                // but does NOT re-trigger measurement, so every tile's content
-                // stayed permanently measured at 0x0 and never rendered,
-                // regardless of connection state. Explicitly re-measure each
-                // tile to its final size immediately before positioning it.
-                tile.measure(
-                    MeasureSpec.makeMeasureSpec(colWidth, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(rowHeight, MeasureSpec.EXACTLY)
-                )
-                tile.layout(tileLeft, tileTop, tileLeft + colWidth, tileTop + rowHeight)
-                index++
-            }
+        if (tiles.isEmpty() || useStack()) return
+        val layout = PanesLayout.resolve(layoutMode, tiles.size)
+        val cells = PanesLayout.cells(layout, tiles.size, right - left, bottom - top)
+        cells.forEachIndexed { index, cell ->
+            val tile = tiles.getOrNull(index) ?: return@forEachIndexed
+            // Children added to gridContainer via LayoutParams(0, 0) (an exact-zero measure
+            // request) are never re-measured before this manual layout() call — layout() sets
+            // final bounds but does not re-trigger measurement, so every tile's content would
+            // stay measured at 0x0 and never render. Re-measure each tile to its final size
+            // immediately before positioning it.
+            tile.measure(
+                MeasureSpec.makeMeasureSpec(cell.right - cell.left, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(cell.bottom - cell.top, MeasureSpec.EXACTLY)
+            )
+            tile.layout(cell.left, cell.top, cell.right, cell.bottom)
         }
     }
 

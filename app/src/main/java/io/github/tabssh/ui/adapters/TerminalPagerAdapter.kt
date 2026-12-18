@@ -823,7 +823,7 @@ class TerminalPagerAdapter(
                     }
             }
             entriesJob = holderScope.launch {
-                panesTab.entries.collect { rebuildTiles(panesTab) }
+                panesTab.entries.combine(panesTab.layout) { _, _ -> }.collect { rebuildTiles(panesTab) }
             }
             disconnectedJob = holderScope.launch {
                 panesTab.disconnectedWindowIds.collect { applyDisconnectedOverlays(panesTab) }
@@ -968,7 +968,7 @@ class TerminalPagerAdapter(
                 TAG,
                 "rebuildTiles: group=${panesTab.groupId} windows=${entries.size} " +
                     "connected=${entries.count { it.sshTab != null }} " +
-                    "split=${panesTab.splitDirection} focus=${panesTab.focusedPaneIndex.value}"
+                    "layout=${panesTab.layout.value} focus=${panesTab.focusedPaneIndex.value}"
             )
             // Drop terminal views for grid slots no longer present (e.g. a
             // pane was closed independently), so their TermuxBridge
@@ -994,7 +994,7 @@ class TerminalPagerAdapter(
             }
             gridView.setContents(
                 contents,
-                splitDirection = panesTab.splitDirection,
+                layout = panesTab.layout.value,
                 onTileClicked = { index -> boundPanesTab?.setFocusedPane(index) },
                 onTileClosed = { index -> boundPanesTab?.closeWindow(index) },
                 onTileReconnect = { index ->

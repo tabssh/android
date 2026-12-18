@@ -1254,32 +1254,14 @@ class TermuxBridge(
     }
 
     /**
-     * Send clipboard text to the SSH server, applying bracketed paste mode
-     * markers (ESC[200~ / ESC[201~) when the remote has enabled ?2004.
-     * Line endings are normalised: CRLF and bare LF both become CR.
+     * Send clipboard text to the SSH server. A paste never presses Enter: see [PastePayload]. The
+     * markers and body go out as one write so they reach the remote in order, however large.
      */
     fun pasteText(text: String) {
-        val normalized = text.replace("\r\n", "\r").replace('\n', '\r')
         val bracketed = bracketedPasteActive
-        // A separate write for the open marker / body / close marker each
-        // becomes its own writeScope.launch{} coroutine that independently
-        // acquires writeLock -- launch order is not execution order under a
-        // multi-threaded dispatcher, so those writes could reach the remote
-        // out of order, or with an unrelated concurrent keystroke write
-        // interleaved between them. The remote's bracketed-paste parser
-        // then sees a broken ESC[200~ ... ESC[201~ block and falls back to
-        // treating the embedded \r line breaks as literal Enter presses,
-        // submitting only the first line and misrouting the rest as
-        // separate input. Always send the whole paste -- markers and body
-        // together -- as a single write so it reaches the remote
-        // atomically, no matter how large.
-        val payload = buildString {
-            if (bracketed) append("\u001b[200~")
-            append(normalized)
-            if (bracketed) append("\u001b[201~")
-        }
+        val payload = PastePayload.build(text, bracketed)
         writeString(payload)
-        Logger.d(TAG, "Pasted ${normalized.length} chars (bracketed=$bracketed)")
+        Logger.d(TAG, "Pasted ${text.length} chars (bracketed=$bracketed)")
     }
 
     /**

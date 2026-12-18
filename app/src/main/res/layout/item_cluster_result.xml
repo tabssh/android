@@ -25,27 +25,11 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:maxLines="2"
+                android:ellipsize="end"
                 android:textSize="@dimen/text_size_subtitle"
                 android:textStyle="bold"
                 android:text="@string/item_cluster_result_placeholder_name" />
-
-            <TextView
-                android:id="@+id/result_status"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textSize="@dimen/text_size_body"
-                android:textStyle="bold"
-                android:text="@string/cluster_status_success" />
-
-            <TextView
-                android:id="@+id/result_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textSize="@dimen/text_size_caption"
-                android:textColor="?android:attr/textColorSecondary"
-                android:paddingStart="@dimen/space_sm"
-                android:paddingEnd="@dimen/space_none"
-                android:text="@string/item_cluster_result_placeholder_duration" />
 
             <ImageButton
                 android:id="@+id/button_copy_output"
@@ -80,6 +64,33 @@
                 tools:targetApi="26"
                 android:tooltipText="@string/cluster_result_toggle_output_tooltip"
                 app:tint="?android:attr/textColorSecondary" />
+
+        </LinearLayout>
+
+        <!-- Status and duration sit under the name so a long host name keeps the full row width -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/result_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="@dimen/text_size_body"
+                android:textStyle="bold"
+                android:text="@string/cluster_status_success" />
+
+            <TextView
+                android:id="@+id/result_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="@dimen/text_size_caption"
+                android:textColor="?android:attr/textColorSecondary"
+                android:paddingStart="@dimen/space_sm"
+                android:paddingEnd="@dimen/space_none"
+                android:text="@string/item_cluster_result_placeholder_duration" />
 
         </LinearLayout>
 

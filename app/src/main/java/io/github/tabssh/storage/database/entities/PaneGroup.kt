@@ -64,12 +64,12 @@ data class PaneGroup(
     @ColumnInfo(name = "windows", defaultValue = "[]")
     val windows: List<PaneWindowConfig> = emptyList(),
 
-    // Split direction consulted only when this group has exactly 2
-    // resolved windows — "horizontal" (default, side by side, 1 row x 2
-    // columns) or "vertical" (stacked, 2 rows x 1 column). Ignored for any
-    // other window count. See PanesSplitDirection in PanesGridView.kt.
+    // How the windows are arranged: grid, row, column, main_left or main_top (see PanesLayout).
+    // The column keeps its first name; rows saved before layouts could be chosen hold
+    // "horizontal" or "vertical", which only applied to exactly 2 windows and are read
+    // through PanesLayout.resolve.
     @ColumnInfo(name = "split_direction", defaultValue = "horizontal")
-    val splitDirection: String = "horizontal",
+    val splitDirection: String = "grid",
 
     @ColumnInfo(name = "sort_order", defaultValue = "0")
     val sortOrder: Int = 0,

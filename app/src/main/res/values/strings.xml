@@ -3689,9 +3689,6 @@
     <string name="connectable_host_badge_cloud">Cloud</string>
     <string name="connectable_host_badge_telnet">Telnet</string>
     <string name="connectable_host_badge_container">Container host</string>
-    <string name="pane_group_split_direction_label">Split direction</string>
-    <string name="pane_group_split_horizontal">Horizontal (side by side)</string>
-    <string name="pane_group_split_vertical">Vertical (stacked)</string>
     <string name="identity_menu_edit">✏️ Edit</string>
     <string name="identity_menu_apply_to_connections">📋 Apply to Connections</string>
     <string name="identity_menu_view_linked_connections">🔗 View Linked Connections</string>
@@ -4408,4 +4405,11 @@
     <string name="filters_sort_label">Sort by</string>
     <string name="filters_reset">Reset</string>
     <string name="filters_done">Done</string>
+    <string name="pane_layout_title">Pane layout</string>
+    <string name="pane_layout_grid">Auto grid</string>
+    <string name="pane_layout_row">Side by side</string>
+    <string name="pane_layout_column">Stacked</string>
+    <string name="pane_layout_main_left">One large pane on the left</string>
+    <string name="pane_layout_main_top">One large pane on top</string>
+    <string name="terminal_menu_pane_layout">Change Pane Layout</string>
 </resources>

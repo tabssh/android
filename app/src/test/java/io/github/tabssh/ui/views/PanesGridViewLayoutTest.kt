@@ -96,14 +96,14 @@ class PanesGridViewLayoutTest {
     }
 
     @Test
-    fun `re-laying out after a split-direction change keeps both tiles`() {
+    fun `re-laying out after a layout change keeps both tiles`() {
         val a = view()
         val b = view()
         val gridView = grid(a, b)
 
         gridView.setContents(
             contents = listOf(a, b),
-            splitDirection = "vertical",
+            layout = PanesLayout.COLUMN,
             onTileClicked = {},
             onTileClosed = {},
             onTileReconnect = {}
