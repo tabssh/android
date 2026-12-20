@@ -37,7 +37,7 @@ import io.github.tabssh.utils.tabSSHApp
  * {composeBase}/{name}/compose.yaml plus an optional .env. Edit mode loads
  * both files back from the host and adds the compose lifecycle menu.
  *
- * External-file mode (TODO.AI.md § D, [EXTRA_EXTERNAL_CONFIG_FILE]) edits a
+ * External-file mode ([EXTRA_EXTERNAL_CONFIG_FILE]) edits a
  * compose project discovered via `docker compose ls` that has no Room row:
  * the compose file loads and saves at its original absolute path, no
  * directory is created, `.env` is hidden (its location is unknown for an

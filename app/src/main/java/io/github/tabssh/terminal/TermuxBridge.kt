@@ -582,7 +582,7 @@ class TermuxBridge(
     var outputRecorder: ((ByteArray, Int) -> Unit)? = null
 
     /**
-     * Independent sink for the asciinema `.cast` writer (TODO.AI.md item 53's
+     * Independent sink for the asciinema `.cast` writer (the
      * session video recorder). Kept separate from [outputRecorder] so the
      * existing "Transcript" feature and the new "Session Recording" feature
      * never share or contend for the same field — both can be active at once.

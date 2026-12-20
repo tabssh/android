@@ -286,7 +286,7 @@
         <item>bar</item>
     </string-array>
 
-    <!-- Session video recorder mp4 quality presets (TODO.AI.md item 53) -->
+    <!-- Session video recorder mp4 quality presets -->
     <string-array name="video_recording_quality_entries">
         <item>@string/arr_video_recording_quality_low</item>
         <item>@string/arr_video_recording_quality_medium</item>

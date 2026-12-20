@@ -6,7 +6,7 @@ import io.github.tabssh.storage.database.entities.ComposeStack
 /**
  * One row of the compose-stacks list: either a Room-tracked [ComposeStack]
  * or a project discovered via `docker compose ls` that has no Room row yet
- * (TODO.AI.md § D external-stack discovery).
+ * (external-stack discovery).
  */
 sealed class StackListItem {
 

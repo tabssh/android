@@ -249,7 +249,8 @@ android {
             enable !isFdroidBuild
             reset()
             include 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
-            universalApk true // Also create a universal APK
+            // Also create a universal APK
+            universalApk true
         }
     }
 
@@ -662,7 +663,8 @@ tasks.register('jacocoTestCoverageVerification', JacocoCoverageVerification) {
         rule {
             enabled = true
             limit {
-                minimum = 0.0 // Start with 0% - increase as tests are added
+                // Start with 0% - increase as tests are added
+                minimum = 0.0
             }
         }
     }

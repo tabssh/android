@@ -61,8 +61,8 @@ fi
 # unzip is required — fail loudly if missing rather than silently producing
 # zero-byte .ttfs.
 if ! command -v unzip >/dev/null 2>&1; then
-    echo "✗ unzip is required to extract Nerd Font ZIPs — please install it"
-    exit 1
+    echo "✗ unzip is required to extract Nerd Font ZIPs — please install it" >&2
+    exit 69
 fi
 
 UPSTREAM="https://github.com/ryanoasis/nerd-fonts/releases/latest/download"
@@ -85,14 +85,14 @@ for pair in "${PAIRS[@]}"; do
     zip_path="$TMP/${zip_base}.zip"
     echo "  ↓ ${zip_base}.zip"
     if ! curl -fsSL "$UPSTREAM/${zip_base}.zip" -o "$zip_path"; then
-        echo "  ⚠ ${zip_base}: download failed (offline?). Skipping."
+        echo "  ⚠ ${zip_base}: download failed (offline?). Skipping." >&2
         fail=$((fail + 1))
         continue
     fi
 
     if ! unzip -p "$zip_path" "$in_zip_name" > "$out_path" 2>/dev/null \
         || [[ ! -s "$out_path" ]]; then
-        echo "  ⚠ ${zip_base}: ${in_zip_name} not found in zip. Skipping."
+        echo "  ⚠ ${zip_base}: ${in_zip_name} not found in zip. Skipping." >&2
         rm -f "$out_path"
         fail=$((fail + 1))
         continue
@@ -105,7 +105,7 @@ if (( ok > 0 )); then
     echo "✅ Fetched $ok Nerd Font(s) into assets/fonts/"
 fi
 if (( fail > 0 )); then
-    echo "⚠ $fail font(s) failed — APK will fall back to system monospace for those entries"
+    echo "⚠ $fail font(s) failed — APK will fall back to system monospace for those entries" >&2
 fi
 
 # Always exit 0 so a transient network glitch doesn't fail the build.

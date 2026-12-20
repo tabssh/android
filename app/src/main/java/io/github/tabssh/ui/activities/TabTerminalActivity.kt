@@ -280,7 +280,7 @@ class TabTerminalActivity : TabSSHActivity() {
     // setupTabManager() for the construction site and the leak rationale.
     private var tabManagerListener: TabManagerListener? = null
 
-    // Session video recorder (TODO.AI.md item 53) — MediaProjection consent
+    // Session video recorder — MediaProjection consent
     // flow + per-tab recording state. Registered as a field so the launcher
     // is available before onCreate reaches STARTED, per the
     // registerForActivityResult contract.
@@ -5282,7 +5282,7 @@ class TabTerminalActivity : TabSSHActivity() {
     }
 
     /**
-     * "Record Video" entry point (TODO.AI.md item 53). Any visible tab type
+     * "Record Video" entry point. Any visible tab type
      * can be mp4-recorded (full-screen capture via MediaProjection is
      * type-agnostic); the asciinema `.cast` writer is SSH-only, so only an
      * [Tab.Ssh] active tab gets the format chooser — Terminal Cast only
@@ -6721,7 +6721,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // VNC-tab-swipe integration step 6e: reclaim any Tab.Vnc/Tab.Console
         // session parked in VncBackgroundSessionStore by onStop() below, then
         // stop VncKeepAliveService if nothing is left parked (mirrors
-        // VMConsoleActivity.reattachVncHost()'s pattern, see AI.md §11.7.2).
+        // VMConsoleActivity.reattachVncHost()'s pattern).
         tabManager.reclaimBackgroundSessions()
         if (VncBackgroundSessionStore.isEmpty) {
             VncKeepAliveService.stopService(applicationContext)
@@ -6764,7 +6764,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // session into VncBackgroundSessionStore, then start
         // VncKeepAliveService so the OS doesn't reclaim the process while
         // backgrounded — the same protection SSH tabs already get
-        // incidentally from SSHConnectionService (see AI.md §11.7.2).
+        // incidentally from SSHConnectionService.
         if (tabManager.parkBackgroundSessions()) {
             VncKeepAliveService.startService(applicationContext)
         }

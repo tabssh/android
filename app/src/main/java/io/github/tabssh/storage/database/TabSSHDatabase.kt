@@ -170,7 +170,7 @@ abstract class TabSSHDatabase : RoomDatabase() {
         }
 
         /**
-         * v5 → v6 (VNC-tab-swipe integration, step 1 — see TODO.AI.md): let a
+         * v5 → v6 (VNC-tab-swipe integration): let a
          * `tab_sessions` row represent either an SSH tab or a VNC tab.
          *
          * `connection_id` was `NOT NULL` with a CASCADE FK to `connections`;

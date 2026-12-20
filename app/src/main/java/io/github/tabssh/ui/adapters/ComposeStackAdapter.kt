@@ -13,7 +13,7 @@ import io.github.tabssh.ui.utils.ContainerText
 /**
  * Compose stack list rows: name, remote path, and the
  * last-known per-service status snapshot (refreshed via composePs) for
- * Room-tracked stacks; discovered-but-untracked stacks (TODO.AI.md § D) show
+ * Room-tracked stacks; discovered-but-untracked stacks show
  * their `docker compose ls` config file path and an "External" badge.
  */
 class ComposeStackAdapter(

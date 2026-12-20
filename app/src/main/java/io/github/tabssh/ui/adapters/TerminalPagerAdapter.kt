@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
  * ViewPager2 adapter for swipeable tabs. Each page is an SSH terminal
  * ([TerminalViewHolder]), a VNC framebuffer ([VncViewHolder]), or a
  * hypervisor console ([ConsoleViewHolder]), per the VNC-tab-swipe
- * integration (AI.md §11.7.2, TODO.AI.md steps 4 and 6a-6c).
+ * integration.
  * [getItemViewType] picks the holder type; all three share the same
  * [ViewPager2] and swipe gate.
  */
@@ -450,7 +450,7 @@ class TerminalPagerAdapter(
      * visibility as [ConsoleTab.isGraphicalMode] flips. That flip is
      * one-way (see [ConsoleTab]), so once graphical mode is bound this
      * holder never falls back to text mode for the same tab. Until entry
-     * points are consolidated onto this tab system (TODO.AI.md step 6e),
+     * points are consolidated onto this tab system,
      * `termuxBridge`/`rfbClient` are null for most tabs — the relevant page
      * then renders blank with no input wired, same discipline
      * [VncViewHolder] already uses for un-consolidated VNC tabs.

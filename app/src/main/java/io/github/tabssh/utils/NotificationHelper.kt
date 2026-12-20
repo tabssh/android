@@ -113,7 +113,7 @@ object NotificationHelper {
 
     // Session video recording — the foreground-service anchor while a
     // MediaProjection-backed mp4 (+ optional asciinema .cast) capture is
-    // active (TODO.AI.md item 53). Shows elapsed time and a Stop action.
+    // active. Shows elapsed time and a Stop action.
     internal const val CHANNEL_SESSION_RECORDING = "session_recording_v1"
 
     /**

@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import io.github.tabssh.utils.tabSSHApp
 
 /**
- * Compose stack log viewer (TODO.AI.md § D): `compose logs --follow`,
+ * Compose stack log viewer: `compose logs --follow`,
  * ANSI-stripped and auto-scrolling, for either a Room-tracked stack
  * directory or a discovered project addressed by name + config file. A
  * spinner scopes the stream to one service or aggregates all of them,

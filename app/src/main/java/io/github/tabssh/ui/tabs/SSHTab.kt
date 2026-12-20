@@ -170,7 +170,7 @@ class SSHTab(
         }
 
     // Session video recorder's asciinema `.cast` sink — independent of
-    // [sessionRecorder] above (TODO.AI.md item 53), same wiring shape.
+    // [sessionRecorder] above, same wiring shape.
     var castWriter: io.github.tabssh.terminal.recording.AsciinemaCastWriter? = null
         set(value) {
             field = value

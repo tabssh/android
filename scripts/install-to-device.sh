@@ -26,22 +26,22 @@ NC='\033[0m'
 
 # Check if ADB is available
 if ! command -v adb &> /dev/null; then
-    echo -e "${RED}❌ ADB not found. Install Android SDK Platform Tools.${NC}"
-    exit 1
+    echo -e "${RED}❌ ADB not found. Install Android SDK Platform Tools.${NC}" >&2
+    exit 69
 fi
 
 # Check for connected devices
 DEVICE_COUNT=$(adb devices | grep -v -- "List of devices" | grep -c -- "device$")
 
 if [ "$DEVICE_COUNT" -eq 0 ]; then
-    echo -e "${RED}❌ No Android devices connected${NC}"
-    echo ""
-    echo "Connect a device and enable USB debugging:"
-    echo "  1. Connect device via USB"
-    echo "  2. Settings → About phone → Tap 'Build number' 7 times"
-    echo "  3. Settings → Developer options → Enable USB debugging"
-    echo "  4. Authorize computer on device"
-    exit 1
+    echo -e "${RED}❌ No Android devices connected${NC}" >&2
+    echo "" >&2
+    echo "Connect a device and enable USB debugging:" >&2
+    echo "  1. Connect device via USB" >&2
+    echo "  2. Settings → About phone → Tap 'Build number' 7 times" >&2
+    echo "  3. Settings → Developer options → Enable USB debugging" >&2
+    echo "  4. Authorize computer on device" >&2
+    exit 69
 fi
 
 echo -e "${GREEN}✅ Found $DEVICE_COUNT connected device(s)${NC}"
@@ -64,8 +64,8 @@ if [ -n "$USER_APK" ]; then
         APK_PATH="$ORIG_PWD/$USER_APK"
         APK_TYPE="specified"
     else
-        echo -e "${RED}❌ APK not found: $USER_APK${NC}"
-        exit 1
+        echo -e "${RED}❌ APK not found: $USER_APK${NC}" >&2
+        exit 66
     fi
 elif [ -f "$BUILD_OUT/apk/debug/tabssh-android-universal.apk" ]; then
     APK_PATH="$BUILD_OUT/apk/debug/tabssh-android-universal.apk"
@@ -74,15 +74,15 @@ elif [ -f "$BUILD_OUT/apk/release/tabssh-android-universal.apk" ]; then
     APK_PATH="$BUILD_OUT/apk/release/tabssh-android-universal.apk"
     APK_TYPE="release"
 else
-    echo -e "${RED}❌ No TabSSH APK found${NC}"
-    echo ""
-    echo "Build the app first:"
-    echo "  make build    # Debug build"
-    echo "  make release  # Release build"
-    echo ""
-    echo "Or specify APK path:"
-    echo "  $0 /path/to/tabssh.apk"
-    exit 1
+    echo -e "${RED}❌ No TabSSH APK found${NC}" >&2
+    echo "" >&2
+    echo "Build the app first:" >&2
+    echo "  make build    # Debug build" >&2
+    echo "  make release  # Release build" >&2
+    echo "" >&2
+    echo "Or specify APK path:" >&2
+    echo "  $0 /path/to/tabssh.apk" >&2
+    exit 66
 fi
 
 # Show what we're installing
@@ -105,12 +105,12 @@ if adb install -r "$APK_PATH"; then
     echo "  adb logcat | grep TabSSH"
     echo "  make logs"
 else
-    echo ""
-    echo -e "${RED}❌ Installation failed${NC}"
-    echo ""
-    echo "Common issues:"
-    echo "  • Device not authorized - check device screen"
-    echo "  • USB debugging not enabled"
-    echo "  • Incompatible architecture - try device-specific APK"
+    echo "" >&2
+    echo -e "${RED}❌ Installation failed${NC}" >&2
+    echo "" >&2
+    echo "Common issues:" >&2
+    echo "  • Device not authorized - check device screen" >&2
+    echo "  • USB debugging not enabled" >&2
+    echo "  • Incompatible architecture - try device-specific APK" >&2
     exit 1
 fi

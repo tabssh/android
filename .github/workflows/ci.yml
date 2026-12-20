@@ -254,8 +254,8 @@ jobs:
 
         # Check documentation files. A plain `test -f x && echo` never
         # fails the step (set -e ignores non-final commands in an AND-OR
-        # list), so fail explicitly. The spec lives in AI.md + IDEA.md —
-        # SPEC.md does not exist in this project.
+        # list), so fail explicitly. The spec lives in AI.md + IDEA.md, with
+        # project rule overrides in SPEC.md (not required: it may be empty).
         for f in README.md CHANGELOG.md AI.md IDEA.md; do
           if [ ! -f "$f" ]; then
             echo "❌ $f missing"

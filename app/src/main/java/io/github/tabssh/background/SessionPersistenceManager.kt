@@ -381,7 +381,7 @@ class SessionPersistenceManager(
                 .distinctBy { it.tabId }
                 .filter { it.tabId !in liveTabIds }
                 // VNC-kind sessions aren't restorable via this SSH-only path yet
-                // (tracked in TODO.AI.md — VNC-tab-swipe integration, step 3).
+                // (the VNC tab restore path is not built yet).
                 .filter { it.tabKind == TabSession.TAB_KIND_SSH && it.connectionId != null }
 
             if (sessionsToRestore.isEmpty()) {

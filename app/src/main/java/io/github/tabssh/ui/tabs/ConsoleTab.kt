@@ -16,7 +16,7 @@ import java.util.UUID
 /**
  * Hypervisor console type a [ConsoleTab] connects to — the three
  * `VMConsoleActivity.TYPE_*` string constants replaced with a real enum
- * ahead of `VMConsoleActivity`'s retirement (TODO.AI.md step 6f). VMware is
+ * ahead of `VMConsoleActivity`'s retirement VMware is
  * intentionally excluded: `VMConsoleActivity` never implemented it (serial
  * console via RFB "not yet implemented"; VMware VMs use the SSH path
  * instead), so there is nothing to port. LIBVIRT was added for the
@@ -73,8 +73,7 @@ data class ConsoleConnectParams(
 
 /**
  * Represents a single hypervisor-console tab (Proxmox/XCP-ng/Xen
- * Orchestra). VNC-tab-swipe integration step 6a, see AI.md §11.7.2 /
- * TODO.AI.md. Unlike [VncTab] — always graphical — a console session
+ * Orchestra). Unlike [VncTab] — always graphical — a console session
  * resolves to either text (serial, [TermuxBridge]-driven) or graphical
  * (VNC, [RfbClient]-driven) at connect time, and Proxmox can flip
  * text→graphical mid-session (`HypervisorConsoleManager`'s
@@ -95,7 +94,7 @@ class ConsoleTab(val connectParams: ConsoleConnectParams) {
 
     /**
      * No persisted DB row backs a hypervisor console the way [VncHost] backs
-     * a [VncTab] (TODO.AI.md step 6b decides whether that changes), so this
+     * a [VncTab], so this
      * tab always uses its own id as its [VncBackgroundSessionStore] key
      * (step 6e wires graphical-mode console sessions into the same
      * background-parking path VNC tabs use — see [isParked]/[TabManager]).

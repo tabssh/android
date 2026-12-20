@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * Covers the framework-free file:// "Open" round-trip logic in
- * FileOpenPolicy (TODO.AI.md file:// open flow) — size gate, cache file
+ * FileOpenPolicy (the file:// open flow) — size gate, cache file
  * naming, LRU eviction, extension extraction, and change detection.
  */
 class FileOpenPolicyTest {

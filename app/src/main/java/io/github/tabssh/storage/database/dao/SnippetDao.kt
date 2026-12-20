@@ -56,8 +56,7 @@ interface SnippetDao {
      * UI latency acceptable for large snippet libraries. Callers should
      * debounce the query string to further reduce scan frequency.
      *
-     * FTS5 is the correct long-term replacement; see AUDIT.AI.md for the
-     * migration plan (schema v38+).
+     * FTS5 would replace the scan, at the cost of a schema migration.
      */
     @Query("""
         SELECT * FROM snippets

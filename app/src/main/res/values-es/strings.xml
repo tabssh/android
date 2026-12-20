@@ -2775,6 +2775,10 @@
     <string name="perf_overlay_memory_placeholder">MEM: 0 MB</string>
     <string name="perf_overlay_battery_placeholder">🔋 0 %</string>
     <string name="perf_overlay_network_placeholder">RED: 0 KB/s</string>
+    <string name="perf_overlay_cpu_fmt">CPU: %1$d %%</string>
+    <string name="perf_overlay_memory_fmt">Memoria: %1$s</string>
+    <string name="perf_overlay_battery_fmt">%1$s %2$d %%</string>
+    <string name="perf_overlay_network_fmt">Red: %1$s</string>
     <string name="perf_overlay_hide_hint">Mantén pulsado para ocultar</string>
     <string name="vnc_toolbar_key_ctrl">Ctrl</string>
     <string name="vnc_toolbar_key_alt">Alt</string>

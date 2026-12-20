@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 
 /**
- * Regression test for TODO.AI.md item 55: copying a soft-wrapped selection
+ * Regression test: copying a soft-wrapped selection
  * fused words together across the wrap point ("but a" + "running" ->
  * "but arunning"), dropping the separating space while hard newlines stayed
  * correct.

@@ -116,7 +116,7 @@ data class SyncDataPackage(
      *  Caveat: HypervisorProfile uses an autoGenerate Long PK, so cross-device
      *  ID collisions could overwrite an unrelated row on the destination.
      *  Mitigation: typical users have ≤ 5 hypervisors and rarely sync mid-edit.
-     *  Documented in AI.md §9.4. */
+     *  Documented in IDEA.md (Sync coverage matrix). */
     val hypervisors: List<io.github.tabssh.storage.database.entities.HypervisorProfile> = emptyList(),
     val certificates: List<io.github.tabssh.storage.database.entities.TrustedCertificate> = emptyList(),
     /** Wave 11 — macros / monitor_slots, last-write-wins. */
@@ -153,7 +153,7 @@ data class SyncDataPackage(
     /** Reusable network routes (proxies and SSH jump hosts), last-write-wins REPLACE on UUID PK. */
     val networkRoutes: List<io.github.tabssh.storage.database.entities.NetworkRoute> = emptyList(),
     /** Container subsystem — all use autoGenerate Long PKs, so cross-device ID collisions
-     *  are possible (same caveat as HypervisorProfile above, documented in AI.md §9.4).
+     *  are possible (same caveat as HypervisorProfile above, documented in IDEA.md, Sync coverage matrix).
      *  ContainerHost's custom-endpoint SSH password and RegistryCredential's secret stay
      *  Keystore-bound under `container_host_{id}` / `registry_credential_{id}` and travel
      *  via the secrets map only.

@@ -27,7 +27,7 @@ private const val DEFAULT_MAX_TABS = 10
  * Browser-style tab management for SSH (and, as of the VNC-tab-swipe
  * integration, VNC) sessions. Core innovation of TabSSH.
  *
- * VNC-tab-swipe integration step 3 (AI.md §11.7.2 / TODO.AI.md): the
+ * VNC-tab-swipe integration: the
  * backing store is now the sealed [Tab] type so a future [VncTab] can live
  * in the same ordered list as [SSHTab]s. Every pre-existing accessor
  * (`getActiveTab()`, `getAllTabs()`, `getTab()`, `tabsFlow`,

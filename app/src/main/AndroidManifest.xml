@@ -627,7 +627,7 @@
         </service>
 
         <!-- Captures the on-screen tab region to mp4 via MediaProjection while a
-             session video recording is active (TODO.AI.md item 53) -->
+             session video recording is active -->
         <service
             android:name=".services.SessionRecordingService"
             android:enabled="true"

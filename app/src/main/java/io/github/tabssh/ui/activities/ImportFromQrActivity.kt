@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * "Pair from desktop" flow — see AI.md §18 for the full spec.
+ * "Pair from desktop" flow — see IDEA.md (pairing) for the spec.
  *
  * State machine:
  *

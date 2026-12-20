@@ -25,8 +25,8 @@ import io.github.tabssh.utils.logging.Logger
 
 /**
  * Foreground service that owns the [MediaProjection] → [VirtualDisplay] →
- * [MediaRecorder] pipeline for the session video recorder (TODO.AI.md item
- * 53). Started only after the user has already granted the system
+ * [MediaRecorder] pipeline for the session video recorder.
+ * Started only after the user has already granted the system
  * screen-capture consent dialog (obtained by the Activity via
  * `MediaProjectionManager.createScreenCaptureIntent()` — the consent Intent
  * cannot be shown from a Service).

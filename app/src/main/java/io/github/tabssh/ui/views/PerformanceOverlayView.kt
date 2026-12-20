@@ -9,6 +9,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.cardview.widget.CardView
 import io.github.tabssh.R
+import io.github.tabssh.utils.Format
 import io.github.tabssh.utils.performance.PerformanceMetrics
 import kotlin.math.roundToInt
 
@@ -71,24 +72,30 @@ class PerformanceOverlayView @JvmOverloads constructor(
      * Update displayed metrics
      */
     fun updateMetrics(metrics: PerformanceMetrics) {
-        textCpu.text = "CPU: ${metrics.cpuUsagePercent}%"
-        textMemory.text = "MEM: ${metrics.memoryUsedMB}MB"
-        
+        textCpu.text = context.getString(R.string.perf_overlay_cpu_fmt, metrics.cpuUsagePercent.roundToInt())
+        textMemory.text = context.getString(
+            R.string.perf_overlay_memory_fmt,
+            Format.size(context, metrics.memoryUsedMB * BYTES_PER_MB)
+        )
+
         val batteryIcon = if (metrics.isCharging) "⚡" else "🔋"
-        textBattery.text = "$batteryIcon ${metrics.batteryLevel}%"
+        textBattery.text = context.getString(R.string.perf_overlay_battery_fmt, batteryIcon, metrics.batteryLevel)
         
         // The manager's counters are cumulative for the whole session; the
         // rate is the delta since the previous sample over the elapsed time.
         val totalBytes = metrics.networkBytesReceived + metrics.networkBytesSent
         val elapsedMs = metrics.lastUpdated - lastNetworkTimestamp
-        val networkKBs = if (lastNetworkBytes >= 0 && elapsedMs > 0) {
-            ((totalBytes - lastNetworkBytes).coerceAtLeast(0) * 1000.0 / elapsedMs / 1024.0).roundToInt()
+        val networkBytesPerSecond = if (lastNetworkBytes >= 0 && elapsedMs > 0) {
+            ((totalBytes - lastNetworkBytes).coerceAtLeast(0) * 1000.0 / elapsedMs).toLong()
         } else {
-            0
+            0L
         }
         lastNetworkBytes = totalBytes
         lastNetworkTimestamp = metrics.lastUpdated
-        textNetwork.text = "NET: ${networkKBs}KB/s"
+        textNetwork.text = context.getString(
+            R.string.perf_overlay_network_fmt,
+            Format.rate(context, networkBytesPerSecond)
+        )
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -137,5 +144,9 @@ class PerformanceOverlayView @JvmOverloads constructor(
         // overriding satisfies the a11y contract and gives us a hook
         // if we ever want to expand/collapse the HUD on tap.
         return true
+    }
+
+    private companion object {
+        const val BYTES_PER_MB = 1024L * 1024L
     }
 }

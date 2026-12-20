@@ -69,7 +69,7 @@ class EngineApiTransport(
      * down after each exchange, and the zero-idle pool stops OkHttp from
      * ever handing a used connection to a later request.
      */
-    private val client = OkHttpClient.Builder()
+    private val client = io.github.tabssh.network.SharedHttpClient.client.newBuilder()
         .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
         .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
         .writeTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)

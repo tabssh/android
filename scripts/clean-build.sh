@@ -49,6 +49,6 @@ if [ $BUILD_EXIT -eq 0 ]; then
     echo "APKs available in: $PROJECT_TMP_DIR/android/build/app/outputs/apk/"
     ls -lh "$PROJECT_TMP_DIR"/android/build/app/outputs/apk/debug/*.apk 2>/dev/null | awk '{print "  " $9 " (" $5 ")"}'
 else
-    echo -e "\033[0;31m❌ Clean build failed${NC}"
+    echo -e "\033[0;31m❌ Clean build failed${NC}" >&2
     exit 1
 fi

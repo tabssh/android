@@ -1,8 +1,8 @@
 package io.github.tabssh.utils
 
 /**
- * Framework-free decision logic for the file:// "Open" round trip (see
- * TODO.AI.md) — size gating, cache file naming, LRU eviction, and the
+ * Framework-free decision logic for the file:// "Open" round trip —
+ * size gating, cache file naming, LRU eviction, and the
  * mtime/size change detection used to decide whether an edited file needs
  * uploading back. Kept free of Android types so it can run under plain JVM
  * unit tests; RemoteFileOpener wires this into SFTPManager, FileProvider,

@@ -101,7 +101,8 @@ class RenewalUrgencyTest {
 
         // Pin "now" relative to the stale date itself (not the fixture `now`,
         // which predates it) so the rollover math stays deterministic.
-        val referenceNow = staleDate + 75L * dayMillis // ~2.5 months after Jan 10
+        // ~2.5 months after Jan 10
+        val referenceNow = staleDate + 75L * dayMillis
 
         val result = RenewalUrgency.effectiveDate(staleDate, "monthly", referenceNow)
         requireNotNull(result)
@@ -137,7 +138,8 @@ class RenewalUrgencyTest {
         cal.set(2020, Calendar.MARCH, 1, 0, 0, 0)
         cal.set(Calendar.MILLISECOND, 0)
         val staleDate = cal.timeInMillis
-        val referenceNow = staleDate + 1500L * dayMillis // a few years later
+        // a few years later
+        val referenceNow = staleDate + 1500L * dayMillis
 
         val result = RenewalUrgency.effectiveDate(staleDate, "yearly", referenceNow)
         requireNotNull(result)

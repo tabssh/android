@@ -13,7 +13,7 @@ VERSION="202608150001-git"
 OUT="${1:-keystore.jks}"
 
 if [[ -f "$OUT" ]]; then
-    echo "⚠  $OUT already exists — delete it first if you want to regenerate."
+    echo "⚠  $OUT already exists — delete it first if you want to regenerate." >&2
     exit 1
 fi
 

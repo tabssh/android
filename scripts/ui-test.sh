@@ -146,7 +146,7 @@ for candidate in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /opt/android /opt/a
 done
 if [[ -z "$SDK" ]]; then
     echo "❌ No Android SDK found. Set ANDROID_HOME or install to /opt/android." >&2
-    exit 2
+    exit 69
 fi
 _ADB_BIN="$SDK/platform-tools/adb"
 export ANDROID_HOME="$SDK"
@@ -211,7 +211,7 @@ if [[ -z "$SERIAL" ]]; then
 fi
 if [[ -z "$SERIAL" ]]; then
     echo "❌ No Android device/emulator connected." >&2
-    exit 2
+    exit 69
 fi
 __info "Device: $SERIAL"
 
@@ -246,7 +246,7 @@ if [[ $INSTALL -eq 1 ]]; then
         esac
         [[ -f "$APK" ]] || APK="$REPO_ROOT/binaries/tabssh-android-universal.apk"
     fi
-    [[ -f "$APK" ]] || { echo "❌ APK not found: $APK  (run 'make build' first)" >&2; exit 2; }
+    [[ -f "$APK" ]] || { echo "❌ APK not found: $APK  (run 'make build' first)" >&2; exit 66; }
     __info "Installing ${APK##*/}…"
     # -g grants every runtime permission up front. Without it the first launch
     # stops on the notification-permission dialog and every later assertion
@@ -264,11 +264,11 @@ if [[ $INSTALL -eq 1 ]]; then
         else
             echo "❌ $PKG is installed with a different signing key." >&2
             echo "   Uninstall it on $SERIAL first (this erases its app data), then re-run." >&2
-            exit 2
+            exit 1
         fi
     fi
     grep -E -- "Success|Failure|error" <<<"$INSTALL_OUT" || true
-    grep -qF -- "Success" <<<"$INSTALL_OUT" || { echo "❌ Install failed — tests would run against a stale build." >&2; exit 2; }
+    grep -qF -- "Success" <<<"$INSTALL_OUT" || { echo "❌ Install failed — tests would run against a stale build." >&2; exit 1; }
 fi
 
 # ── temp dir ─────────────────────────────────────────────────────────────────
@@ -1433,4 +1433,8 @@ rm -f "$UI_XML" "$UITEST_TMP/ui_test_cap.png" 2>/dev/null || true
 echo ""
 echo -e "${BLUE}━━━ Results ━━━${NC}"
 echo -e "  Passed: ${GREEN}$PASS_COUNT${NC}  Failed: ${RED}$FAIL_COUNT${NC}"
-[[ $FAIL_COUNT -eq 0 ]] && exit 0 || exit 1
+if [[ $FAIL_COUNT -eq 0 ]]; then
+    exit 0
+fi
+echo "$FAIL_COUNT UI test(s) failed; see the FAIL lines above." >&2
+exit 1

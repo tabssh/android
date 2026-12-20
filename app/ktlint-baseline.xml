@@ -1807,56 +1807,56 @@
     </file>
     <file name="src/main/java/io/github/tabssh/containers/transport/IncusApiTransport.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="162" column="103" source="standard:function-signature" />
-        <error line="165" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="166" column="70" source="standard:argument-list-wrapping" />
-        <error line="168" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="206" column="107" source="standard:function-signature" />
-        <error line="285" column="51" source="standard:function-signature" />
-        <error line="289" column="53" source="standard:function-signature" />
-        <error line="294" column="97" source="standard:function-signature" />
-        <error line="302" column="81" source="standard:function-signature" />
-        <error line="334" column="95" source="standard:function-signature" />
-        <error line="462" column="86" source="standard:function-signature" />
-        <error line="467" column="78" source="standard:function-signature" />
-        <error line="567" column="91" source="standard:function-signature" />
-        <error line="570" column="64" source="standard:function-signature" />
-        <error line="586" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="594" column="79" source="standard:function-signature" />
-        <error line="636" column="65" source="standard:function-signature" />
-        <error line="653" column="90" source="standard:function-signature" />
-        <error line="658" column="79" source="standard:function-signature" />
-        <error line="663" column="95" source="standard:function-signature" />
-        <error line="673" column="76" source="standard:function-signature" />
-        <error line="676" column="66" source="standard:function-signature" />
-        <error line="681" column="108" source="standard:function-signature" />
-        <error line="698" column="98" source="standard:function-signature" />
-        <error line="706" column="97" source="standard:function-signature" />
-        <error line="715" column="90" source="standard:function-signature" />
-        <error line="721" column="81" source="standard:function-signature" />
-        <error line="729" column="90" source="standard:function-signature" />
-        <error line="735" column="81" source="standard:function-signature" />
-        <error line="773" column="84" source="standard:function-signature" />
-        <error line="777" column="76" source="standard:function-signature" />
-        <error line="782" column="80" source="standard:function-signature" />
-        <error line="785" column="82" source="standard:function-signature" />
-        <error line="788" column="102" source="standard:function-signature" />
-        <error line="791" column="82" source="standard:function-signature" />
-        <error line="794" column="85" source="standard:function-signature" />
-        <error line="797" column="115" source="standard:function-signature" />
-        <error line="800" column="80" source="standard:function-signature" />
-        <error line="803" column="92" source="standard:function-signature" />
-        <error line="806" column="78" source="standard:function-signature" />
-        <error line="809" column="105" source="standard:function-signature" />
-        <error line="812" column="107" source="standard:function-signature" />
-        <error line="815" column="107" source="standard:function-signature" />
-        <error line="818" column="110" source="standard:function-signature" />
-        <error line="821" column="105" source="standard:function-signature" />
-        <error line="831" column="89" source="standard:function-signature" />
-        <error line="834" column="81" source="standard:function-signature" />
-        <error line="837" column="97" source="standard:function-signature" />
-        <error line="840" column="94" source="standard:function-signature" />
-        <error line="843" column="83" source="standard:function-signature" />
+        <error line="161" column="103" source="standard:function-signature" />
+        <error line="164" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="165" column="70" source="standard:argument-list-wrapping" />
+        <error line="167" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="205" column="107" source="standard:function-signature" />
+        <error line="284" column="51" source="standard:function-signature" />
+        <error line="288" column="53" source="standard:function-signature" />
+        <error line="293" column="97" source="standard:function-signature" />
+        <error line="301" column="81" source="standard:function-signature" />
+        <error line="333" column="95" source="standard:function-signature" />
+        <error line="461" column="86" source="standard:function-signature" />
+        <error line="466" column="78" source="standard:function-signature" />
+        <error line="566" column="91" source="standard:function-signature" />
+        <error line="569" column="64" source="standard:function-signature" />
+        <error line="585" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="593" column="79" source="standard:function-signature" />
+        <error line="635" column="65" source="standard:function-signature" />
+        <error line="652" column="90" source="standard:function-signature" />
+        <error line="657" column="79" source="standard:function-signature" />
+        <error line="662" column="95" source="standard:function-signature" />
+        <error line="672" column="76" source="standard:function-signature" />
+        <error line="675" column="66" source="standard:function-signature" />
+        <error line="680" column="108" source="standard:function-signature" />
+        <error line="697" column="98" source="standard:function-signature" />
+        <error line="705" column="97" source="standard:function-signature" />
+        <error line="714" column="90" source="standard:function-signature" />
+        <error line="720" column="81" source="standard:function-signature" />
+        <error line="728" column="90" source="standard:function-signature" />
+        <error line="734" column="81" source="standard:function-signature" />
+        <error line="772" column="84" source="standard:function-signature" />
+        <error line="776" column="76" source="standard:function-signature" />
+        <error line="781" column="80" source="standard:function-signature" />
+        <error line="784" column="82" source="standard:function-signature" />
+        <error line="787" column="102" source="standard:function-signature" />
+        <error line="790" column="82" source="standard:function-signature" />
+        <error line="793" column="85" source="standard:function-signature" />
+        <error line="796" column="115" source="standard:function-signature" />
+        <error line="799" column="80" source="standard:function-signature" />
+        <error line="802" column="92" source="standard:function-signature" />
+        <error line="805" column="78" source="standard:function-signature" />
+        <error line="808" column="105" source="standard:function-signature" />
+        <error line="811" column="107" source="standard:function-signature" />
+        <error line="814" column="107" source="standard:function-signature" />
+        <error line="817" column="110" source="standard:function-signature" />
+        <error line="820" column="105" source="standard:function-signature" />
+        <error line="830" column="89" source="standard:function-signature" />
+        <error line="833" column="81" source="standard:function-signature" />
+        <error line="836" column="97" source="standard:function-signature" />
+        <error line="839" column="94" source="standard:function-signature" />
+        <error line="842" column="83" source="standard:function-signature" />
     </file>
     <file name="src/main/java/io/github/tabssh/containers/transport/IncusCliParsers.kt">
         <error line="49" column="68" source="standard:function-signature" />
@@ -1989,33 +1989,33 @@
     </file>
     <file name="src/main/java/io/github/tabssh/containers/transport/TransportCapabilityDetector.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="95" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="99" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="94" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="98" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="185" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="186" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="187" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="189" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="190" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="191" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="192" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="207" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="208" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="209" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="212" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="213" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="214" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="216" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="215" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="235" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="236" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="237" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="267" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="271" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="275" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="279" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="283" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="266" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="270" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="274" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="278" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="282" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="328" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="329" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="330" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="331" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="332" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="333" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="347" column="28" source="standard:function-signature" />
-        <error line="348" column="48" source="standard:multiline-if-else" />
-        <error line="349" column="14" source="standard:multiline-if-else" />
+        <error line="346" column="28" source="standard:function-signature" />
+        <error line="347" column="48" source="standard:multiline-if-else" />
+        <error line="348" column="14" source="standard:multiline-if-else" />
     </file>
     <file name="src/main/java/io/github/tabssh/crypto/SSHKeyGenerator.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -5237,8 +5237,8 @@
     </file>
     <file name="src/main/java/io/github/tabssh/storage/database/dao/SnippetDao.kt">
         <error line="3" column="1" source="standard:no-wildcard-imports" />
-        <error line="62" column="12" source="standard:wrapping" />
-        <error line="69" column="7" source="standard:wrapping" />
+        <error line="61" column="12" source="standard:wrapping" />
+        <error line="68" column="7" source="standard:wrapping" />
     </file>
     <file name="src/main/java/io/github/tabssh/storage/database/dao/SyncStateDao.kt">
         <error line="3" column="1" source="standard:no-wildcard-imports" />
@@ -12074,7 +12074,7 @@
     <file name="src/main/java/io/github/tabssh/ui/tabs/ConsoleTab.kt">
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="67" column="38" source="standard:function-signature" />
-        <error line="334" column="38" source="standard:function-signature" />
+        <error line="333" column="38" source="standard:function-signature" />
     </file>
     <file name="src/main/java/io/github/tabssh/ui/tabs/PanesTab.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -12144,17 +12144,17 @@
         <error line="1642" column="1" source="standard:no-blank-line-before-rbrace" />
     </file>
     <file name="src/main/java/io/github/tabssh/ui/tabs/Tab.kt">
+        <error line="68" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="69" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="70" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="71" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="72" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="89" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="92" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="97" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="100" column="1" source="standard:kdoc" />
-        <error line="108" column="1" source="standard:spacing-between-declarations-with-comments" />
+        <error line="87" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="90" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="95" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="98" column="1" source="standard:kdoc" />
+        <error line="106" column="1" source="standard:spacing-between-declarations-with-comments" />
+        <error line="127" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="128" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="129" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="130" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="131" column="1" source="standard:blank-line-between-when-conditions" />
     </file>
     <file name="src/main/java/io/github/tabssh/ui/tabs/TabManager.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -12300,10 +12300,9 @@
         <error line="71" column="100" source="standard:function-signature" />
     </file>
     <file name="src/main/java/io/github/tabssh/ui/views/PerformanceOverlayView.kt">
-        <error line="76" column="1" source="standard:no-trailing-spaces" />
-        <error line="79" column="1" source="standard:no-trailing-spaces" />
-        <error line="102" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="121" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="83" column="1" source="standard:no-trailing-spaces" />
+        <error line="109" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="128" column="1" source="standard:blank-line-between-when-conditions" />
     </file>
     <file name="src/main/java/io/github/tabssh/ui/views/ScrollbarThumbGeometry.kt">
         <error line="27" column="9" source="standard:spacing-between-declarations-with-comments" />
@@ -13086,18 +13085,18 @@
     <file name="src/main/java/io/github/tabssh/utils/paste/PasteProvider.kt">
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="242" column="39" source="standard:function-signature" />
-        <error line="406" column="74" source="standard:function-signature" />
-        <error line="409" column="79" source="standard:function-signature" />
-        <error line="450" column="95" source="standard:function-signature" />
+        <error line="405" column="74" source="standard:function-signature" />
+        <error line="408" column="79" source="standard:function-signature" />
+        <error line="449" column="95" source="standard:function-signature" />
+        <error line="489" column="32" source="standard:no-multi-spaces" />
         <error line="490" column="32" source="standard:no-multi-spaces" />
         <error line="491" column="32" source="standard:no-multi-spaces" />
-        <error line="492" column="32" source="standard:no-multi-spaces" />
-        <error line="493" column="31" source="standard:no-multi-spaces" />
+        <error line="492" column="31" source="standard:no-multi-spaces" />
+        <error line="493" column="32" source="standard:no-multi-spaces" />
         <error line="494" column="32" source="standard:no-multi-spaces" />
-        <error line="495" column="32" source="standard:no-multi-spaces" />
-        <error line="496" column="30" source="standard:no-multi-spaces" />
-        <error line="498" column="31" source="standard:no-multi-spaces" />
-        <error line="499" column="14" source="standard:no-multi-spaces" />
+        <error line="495" column="30" source="standard:no-multi-spaces" />
+        <error line="497" column="31" source="standard:no-multi-spaces" />
+        <error line="498" column="14" source="standard:no-multi-spaces" />
     </file>
     <file name="src/main/java/io/github/tabssh/utils/paste/PasteTracker.kt">
         <error line="93" column="1" source="standard:blank-line-between-when-conditions" />
@@ -14166,19 +14165,19 @@
     </file>
     <file name="src/test/java/io/github/tabssh/utils/RenewalUrgencyTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="210" column="59" source="standard:statement-wrapping" />
-        <error line="210" column="67" source="standard:statement-wrapping" />
-        <error line="210" column="100" source="standard:statement-wrapping" />
-        <error line="212" column="62" source="standard:statement-wrapping" />
-        <error line="212" column="70" source="standard:statement-wrapping" />
-        <error line="212" column="101" source="standard:statement-wrapping" />
-        <error line="223" column="55" source="standard:statement-wrapping" />
-        <error line="223" column="63" source="standard:statement-wrapping" />
-        <error line="223" column="96" source="standard:statement-wrapping" />
-        <error line="224" column="62" source="standard:statement-wrapping" />
-        <error line="224" column="70" source="standard:statement-wrapping" />
-        <error line="224" column="100" source="standard:statement-wrapping" />
-        <error line="260" column="61" source="standard:function-signature" />
+        <error line="212" column="59" source="standard:statement-wrapping" />
+        <error line="212" column="67" source="standard:statement-wrapping" />
+        <error line="212" column="100" source="standard:statement-wrapping" />
+        <error line="214" column="62" source="standard:statement-wrapping" />
+        <error line="214" column="70" source="standard:statement-wrapping" />
+        <error line="214" column="101" source="standard:statement-wrapping" />
+        <error line="225" column="55" source="standard:statement-wrapping" />
+        <error line="225" column="63" source="standard:statement-wrapping" />
+        <error line="225" column="96" source="standard:statement-wrapping" />
+        <error line="226" column="62" source="standard:statement-wrapping" />
+        <error line="226" column="70" source="standard:statement-wrapping" />
+        <error line="226" column="100" source="standard:statement-wrapping" />
+        <error line="262" column="61" source="standard:function-signature" />
     </file>
     <file name="src/test/java/io/github/tabssh/utils/SharedPrefsCodecTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />

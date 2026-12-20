@@ -13,8 +13,8 @@ import java.io.Writer
  * Writes an [asciicast v2](https://docs.asciinema.org/manual/asciicast/v2/)
  * `.cast` file — a JSON-lines event stream of terminal output + timing.
  *
- * Companion to the mp4 side of the session video recorder
- * (TODO.AI.md item 53): SSH-tab-only, tapping the same
+ * Companion to the mp4 side of the session video recorder:
+ * SSH-tab-only, tapping the same
  * [io.github.tabssh.terminal.TermuxBridge] output hook mechanism the
  * plain-text [SessionRecorder] already uses, but through its own independent
  * `castRecorder` field so the two features (existing "Transcript" vs. this

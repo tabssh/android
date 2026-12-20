@@ -246,7 +246,7 @@ jobs:
 
         # A plain `test -f x && echo` never fails the step (set -e ignores
         # non-final commands in an AND-OR list), so fail explicitly. The
-        # spec lives in AI.md + IDEA.md — SPEC.md does not exist here.
+        # spec lives in AI.md + IDEA.md; SPEC.md (rule overrides) may be empty.
         for f in README.md CHANGELOG.md AI.md IDEA.md; do
           if [ ! -f "$f" ]; then
             echo "$f missing"

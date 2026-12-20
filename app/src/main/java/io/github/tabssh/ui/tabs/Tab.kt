@@ -7,9 +7,7 @@ import io.github.tabssh.ssh.connection.ConnectionState
  *
  * Wraps either an [SSHTab] or a [VncTab] so [TabManager] can hold both kinds
  * of session in a single ordered list and [TerminalPagerAdapter] can render
- * either behind one `ViewPager2`. See AI.md §11.7.2 for the design and
- * TODO.AI.md's "VNC-tab-swipe integration" section for the shipping plan —
- * this step only introduces the type; TabManager/TerminalPagerAdapter still
+ * either behind one `ViewPager2`. TabManager/TerminalPagerAdapter still
  * only construct [Tab.Ssh] until the later steps land.
  */
 sealed class Tab {

@@ -345,7 +345,7 @@ class NullPointerProvider(private val baseUrl: String) : PasteProvider {
     override suspend fun upload(title: String, content: String): String = withContext(Dispatchers.IO) {
         val base = baseUrl.trimEnd('/')
         // 0x0.st style: multipart "file" part, answers the bare URL. 0x0.st rejects
-        // requests without a User-Agent, so set one explicitly.
+        // requests without a User-Agent; the shared client adds tabssh/{version} to every request.
         val requestBody = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("file", "tabssh.txt", content.toRequestBody("text/plain".toMediaType()))
@@ -353,7 +353,6 @@ class NullPointerProvider(private val baseUrl: String) : PasteProvider {
             .build()
         val request = Request.Builder()
             .url("$base/")
-            .header("User-Agent", "TabSSH")
             .post(requestBody)
             .build()
         sharedHttpClient.newCall(request).execute().use { response ->

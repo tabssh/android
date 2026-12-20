@@ -45,8 +45,8 @@ for candidate in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /opt/android /opt/a
 done
 
 if [[ -z "${SDK:-}" ]]; then
-  echo "❌ No Android SDK found. Set ANDROID_HOME or install to /opt/android."
-  exit 1
+  echo "❌ No Android SDK found. Set ANDROID_HOME or install to /opt/android." >&2
+  exit 69
 fi
 export ANDROID_HOME="$SDK"
 export ANDROID_SDK_ROOT="$SDK"
@@ -117,8 +117,8 @@ __ensure_sdk() {
   [[ -d "$SDK/system-images/android-${API_LEVEL}/google_apis/x86_64" ]] || missing=1
   if [[ $missing -eq 0 ]]; then return; fi
   if [[ -z "$SDKMGR" ]]; then
-    echo "❌ sdkmanager not found in $SDK; install cmdline-tools first."
-    exit 1
+    echo "❌ sdkmanager not found in $SDK; install cmdline-tools first." >&2
+    exit 69
   fi
   echo "📦 Installing missing SDK components (this can take a while)…"
   yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true

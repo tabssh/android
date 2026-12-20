@@ -13,7 +13,7 @@ import java.util.UUID
 
 /**
  * Represents a single VNC tab: either a persisted [VncHost] (VNC-tab-swipe
- * integration step 2, see AI.md §11.7.2 / TODO.AI.md) or an ephemeral
+ * integration) or an ephemeral
  * hypervisor console that has no `vnc_hosts` row of its own.
  *
  * Mirrors [SSHTab]'s public shape (tabId/title/connectionState/isActive as
@@ -21,7 +21,7 @@ import java.util.UUID
  * both variants uniformly once `TabManager`/`TerminalPagerAdapter` are
  * rewritten to be sealed-type aware (steps 3–4). This step only wires the
  * tab's identity and its handle into the existing
- * [VncBackgroundSessionStore]; per AI.md §11.7.2, no new persistence layer
+ * [VncBackgroundSessionStore]; no new persistence layer
  * is introduced here.
  *
  * Reconnect after a non-clean drop is MANUAL only, by design: no

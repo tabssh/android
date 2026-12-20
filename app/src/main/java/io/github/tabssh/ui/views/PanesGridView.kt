@@ -30,8 +30,8 @@ import io.github.tabssh.utils.logging.Logger
  * choice can be changed while the tab is open.
  *
  * Reordering/resizing beyond these layouts is intentionally out of scope
- * for this cut — windows are laid out in [PaneWindow.gridPosition] order; see
- * TODO.AI.md for drag-to-resize/reorder as a follow-up.
+ * for this cut — windows are laid out in [PaneWindow.gridPosition] order;
+ * drag-to-resize and reorder are not built.
  */
 class PanesGridView @JvmOverloads constructor(
     context: Context,

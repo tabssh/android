@@ -44,11 +44,11 @@ enum class KeyType(
         securityLevel = SecurityLevel.BEST
     );
     
-    enum class SecurityLevel(val description: String, val color: Int) {
-        LEGACY("Legacy - Not Recommended", 0xFFFF5722.toInt()),
-        GOOD("Good Security", 0xFFFF9800.toInt()),
-        EXCELLENT("Excellent Security", 0xFF4CAF50.toInt()),
-        BEST("Best Security", 0xFF2196F3.toInt())
+    enum class SecurityLevel(val description: String) {
+        LEGACY("Legacy - Not Recommended"),
+        GOOD("Good Security"),
+        EXCELLENT("Excellent Security"),
+        BEST("Best Security")
     }
     
     companion object {

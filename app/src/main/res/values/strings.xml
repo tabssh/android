@@ -2985,6 +2985,10 @@
     <string name="perf_overlay_memory_placeholder">MEM: 0MB</string>
     <string name="perf_overlay_battery_placeholder">🔋 0%</string>
     <string name="perf_overlay_network_placeholder">NET: 0KB/s</string>
+    <string name="perf_overlay_cpu_fmt">CPU: %1$d%%</string>
+    <string name="perf_overlay_memory_fmt">Memory: %1$s</string>
+    <string name="perf_overlay_battery_fmt">%1$s %2$d%%</string>
+    <string name="perf_overlay_network_fmt">Network: %1$s</string>
     <string name="perf_overlay_hide_hint">Long press to hide</string>
 
     <!-- VNC toolbar (view_vnc_toolbar.xml) -->
@@ -3995,7 +3999,7 @@
     <string name="terminal_show_key_bar">Show Key Bar</string>
     <string name="terminal_stop_recording">Stop Transcript</string>
 
-    <!-- Session video recorder (TODO.AI.md item 53): mp4 + asciinema .cast -->
+    <!-- Session video recorder: mp4 + asciinema .cast -->
     <string name="video_recording_choose_format_title">Record Video</string>
     <string name="video_recording_choose_format_cast_only">Terminal Cast only</string>
     <string name="video_recording_choose_format_video_only">Video only</string>

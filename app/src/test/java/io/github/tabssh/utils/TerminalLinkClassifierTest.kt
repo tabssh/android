@@ -8,8 +8,7 @@ import org.junit.Test
 /**
  * Covers TerminalLinkClassifier's scheme classification and the ssh:// /
  * file:// parsers it feeds into TabTerminalActivity's per-scheme link
- * dialogs (TODO.AI.md — "Non-http URL schemes are detected but mishandled
- * on tap").
+ * dialogs (non-http URL schemes are detected and handled per scheme).
  */
 class TerminalLinkClassifierTest {
 
