@@ -2,6 +2,7 @@
 
 ## Wave 80 — container updates, trackers, and polish
 
+- The performance overlay shows memory and network in plain units with translated labels.
 - Lists share one filter: a sheet on phones, a row of chips on wider screens, and it survives rotation.
 - Settings show two panes on wide screens, and cluster command output scrolls in a bounded box with a full-screen button.
 - The System update snippet no longer stops on config-file prompts and keeps your local changes.

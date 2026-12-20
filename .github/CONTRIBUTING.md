@@ -40,9 +40,9 @@ Before you start contributing, make sure you have:
 
 1. **Git** - Version control
 2. **GitHub Account** - For pull requests and issues
-3. **Development Environment** - Choose one:
-   - **Option A (Recommended):** Docker 20.10+
-   - **Option B:** Android SDK 34 + JDK 17 + Gradle 8.1.1+
+3. **Docker 20.10+** - Every build, test and lint runs in the
+   `casjaysdev/android:latest` toolchain container; the Android SDK, JDK and
+   Gradle are never installed on the host
 
 ### Fork and Clone
 
@@ -116,38 +116,23 @@ You can contribute in many ways:
 
 ## Development Setup
 
-### Option A: Docker (Recommended)
+### Docker toolchain
 
 ```bash
-# Build Docker image
-make dev
+# Pull the toolchain image
+make image
+
+# Compile, lint and run the JVM unit tests (the pre-commit gate)
+make check
 
 # Build debug APKs
 make build
 
-# Install to device
+# Install to a connected device
 make install
 
 # View logs
 make logs
-```
-
-### Option B: Local Build
-
-```bash
-# Install dependencies
-# - Android SDK 34
-# - JDK 17
-# - Gradle 8.1.1+
-
-# Build debug APKs
-./gradlew assembleDebug
-
-# Run tests
-./gradlew test
-
-# Install to device
-./gradlew installDebug
 ```
 
 ### IDE Setup
@@ -413,17 +398,14 @@ of concerns.
    git rebase upstream/main
    ```
 
-2. **Run tests:**
+2. **Run the checks:**
    ```bash
-   ./gradlew test
-   ./gradlew lint
+   make check
    ```
 
 3. **Build successfully:**
    ```bash
    make build
-   # or
-   ./gradlew assembleDebug
    ```
 
 4. **Test on device:**
@@ -587,8 +569,9 @@ Use the [Feature Request template](.github/ISSUE_TEMPLATE/feature_request.yml) a
 
 ### Resources
 
-- **[SPEC.md](../SPEC.md)** - Complete technical specification
-- **[CLAUDE.md](../CLAUDE.md)** - Project tracker
+- **[AI.md](../AI.md)** - The engineering specification (read-only)
+- **[SPEC.md](../SPEC.md)** - Project-specific rule overrides of AI.md
+- **[IDEA.md](../IDEA.md)** - Project plan: variables and business logic
 - **[TODO.md](../TODO.md)** - Development roadmap
 - **[scripts/README.md](../scripts/README.md)** - Build scripts documentation
 - **Search issues:** Someone may have asked before

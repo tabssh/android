@@ -2,6 +2,9 @@
 
 Read `AI.md`, `IDEA.md`, and `SPEC.md` before acting on this project.
 
+Before the first edit, grep every term, file name, number and limit of the
+topic across the project and change every place that states it.
+
 ## Standing scope rule
 
 Fix issues as you find them. Everything found while working on this project is

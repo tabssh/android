@@ -309,8 +309,9 @@ newgrp docker
 ## 📚 Related Documentation
 
 - **Makefile** - Build automation (see `make help`)
-- **CLAUDE.md** - Complete project documentation
-- **SPEC.md** - Technical specification
+- **AI.md** - Engineering specification (read-only)
+- **SPEC.md** - Project-specific rule overrides of AI.md
+- **IDEA.md** - Project plan: variables and business logic
 - **README.md** - Project overview
 - **.github/workflows/** - CI/CD workflows
 

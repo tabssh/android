@@ -48,11 +48,13 @@ dynamic_color: no
 build_image: casjaysdev/android:latest
 kotlin: 2.4.21
 agp: 8.13.2
-r8: 9.1.31 # first published patch meeting Android's R8 9.1.29 minimum for Kotlin 2.4
+# First published patch meeting Android's R8 9.1.29 minimum for Kotlin 2.4 (SPEC.md section 6)
+r8: 9.1.31
 gradle: 8.14.5
 compile_sdk: 35
 target_sdk: 34
-http_client: OkHttp   # sole HTTP client app-wide (PART 9) — never mixed with Retrofit/Ktor
+# Sole HTTP client app-wide (PART 9), never mixed with Retrofit or Ktor
+http_client: OkHttp
 
 ## Business logic
 

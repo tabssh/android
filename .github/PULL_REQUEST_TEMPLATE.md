@@ -92,7 +92,7 @@ Fixes #
 
 ### Documentation
 
-- [ ] I have updated the documentation (README.md, SPEC.md, etc.)
+- [ ] I have updated the documentation (README.md, IDEA.md, CHANGELOG.md, etc.)
 - [ ] I have updated inline code documentation (KDoc)
 - [ ] I have added/updated relevant comments
 - [ ] My changes generate no new build warnings

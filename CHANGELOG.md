@@ -1,11 +1,3 @@
-## 🗃️ Changelog: 2026-09-30 at 16:59:00 🗃️  
-
-  
-
-
-### 🗃️ End of changes for 202609301659-git 🗃️  
-
-----  
 # Changelog
 
 All notable changes to TabSSH are documented here.
@@ -133,6 +125,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The performance overlay reads in plain units.** CPU, memory, battery and network figures use the app's size and rate formatting and translated labels (before: fixed English `MEM: 12MB` and `NET: 3KB/s`).
 - **Panes now fill the screen after you close one.** On a phone each pane in a group had a fixed height, so closing one left blank space under the rest. The panes now share the whole height and grow when one closes; with many panes they keep a minimum height and the list scrolls.
 - **Pasting never runs a command.** A paste with line breaks used to reach the shell as Enter presses whenever the program had not turned on bracketed paste, so the first pasted line ran at once. Now the text is pasted as typed text: with bracketed paste on it goes in as one block, and without it the line breaks become spaces. A pasted end-of-paste marker is also dropped so it cannot cut the paste short. This covers the Paste menu, the custom keyboard and keyboard clipboard suggestions; only pressing Enter sends a command.
 - **Cluster Commands results no longer squeeze the host name into a thin column.** Each result row had the status, the time and three buttons all beside the name, so on a phone the name was left about one letter wide and wrapped one character per line. The status and time now sit on their own line under the name, and the name uses the full width left beside the buttons (up to two lines).

@@ -86,40 +86,39 @@ from the PART 9 ban. Neither addresses the scoping clause; this entry does.
 
 ---
 
-## 4. `make check` runs Android Lint, not `ktlint`/`detekt`
+## 4. `make check` runs ktlint and Android Lint, not `detekt`
 
-**Overrides:** AI.md PART 0 → Kotlin Style & Idioms — *"`ktlint` … formats every
-file; `detekt` runs in `make check` for static analysis … both gate every commit"* —
-repeated in PART 0 → ALWAYS DO, PART 1 → Commit workflow step 2, and the `check` row
-of PART 4 → Make targets.
+**Overrides:** AI.md PART 0 → Kotlin Style & Idioms — *"`detekt` runs in `make check`
+for static analysis (complexity, unused code, magic numbers) … both gate every
+commit"* — repeated in PART 0 → ALWAYS DO, PART 1 → Commit workflow step 2, the
+`check` row of PART 4 → Make targets and the CI row of PART 12. Only `detekt` is
+overridden; `ktlint` is gated as AI.md requires.
 
-**Project behaviour:** neither `ktlint` nor `detekt` appears anywhere in the
-repository — not in `app/build.gradle`, not in any `.kts`, not in the `Makefile`.
-The Makefile's `check` target runs:
+**Project behaviour:** the Makefile's `check` target runs:
 
 ```
-./gradlew kspDebugKotlin compileDebugKotlin lintDebug testDebugUnitTest processDebugResources --no-daemon --build-cache
+./gradlew kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest processDebugResources --no-daemon --build-cache
 ```
 
-The static-analysis gate is Android Lint alone, configured in the `lint {}` block of
-`app/build.gradle` with `abortOnError true` and the security checks explicitly promoted — `SecureRandom`,
-`TrustAllX509TrustManager`, `BadHostnameVerifier`,
-`SSLCertificateSocketFactoryCreateSocket` — precisely the classes of defect `detekt`
-would cover here.
+`ktlintCheck` (ktlint 1.8.0 through the `org.jlleitschuh.gradle.ktlint` plugin,
+configured in `app/build.gradle`) checks every Kotlin file against
+`app/ktlint-baseline.xml`, so only new violations fail. `detekt` appears nowhere in the
+repository. The static-analysis gate beyond ktlint is Android Lint, configured in the
+`lint {}` block of `app/build.gradle` with `abortOnError true` and the security checks
+explicitly promoted: `SecureRandom`, `TrustAllX509TrustManager`, `BadHostnameVerifier`,
+`SSLCertificateSocketFactoryCreateSocket`.
 
-**Why the override holds:** Android Lint is the Android-native equivalent and, unlike
-`detekt`, it understands the Android framework, manifest, and resources. The
-deliberate tuning in `app/build.gradle` (notably the comment recording that
-`checkOnly` was previously used and silently disabled `NewApi` and hundreds of other
-checks) shows the gate is actively curated, not a default that was merely accepted.
+**Why the override holds:** detekt 1.23.x targets Kotlin 2.0 and the 2.0 line is alpha
+only (alpha.8 needs Gradle 9.9 and AGP 9.5; this build is on Gradle 8.14.5 and AGP
+8.13.2, Kotlin 2.4.21). It cannot run against this toolchain. The block is logged in
+`TODO.AI.md` and ends when a stable detekt release supports the toolchain.
 
-**Consequence to be aware of:** complexity, unused-code, and magic-number findings —
-the specific categories AI.md assigns to `detekt` — are **not** currently gated. The
-build's own comment history is the only guard against the curated `lint` set silently
-narrowing again.
+**Consequence to be aware of:** complexity, unused-code and magic-number findings, the
+categories AI.md assigns to `detekt`, are not gated. Android Lint covers part of the
+unused-code category only.
 
-**Reconsider if:** the spec is ever enforced mechanically rather than by reviewer
-reading, at which point the missing categories become an actual gap.
+**Reconsider if:** a stable detekt 2.x release supports this Kotlin, Gradle and AGP
+combination.
 
 ---
 

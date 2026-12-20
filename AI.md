@@ -831,6 +831,7 @@ The Room/database sections apply only if the IDEA.md `### Applicability` matrix 
 - One `SecurePasswordManager`-style class owns encrypt/decrypt/store/retrieve; no ad-hoc crypto anywhere else.
 - Key aliases are namespaced per credential type: `{type}_{entityId}`.
 - **DB columns never hold secrets** (PART 0). Backups/exports that include secrets encrypt them with a user-supplied password (PBKDF: Argon2id where available via BouncyCastle, else PBKDF2-HMAC-SHA256 with high iteration count) — the user decides whether to include them at all.
+- **Post-quantum readiness:** AES-256-GCM, SHA-256 and a 256-bit key derived from the user's password keep about 128 bits against a quantum attacker, so they stay; no AES-128 and no shorter key for anything that must last. Backups, exports and the sync package carry an algorithm and version tag, so the algorithm can change later without breaking an old file, and a post-quantum algorithm is used as a hybrid with the classical one.
 
 ## Storage levels
 
@@ -1236,6 +1237,7 @@ Include only if the IDEA.md `### Applicability` matrix declares `network: yes`.
 - Cleartext traffic forbidden: `networkSecurityConfig` with `cleartextTrafficPermitted="false"`; a per-host dev exception is debug-variant only.
 - **Local-network-class exception:** when the app's *core, declared feature* is discovering or managing devices on the local network — an SMB/DLNA/UPnP browser, a printer or IoT device manager, a local NAS client, a network scanner — the peers it must reach often speak plaintext protocols with no TLS option at all, which TOFU (for unverified-but-present certs) doesn't help with. For that class of app, scope the `networkSecurityConfig` cleartext exception to private/link-local IP ranges only (RFC 1918 + link-local, never a wildcard, never a public-internet domain) and document the specific ranges/protocols in IDEA.md; internet-facing traffic from the same app still goes through the TLS/TOFU path above unchanged.
 - Certificate pinning is optional and per-host, with a documented rotation plan (backup pin) — never pin without one.
+- The app uses the platform's own TLS stack with its default key-exchange groups and cipher suites, so the post-quantum hybrid key exchange arrives with the platform: the app never restricts named groups or cipher suites, and a pin is a hash of the certificate's public key with a backup pin, never a fixed algorithm.
 
 ## Offline-first
 
