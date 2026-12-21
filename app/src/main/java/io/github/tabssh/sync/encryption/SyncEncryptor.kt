@@ -31,7 +31,9 @@ import org.bouncycastle.crypto.params.Argon2Parameters
  *     15     4  Argon2id memory cost in KiB, big-endian uint32
  *     19     4  Argon2id passes (t), big-endian uint32
  *     23     1  Argon2id parallelism / lanes (p), uint8
- *     24     8  reserved, written as zero, ignored on read
+ *     24     1  cipher identifier (0x01 = AES-256-GCM; 0x00 = files written before
+ *               this field existed, read as AES-256-GCM)
+ *     25     7  reserved, written as zero, ignored on read
  *     32    32  salt
  *     64    12  AES-GCM IV
  *     76     n  ciphertext || 16-byte GCM tag
@@ -161,6 +163,12 @@ class SyncEncryptor(
         private const val MEMORY_OFFSET = 15
         private const val ITERATIONS_OFFSET = 19
         private const val PARALLELISM_OFFSET = 23
+
+        // AEAD recorded at CIPHER_ID_OFFSET. 0x00 is a file written before the
+        // field existed (the byte was reserved zero) and is always AES-256-GCM.
+        private const val CIPHER_ID_LEGACY: Byte = 0x00
+        private const val CIPHER_ID_AES_256_GCM: Byte = 0x01
+        private const val CIPHER_ID_OFFSET = 24
 
         private const val HEADER_SIZE = 32
     }
@@ -389,8 +397,8 @@ class SyncEncryptor(
      * Build the 32-byte file header: magic, KDF identifier, and the Argon2id
      * cost [params] the file is about to be written with. Recording the cost
      * makes the file self-describing, so a reader derives with the parameters
-     * the file was written at rather than a compiled-in constant. Bytes 24..31
-     * are reserved and left zero.
+     * the file was written at rather than a compiled-in constant. Bytes 25..31
+     * are reserved and left zero except the cipher identifier at byte 24.
      */
     private fun createHeader(params: Argon2Params): ByteArray {
         val header = ByteArray(HEADER_SIZE)
@@ -401,6 +409,7 @@ class SyncEncryptor(
         writeInt32(header, MEMORY_OFFSET, params.memoryKib)
         writeInt32(header, ITERATIONS_OFFSET, params.iterations)
         header[PARALLELISM_OFFSET] = params.parallelism.toByte()
+        header[CIPHER_ID_OFFSET] = CIPHER_ID_AES_256_GCM
 
         return header
     }
@@ -442,6 +451,14 @@ class SyncEncryptor(
             throw SyncEncryptionException(
                 "Unsupported key derivation function: 0x${
                     (data[KDF_ID_OFFSET].toInt() and 0xFF).toString(16).padStart(2, '0')
+                }"
+            )
+        }
+
+        if (data[CIPHER_ID_OFFSET] != CIPHER_ID_AES_256_GCM && data[CIPHER_ID_OFFSET] != CIPHER_ID_LEGACY) {
+            throw SyncEncryptionException(
+                "Unsupported cipher: 0x${
+                    (data[CIPHER_ID_OFFSET].toInt() and 0xFF).toString(16).padStart(2, '0')
                 }"
             )
         }

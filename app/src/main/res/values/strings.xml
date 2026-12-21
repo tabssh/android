@@ -4416,4 +4416,11 @@
     <string name="pane_layout_main_left">One large pane on the left</string>
     <string name="pane_layout_main_top">One large pane on top</string>
     <string name="terminal_menu_pane_layout">Change Pane Layout</string>
+    <string name="notif_channel_app_updates">App updates</string>
+    <string name="notif_channel_app_updates_desc">A newer TabSSH build is available on your release channel</string>
+    <string name="notif_app_update_title">TabSSH update available</string>
+    <string name="notif_app_update_text">Version %1$s is available. Tap to open the release page.</string>
+    <string name="prefs_update_check_title">Notify about new versions</string>
+    <string name="prefs_update_check_summary">Check once a day for a newer build on your release channel (devel, beta or stable) and show a notification that opens the release page</string>
+    <string name="report_issue_paste_url_hint">Server address</string>
 </resources>

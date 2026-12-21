@@ -4,7 +4,7 @@
 #
 # Builds (or rebuilds, if the Dockerfile changed) the test-sshd image and
 # (re)starts a single container bound to 127.0.0.1:2222. Drops a fresh
-# credentials.txt + ed25519 keypair into /tmp/tabssh-android/sshd/ so the
+# credentials.txt + ed25519 keypair into ${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh/sshd/ so the
 # AVD test runner can authenticate via password OR pubkey.
 #
 # Replaces the older `tabssh-mosh-test` container if it's still around —
@@ -19,7 +19,7 @@ set -euo pipefail
 VERSION="202608142059-git"
 HERE="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-SHARED="/tmp/tabssh-android/sshd"
+SHARED="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh/sshd"
 NAME="tabssh-test-sshd"
 IMAGE="tabssh/test-sshd:latest"
 # Isolated test-service network per AI.md PART 4 — torn down by `stop`

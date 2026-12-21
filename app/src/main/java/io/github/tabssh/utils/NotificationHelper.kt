@@ -111,6 +111,10 @@ object NotificationHelper {
     // never an interruption.
     internal const val CHANNEL_RENEWAL_REMINDERS = "renewal_reminders_v1"
 
+    // A newer build exists on the installed build's own release channel; opens the release page
+    internal const val CHANNEL_APP_UPDATES = "app_updates_v1"
+    private const val APP_UPDATE_NOTIFICATION_ID = 7301
+
     // Session video recording — the foreground-service anchor while a
     // MediaProjection-backed mp4 (+ optional asciinema .cast) capture is
     // active. Shows elapsed time and a Stop action.
@@ -287,6 +291,20 @@ object NotificationHelper {
                 setSound(null, null)
             }
 
+            // ── App Updates ───────────────────────────────────────────────────────
+            // One informational alert when a newer build exists on this build's channel.
+            // Importance DEFAULT, same posture as the container update alerts.
+            val appUpdates = NotificationChannel(
+                CHANNEL_APP_UPDATES,
+                context.getString(R.string.notif_channel_app_updates),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = context.getString(R.string.notif_channel_app_updates_desc)
+                setShowBadge(true)
+                enableVibration(false)
+                setSound(null, null)
+            }
+
             // ── Session Recording ─────────────────────────────────────────────────
             // Foreground-service anchor while a video (mp4) and/or asciinema (.cast)
             // session recording is in progress. Shows elapsed time + a Stop action.
@@ -320,10 +338,11 @@ object NotificationHelper {
                 containerUpdates,
                 syncConflicts,
                 renewalReminders,
+                appUpdates,
                 sessionRecording
             ))
 
-            Logger.d("NotificationHelper", "Registered 10 notification channels: Session Service, Active Sessions, Session Alerts, File Transfers, Connection Errors, Host Monitoring Alerts, Performance Alerts, Container Update Alerts, Renewal Reminders, Session Recording")
+            Logger.d("NotificationHelper", "Registered 11 notification channels: Session Service, Active Sessions, Session Alerts, File Transfers, Connection Errors, Host Monitoring Alerts, Performance Alerts, Container Update Alerts, Renewal Reminders, App Updates, Session Recording")
         }
     }
 
@@ -1228,6 +1247,33 @@ object NotificationHelper {
             .build()
         nm.notify(renewalReminderNotificationId("domain", domainId), n)
         postRenewalRemindersGroupSummary(context, nm)
+    }
+
+    /** Post the one alert for a newer build; tapping it opens the release page in the browser. */
+    fun notifyAppUpdate(context: Context, version: String, releaseUrl: String) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val open = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(releaseUrl))
+        val pi = PendingIntent.getActivity(
+            context, APP_UPDATE_NOTIFICATION_ID, open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = context.getString(R.string.notif_app_update_text, version)
+        val n = NotificationCompat.Builder(context, CHANNEL_APP_UPDATES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.notif_app_update_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .build()
+        nm.notify(APP_UPDATE_NOTIFICATION_ID, n)
+    }
+
+    /** Remove the update alert once the installed build is current. */
+    fun cancelAppUpdate(context: Context) {
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(APP_UPDATE_NOTIFICATION_ID)
     }
 
     /**

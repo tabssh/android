@@ -73,9 +73,12 @@ public class WcWidthTest extends TestCase {
 	}
 
 	public void testEmojis() {
-		assertWidthIs(2, 0x1F428); // KOALA.
-		assertWidthIs(2, 0x231a);  // WATCH.
-		assertWidthIs(2, 0x1F643); // UPSIDE-DOWN FACE (Unicode 8).
+		// KOALA.
+		assertWidthIs(2, 0x1F428);
+		// WATCH.
+		assertWidthIs(2, 0x231a);
+		// UPSIDE-DOWN FACE (Unicode 8).
+		assertWidthIs(2, 0x1F643);
 	}
 
 }

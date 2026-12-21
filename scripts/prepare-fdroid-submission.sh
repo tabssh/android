@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 ##@Version 202608150001-git
 # scripts/prepare-fdroid-submission.sh — bundle F-Droid submission artefacts.
-# Writes output to /tmp/tabssh-android/fdroid-submission/ (never the repo tree).
+# Writes output under the project temp tree (${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh/) (never the repo tree).
 #
 # Usage:  scripts/prepare-fdroid-submission.sh
 
@@ -14,7 +14,9 @@ ROOT="$(cd "${0%/*}/.." && pwd)"
 # mktemp -d, not a fixed path: the previous $TMPDIR/tabssh-android/... path was
 # predictable and then rm -rf'd, so on a shared machine another user could
 # pre-create it (or a symlink at it) and steer the delete.
-OUT="$(mktemp -d "${TMPDIR:-/tmp}/tabssh-fdroid-XXXXXX")"
+PROJECT_TMP="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh"
+mkdir -p "$PROJECT_TMP"
+OUT="$(mktemp -d "$PROJECT_TMP/fdroid-XXXXXX")"
 
 echo "📦 Preparing F-Droid submission artefacts → $OUT"
 

@@ -49,7 +49,8 @@ public final class TerminalColors {
                 return 0;
             }
             int charsForColors = c.length() - skipInitial - 2 * skipBetween;
-            if (charsForColors % 3 != 0) return 0; // Unequal lengths.
+            // Unequal lengths.
+            if (charsForColors % 3 != 0) return 0;
             int componentLength = charsForColors / 3;
             double mult = 255 / (Math.pow(2, componentLength * 4) - 1);
 

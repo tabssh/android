@@ -12,6 +12,7 @@ import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
+import io.github.tabssh.storage.preferences.bindPreferencesToWrapper
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -90,6 +91,7 @@ class SettingsActivity :
 
 class SettingsMainFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_main, rootKey)
 
         findPreference<Preference>("sync_settings")?.setOnPreferenceClickListener {
@@ -137,6 +139,7 @@ class SettingsMainFragment : PreferenceFragmentCompat() {
 // archives, and sync payloads keep working with zero migration.
 class RecordingSettingsFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_recording, rootKey)
 
         findPreference<Preference>("open_recordings")?.setOnPreferenceClickListener {
@@ -148,7 +151,19 @@ class RecordingSettingsFragment : PreferenceFragmentCompat() {
 
 class GeneralSettingsFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_general, rootKey)
+
+        // The F-Droid flavor gets its updates from the F-Droid client, so the switch is not offered there
+        findPreference<Preference>("update.check_enabled")?.apply {
+            isVisible = io.github.tabssh.update.AppUpdateWorker.isCheckAllowed()
+            setOnPreferenceChangeListener { _, newValue ->
+                val ctx = requireContext().applicationContext
+                io.github.tabssh.storage.preferences.PreferenceManager.of(ctx).setAppUpdateCheckEnabled(newValue as Boolean)
+                io.github.tabssh.update.AppUpdateWorker.schedule(ctx)
+                true
+            }
+        }
 
         findPreference<Preference>("ui.language")?.setOnPreferenceChangeListener { _, newValue ->
             val lang = newValue as String
@@ -240,6 +255,7 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_security, rootKey)
 
         // Show the effective level (a switch-era install has no saved level yet) and re-apply it at once.
@@ -412,6 +428,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_terminal, rootKey)
 
         // Terminal theme change listener
@@ -722,6 +739,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
 class ConnectionSettingsFragment : PreferenceFragmentCompat() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_connection, rootKey)
 
         // Default username change listener
@@ -814,6 +832,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
  */
 class AuditSettingsFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_audit, rootKey)
 
         val app = tabSSHApp
@@ -941,6 +960,7 @@ class AuditSettingsFragment : PreferenceFragmentCompat() {
 
 class TaskerSettingsFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_tasker, rootKey)
         
         // Actions help
@@ -1137,6 +1157,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_logging, rootKey)
 
         // Debug Logging stays visible in release builds. It used to be hidden
@@ -1479,6 +1500,7 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
         // incorrectly wrote as String. SeekBarPreference calls getInt() during
         // inflation and throws ClassCastException if a String is found instead.
         sanitizeSeekBarPrefs(requireContext())
+        bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_monitoring, rootKey)
 
         // Embed the selected entry label into the cooldown summary sentence so
@@ -1613,7 +1635,7 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
     companion object {
         // Keys whose value must be an Int (SeekBarPreference). A previous bug in
         // the sync/backup subsystem wrote them as String — remove the corrupt entry
-        // so the SeekBar can safely fall back to its XML defaultValue.
+        // so the SeekBar can safely fall back to the wrapper default.
         private val SEEK_BAR_KEYS = listOf(
             "mon.default_cpu_threshold",
             "mon.default_memory_threshold",

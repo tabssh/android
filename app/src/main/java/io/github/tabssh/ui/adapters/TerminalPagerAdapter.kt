@@ -185,7 +185,9 @@ class TerminalPagerAdapter(
                     lineSpacingPercent,
                     onContextMenuRequested,
                     onPaneReconnect,
-                    themeResolver
+                    themeResolver,
+                    onSelectionStarted,
+                    onSelectionEnded
                 )
             }
             VIEW_TYPE_VNC -> {
@@ -205,6 +207,9 @@ class TerminalPagerAdapter(
                 terminalView.reverseScrollDirection = reverseScrollDirection
                 terminalView.wheelLinesPerNotch = wheelLinesPerNotch
                 terminalView.setLineSpacingPercent(lineSpacingPercent)
+                // The console's text side selects like any terminal, so it raises the same Copy bar
+                onSelectionStarted?.let { cb -> terminalView.onSelectionStarted = { cb(terminalView) } }
+                onSelectionEnded?.let { cb -> terminalView.onSelectionEnded = cb }
                 val vncView = VncView(parent.context)
                 vncView.layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
@@ -758,7 +763,11 @@ class TerminalPagerAdapter(
         private val onPaneReconnect: ((PanesTab, Int) -> Unit)? = null,
         // Resolves a pane's ConnectionProfile.theme to a Theme, for a
         // per-connection override on top of the tab-wide currentTheme.
-        private val themeResolver: ((String) -> Theme?)? = null
+        private val themeResolver: ((String) -> Theme?)? = null,
+        // Selection mode in a pane raises the same Copy / Select All / Paste bar as a single tab; without
+        // these the pane selected text but nothing could copy it.
+        private val onSelectionStarted: ((TerminalView) -> Unit)? = null,
+        private val onSelectionEnded: (() -> Unit)? = null
     ) : RecyclerView.ViewHolder(gridView) {
 
         private var boundPanesTab: PanesTab? = null
@@ -960,6 +969,8 @@ class TerminalPagerAdapter(
                     // etc.) every other tab type already gets — see the
                     // PanesViewHolder constructor doc comment.
                     onContextMenuRequested = { _, _ -> this@PanesViewHolder.onContextMenuRequested?.invoke(0f, 0f) }
+                    this@PanesViewHolder.onSelectionStarted?.let { cb -> onSelectionStarted = { cb(this) } }
+                    this@PanesViewHolder.onSelectionEnded?.let { cb -> onSelectionEnded = cb }
                 }
 
         private fun rebuildTiles(panesTab: PanesTab) {

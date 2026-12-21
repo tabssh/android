@@ -122,6 +122,7 @@ http_client: OkHttp
 - Dashboard configuration (Multi-Host Dashboard groups and their hosts) carries an edit time, so a sync keeps the newer copy and a local edit starts a sync
 - Remote commands run over SSH (cluster commands, compose actions, libvirt) and image pulls are limited by silence, not by total time: the limit counts from the last output, a command that keeps printing is never cut off, and only a stream that goes quiet for the whole limit ends. A hard ceiling stops a stream that never ends
 - Backup and restore intentionally leave out the paste records (see the matrix); everything else the app stores is covered
+- Encrypted sync files and backups carry a version tag (the `TABSSH_SYNC_V3` magic; the backup archive has its own manifest version), a key-derivation tag (Argon2id) and a cipher tag (AES-256-GCM, 256-bit key, byte 24 of the header), so an algorithm can change later without breaking an old file; files written before the cipher tag existed read as AES-256-GCM, and an unknown tag is refused, never guessed
 - End-to-end encrypted sync — a user passphrase is required, there are no server-side keys, and sync data is never readable by the storage provider
 - Backup and restore as a portable archive covering everything the app stores — encrypted when the user sets a password, plaintext when they do not; backups made by older app versions must always import into newer versions
 - Stored secrets (SSH private keys and passphrases, connection, identity, hypervisor, VNC, telnet, container host and registry credentials, cloud API tokens, OCI private keys) are exported only in a password-encrypted backup, as a separate encrypted section; a backup made without a password contains no credentials at all, and choosing one shows a warning naming what is left out
@@ -225,6 +226,7 @@ New entity checklist: decide sync inclusion, then update
 - QR pairing for importing connection profiles from a Desktop or Web companion — the QR payload must be encrypted and useless without the user's passphrase
 
 ### Distribution constraints
+- Update notification: once a day the app asks the GitHub releases API of its own repository whether a newer build exists on the channel it was installed from (devel follows the rolling `devel` release, beta follows `-beta` tags, stable follows `X.Y.Z` tags) and posts one notification per new version that opens the release page. It never downloads or installs anything, sends nothing but the standard `tabssh/{version}` User-Agent, can be switched off in Settings > General, and is absent from the `fdroidRelease` flavor, whose updates come from the F-Droid client.
 - F-Droid compatible: no proprietary libraries, no analytics, reproducible build variant
 - Zero telemetry by default; opt-in only
 - Works fully offline (no cloud account required to use the app)
@@ -285,6 +287,7 @@ All channels are created in one `NotificationHelper`; ids are versioned and neve
 | `host_metrics_v1` | default | CPU, memory, disk and load threshold alerts |
 | `docker_updates_v1` | default | One alert for all pending container updates and one summary of unattended updates; the id keeps its `docker_` prefix so users keep their channel settings |
 | `renewal_reminders_v1` | default | Domain and VPS renewal reminders |
+| `app_updates_v1` | default | A newer build exists on the installed build's own release channel |
 | `session_recording_v1` | low | Foreground anchor while a session recording runs |
 
 ### Trust boundaries
@@ -375,7 +378,7 @@ Screen kinds ("Layouts by size class"): content width tokens `content_xs` 448 dp
 
 ### Preferences
 
-One row per preference key. The wrapper test (`PreferenceDefaultsTest`) asserts that every wrapper getter returns the default listed here on a fresh install, that every default written in a preference screen (`res/xml`) equals it, and that no screen has a key that is missing here. Every key follows the `{section}.{key}` scheme. One versioned migration (`PreferenceKeyMigration`, stamp `app.key_scheme`) moved the flat keys of earlier releases to it; `PreferenceKeyMigrationTest` covers it with a fixture of the old keys. From here on a shipped key is never renamed (AI.md PART 5).
+One row per preference key. The wrapper keeps each key's type and default once, in `PreferenceRegistry`; the typed getters of `PreferenceManager` and the `WrapperPreferenceDataStore` adapter that every settings screen is bound to (`SettingsActivity.kt`, set before `setPreferencesFromResource`) read from it, and the preference XML (`res/xml/preferences_*.xml`) carries no `android:defaultValue`. The wrapper test (`PreferenceDefaultsTest`) asserts that the registry holds exactly the keys listed here with the listed type and default, that every wrapper getter returns the default listed here on a fresh install, that the preference XML has no `android:defaultValue`, and that no screen has a key that is missing here. Every key follows the `{section}.{key}` scheme. One versioned migration (`PreferenceKeyMigration`, stamp `app.key_scheme`) moved the flat keys of earlier releases to it; `PreferenceKeyMigrationTest` covers it with a fixture of the old keys. From here on a shipped key is never renamed (AI.md PART 5).
 
 | Key | Type | Default | Wrapper getter | Description |
 |-----|------|---------|----------------|-------------|
@@ -525,6 +528,7 @@ One row per preference key. The wrapper test (`PreferenceDefaultsTest`) asserts 
 | `ui.fullscreen_mode` | Boolean | `false` | `isFullscreenMode` | fullscreen mode |
 | `ui.keep_screen_on` | Boolean | `false` | `isKeepScreenOn` | keep screen on |
 | `ui.language` | String | `en` | `getLanguage` | language |
+| `update.check_enabled` | Boolean | `true` | `isAppUpdateCheckEnabled` | notify when a newer build exists on the installed channel (not in the F-Droid flavor) |
 | `ui.last_auth_sub_tab_index` | Int | `0` | `getLastAuthSubTab` | last Auth sub-tab (runtime state) |
 | `ui.last_backgrounded_at` | Long | `0` | `getLastBackgroundedAt` | time the app last went to the background (runtime state) |
 | `ui.last_hosts_sub_tab_key` | String | `null` | `getLastHostsSubTab` | last Hosts sub-tab (runtime state) |

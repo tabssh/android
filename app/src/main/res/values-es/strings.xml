@@ -4010,4 +4010,11 @@
     <string name="pane_layout_main_left">Un panel grande a la izquierda</string>
     <string name="pane_layout_main_top">Un panel grande arriba</string>
     <string name="terminal_menu_pane_layout">Cambiar disposición de paneles</string>
+    <string name="notif_channel_app_updates">Actualizaciones de la app</string>
+    <string name="notif_channel_app_updates_desc">Hay una versión más reciente de TabSSH en su canal de publicación</string>
+    <string name="notif_app_update_title">Actualización de TabSSH disponible</string>
+    <string name="notif_app_update_text">La versión %1$s está disponible. Toque para abrir la página de la versión.</string>
+    <string name="prefs_update_check_title">Avisar de nuevas versiones</string>
+    <string name="prefs_update_check_summary">Buscar una vez al día una versión más reciente en su canal de publicación (devel, beta o estable) y mostrar una notificación que abre la página de la versión</string>
+    <string name="report_issue_paste_url_hint">Dirección del servidor</string>
 </resources>

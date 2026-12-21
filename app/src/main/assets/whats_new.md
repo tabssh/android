@@ -2,6 +2,8 @@
 
 ## Wave 80 — container updates, trackers, and polish
 
+- Text selected in a pane can be copied, and the paste menu in the issue reporter lets you edit the server address right there.
+- A daily check tells you when a newer build exists on the channel you installed from (devel, beta or stable); the notification opens the release page, and Settings > General can turn it off. The F-Droid build leaves updates to F-Droid.
 - The performance overlay shows memory and network in plain units with translated labels.
 - Lists share one filter: a sheet on phones, a row of chips on wider screens, and it survives rotation.
 - Settings show two panes on wide screens, and cluster command output scrolls in a bounded box with a full-screen button.

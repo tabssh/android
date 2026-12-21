@@ -3950,4 +3950,11 @@
     <string name="pane_layout_main_left">Ein großes Pane links</string>
     <string name="pane_layout_main_top">Ein großes Pane oben</string>
     <string name="terminal_menu_pane_layout">Pane-Layout ändern</string>
+    <string name="notif_channel_app_updates">App-Updates</string>
+    <string name="notif_channel_app_updates_desc">Eine neuere TabSSH-Version ist in Ihrem Release-Kanal verfügbar</string>
+    <string name="notif_app_update_title">TabSSH-Update verfügbar</string>
+    <string name="notif_app_update_text">Version %1$s ist verfügbar. Tippen, um die Release-Seite zu öffnen.</string>
+    <string name="prefs_update_check_title">Über neue Versionen benachrichtigen</string>
+    <string name="prefs_update_check_summary">Einmal täglich nach einer neueren Version in Ihrem Release-Kanal (Devel, Beta oder Stable) suchen und eine Benachrichtigung mit Link zur Release-Seite anzeigen</string>
+    <string name="report_issue_paste_url_hint">Serveradresse</string>
 </resources>

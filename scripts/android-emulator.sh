@@ -211,7 +211,7 @@ __start_avd() {
   local serial="emulator-$emu_port"
 
   echo "🚀 Booting $name on $serial …"
-  local logdir="${TMPDIR:-/tmp}/tabssh-android"
+  local logdir="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh/emulator"
   mkdir -p "$logdir"
   nohup "$EMU" \
     -avd "$name" \

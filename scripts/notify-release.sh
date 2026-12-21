@@ -13,7 +13,9 @@ VERSION="202608150001-git"
 RELEASE_VERSION="${1:?Usage: $0 <version>  (e.g. v1.2.0)}"
 # mktemp -d rather than a fixed, predictable path another user could
 # pre-create as a symlink.
-OUTDIR="$(mktemp -d "${TMPDIR:-/tmp}/tabssh-release-XXXXXX")"
+PROJECT_TMP="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh"
+mkdir -p "$PROJECT_TMP"
+OUTDIR="$(mktemp -d "$PROJECT_TMP/release-XXXXXX")"
 OUTFILE="$OUTDIR/release-message.txt"
 
 read -r -d '' MESSAGE << EOF || true

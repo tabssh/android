@@ -14,23 +14,39 @@ public final class TerminalColorScheme {
     /** http://upload.wikimedia.org/wikipedia/en/1/15/Xterm_256color_chart.svg, but with blue color brighter. */
     private static final int[] DEFAULT_COLORSCHEME = {
         // 16 original colors. First 8 are dim.
-        0xff000000, // black
-        0xffcd0000, // dim red
-        0xff00cd00, // dim green
-        0xffcdcd00, // dim yellow
-        0xff6495ed, // dim blue
-        0xffcd00cd, // dim magenta
-        0xff00cdcd, // dim cyan
-        0xffe5e5e5, // dim white
+        // black
+        0xff000000,
+        // dim red
+        0xffcd0000,
+        // dim green
+        0xff00cd00,
+        // dim yellow
+        0xffcdcd00,
+        // dim blue
+        0xff6495ed,
+        // dim magenta
+        0xffcd00cd,
+        // dim cyan
+        0xff00cdcd,
+        // dim white
+        0xffe5e5e5,
         // Second 8 are bright:
-        0xff7f7f7f, // medium grey
-        0xffff0000, // bright red
-        0xff00ff00, // bright green
-        0xffffff00, // bright yellow
-        0xff5c5cff, // light blue
-        0xffff00ff, // bright magenta
-        0xff00ffff, // bright cyan
-        0xffffffff, // bright white
+        // medium grey
+        0xff7f7f7f,
+        // bright red
+        0xffff0000,
+        // bright green
+        0xff00ff00,
+        // bright yellow
+        0xffffff00,
+        // light blue
+        0xff5c5cff,
+        // bright magenta
+        0xffff00ff,
+        // bright cyan
+        0xff00ffff,
+        // bright white
+        0xffffffff,
 
         // 216 color cube, six shades of each color:
         0xff000000, 0xff00005f, 0xff000087, 0xff0000af, 0xff0000d7, 0xff0000ff, 0xff005f00, 0xff005f5f, 0xff005f87, 0xff005faf, 0xff005fd7, 0xff005fff,

@@ -9,8 +9,7 @@
     <SwitchPreferenceCompat
       android:key="tasker.enabled"
       android:title="@string/prefs_tasker_enabled_title"
-      android:summary="@string/prefs_tasker_enabled_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_tasker_enabled_summary" />
 
     <Preference
       android:key="tasker_actions_help"
@@ -34,14 +33,12 @@
       android:key="tasker.require_unlock"
       android:title="@string/prefs_tasker_require_unlock_title"
       android:summary="@string/prefs_tasker_require_unlock_summary"
-      android:defaultValue="false"
       android:dependency="tasker.enabled" />
 
     <SwitchPreferenceCompat
       android:key="tasker.include_output"
       android:title="@string/prefs_tasker_include_output_title"
       android:summary="@string/prefs_tasker_include_output_summary"
-      android:defaultValue="false"
       android:dependency="tasker.enabled" />
 
     <MultiSelectListPreference
@@ -60,14 +57,12 @@
       android:key="tasker.log_events"
       android:title="@string/prefs_tasker_log_events_title"
       android:summary="@string/prefs_tasker_log_events_summary"
-      android:defaultValue="true"
       android:dependency="tasker.enabled" />
 
     <EditTextPreference
       android:key="tasker.command_timeout"
       android:title="@string/prefs_tasker_command_timeout_title"
       android:summary="@string/prefs_tasker_command_timeout_summary"
-      android:defaultValue="30000"
       android:inputType="number"
       android:dependency="tasker.enabled" />
 

@@ -135,16 +135,42 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
             hint = ctx.getString(io.github.tabssh.R.string.report_issue_paste_service_hint)
             endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
         }
+        // The server address of the chosen service, editable right here (a blank value means the service default)
+        val urlLayout = TextInputLayout(
+            ctx,
+            null,
+            com.google.android.material.R.attr.textInputOutlinedStyle
+        ).apply { hint = ctx.getString(io.github.tabssh.R.string.report_issue_paste_url_hint) }
+        var urlProgrammatic = false
+        val urlEdit = TextInputEditText(ctx).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            maxLines = 1
+            setSingleLine(true)
+            setText(prefs.getPasteUrl(selectedServiceId))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    if (!urlProgrammatic) prefs.setPasteUrl(selectedServiceId, s?.toString().orEmpty().trim())
+                }
+            })
+        }
+        urlLayout.addView(urlEdit)
+
         val serviceSpinner = AutoCompleteTextView(ctx).apply {
             setAdapter(ArrayAdapter(ctx, android.R.layout.simple_dropdown_item_1line, serviceLabels))
             setText(PasteProviderFactory.labelForService(selectedServiceId, prefs), false)
             onItemClickListener = AdapterView.OnItemClickListener { _, _, pos, _ ->
                 selectedServiceId = SERVICE_IDS[pos]
                 prefs.setPasteService(selectedServiceId)
+                urlProgrammatic = true
+                urlEdit.setText(prefs.getPasteUrl(selectedServiceId))
+                urlProgrammatic = false
             }
         }
         serviceLayout.addView(serviceSpinner)
         root.addView(serviceLayout, lp())
+        root.addView(urlLayout, lp())
 
         // ── title field ──────────────────────────────────────────────────────
         val titleLayout = TextInputLayout(

@@ -362,7 +362,8 @@ public final class TerminalEmulator {
         } else if (isDecsetInternalBitSet(DECSET_BIT_MOUSE_PROTOCOL_SGR)) {
             mSession.write(String.format("\033[<%d;%d;%d" + (pressed ? 'M' : 'm'), mouseButton, column, row));
         } else {
-            mouseButton = pressed ? mouseButton : 3; // 3 for release of all buttons.
+            // 3 for release of all buttons.
+            mouseButton = pressed ? mouseButton : 3;
             // Clip to screen, and clip to the limits of 8-bit data.
             boolean out_of_bounds = column > 255 - 32 || row > 255 - 32;
             if (!out_of_bounds) {
@@ -535,14 +536,18 @@ public final class TerminalEmulator {
                 processByte(byteToProcess);
             }
         } else {
-            if ((byteToProcess & 0b10000000) == 0) { // The leading bit is not set so it is a 7-bit ASCII character.
+            // The leading bit is not set so it is a 7-bit ASCII character.
+            if ((byteToProcess & 0b10000000) == 0) {
                 processCodePoint(byteToProcess);
                 return;
-            } else if ((byteToProcess & 0b11100000) == 0b11000000) { // 110xxxxx, a two-byte sequence.
+            // 110xxxxx, a two-byte sequence.
+            } else if ((byteToProcess & 0b11100000) == 0b11000000) {
                 mUtf8ToFollow = 1;
-            } else if ((byteToProcess & 0b11110000) == 0b11100000) { // 1110xxxx, a three-byte sequence.
+            // 1110xxxx, a three-byte sequence.
+            } else if ((byteToProcess & 0b11110000) == 0b11100000) {
                 mUtf8ToFollow = 2;
-            } else if ((byteToProcess & 0b11111000) == 0b11110000) { // 11110xxx, a four-byte sequence.
+            // 11110xxx, a four-byte sequence.
+            } else if ((byteToProcess & 0b11111000) == 0b11110000) {
                 mUtf8ToFollow = 3;
             } else {
                 // Not a valid UTF-8 sequence start, signal invalid data:
@@ -555,15 +560,18 @@ public final class TerminalEmulator {
 
     public void processCodePoint(int b) {
         switch (b) {
-            case 0: // Null character (NUL, ^@). Do nothing.
+            // Null character (NUL, ^@). Do nothing.
+            case 0:
                 break;
-            case 7: // Bell (BEL, ^G, \a). If in an OSC sequence, BEL may terminate a string; otherwise signal bell.
+            // Bell (BEL, ^G, \a). If in an OSC sequence, BEL may terminate a string; otherwise signal bell.
+            case 7:
                 if (mEscapeState == ESC_OSC)
                     doOsc(b);
                 else if (mEscapeState != ESC_APC)
                     mSession.onBell();
                 break;
-            case 8: // Backspace (BS, ^H).
+            // Backspace (BS, ^H).
+            case 8:
                 if (mLeftMargin == mCursorCol) {
                     // Jump to previous line if it was auto-wrapped.
                     int previousRow = mCursorRow - 1;
@@ -575,7 +583,8 @@ public final class TerminalEmulator {
                     setCursorCol(mCursorCol - 1);
                 }
                 break;
-            case 9: // Horizontal tab (HT, \t) - move to next tab stop, but not past edge of screen
+            // Horizontal tab (HT, \t) - move to next tab stop, but not past edge of screen
+            case 9:
                 // XXX: Should perhaps use color if writing to new cells. Try with
                 //       printf "\033[41m\tXX\033[0m\n"
                 // The OSX Terminal.app colors the spaces from the tab red, but xterm does not.
@@ -585,29 +594,38 @@ public final class TerminalEmulator {
                 // them again with a green background they are not overwritten.
                 mCursorCol = nextTabStop(1);
                 break;
-            case 10: // Line feed (LF, \n).
-            case 11: // Vertical tab (VT, \v).
-            case 12: // Form feed (FF, \f).
+            // Line feed (LF, \n).
+            case 10:
+            // Vertical tab (VT, \v).
+            case 11:
+            // Form feed (FF, \f).
+            case 12:
                 doLinefeed();
                 break;
-            case 13: // Carriage return (CR, \r).
+            // Carriage return (CR, \r).
+            case 13:
                 setCursorCol(mLeftMargin);
                 break;
-            case 14: // Shift Out (Ctrl-N, SO) → Switch to Alternate Character Set. This invokes the G1 character set.
+            // Shift Out (Ctrl-N, SO) → Switch to Alternate Character Set. This invokes the G1 character set.
+            case 14:
                 mUseLineDrawingUsesG0 = false;
                 break;
-            case 15: // Shift In (Ctrl-O, SI) → Switch to Standard Character Set. This invokes the G0 character set.
+            // Shift In (Ctrl-O, SI) → Switch to Standard Character Set. This invokes the G0 character set.
+            case 15:
                 mUseLineDrawingUsesG0 = true;
                 break;
-            case 24: // CAN.
-            case 26: // SUB.
+            // CAN.
+            case 24:
+            // SUB.
+            case 26:
                 if (mEscapeState != ESC_NONE) {
                     // FIXME: What is this??
                     mEscapeState = ESC_NONE;
                     emitCodePoint(127);
                 }
                 break;
-            case 27: // ESC
+            // ESC
+            case 27:
                 // Starts an escape sequence unless we're parsing a string
                 if (mEscapeState == ESC_P || mEscapeState == ESC_APC) {
                     // XXX: Ignore escape when reading device control sequence, since it may be part of string terminator.
@@ -630,17 +648,20 @@ public final class TerminalEmulator {
                     case ESC_POUND:
                         doEscPound(b);
                         break;
-                    case ESC_SELECT_LEFT_PAREN: // Designate G0 Character Set (ISO 2022, VT100).
+                    // Designate G0 Character Set (ISO 2022, VT100).
+                    case ESC_SELECT_LEFT_PAREN:
                         mUseLineDrawingG0 = (b == '0');
                         break;
-                    case ESC_SELECT_RIGHT_PAREN: // Designate G1 Character Set (ISO 2022, VT100).
+                    // Designate G1 Character Set (ISO 2022, VT100).
+                    case ESC_SELECT_RIGHT_PAREN:
                         mUseLineDrawingG1 = (b == '0');
                         break;
                     case ESC_CSI:
                         doCsi(b);
                         break;
                     case ESC_CSI_EXCLAMATION:
-                        if (b == 'p') { // Soft terminal reset (DECSTR, http://vt100.net/docs/vt510-rm/DECSTR).
+                        // Soft terminal reset (DECSTR, http://vt100.net/docs/vt510-rm/DECSTR).
+                        if (b == 'p') {
                             reset();
                         } else {
                             unknownSequence(b);
@@ -659,7 +680,8 @@ public final class TerminalEmulator {
                         int effectiveLeftMargin = originMode ? mLeftMargin : 0;
                         int effectiveRightMargin = originMode ? mRightMargin : mColumns;
                         switch (b) {
-                            case 'v': // ${CSI}${SRC_TOP}${SRC_LEFT}${SRC_BOTTOM}${SRC_RIGHT}${SRC_PAGE}${DST_TOP}${DST_LEFT}${DST_PAGE}$v"
+                            // ${CSI}${SRC_TOP}${SRC_LEFT}${SRC_BOTTOM}${SRC_RIGHT}${SRC_PAGE}${DST_TOP}${DST_LEFT}${DST_PAGE}$v"
+                            case 'v':
                                 // Copy rectangular area (DECCRA - http://vt100.net/docs/vt510-rm/DECCRA):
                                 // "If Pbs is greater than Pts, or Pls is greater than Prs, the terminal ignores DECCRA.
                                 // The coordinates of the rectangular area are affected by the setting of origin mode (DECOM).
@@ -682,11 +704,14 @@ public final class TerminalEmulator {
                                 int widthToCopy = Math.min(mColumns - destinationLeft, rightSource - leftSource);
                                 mScreen.blockCopy(leftSource, topSource, widthToCopy, heightToCopy, destinationLeft, destionationTop);
                                 break;
-                            case '{': // ${CSI}${TOP}${LEFT}${BOTTOM}${RIGHT}${"
+                            // ${CSI}${TOP}${LEFT}${BOTTOM}${RIGHT}${"
+                            case '{':
                                 // Selective erase rectangular area (DECSERA - http://www.vt100.net/docs/vt510-rm/DECSERA).
-                            case 'x': // ${CSI}${CHAR};${TOP}${LEFT}${BOTTOM}${RIGHT}$x"
+                            // ${CSI}${CHAR};${TOP}${LEFT}${BOTTOM}${RIGHT}$x"
+                            case 'x':
                                 // Fill rectangular area (DECFRA - http://www.vt100.net/docs/vt510-rm/DECFRA).
-                            case 'z': // ${CSI}$${TOP}${LEFT}${BOTTOM}${RIGHT}$z"
+                            // ${CSI}$${TOP}${LEFT}${BOTTOM}${RIGHT}$z"
+                            case 'z':
                                 // Erase rectangular area (DECERA - http://www.vt100.net/docs/vt510-rm/DECERA).
                                 boolean erase = b != 'x';
                                 boolean selective = b == '{';
@@ -710,9 +735,11 @@ public final class TerminalEmulator {
                                                 mScreen.setChar(col, row, fillChar, keepVisualAttributes ? mScreen.getStyleAt(row, col) : style);
                                 }
                                 break;
-                            case 'r': // "${CSI}${TOP}${LEFT}${BOTTOM}${RIGHT}${ATTRIBUTES}$r"
+                            // "${CSI}${TOP}${LEFT}${BOTTOM}${RIGHT}${ATTRIBUTES}$r"
+                            case 'r':
                                 // Change attributes in rectangular area (DECCARA - http://vt100.net/docs/vt510-rm/DECCARA).
-                            case 't': // "${CSI}${TOP}${LEFT}${BOTTOM}${RIGHT}${ATTRIBUTES}$t"
+                            // "${CSI}${TOP}${LEFT}${BOTTOM}${RIGHT}${ATTRIBUTES}$t"
+                            case 't':
                                 // Reverse attributes in rectangular area (DECRARA - http://www.vt100.net/docs/vt510-rm/DECRARA).
                                 boolean reverse = b == 't';
                                 // FIXME: "coordinates of the rectangular area are affected by the setting of origin mode (DECOM)".
@@ -724,38 +751,48 @@ public final class TerminalEmulator {
                                     if (mArgIndex >= mArgs.length) mArgIndex = mArgs.length - 1;
                                     for (int i = 4; i <= mArgIndex; i++) {
                                         int bits = 0;
-                                        boolean setOrClear = true; // True if setting, false if clearing.
+                                        // True if setting, false if clearing.
+                                        boolean setOrClear = true;
                                         switch (getArg(i, 0, false)) {
-                                            case 0: // Attributes off (no bold, no underline, no blink, positive image).
+                                            // Attributes off (no bold, no underline, no blink, positive image).
+                                            case 0:
                                                 bits = (TextStyle.CHARACTER_ATTRIBUTE_BOLD | TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE | TextStyle.CHARACTER_ATTRIBUTE_BLINK
                                                     | TextStyle.CHARACTER_ATTRIBUTE_INVERSE);
                                                 if (!reverse) setOrClear = false;
                                                 break;
-                                            case 1: // Bold.
+                                            // Bold.
+                                            case 1:
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_BOLD;
                                                 break;
-                                            case 4: // Underline.
+                                            // Underline.
+                                            case 4:
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE;
                                                 break;
-                                            case 5: // Blink.
+                                            // Blink.
+                                            case 5:
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_BLINK;
                                                 break;
-                                            case 7: // Negative image.
+                                            // Negative image.
+                                            case 7:
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_INVERSE;
                                                 break;
-                                            case 22: // No bold.
+                                            // No bold.
+                                            case 22:
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_BOLD;
                                                 setOrClear = false;
                                                 break;
-                                            case 24: // No underline.
+                                            // No underline.
+                                            case 24:
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE;
                                                 setOrClear = false;
                                                 break;
-                                            case 25: // No blink.
+                                            // No blink.
+                                            case 25:
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_BLINK;
                                                 setOrClear = false;
                                                 break;
-                                            case 27: // Positive image.
+                                            // Positive image.
+                                            case 27:
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_INVERSE;
                                                 setOrClear = false;
                                                 break;
@@ -793,13 +830,15 @@ public final class TerminalEmulator {
                         }
                         break;
                     case ESC_CSI_SINGLE_QUOTE:
-                        if (b == '}') { // Insert Ps Column(s) (default = 1) (DECIC), VT420 and up.
+                        // Insert Ps Column(s) (default = 1) (DECIC), VT420 and up.
+                        if (b == '}') {
                             int columnsAfterCursor = mRightMargin - mCursorCol;
                             int columnsToInsert = Math.min(getArg0(1), columnsAfterCursor);
                             int columnsToMove = columnsAfterCursor - columnsToInsert;
                             mScreen.blockCopy(mCursorCol, 0, columnsToMove, mRows, mCursorCol + columnsToInsert, 0);
                             blockClear(mCursorCol, 0, columnsToInsert, mRows);
-                        } else if (b == '~') { // Delete Ps Column(s) (default = 1) (DECDC), VT420 and up.
+                        // Delete Ps Column(s) (default = 1) (DECDC), VT420 and up.
+                        } else if (b == '~') {
                             int columnsAfterCursor = mRightMargin - mCursorCol;
                             int columnsToDelete = Math.min(getArg0(1), columnsAfterCursor);
                             int columnsToMove = columnsAfterCursor - columnsToDelete;
@@ -833,10 +872,12 @@ public final class TerminalEmulator {
                             } else {
                                 int internalBit = mapDecSetBitToInternalBit(mode);
                                 if (internalBit != -1) {
-                                    value = isDecsetInternalBitSet(internalBit) ? 1 : 2; // 1=set, 2=reset.
+                                    // 1=set, 2=reset.
+                                    value = isDecsetInternalBitSet(internalBit) ? 1 : 2;
                                 } else {
                                     Logger.logError(mClient, LOG_TAG, "Got DECRQM for unrecognized private DEC mode=" + mode);
-                                    value = 0; // 0=not recognized, 3=permanently set, 4=permanently reset
+                                    // 0=not recognized, 3=permanently set, 4=permanently reset
+                                    value = 0;
                                 }
                             }
                             mSession.write(String.format(Locale.US, "\033[?%d;%d$y", mode, value));
@@ -847,19 +888,27 @@ public final class TerminalEmulator {
                     case ESC_CSI_ARGS_SPACE:
                         int arg = getArg0(0);
                         switch (b) {
-                            case 'q': // "${CSI}${STYLE} q" - set cursor style (http://www.vt100.net/docs/vt510-rm/DECSCUSR).
+                            // "${CSI}${STYLE} q" - set cursor style (http://www.vt100.net/docs/vt510-rm/DECSCUSR).
+                            case 'q':
                                 switch (arg) {
-                                    case 0: // Blinking block.
-                                    case 1: // Blinking block.
-                                    case 2: // Steady block.
+                                    // Blinking block.
+                                    case 0:
+                                    // Blinking block.
+                                    case 1:
+                                    // Steady block.
+                                    case 2:
                                         mCursorStyle = TERMINAL_CURSOR_STYLE_BLOCK;
                                         break;
-                                    case 3: // Blinking underline.
-                                    case 4: // Steady underline.
+                                    // Blinking underline.
+                                    case 3:
+                                    // Steady underline.
+                                    case 4:
                                         mCursorStyle = TERMINAL_CURSOR_STYLE_UNDERLINE;
                                         break;
-                                    case 5: // Blinking bar (xterm addition).
-                                    case 6: // Steady bar (xterm addition).
+                                    // Blinking bar (xterm addition).
+                                    case 5:
+                                    // Steady bar (xterm addition).
+                                    case 6:
                                         mCursorStyle = TERMINAL_CURSOR_STYLE_BAR;
                                         break;
                                 }
@@ -906,7 +955,8 @@ public final class TerminalEmulator {
 
     private void doDeviceControl(int b) {
         switch (b) {
-            case (byte) '\\': // End of ESC \ string Terminator
+            // End of ESC \ string Terminator
+            case (byte) '\\':
             {
                 String dcs = mOSCOrDeviceControlArgs.toString();
                 // DCS $ q P t ST. Request Status String (DECRQSS)
@@ -975,7 +1025,8 @@ public final class TerminalEmulator {
                             switch (trans) {
                                 case "Co":
                                 case "colors":
-                                    responseValue = "256"; // Number of colors.
+                                    // Number of colors.
+                                    responseValue = "256";
                                     break;
                                 case "TN":
                                 case "name":
@@ -988,8 +1039,10 @@ public final class TerminalEmulator {
                             }
                             if (responseValue == null) {
                                 switch (trans) {
-                                    case "%1": // Help key - ignore
-                                    case "&8": // Undo key - ignore.
+                                    // Help key - ignore
+                                    case "%1":
+                                    // Undo key - ignore.
+                                    case "&8":
                                         break;
                                     default:
                                         Logger.logWarn(mClient, LOG_TAG, "Unhandled termcap/terminfo name: '" + trans + "'");
@@ -1035,8 +1088,10 @@ public final class TerminalEmulator {
     /** Process byte while in the {@link #ESC_CSI_QUESTIONMARK} escape state. */
     private void doCsiQuestionMark(int b) {
         switch (b) {
-            case 'J': // Selective erase in display (DECSED) - http://www.vt100.net/docs/vt510-rm/DECSED.
-            case 'K': // Selective erase in line (DECSEL) - http://vt100.net/docs/vt510-rm/DECSEL.
+            // Selective erase in display (DECSED) - http://www.vt100.net/docs/vt510-rm/DECSED.
+            case 'J':
+            // Selective erase in line (DECSEL) - http://vt100.net/docs/vt510-rm/DECSEL.
+            case 'K':
                 mAboutToAutoWrap = false;
                 int fillChar = ' ';
                 int startCol = -1;
@@ -1045,19 +1100,22 @@ public final class TerminalEmulator {
                 int endRow = -1;
                 boolean justRow = (b == 'K');
                 switch (getArg0(0)) {
-                    case 0: // Erase from the active position to the end, inclusive (default).
+                    // Erase from the active position to the end, inclusive (default).
+                    case 0:
                         startCol = mCursorCol;
                         startRow = mCursorRow;
                         endCol = mColumns;
                         endRow = justRow ? (mCursorRow + 1) : mRows;
                         break;
-                    case 1: // Erase from start to the active position, inclusive.
+                    // Erase from start to the active position, inclusive.
+                    case 1:
                         startCol = 0;
                         startRow = justRow ? mCursorRow : 0;
                         endCol = mCursorCol + 1;
                         endRow = mCursorRow + 1;
                         break;
-                    case 2: // Erase all of the display/line.
+                    // Erase all of the display/line.
+                    case 2:
                         startCol = 0;
                         startRow = justRow ? mCursorRow : 0;
                         endCol = mColumns;
@@ -1081,7 +1139,8 @@ public final class TerminalEmulator {
                 for (int i = 0; i <= mArgIndex; i++)
                     doDecSetOrReset(b == 'h', mArgs[i]);
                 break;
-            case 'n': // Device Status Report (DSR, DEC-specific).
+            // Device Status Report (DSR, DEC-specific).
+            case 'n':
                 switch (getArg0(-1)) {
                     case 6:
                         // Extended Cursor Position (DECXCPR - http://www.vt100.net/docs/vt510-rm/DECXCPR). Page=1.
@@ -1123,9 +1182,11 @@ public final class TerminalEmulator {
             setDecsetinternalBit(internalBit, setting);
         }
         switch (externalBit) {
-            case 1: // Application Cursor Keys (DECCKM).
+            // Application Cursor Keys (DECCKM).
+            case 1:
                 break;
-            case 3: // Set: 132 column mode (. Reset: 80 column mode. ANSI name: DECCOLM.
+            // Set: 132 column mode (. Reset: 80 column mode. ANSI name: DECCOLM.
+            case 3:
                 // We don't actually set/reset 132 cols, but we do want the side effects
                 // (FIXME: Should only do this if the 95 DECSET bit (DECNCSM) is set, and if changing value?):
                 // Sets the left, right, top and bottom scrolling margins to their default positions, which is important for
@@ -1139,26 +1200,38 @@ public final class TerminalEmulator {
                 blockClear(0, 0, mColumns, mRows);
                 setCursorRowCol(0, 0);
                 break;
-            case 4: // DECSCLM-Scrolling Mode. Ignore.
+            // DECSCLM-Scrolling Mode. Ignore.
+            case 4:
                 break;
-            case 5: // Reverse video. No action.
+            // Reverse video. No action.
+            case 5:
                 break;
-            case 6: // Set: Origin Mode. Reset: Normal Cursor Mode. Ansi name: DECOM.
+            // Set: Origin Mode. Reset: Normal Cursor Mode. Ansi name: DECOM.
+            case 6:
                 if (setting) setCursorPosition(0, 0);
                 break;
-            case 7: // Wrap-around bit, not specific action.
-            case 8: // Auto-repeat Keys (DECARM). Do not implement.
-            case 9: // X10 mouse reporting - outdated. Do not implement.
-            case 12: // Control cursor blinking - ignore.
-            case 25: // Hide/show cursor - no action needed, renderer will check with shouldCursorBeVisible().
+            // Wrap-around bit, not specific action.
+            case 7:
+            // Auto-repeat Keys (DECARM). Do not implement.
+            case 8:
+            // X10 mouse reporting - outdated. Do not implement.
+            case 9:
+            // Control cursor blinking - ignore.
+            case 12:
+            // Hide/show cursor - no action needed, renderer will check with shouldCursorBeVisible().
+            case 25:
                 if (mClient != null)
                     mClient.onTerminalCursorStateChange(setting);
                 break;
-            case 40: // Allow 80 => 132 Mode, ignore.
-            case 45: // TODO: Reverse wrap-around. Implement???
-            case 66: // Application keypad (DECNKM).
+            // Allow 80 => 132 Mode, ignore.
+            case 40:
+            // TODO: Reverse wrap-around. Implement???
+            case 45:
+            // Application keypad (DECNKM).
+            case 66:
                 break;
-            case 69: // Left and right margin mode (DECLRMM).
+            // Left and right margin mode (DECLRMM).
+            case 69:
                 if (!setting) {
                     mLeftMargin = 0;
                     mRightMargin = mColumns;
@@ -1169,12 +1242,16 @@ public final class TerminalEmulator {
             case 1002:
             case 1003:
             case 1004:
-            case 1005: // UTF-8 mouse mode, ignore.
-            case 1006: // SGR Mouse Mode
+            // UTF-8 mouse mode, ignore.
+            case 1005:
+            // SGR Mouse Mode
+            case 1006:
             case 1015:
-            case 1034: // Interpret "meta" key, sets eighth bit.
+            // Interpret "meta" key, sets eighth bit.
+            case 1034:
                 break;
-            case 1048: // Set: Save cursor as in DECSC. Reset: Restore cursor as in DECRC.
+            // Set: Save cursor as in DECSC. Reset: Restore cursor as in DECRC.
+            case 1048:
                 if (setting)
                     saveCursor();
                 else
@@ -1219,7 +1296,8 @@ public final class TerminalEmulator {
 
     private void doCsiBiggerThan(int b) {
         switch (b) {
-            case 'c': // "${CSI}>c" or "${CSI}>c". Secondary Device Attributes (DA2).
+            // "${CSI}>c" or "${CSI}>c". Secondary Device Attributes (DA2).
+            case 'c':
                 // Originally this was used for the terminal to respond with "identification code, firmware version level,
                 // and hardware options" (http://vt100.net/docs/vt510-rm/DA2), with the first "41" meaning the VT420
                 // terminal type. This is not used anymore, but the second version level field has been changed by xterm
@@ -1330,7 +1408,8 @@ public final class TerminalEmulator {
 
     private void doEscPound(int b) {
         switch (b) {
-            case '8': // Esc # 8 - DEC screen alignment test - fill screen with E's.
+            // Esc # 8 - DEC screen alignment test - fill screen with E's.
+            case '8':
                 mScreen.blockSet(0, 0, mColumns, mRows, 'E', getStyle());
                 break;
             default:
@@ -1351,7 +1430,8 @@ public final class TerminalEmulator {
             case ')':
                 continueSequence(ESC_SELECT_RIGHT_PAREN);
                 break;
-            case '6': // Back index (http://www.vt100.net/docs/vt510-rm/DECBI). Move left, insert blank column if start.
+            // Back index (http://www.vt100.net/docs/vt510-rm/DECBI). Move left, insert blank column if start.
+            case '6':
                 if (mCursorCol > mLeftMargin) {
                     mCursorCol--;
                 } else {
@@ -1360,13 +1440,16 @@ public final class TerminalEmulator {
                     mScreen.blockSet(mLeftMargin, mTopMargin, 1, rows, ' ', TextStyle.encode(mForeColor, mBackColor, 0));
                 }
                 break;
-            case '7': // DECSC save cursor - http://www.vt100.net/docs/vt510-rm/DECSC
+            // DECSC save cursor - http://www.vt100.net/docs/vt510-rm/DECSC
+            case '7':
                 saveCursor();
                 break;
-            case '8': // DECRC restore cursor - http://www.vt100.net/docs/vt510-rm/DECRC
+            // DECRC restore cursor - http://www.vt100.net/docs/vt510-rm/DECRC
+            case '8':
                 restoreCursor();
                 break;
-            case '9': // Forward Index (http://www.vt100.net/docs/vt510-rm/DECFI). Move right, insert blank column if end.
+            // Forward Index (http://www.vt100.net/docs/vt510-rm/DECFI). Move right, insert blank column if end.
+            case '9':
                 if (mCursorCol < mRightMargin - 1) {
                     mCursorCol++;
                 } else {
@@ -1375,26 +1458,32 @@ public final class TerminalEmulator {
                     mScreen.blockSet(mRightMargin - 1, mTopMargin, 1, rows, ' ', TextStyle.encode(mForeColor, mBackColor, 0));
                 }
                 break;
-            case 'c': // RIS - Reset to Initial State (http://vt100.net/docs/vt510-rm/RIS).
+            // RIS - Reset to Initial State (http://vt100.net/docs/vt510-rm/RIS).
+            case 'c':
                 reset();
                 mMainBuffer.clearTranscript();
                 blockClear(0, 0, mColumns, mRows);
                 setCursorPosition(0, 0);
                 break;
-            case 'D': // INDEX
+            // INDEX
+            case 'D':
                 doLinefeed();
                 break;
-            case 'E': // Next line (http://www.vt100.net/docs/vt510-rm/NEL).
+            // Next line (http://www.vt100.net/docs/vt510-rm/NEL).
+            case 'E':
                 setCursorCol(isDecsetInternalBitSet(DECSET_BIT_ORIGIN_MODE) ? mLeftMargin : 0);
                 doLinefeed();
                 break;
-            case 'F': // Cursor to lower-left corner of screen
+            // Cursor to lower-left corner of screen
+            case 'F':
                 setCursorRowCol(0, mBottomMargin - 1);
                 break;
-            case 'H': // Tab set
+            // Tab set
+            case 'H':
                 mTabStop[mCursorCol] = true;
                 break;
-            case 'M': // "${ESC}M" - reverse index (RI).
+            // "${ESC}M" - reverse index (RI).
+            case 'M':
                 // http://www.vt100.net/docs/vt100-ug/chapter3.html: "Move the active position to the same horizontal
                 // position on the preceding line. If the active position is at the top margin, a scroll down is performed".
                 if (mCursorRow <= mTopMargin) {
@@ -1404,16 +1493,22 @@ public final class TerminalEmulator {
                     mCursorRow--;
                 }
                 break;
-            case 'N': // SS2, ignore.
-            case '0': // SS3, ignore.
+            // SS2, ignore.
+            case 'N':
+            // SS3, ignore.
+            case '0':
                 break;
-            case 'P': // Device control string
+            // Device control string
+            case 'P':
                 mOSCOrDeviceControlArgs.setLength(0);
                 continueSequence(ESC_P);
                 break;
-            case '_': // Application program command
-            case '^': // Privacy message
-            case 'X': // Start of string
+            // Application program command
+            case '_':
+            // Privacy message
+            case '^':
+            // Start of string
+            case 'X':
                 mApcLength = 0;
                 continueSequence(ESC_APC);
                 break;
@@ -1422,14 +1517,17 @@ public final class TerminalEmulator {
                 mIsCSIStart = true;
                 mLastCSIArg = null;
                 break;
-            case '=': // DECKPAM
+            // DECKPAM
+            case '=':
                 setDecsetinternalBit(DECSET_BIT_APPLICATION_KEYPAD, true);
                 break;
-            case ']': // OSC
+            // OSC
+            case ']':
                 mOSCOrDeviceControlArgs.setLength(0);
                 continueSequence(ESC_OSC);
                 break;
-            case '>': // DECKPNM
+            // DECKPNM
+            case '>':
                 setDecsetinternalBit(DECSET_BIT_APPLICATION_KEYPAD, false);
                 break;
             default:
@@ -1494,51 +1592,67 @@ public final class TerminalEmulator {
                 blockClear(mCursorCol, mCursorRow, spacesToInsert);
             }
             break;
-            case 'A': // "CSI${n}A" - Cursor up (CUU) ${n} rows.
+            // "CSI${n}A" - Cursor up (CUU) ${n} rows.
+            case 'A':
                 setCursorRow(Math.max(0, mCursorRow - getArg0(1)));
                 break;
-            case 'B': // "CSI${n}B" - Cursor down (CUD) ${n} rows.
+            // "CSI${n}B" - Cursor down (CUD) ${n} rows.
+            case 'B':
                 setCursorRow(Math.min(mRows - 1, mCursorRow + getArg0(1)));
                 break;
-            case 'C': // "CSI${n}C" - Cursor forward (CUF).
-            case 'a': // "CSI${n}a" - Horizontal position relative (HPR). From ISO-6428/ECMA-48.
+            // "CSI${n}C" - Cursor forward (CUF).
+            case 'C':
+            // "CSI${n}a" - Horizontal position relative (HPR). From ISO-6428/ECMA-48.
+            case 'a':
                 setCursorCol(Math.min(mRightMargin - 1, mCursorCol + getArg0(1)));
                 break;
-            case 'D': // "CSI${n}D" - Cursor backward (CUB) ${n} columns.
+            // "CSI${n}D" - Cursor backward (CUB) ${n} columns.
+            case 'D':
                 setCursorCol(Math.max(mLeftMargin, mCursorCol - getArg0(1)));
                 break;
-            case 'E': // "CSI{n}E - Cursor Next Line (CNL). From ISO-6428/ECMA-48.
+            // "CSI{n}E - Cursor Next Line (CNL). From ISO-6428/ECMA-48.
+            case 'E':
                 setCursorPosition(0, mCursorRow + getArg0(1));
                 break;
-            case 'F': // "CSI{n}F - Cursor Previous Line (CPL). From ISO-6428/ECMA-48.
+            // "CSI{n}F - Cursor Previous Line (CPL). From ISO-6428/ECMA-48.
+            case 'F':
                 setCursorPosition(0, mCursorRow - getArg0(1));
                 break;
-            case 'G': // "CSI${n}G" - Cursor horizontal absolute (CHA) to column ${n}.
+            // "CSI${n}G" - Cursor horizontal absolute (CHA) to column ${n}.
+            case 'G':
                 setCursorCol(Math.min(Math.max(1, getArg0(1)), mColumns) - 1);
                 break;
-            case 'H': // "${CSI}${ROW};${COLUMN}H" - Cursor position (CUP).
-            case 'f': // "${CSI}${ROW};${COLUMN}f" - Horizontal and Vertical Position (HVP).
+            // "${CSI}${ROW};${COLUMN}H" - Cursor position (CUP).
+            case 'H':
+            // "${CSI}${ROW};${COLUMN}f" - Horizontal and Vertical Position (HVP).
+            case 'f':
                 setCursorPosition(getArg1(1) - 1, getArg0(1) - 1);
                 break;
-            case 'I': // Cursor Horizontal Forward Tabulation (CHT). Move the active position n tabs forward.
+            // Cursor Horizontal Forward Tabulation (CHT). Move the active position n tabs forward.
+            case 'I':
                 setCursorCol(nextTabStop(getArg0(1)));
                 break;
-            case 'J': // "${CSI}${0,1,2,3}J" - Erase in Display (ED)
+            // "${CSI}${0,1,2,3}J" - Erase in Display (ED)
+            case 'J':
                 // ED ignores the scrolling margins.
                 switch (getArg0(0)) {
-                    case 0: // Erase from the active position to the end of the screen, inclusive (default).
+                    // Erase from the active position to the end of the screen, inclusive (default).
+                    case 0:
                         blockClear(mCursorCol, mCursorRow, mColumns - mCursorCol);
                         blockClear(0, mCursorRow + 1, mColumns, mRows - (mCursorRow + 1));
                         break;
-                    case 1: // Erase from start of the screen to the active position, inclusive.
+                    // Erase from start of the screen to the active position, inclusive.
+                    case 1:
                         blockClear(0, 0, mColumns, mCursorRow);
                         blockClear(0, mCursorRow, mCursorCol + 1);
                         break;
-                    case 2: // Erase all of the display - all lines are erased, changed to single-width, and the cursor does not
+                    // Erase all of the display - all lines are erased, changed to single-width, and the cursor does not
+                    case 2:
                         // move..
                         blockClear(0, 0, mColumns, mRows);
                         break;
-                    case 3: // Delete all lines saved in the scrollback buffer (xterm etc)
+                    // Delete all lines saved in the scrollback buffer (xterm etc)
+                    case 3:
                         mMainBuffer.clearTranscript();
                         break;
                     default:
@@ -1547,15 +1661,19 @@ public final class TerminalEmulator {
                 }
                 mAboutToAutoWrap = false;
                 break;
-            case 'K': // "CSI{n}K" - Erase in line (EL).
+            // "CSI{n}K" - Erase in line (EL).
+            case 'K':
                 switch (getArg0(0)) {
-                    case 0: // Erase from the cursor to the end of the line, inclusive (default)
+                    // Erase from the cursor to the end of the line, inclusive (default)
+                    case 0:
                         blockClear(mCursorCol, mCursorRow, mColumns - mCursorCol);
                         break;
-                    case 1: // Erase from the start of the screen to the cursor, inclusive.
+                    // Erase from the start of the screen to the cursor, inclusive.
+                    case 1:
                         blockClear(0, mCursorRow, mCursorCol + 1);
                         break;
-                    case 2: // Erase all of the line.
+                    // Erase all of the line.
+                    case 2:
                         blockClear(0, mCursorRow, mColumns);
                         break;
                     default:
@@ -1564,7 +1682,8 @@ public final class TerminalEmulator {
                 }
                 mAboutToAutoWrap = false;
                 break;
-            case 'L': // "${CSI}{N}L" - insert ${N} lines (IL).
+            // "${CSI}{N}L" - insert ${N} lines (IL).
+            case 'L':
             {
                 int linesAfterCursor = mBottomMargin - mCursorRow;
                 int linesToInsert = Math.min(getArg0(1), linesAfterCursor);
@@ -1573,7 +1692,8 @@ public final class TerminalEmulator {
                 blockClear(0, mCursorRow, mColumns, linesToInsert);
             }
             break;
-            case 'M': // "${CSI}${N}M" - delete N lines (DL).
+            // "${CSI}${N}M" - delete N lines (DL).
+            case 'M':
             {
                 mAboutToAutoWrap = false;
                 int linesAfterCursor = mBottomMargin - mCursorRow;
@@ -1583,7 +1703,8 @@ public final class TerminalEmulator {
                 blockClear(0, mCursorRow + linesToMove, mColumns, linesToDelete);
             }
             break;
-            case 'P': // "${CSI}{N}P" - delete ${N} characters (DCH).
+            // "${CSI}{N}P" - delete ${N} characters (DCH).
+            case 'P':
             {
                 // http://www.vt100.net/docs/vt510-rm/DCH: "If ${N} is greater than the number of characters between the
                 // cursor and the right margin, then DCH only deletes the remaining characters.
@@ -1598,7 +1719,8 @@ public final class TerminalEmulator {
                 blockClear(mCursorCol + cellsToMove, mCursorRow, cellsToDelete);
             }
             break;
-            case 'S': { // "${CSI}${N}S" - scroll up ${N} lines (default = 1) (SU).
+            // "${CSI}${N}S" - scroll up ${N} lines (default = 1) (SU).
+            case 'S': {
                 final int linesToScroll = getArg0(1);
                 for (int i = 0; i < linesToScroll; i++)
                     scrollDownOneLine();
@@ -1620,11 +1742,13 @@ public final class TerminalEmulator {
                     unimplementedSequence(b);
                 }
                 break;
-            case 'X': // "${CSI}${N}X" - Erase ${N:=1} character(s) (ECH). FIXME: Clears character attributes?
+            // "${CSI}${N}X" - Erase ${N:=1} character(s) (ECH). FIXME: Clears character attributes?
+            case 'X':
                 mAboutToAutoWrap = false;
                 mScreen.blockSet(mCursorCol, mCursorRow, Math.min(getArg0(1), mColumns - mCursorCol), 1, ' ', getStyle());
                 break;
-            case 'Z': // Cursor Backward Tabulation (CBT). Move the active position n tabs backward.
+            // Cursor Backward Tabulation (CBT). Move the active position n tabs backward.
+            case 'Z':
                 int numberOfTabs = getArg0(1);
                 int newCol = mLeftMargin;
                 for (int i = mCursorCol - 1; i >= 0; i--)
@@ -1636,34 +1760,42 @@ public final class TerminalEmulator {
                     }
                 mCursorCol = newCol;
                 break;
-            case '?': // Esc [ ? -- start of a private mode set
+            // Esc [ ? -- start of a private mode set
+            case '?':
                 continueSequence(ESC_CSI_QUESTIONMARK);
                 break;
-            case '>': // "Esc [ >" --
+            // "Esc [ >" --
+            case '>':
                 continueSequence(ESC_CSI_BIGGERTHAN);
                 break;
-            case '`': // Horizontal position absolute (HPA - http://www.vt100.net/docs/vt510-rm/HPA).
+            // Horizontal position absolute (HPA - http://www.vt100.net/docs/vt510-rm/HPA).
+            case '`':
                 setCursorColRespectingOriginMode(getArg0(1) - 1);
                 break;
-            case 'b': // Repeat the preceding graphic character Ps times (REP).
+            // Repeat the preceding graphic character Ps times (REP).
+            case 'b':
                 if (mLastEmittedCodePoint == -1) break;
                 final int numRepeat = getArg0(1);
                 for (int i = 0; i < numRepeat; i++) emitCodePoint(mLastEmittedCodePoint);
                 break;
-            case 'c': // Primary Device Attributes (http://www.vt100.net/docs/vt510-rm/DA1) if argument is missing or zero.
+            // Primary Device Attributes (http://www.vt100.net/docs/vt510-rm/DA1) if argument is missing or zero.
+            case 'c':
                 // The important part that may still be used by some (tmux stores this value but does not currently use it)
                 // is the first response parameter identifying the terminal service class, where we send 64 for "vt420".
                 // This is followed by a list of attributes which is probably unused by applications. Send like xterm.
                 if (getArg0(0) == 0) mSession.write("\033[?64;1;2;6;9;15;18;21;22c");
                 break;
-            case 'd': // ESC [ Pn d - Vert Position Absolute
+            // ESC [ Pn d - Vert Position Absolute
+            case 'd':
                 setCursorRow(Math.min(Math.max(1, getArg0(1)), mRows) - 1);
                 break;
-            case 'e': // Vertical Position Relative (VPR). From ISO-6429 (ECMA-48).
+            // Vertical Position Relative (VPR). From ISO-6429 (ECMA-48).
+            case 'e':
                 setCursorPosition(mCursorCol, mCursorRow + getArg0(1));
                 break;
             // case 'f': "${CSI}${ROW};${COLUMN}f" - Horizontal and Vertical Position (HVP). Grouped with case 'H'.
-            case 'g': // Clear tab stop
+            // Clear tab stop
+            case 'g':
                 switch (getArg0(0)) {
                     case 0:
                         mTabStop[mCursorCol] = false;
@@ -1678,24 +1810,30 @@ public final class TerminalEmulator {
                         break;
                 }
                 break;
-            case 'h': // Set Mode
+            // Set Mode
+            case 'h':
                 doSetMode(true);
                 break;
-            case 'l': // Reset Mode
+            // Reset Mode
+            case 'l':
                 doSetMode(false);
                 break;
-            case 'm': // Esc [ Pn m - character attributes. (can have up to 16 numerical arguments)
+            // Esc [ Pn m - character attributes. (can have up to 16 numerical arguments)
+            case 'm':
                 selectGraphicRendition();
                 break;
-            case 'n': // Esc [ Pn n - ECMA-48 Status Report Commands
+            // Esc [ Pn n - ECMA-48 Status Report Commands
+            case 'n':
                 // sendDeviceAttributes()
                 switch (getArg0(0)) {
-                    case 5: // Device status report (DSR):
+                    // Device status report (DSR):
+                    case 5:
                         // Answer is ESC [ 0 n (Terminal OK).
                         byte[] dsr = {(byte) 27, (byte) '[', (byte) '0', (byte) 'n'};
                         mSession.write(dsr, 0, dsr.length);
                         break;
-                    case 6: // Cursor position report (CPR):
+                    // Cursor position report (CPR):
+                    case 6:
                         // Answer is ESC [ y ; x R, where x,y is
                         // the cursor location.
                         mSession.write(String.format(Locale.US, "\033[%d;%dR", mCursorRow + 1, mCursorCol + 1));
@@ -1704,7 +1842,8 @@ public final class TerminalEmulator {
                         break;
                 }
                 break;
-            case 'r': // "CSI${top};${bottom}r" - set top and bottom Margins (DECSTBM).
+            // "CSI${top};${bottom}r" - set top and bottom Margins (DECSTBM).
+            case 'r':
             {
                 // https://vt100.net/docs/vt510-rm/DECSTBM.html
                 // The top margin defaults to 1, the bottom margin defaults to mRows.
@@ -1732,29 +1871,37 @@ public final class TerminalEmulator {
                     saveCursor();
                 }
                 break;
-            case 't': // Window manipulation (from dtterm, as well as extensions)
+            // Window manipulation (from dtterm, as well as extensions)
+            case 't':
                 switch (getArg0(0)) {
-                    case 11: // Report xterm window state. If the xterm window is open (non-iconified), it returns CSI 1 t .
+                    // Report xterm window state. If the xterm window is open (non-iconified), it returns CSI 1 t .
+                    case 11:
                         mSession.write("\033[1t");
                         break;
-                    case 13: // Report xterm window position. Result is CSI 3 ; x ; y t
+                    // Report xterm window position. Result is CSI 3 ; x ; y t
+                    case 13:
                         mSession.write("\033[3;0;0t");
                         break;
-                    case 14: // Report xterm window in pixels. Result is CSI 4 ; height ; width t
+                    // Report xterm window in pixels. Result is CSI 4 ; height ; width t
+                    case 14:
                         // We just report characters time 12 here.
                         mSession.write(String.format(Locale.US, "\033[4;%d;%dt", mRows * 12, mColumns * 12));
                         break;
-                    case 18: // Report the size of the text area in characters. Result is CSI 8 ; height ; width t
+                    // Report the size of the text area in characters. Result is CSI 8 ; height ; width t
+                    case 18:
                         mSession.write(String.format(Locale.US, "\033[8;%d;%dt", mRows, mColumns));
                         break;
-                    case 19: // Report the size of the screen in characters. Result is CSI 9 ; height ; width t
+                    // Report the size of the screen in characters. Result is CSI 9 ; height ; width t
+                    case 19:
                         // We report the same size as the view, since it's the view really isn't resizable from the shell.
                         mSession.write(String.format(Locale.US, "\033[9;%d;%dt", mRows, mColumns));
                         break;
-                    case 20: // Report xterm windows icon label. Result is OSC L label ST. Disabled due to security concerns:
+                    // Report xterm windows icon label. Result is OSC L label ST. Disabled due to security concerns:
+                    case 20:
                         mSession.write("\033]LIconLabel\033\\");
                         break;
-                    case 21: // Report xterm windows title. Result is OSC l label ST. Disabled due to security concerns:
+                    // Report xterm windows title. Result is OSC l label ST. Disabled due to security concerns:
+                    case 21:
                         mSession.write("\033]l\033\\");
                         break;
                     case 22:
@@ -1767,7 +1914,8 @@ public final class TerminalEmulator {
                             mTitleStack.remove(0);
                         }
                         break;
-                    case 23: // Like 22 above but restore from stack.
+                    // Like 22 above but restore from stack.
+                    case 23:
                         if (!mTitleStack.isEmpty()) setTitle(mTitleStack.pop());
                         break;
                     default:
@@ -1775,7 +1923,8 @@ public final class TerminalEmulator {
                         break;
                 }
                 break;
-            case 'u': // Restore cursor (ANSI.SYS).
+            // Restore cursor (ANSI.SYS).
+            case 'u':
                 restoreCursor();
                 break;
             case ' ':
@@ -1799,7 +1948,8 @@ public final class TerminalEmulator {
                     code = 0;
                 }
             }
-            if (code == 0) { // reset
+            // reset
+            if (code == 0) {
                 mForeColor = TextStyle.COLOR_INDEX_FOREGROUND;
                 mBackColor = TextStyle.COLOR_INDEX_BACKGROUND;
                 mEffect = 0;
@@ -1823,15 +1973,20 @@ public final class TerminalEmulator {
                 // Exit alt charset (TERM=linux) - ignore.
             } else if (code == 11) {
                 // Enter alt charset (TERM=linux) - ignore.
-            } else if (code == 22) { // Normal color or intensity, neither bright, bold nor faint.
+            // Normal color or intensity, neither bright, bold nor faint.
+            } else if (code == 22) {
                 mEffect &= ~(TextStyle.CHARACTER_ATTRIBUTE_BOLD | TextStyle.CHARACTER_ATTRIBUTE_DIM);
-            } else if (code == 23) { // not italic, but rarely used as such; clears standout with TERM=screen
+            // not italic, but rarely used as such; clears standout with TERM=screen
+            } else if (code == 23) {
                 mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_ITALIC;
-            } else if (code == 24) { // underline: none
+            // underline: none
+            } else if (code == 24) {
                 mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE;
-            } else if (code == 25) { // blink: none
+            // blink: none
+            } else if (code == 25) {
                 mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_BLINK;
-            } else if (code == 27) { // image: positive
+            // image: positive
+            } else if (code == 27) {
                 mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_INVERSE;
             } else if (code == 28) {
                 mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_INVISIBLE;
@@ -1860,11 +2015,13 @@ public final class TerminalEmulator {
                                 mBackColor = argbColor;
                             }
                         }
-                        i += 4; // "2;P_r;P_g;P_r"
+                        // "2;P_r;P_g;P_r"
+                        i += 4;
                     }
                 } else if (firstArg == 5) {
                     int color = mArgs[i + 2];
-                    i += 2; // "5;P_s"
+                    // "5;P_s"
+                    i += 2;
                     if (color >= 0 && color < TextStyle.NUM_INDEXED_COLORS) {
                         if (code == 38) {
                             mForeColor = color;
@@ -1877,15 +2034,20 @@ public final class TerminalEmulator {
                 } else {
                     finishSequenceAndLogError("Invalid ISO-8613-3 SGR first argument: " + firstArg);
                 }
-            } else if (code == 39) { // Set default foreground color.
+            // Set default foreground color.
+            } else if (code == 39) {
                 mForeColor = TextStyle.COLOR_INDEX_FOREGROUND;
-            } else if (code >= 40 && code <= 47) { // Set background color.
+            // Set background color.
+            } else if (code >= 40 && code <= 47) {
                 mBackColor = code - 40;
-            } else if (code == 49) { // Set default background color.
+            // Set default background color.
+            } else if (code == 49) {
                 mBackColor = TextStyle.COLOR_INDEX_BACKGROUND;
-            } else if (code >= 90 && code <= 97) { // Bright foreground colors (aixterm codes).
+            // Bright foreground colors (aixterm codes).
+            } else if (code >= 90 && code <= 97) {
                 mForeColor = code - 90 + 8;
-            } else if (code >= 100 && code <= 107) { // Bright background color (aixterm codes).
+            // Bright background color (aixterm codes).
+            } else if (code >= 100 && code <= 107) {
                 mBackColor = code - 100 + 8;
             } else {
                 if (LOG_ESCAPE_SEQUENCES)
@@ -1896,10 +2058,12 @@ public final class TerminalEmulator {
 
     private void doOsc(int b) {
         switch (b) {
-            case 7: // Bell.
+            // Bell.
+            case 7:
                 doOscSetTextParameters("\007");
                 break;
-            case 27: // Escape.
+            // Escape.
+            case 27:
                 continueSequence(ESC_OSC_ESC);
                 break;
             default:
@@ -1942,9 +2106,12 @@ public final class TerminalEmulator {
         }
 
         switch (value) {
-            case 0: // Change icon name and window title to T.
-            case 1: // Change icon name to T.
-            case 2: // Change window title to T.
+            // Change icon name and window title to T.
+            case 0:
+            // Change icon name to T.
+            case 1:
+            // Change window title to T.
+            case 2:
                 setTitle(textParameter);
                 break;
             case 4:
@@ -1985,9 +2152,12 @@ public final class TerminalEmulator {
                     if (endOfInput) break;
                 }
                 break;
-            case 10: // Set foreground color.
-            case 11: // Set background color.
-            case 12: // Set cursor color.
+            // Set foreground color.
+            case 10:
+            // Set background color.
+            case 11:
+            // Set cursor color.
+            case 12:
                 int specialIndex = TextStyle.COLOR_INDEX_FOREGROUND + (value - 10);
                 int lastSemiIndex = 0;
                 for (int charIndex = 0; ; charIndex++) {
@@ -2017,7 +2187,8 @@ public final class TerminalEmulator {
                     }
                 }
                 break;
-            case 52: // Manipulate Selection Data. Skip the optional first selection parameter(s).
+            // Manipulate Selection Data. Skip the optional first selection parameter(s).
+            case 52:
                 int startIndex = textParameter.indexOf(";") + 1;
                 try {
                     String clipboardText = new String(Base64.decode(textParameter.substring(startIndex), 0), StandardCharsets.UTF_8);
@@ -2053,13 +2224,17 @@ public final class TerminalEmulator {
                     }
                 }
                 break;
-            case 110: // Reset foreground color.
-            case 111: // Reset background color.
-            case 112: // Reset cursor color.
+            // Reset foreground color.
+            case 110:
+            // Reset background color.
+            case 111:
+            // Reset cursor color.
+            case 112:
                 mColors.reset(TextStyle.COLOR_INDEX_FOREGROUND + (value - 110));
                 mSession.onColorsChanged();
                 break;
-            case 119: // Reset highlight color.
+            // Reset highlight color.
+            case 119:
                 break;
             default:
                 unknownParameter(value);
@@ -2084,10 +2259,12 @@ public final class TerminalEmulator {
     private void doSetMode(boolean newValue) {
         int modeBit = getArg0(0);
         switch (modeBit) {
-            case 4: // Set="Insert Mode". Reset="Replace Mode". (IRM).
+            // Set="Insert Mode". Reset="Replace Mode". (IRM).
+            case 4:
                 mInsertMode = newValue;
                 break;
-            case 20: // Normal Linefeed (LNM).
+            // Normal Linefeed (LNM).
+            case 20:
                 unknownParameter(modeBit);
                 // http://www.vt100.net/docs/vt510-rm/LNM
                 break;
@@ -2146,9 +2323,12 @@ public final class TerminalEmulator {
         // Only doing this for ESC_CSI and not for other ESC_CSI_* since they seem to be using their
         // own defaults with getArg*() calls, but there may be missed cases
         if (mEscapeState == ESC_CSI) {
-            if ((mIsCSIStart && inputByte == ';') || // If sequence starts with a ; character, like \033[;m
-                (!mIsCSIStart && mLastCSIArg != null && mLastCSIArg == ';'  && inputByte == ';')) {  // If sequence contains sequential ; characters, like \033[;;m
-                bytes = new int[]{'0', ';'}; // Assume 0 was passed
+            // If sequence starts with a ; character, like \033[;m
+            if ((mIsCSIStart && inputByte == ';') ||
+                // If sequence contains sequential ; characters, like \033[;;m
+                (!mIsCSIStart && mLastCSIArg != null && mLastCSIArg == ';'  && inputByte == ';')) {
+                // Assume 0 was passed
+                bytes = new int[]{'0', ';'};
             }
         }
 
@@ -2267,103 +2447,136 @@ public final class TerminalEmulator {
             // http://www.vt100.net/docs/vt102-ug/table5-15.html.
             switch (codePoint) {
                 case '_':
-                    codePoint = ' '; // Blank.
+                    // Blank.
+                    codePoint = ' ';
                     break;
                 case '`':
-                    codePoint = '◆'; // Diamond.
+                    // Diamond.
+                    codePoint = '◆';
                     break;
                 case '0':
-                    codePoint = '█'; // Solid block;
+                    // Solid block;
+                    codePoint = '█';
                     break;
                 case 'a':
-                    codePoint = '▒'; // Checker board.
+                    // Checker board.
+                    codePoint = '▒';
                     break;
                 case 'b':
-                    codePoint = '␉'; // Horizontal tab.
+                    // Horizontal tab.
+                    codePoint = '␉';
                     break;
                 case 'c':
-                    codePoint = '␌'; // Form feed.
+                    // Form feed.
+                    codePoint = '␌';
                     break;
                 case 'd':
-                    codePoint = '\r'; // Carriage return.
+                    // Carriage return.
+                    codePoint = '\r';
                     break;
                 case 'e':
-                    codePoint = '␊'; // Linefeed.
+                    // Linefeed.
+                    codePoint = '␊';
                     break;
                 case 'f':
-                    codePoint = '°'; // Degree.
+                    // Degree.
+                    codePoint = '°';
                     break;
                 case 'g':
-                    codePoint = '±'; // Plus-minus.
+                    // Plus-minus.
+                    codePoint = '±';
                     break;
                 case 'h':
-                    codePoint = '\n'; // Newline.
+                    // Newline.
+                    codePoint = '\n';
                     break;
                 case 'i':
-                    codePoint = '␋'; // Vertical tab.
+                    // Vertical tab.
+                    codePoint = '␋';
                     break;
                 case 'j':
-                    codePoint = '┘'; // Lower right corner.
+                    // Lower right corner.
+                    codePoint = '┘';
                     break;
                 case 'k':
-                    codePoint = '┐'; // Upper right corner.
+                    // Upper right corner.
+                    codePoint = '┐';
                     break;
                 case 'l':
-                    codePoint = '┌'; // Upper left corner.
+                    // Upper left corner.
+                    codePoint = '┌';
                     break;
                 case 'm':
-                    codePoint = '└'; // Left left corner.
+                    // Left left corner.
+                    codePoint = '└';
                     break;
                 case 'n':
-                    codePoint = '┼'; // Crossing lines.
+                    // Crossing lines.
+                    codePoint = '┼';
                     break;
                 case 'o':
-                    codePoint = '⎺'; // Horizontal line - scan 1.
+                    // Horizontal line - scan 1.
+                    codePoint = '⎺';
                     break;
                 case 'p':
-                    codePoint = '⎻'; // Horizontal line - scan 3.
+                    // Horizontal line - scan 3.
+                    codePoint = '⎻';
                     break;
                 case 'q':
-                    codePoint = '─'; // Horizontal line - scan 5.
+                    // Horizontal line - scan 5.
+                    codePoint = '─';
                     break;
                 case 'r':
-                    codePoint = '⎼'; // Horizontal line - scan 7.
+                    // Horizontal line - scan 7.
+                    codePoint = '⎼';
                     break;
                 case 's':
-                    codePoint = '⎽'; // Horizontal line - scan 9.
+                    // Horizontal line - scan 9.
+                    codePoint = '⎽';
                     break;
                 case 't':
-                    codePoint = '├'; // T facing rightwards.
+                    // T facing rightwards.
+                    codePoint = '├';
                     break;
                 case 'u':
-                    codePoint = '┤'; // T facing leftwards.
+                    // T facing leftwards.
+                    codePoint = '┤';
                     break;
                 case 'v':
-                    codePoint = '┴'; // T facing upwards.
+                    // T facing upwards.
+                    codePoint = '┴';
                     break;
                 case 'w':
-                    codePoint = '┬'; // T facing downwards.
+                    // T facing downwards.
+                    codePoint = '┬';
                     break;
                 case 'x':
-                    codePoint = '│'; // Vertical line.
+                    // Vertical line.
+                    codePoint = '│';
                     break;
                 case 'y':
-                    codePoint = '≤'; // Less than or equal to.
+                    // Less than or equal to.
+                    codePoint = '≤';
                     break;
                 case 'z':
-                    codePoint = '≥'; // Greater than or equal to.
+                    // Greater than or equal to.
+                    codePoint = '≥';
                     break;
                 case '{':
-                    codePoint = 'π'; // Pi.
+                    // Pi.
+                    codePoint = 'π';
                     break;
                 case '|':
-                    codePoint = '≠'; // Not equal to.
+                    // Not equal to.
+                    codePoint = '≠';
                     break;
                 case '}':
-                    codePoint = '£'; // UK pound.
+                    // UK pound.
+                    codePoint = '£';
                     break;
                 case '~':
-                    codePoint = '·'; // Centered dot.
+                    // Centered dot.
+                    codePoint = '·';
                     break;
             }
         }

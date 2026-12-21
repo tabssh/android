@@ -784,6 +784,11 @@ class TabSSHApplication : Application() {
             io.github.tabssh.background.ContainerUpdateCheckWorker.schedule(this)
         }
 
+        // Daily "newer build on your channel" notification; cancels itself when off or in the F-Droid flavor
+        tryInit("AppUpdateCheck") {
+            io.github.tabssh.update.AppUpdateWorker.schedule(this)
+        }
+
         // Bring up enabled auto-start port forwards on cold start too (not just
         // on boot). Unique work + network constraint make this idempotent and
         // safe on every launch; the enabled/auto-start filter lives in the DAO.
@@ -944,7 +949,7 @@ class TabSSHApplication : Application() {
         //   "dark"   → MODE_NIGHT_YES
         //   "system" → MODE_NIGHT_FOLLOW_SYSTEM (Android 10+) or AUTO_BATTERY
         // Fallback default is "dark" per AI.md PART 7 ("dark mode default"),
-        // matching preferences_general.xml's android:defaultValue.
+        // matching the wrapper default for ui.theme.
         try {
             val theme = preferencesManager.getAppTheme()
             val mode = when (theme) {

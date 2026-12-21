@@ -64,8 +64,10 @@ class SyncEncryptorTest {
         assertEquals(cheapParams.memoryKib, readInt32(blob, 15))
         assertEquals(cheapParams.iterations, readInt32(blob, 19))
         assertEquals(cheapParams.parallelism, blob[23].toInt() and 0xFF)
-        // Bytes 24..31 are reserved and must be written as zero.
-        for (i in 24 until 32) {
+        // Byte 24 names the cipher (0x01 = AES-256-GCM).
+        assertEquals(0x01.toByte(), blob[24])
+        // Bytes 25..31 are reserved and must be written as zero.
+        for (i in 25 until 32) {
             assertEquals(0.toByte(), blob[i], "reserved header byte $i must be zero")
         }
 
@@ -184,6 +186,26 @@ class SyncEncryptorTest {
         assertFailsWith<SyncEncryptionException> {
             encryptor.decrypt(blob, "pw123456")
         }
+    }
+
+    @Test
+    fun writtenFile_recordsAes256GcmCipherId() {
+        val blob = encryptor.encrypt("payload".toByteArray(), "pw123456")
+        assertEquals(0x01.toByte(), blob[24])
+    }
+
+    @Test
+    fun legacyFileWithZeroCipherByte_stillDecrypts() {
+        val blob = encryptor.encrypt("payload".toByteArray(), "pw123456").copyOf()
+        blob[24] = 0
+        assertContentEquals("payload".toByteArray(), encryptor.decrypt(blob, "pw123456"))
+    }
+
+    @Test
+    fun unknownCipherId_isRejected() {
+        val blob = encryptor.encrypt("payload".toByteArray(), "pw123456").copyOf()
+        blob[24] = 0x7f
+        assertFailsWith<SyncEncryptionException> { encryptor.decrypt(blob, "pw123456") }
     }
 
     @Test

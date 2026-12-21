@@ -122,49 +122,15 @@ combination.
 
 ---
 
-## 5. Commit path and pre-commit gate
+## 5. Gate override when the hook misfires
 
-**No override** — recorded to prevent a misread of the global rules. Two things
-here look like deviations and are not.
+**Overrides:** the global rule to ask before bypassing a hook block.
 
-**Commit format:** the global `~/.claude/CLAUDE.md` directs that `COMMIT_MESS` be
-written in the upstream's commit-log style, "never our emoji format" — but that
-rule sits under **External Contributions** and applies to forks, PRs, and fixes to
-third-party repos we do not own. TabSSH is our own project, so the emoji format
-applies: `{emoji} Title (≤64 chars) {emoji}` + blank line + body + `- path: change`
-bullets per file, per `gitcommit_conventions.md`, matching the repo's history.
-
-**Standing gate override:** `enforce-test-lint-gate.sh` intermittently fails to
-register a genuinely passing `make check` / `make test` in this project (upstream
-`anthropics/claude-code#6305`). When that happens *and* `make check` or `make test`
-has actually been run and exited 0 in the current session, run
-`TEST_LINT_GATE_OVERRIDE=1 gitcommit --dir … all` without asking first.
-
-This relaxes nothing else: the pass must be real and verified, never a way to skip a
-failing or not-yet-run test/lint pass, and every other confirm-before-destructive-op
-rule applies unchanged. Full text: `.claude/memory/gitcommit_gate_override.md`.
-
----
-
-## Verified compliant — no override needed
-
-Checked against AI.md and found to match; recorded here so a future reviewer does
-not re-open them:
-
-| Area | Rule | Evidence |
-|---|---|---|
-| Docker image | `casjaysdev/android:latest` (AI.md PART 4 → Toolchain image) | `Makefile` `BUILD_IMAGE`, IDEA.md → Toolchain |
-| SDK levels | minSdk 24 / targetSdk 34 / compileSdk 35 | `app/build.gradle` `compileSdk`, `minSdk`, `targetSdk` |
-| App identity | `io.github.tabssh`, frozen | `app/build.gradle` `applicationId` |
-| DI | manual DI on the `Application` (AI.md PART 2 → Dependency injection) | no Hilt/Koin in `build.gradle`; no service locators |
-| HTTP client | one client app-wide (AI.md PART 9 → HTTP client) | OkHttp only, zero Ktor/Retrofit |
-| Clipboard clear | ownership-checked, never blind (AI.md PART 6 → Hardening defaults) | `ClipboardHelper.scheduleClearIfRequested`, label-matched |
-| Logger masking | credential patterns sanitized (AI.md PART 6 → Hardening defaults) | `Logger.kt` `RE_*` patterns, `sanitizeForPublic()` |
-| Storage permission | file-manager-class exception, lazy + justified (AI.md PART 2 → Runtime permissions) | manifest + IDEA.md → Permission justifications |
-| No Play Services | never a dependency (AI.md PART 0 → NEVER DO) | `app/build.gradle` dependencies (no Play Services comment) |
-| Exported components | individually justified, extras validated | `LinkHandlerActivity` class doc (Security paragraph) |
-| Licensing | attribution for borrowed code | `LICENSE.md` → Third-Party Software Licenses (Termux Terminal Emulator), Acknowledgments |
-| Host toolchain | never install SDK/Gradle/JDK on host (AI.md PART 0 → No Host Toolchain) | enforced by PreToolUse hook |
+`enforce-test-lint-gate.sh` intermittently fails to register a genuinely passing
+`make check` / `make test` (upstream `anthropics/claude-code#6305`). When that
+happens and the run exited 0 in the current session, use
+`TEST_LINT_GATE_OVERRIDE=1 gitcommit --dir … all` without asking. It never skips
+a failing or not-yet-run gate. Full text: `.claude/memory/gitcommit_gate_override.md`.
 
 ---
 

@@ -15,8 +15,7 @@
     <SwitchPreferenceCompat
       android:key="rec.auto_transcript"
       android:title="@string/prefs_auto_record_sessions_title"
-      android:summary="@string/prefs_auto_record_sessions_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_auto_record_sessions_summary" />
 
   </PreferenceCategory>
 
@@ -30,20 +29,17 @@
       android:summary="@string/prefs_video_recording_quality_summary"
       android:entries="@array/video_recording_quality_entries"
       android:entryValues="@array/video_recording_quality_values"
-      android:defaultValue="medium"
       app:useSimpleSummaryProvider="true" />
 
     <SwitchPreferenceCompat
       android:key="rec.include_cast"
       android:title="@string/prefs_video_recording_include_cast_title"
-      android:summary="@string/prefs_video_recording_include_cast_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_video_recording_include_cast_summary" />
 
     <EditTextPreference
       android:key="asciinema.server_url"
       android:title="@string/prefs_asciinema_server_url_title"
       android:summary="@string/prefs_asciinema_server_url_summary"
-      android:defaultValue="https://asciinema.org"
       android:inputType="textUri"
       app:useSimpleSummaryProvider="true" />
 

@@ -1,3 +1,6 @@
+[x] fix not being able to copy text in pane
+[x] fix the pastebin menu as selecting the default should allow you to change url in menu and not having to go to the
+bottom to change. also ensure all urls are active. for example i think 0x0.st is dead.
 [x] fix splits as clicking between panes also toggles the keyboard, and see screenshot from https://pste.us/raw/0tvvFkjB
 [] also need to fix this issue: https://pste.us/raw/yb1RTeAQ(screenshot)
 [x] fix the proxmox token not persisting as it keeps getting reverted to old password

@@ -133,7 +133,8 @@ public class OperatingSystemControlTest extends TerminalTestCase {
 		expectedColors[1] = TerminalColors.COLOR_SCHEME.mDefaultColors[1];
 		expectedColors[2] = TerminalColors.COLOR_SCHEME.mDefaultColors[2];
 		assertIndexColorsMatch(expectedColors);
-		enterString("\033]104\007"); // Reset all colors.
+		// Reset all colors.
+		enterString("\033]104\007");
 		assertIndexColorsMatch(TerminalColors.COLOR_SCHEME.mDefaultColors);
 	}
 

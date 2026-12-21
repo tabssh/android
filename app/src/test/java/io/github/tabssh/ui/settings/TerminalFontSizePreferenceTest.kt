@@ -9,6 +9,7 @@ import androidx.preference.PreferenceManager
 import androidx.preference.SeekBarPreference
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.R
+import io.github.tabssh.storage.preferences.bindPreferencesToWrapper
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -24,6 +25,7 @@ class TerminalFontSizePreferenceTest {
 
     class Screen : PreferenceFragmentCompat() {
         override fun onCreatePreferences(savedInstanceState: android.os.Bundle?, rootKey: String?) {
+            bindPreferencesToWrapper()
             setPreferencesFromResource(R.xml.preferences_terminal, rootKey)
         }
     }

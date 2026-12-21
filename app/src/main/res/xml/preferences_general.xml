@@ -12,7 +12,6 @@
       android:summary="@string/prefs_app_theme_summary"
       android:entries="@array/theme_entries"
       android:entryValues="@array/theme_values"
-      android:defaultValue="dark"
       app:useSimpleSummaryProvider="true" />
 
     <ListPreference
@@ -21,7 +20,6 @@
       android:summary="@string/prefs_app_language_summary"
       android:entries="@array/language_entries"
       android:entryValues="@array/language_values"
-      android:defaultValue="en"
       app:useSimpleSummaryProvider="true" />
 
   </PreferenceCategory>
@@ -36,14 +34,17 @@
       android:summary="@string/prefs_general_startup_behavior_summary"
       android:entries="@array/startup_entries"
       android:entryValues="@array/startup_values"
-      android:defaultValue="connections"
       app:useSimpleSummaryProvider="true" />
+
+    <SwitchPreferenceCompat
+      android:key="update.check_enabled"
+      android:title="@string/prefs_update_check_title"
+      android:summary="@string/prefs_update_check_summary" />
 
     <SwitchPreferenceCompat
       android:key="ui.confirm_exit"
       android:title="@string/prefs_confirm_exit_title"
-      android:summary="@string/prefs_confirm_exit_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_confirm_exit_summary" />
 
   </PreferenceCategory>
 
@@ -56,37 +57,32 @@
     <SwitchPreferenceCompat
       android:key="ui.swipe_tabs"
       android:title="@string/prefs_swipe_between_tabs_title"
-      android:summary="@string/prefs_swipe_between_tabs_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_swipe_between_tabs_summary" />
 
     <ListPreference
       android:key="ui.swipe_edge_dp"
       android:title="@string/prefs_tab_swipe_edge_dp_title"
       android:summary="@string/prefs_tab_swipe_edge_dp_summary"
       android:dependency="ui.swipe_tabs"
-      android:defaultValue="96"
       android:entries="@array/tab_swipe_edge_entries"
       android:entryValues="@array/tab_swipe_edge_values" />
 
     <SwitchPreferenceCompat
       android:key="ui.confirm_tab_close"
       android:title="@string/prefs_ui_confirm_tab_close_title"
-      android:summary="@string/prefs_ui_confirm_tab_close_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_ui_confirm_tab_close_summary" />
 
     <EditTextPreference
       android:key="ui.max_tabs"
       android:title="@string/prefs_ui_max_tabs_title"
       android:summary="@string/prefs_ui_max_tabs_summary"
-      android:defaultValue="20"
       android:inputType="number"
       app:useSimpleSummaryProvider="true" />
 
     <SwitchPreferenceCompat
       android:key="ui.keep_screen_on"
       android:title="@string/prefs_keep_screen_on_title"
-      android:summary="@string/prefs_keep_screen_on_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_keep_screen_on_summary" />
 
   </PreferenceCategory>
 
@@ -97,14 +93,12 @@
     <SwitchPreferenceCompat
       android:key="a11y.high_contrast"
       android:title="@string/prefs_accessibility_high_contrast_title"
-      android:summary="@string/prefs_accessibility_high_contrast_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_accessibility_high_contrast_summary" />
 
     <SwitchPreferenceCompat
       android:key="a11y.large_touch_targets"
       android:title="@string/prefs_accessibility_large_touch_targets_title"
-      android:summary="@string/prefs_accessibility_large_touch_targets_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_accessibility_large_touch_targets_summary" />
 
   </PreferenceCategory>
 
@@ -115,35 +109,30 @@
     <SwitchPreferenceCompat
       android:key="notif.enabled"
       android:title="@string/prefs_notifications_enabled_title"
-      android:summary="@string/prefs_notifications_enabled_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_notifications_enabled_summary" />
 
     <SwitchPreferenceCompat
       android:key="notif.connection"
       android:title="@string/prefs_show_connection_notifications_title"
       android:summary="@string/prefs_show_connection_notifications_summary"
-      android:defaultValue="true"
       android:dependency="notif.enabled" />
 
     <SwitchPreferenceCompat
       android:key="notif.error"
       android:title="@string/prefs_show_error_notifications_title"
       android:summary="@string/prefs_show_error_notifications_summary"
-      android:defaultValue="true"
       android:dependency="notif.enabled" />
 
     <SwitchPreferenceCompat
       android:key="notif.file_transfer"
       android:title="@string/prefs_show_file_transfer_notifications_title"
       android:summary="@string/prefs_show_file_transfer_notifications_summary"
-      android:defaultValue="true"
       android:dependency="notif.enabled" />
 
     <SwitchPreferenceCompat
       android:key="notif.vibrate"
       android:title="@string/prefs_notification_vibrate_title"
       android:summary="@string/prefs_notification_vibrate_summary"
-      android:defaultValue="true"
       android:dependency="notif.enabled" />
 
     <Preference

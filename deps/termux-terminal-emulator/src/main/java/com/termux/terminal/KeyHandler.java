@@ -67,9 +67,11 @@ public final class KeyHandler {
         // terminfo: http://pubs.opengroup.org/onlinepubs/7990989799/xcurses/terminfo.html
         // termcap: http://man7.org/linux/man-pages/man5/termcap.5.html
         TERMCAP_TO_KEYCODE.put("%i", KEYMOD_SHIFT | KEYCODE_DPAD_RIGHT);
-        TERMCAP_TO_KEYCODE.put("#2", KEYMOD_SHIFT | KEYCODE_MOVE_HOME); // Shifted home
+        // Shifted home
+        TERMCAP_TO_KEYCODE.put("#2", KEYMOD_SHIFT | KEYCODE_MOVE_HOME);
         TERMCAP_TO_KEYCODE.put("#4", KEYMOD_SHIFT | KEYCODE_DPAD_LEFT);
-        TERMCAP_TO_KEYCODE.put("*7", KEYMOD_SHIFT | KEYCODE_MOVE_END); // Shifted end key
+        // Shifted end key
+        TERMCAP_TO_KEYCODE.put("*7", KEYMOD_SHIFT | KEYCODE_MOVE_END);
 
         TERMCAP_TO_KEYCODE.put("k1", KEYCODE_F1);
         TERMCAP_TO_KEYCODE.put("k2", KEYCODE_F2);
@@ -96,9 +98,11 @@ public final class KeyHandler {
         TERMCAP_TO_KEYCODE.put("FD", KEYMOD_SHIFT | KEYCODE_F11);
         TERMCAP_TO_KEYCODE.put("FE", KEYMOD_SHIFT | KEYCODE_F12);
 
-        TERMCAP_TO_KEYCODE.put("kb", KEYCODE_DEL); // backspace key
+        // backspace key
+        TERMCAP_TO_KEYCODE.put("kb", KEYCODE_DEL);
 
-        TERMCAP_TO_KEYCODE.put("kd", KEYCODE_DPAD_DOWN); // terminfo=kcud1, down-arrow key
+        // terminfo=kcud1, down-arrow key
+        TERMCAP_TO_KEYCODE.put("kd", KEYCODE_DPAD_DOWN);
         TERMCAP_TO_KEYCODE.put("kh", KEYCODE_MOVE_HOME);
         TERMCAP_TO_KEYCODE.put("kl", KEYCODE_DPAD_LEFT);
         TERMCAP_TO_KEYCODE.put("kr", KEYCODE_DPAD_RIGHT);
@@ -115,15 +119,21 @@ public final class KeyHandler {
 
         TERMCAP_TO_KEYCODE.put("ku", KEYCODE_DPAD_UP);
 
-        TERMCAP_TO_KEYCODE.put("kB", KEYMOD_SHIFT | KEYCODE_TAB); // termcap=kB, terminfo=kcbt: Back-tab
-        TERMCAP_TO_KEYCODE.put("kD", KEYCODE_FORWARD_DEL); // terminfo=kdch1, delete-character key
-        TERMCAP_TO_KEYCODE.put("kDN", KEYMOD_SHIFT | KEYCODE_DPAD_DOWN); // non-standard shifted arrow down
-        TERMCAP_TO_KEYCODE.put("kF", KEYMOD_SHIFT | KEYCODE_DPAD_DOWN); // terminfo=kind, scroll-forward key
+        // termcap=kB, terminfo=kcbt: Back-tab
+        TERMCAP_TO_KEYCODE.put("kB", KEYMOD_SHIFT | KEYCODE_TAB);
+        // terminfo=kdch1, delete-character key
+        TERMCAP_TO_KEYCODE.put("kD", KEYCODE_FORWARD_DEL);
+        // non-standard shifted arrow down
+        TERMCAP_TO_KEYCODE.put("kDN", KEYMOD_SHIFT | KEYCODE_DPAD_DOWN);
+        // terminfo=kind, scroll-forward key
+        TERMCAP_TO_KEYCODE.put("kF", KEYMOD_SHIFT | KEYCODE_DPAD_DOWN);
         TERMCAP_TO_KEYCODE.put("kI", KEYCODE_INSERT);
         TERMCAP_TO_KEYCODE.put("kN", KEYCODE_PAGE_UP);
         TERMCAP_TO_KEYCODE.put("kP", KEYCODE_PAGE_DOWN);
-        TERMCAP_TO_KEYCODE.put("kR", KEYMOD_SHIFT | KEYCODE_DPAD_UP); // terminfo=kri, scroll-backward key
-        TERMCAP_TO_KEYCODE.put("kUP", KEYMOD_SHIFT | KEYCODE_DPAD_UP); // non-standard shifted up
+        // terminfo=kri, scroll-backward key
+        TERMCAP_TO_KEYCODE.put("kR", KEYMOD_SHIFT | KEYCODE_DPAD_UP);
+        // non-standard shifted up
+        TERMCAP_TO_KEYCODE.put("kUP", KEYMOD_SHIFT | KEYCODE_DPAD_UP);
 
         TERMCAP_TO_KEYCODE.put("@7", KEYCODE_MOVE_END);
         TERMCAP_TO_KEYCODE.put("@8", KEYCODE_NUMPAD_ENTER);
@@ -212,10 +222,12 @@ public final class KeyHandler {
                 return transformForModifiers("\033[24", keyMode, '~');
 
             case KEYCODE_SYSRQ:
-                return "\033[32~"; // Sys Request / Print
+                // Sys Request / Print
+                return "\033[32~";
             // Is this Scroll lock? case Cancel: return "\033[33~";
             case KEYCODE_BREAK:
-                return "\033[34~"; // Pause/Break
+                // Pause/Break
+                return "\033[34~";
 
             case KEYCODE_ESCAPE:
             case KEYCODE_BACK:

@@ -9,8 +9,7 @@
     <SwitchPreferenceCompat
       android:key="security.lock"
       android:title="@string/prefs_security_lock_enabled_title"
-      android:summary="@string/prefs_security_lock_enabled_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_security_lock_enabled_summary" />
 
     <ListPreference
       android:key="security.lock_timeout"
@@ -18,15 +17,13 @@
       android:summary="@string/prefs_security_lock_timeout_summary"
       android:entries="@array/lock_timeout_entries"
       android:entryValues="@array/lock_timeout_values"
-      android:defaultValue="300"
       android:dependency="security.lock"
       app:useSimpleSummaryProvider="true" />
 
     <SwitchPreferenceCompat
       android:key="security.biometric"
       android:title="@string/prefs_biometric_auth_title"
-      android:summary="@string/prefs_biometric_auth_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_biometric_auth_summary" />
 
     <!-- PIN app lock is independent of the biometric/inactivity lock above. -->
     <Preference
@@ -37,8 +34,7 @@
     <SwitchPreferenceCompat
       android:key="security.autolock_background"
       android:title="@string/prefs_security_auto_lock_background_title"
-      android:summary="@string/prefs_security_auto_lock_background_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_security_auto_lock_background_summary" />
 
     <ListPreference
       android:key="security.autolock_timeout"
@@ -46,7 +42,6 @@
       android:summary="@string/prefs_security_auto_lock_timeout_summary"
       android:entries="@array/lock_timeout_entries"
       android:entryValues="@array/lock_timeout_values"
-      android:defaultValue="300"
       android:dependency="security.autolock_background"
       app:useSimpleSummaryProvider="true" />
 
@@ -69,7 +64,6 @@
       android:summary="@string/prefs_security_clear_clipboard_timeout_summary"
       android:entries="@array/clipboard_timeout_entries"
       android:entryValues="@array/clipboard_timeout_values"
-      android:defaultValue="0"
       app:useSimpleSummaryProvider="true" />
 
   </PreferenceCategory>
@@ -81,14 +75,12 @@
     <SwitchPreferenceCompat
       android:key="security.strict_host_key"
       android:title="@string/prefs_strict_host_key_checking_title"
-      android:summary="@string/prefs_strict_host_key_checking_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_strict_host_key_checking_summary" />
 
     <SwitchPreferenceCompat
       android:key="ssh.port_knock"
       android:title="@string/prefs_port_knock_enabled_default_title"
-      android:summary="@string/prefs_port_knock_enabled_default_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_port_knock_enabled_default_summary" />
 
     <Preference
       android:key="view_known_hosts"

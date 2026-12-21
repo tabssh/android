@@ -10,8 +10,7 @@
     <SwitchPreferenceCompat
       android:key="mon.enabled"
       android:title="@string/prefs_monitoring_enabled_title"
-      android:summary="@string/prefs_monitoring_enabled_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_monitoring_enabled_summary" />
 
     <!-- Battery optimization exemption status + action button. -->
     <Preference
@@ -30,8 +29,7 @@
     <SwitchPreferenceCompat
       android:key="mon.run_in_battery_saver"
       android:title="@string/prefs_monitoring_run_in_battery_saver_title"
-      android:summary="@string/prefs_monitoring_run_in_battery_saver_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_monitoring_run_in_battery_saver_summary" />
 
   </PreferenceCategory>
 
@@ -43,22 +41,19 @@
     <SwitchPreferenceCompat
       android:key="mon.notify_down"
       android:title="@string/prefs_monitoring_notify_down_title"
-      android:summary="@string/prefs_monitoring_notify_down_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_monitoring_notify_down_summary" />
 
     <SwitchPreferenceCompat
       android:key="mon.notify_recovery"
       android:title="@string/prefs_monitoring_notify_recovery_title"
-      android:summary="@string/prefs_monitoring_notify_recovery_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_monitoring_notify_recovery_summary" />
 
     <ListPreference
       android:key="mon.alert_cooldown_minutes"
       android:title="@string/prefs_monitoring_alert_cooldown_minutes_title"
       android:summary="@string/prefs_monitoring_alert_cooldown_minutes_summary"
       android:entries="@array/monitoring_cooldown_labels"
-      android:entryValues="@array/monitoring_cooldown_values"
-      android:defaultValue="60" />
+      android:entryValues="@array/monitoring_cooldown_values" />
 
     <Preference
       android:key="monitoring_open_notification_channel"
@@ -76,7 +71,6 @@
       android:key="mon.default_cpu_threshold"
       android:title="@string/prefs_monitoring_default_cpu_threshold_title"
       android:summary="@string/prefs_monitoring_default_cpu_threshold_summary"
-      android:defaultValue="85"
       app:min="10"
       android:max="100"
       app:showSeekBarValue="true" />
@@ -85,7 +79,6 @@
       android:key="mon.default_memory_threshold"
       android:title="@string/prefs_monitoring_default_memory_threshold_title"
       android:summary="@string/prefs_monitoring_default_memory_threshold_summary"
-      android:defaultValue="90"
       app:min="10"
       android:max="100"
       app:showSeekBarValue="true" />
@@ -94,7 +87,6 @@
       android:key="mon.default_disk_threshold"
       android:title="@string/prefs_monitoring_default_disk_threshold_title"
       android:summary="@string/prefs_monitoring_default_disk_threshold_summary"
-      android:defaultValue="80"
       app:min="10"
       android:max="100"
       app:showSeekBarValue="true" />
@@ -109,8 +101,7 @@
     <SwitchPreferenceCompat
       android:key="container.update_check_enabled"
       android:title="@string/container_update_check_title"
-      android:summary="@string/container_update_check_summary"
-      android:defaultValue="true" />
+      android:summary="@string/container_update_check_summary" />
 
     <!-- Global default check interval; a host can override it on its Updates tab. -->
     <ListPreference
@@ -118,15 +109,13 @@
       android:title="@string/container_update_interval_title"
       android:entries="@array/container_update_interval_entries"
       android:entryValues="@array/container_update_interval_values"
-      android:defaultValue="12"
       app:useSimpleSummaryProvider="true" />
 
     <!-- Global default for applying found updates unattended; hosts and images can override it. -->
     <SwitchPreferenceCompat
       android:key="container.update_auto_apply"
       android:title="@string/container_update_auto_apply_title"
-      android:summary="@string/container_update_auto_apply_summary"
-      android:defaultValue="false" />
+      android:summary="@string/container_update_auto_apply_summary" />
 
   </PreferenceCategory>
 
@@ -138,8 +127,7 @@
     <SwitchPreferenceCompat
       android:key="renewal.reminders"
       android:title="@string/renewal_reminders_check_title"
-      android:summary="@string/renewal_reminders_check_summary"
-      android:defaultValue="true" />
+      android:summary="@string/renewal_reminders_check_summary" />
 
   </PreferenceCategory>
 

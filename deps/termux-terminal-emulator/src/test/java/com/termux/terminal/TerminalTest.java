@@ -183,7 +183,8 @@ public class TerminalTest extends TerminalTestCase {
 		assertEquals(179, mTerminal.mBackColor);
 
 		// 24 bit colors:
-		enterString(("\033[0m")); // Reset fg and bg colors.
+		// Reset fg and bg colors.
+		enterString(("\033[0m"));
 		enterString("\033[38;2;255;127;2m");
 		int expectedForeground = 0xff000000 | (255 << 16) | (127 << 8) | 2;
 		assertEquals(expectedForeground, mTerminal.mForeColor);
@@ -194,7 +195,8 @@ public class TerminalTest extends TerminalTestCase {
 		assertEquals(expectedBackground, mTerminal.mBackColor);
 
 		// 24 bit colors, set fg and bg at once:
-		enterString(("\033[0m")); // Reset fg and bg colors.
+		// Reset fg and bg colors.
+		enterString(("\033[0m"));
 		assertEquals(TextStyle.COLOR_INDEX_FOREGROUND, mTerminal.mForeColor);
 		assertEquals(TextStyle.COLOR_INDEX_BACKGROUND, mTerminal.mBackColor);
 		enterString("\033[38;2;255;127;2;48;2;1;2;254m");

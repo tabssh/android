@@ -21,14 +21,12 @@
       android:key="audit.enabled"
       android:title="@string/prefs_audit_log_enabled_title"
       android:summary="@string/prefs_audit_log_enabled_summary"
-      android:defaultValue="false"
       android:icon="@drawable/ic_logs" />
 
     <EditTextPreference
       android:key="audit.max_size_mb"
       android:title="@string/prefs_audit_log_max_size_mb_title"
       android:summary="@string/prefs_audit_log_max_size_mb_summary"
-      android:defaultValue="100"
       android:inputType="number"
       android:dependency="audit.enabled"
       app:useSimpleSummaryProvider="true" />
@@ -37,7 +35,6 @@
       android:key="audit.max_age_days"
       android:title="@string/prefs_audit_log_max_age_days_title"
       android:summary="@string/prefs_audit_log_max_age_days_summary"
-      android:defaultValue="30"
       android:inputType="number"
       android:dependency="audit.enabled"
       app:useSimpleSummaryProvider="true" />
@@ -52,14 +49,12 @@
       android:key="audit.commands"
       android:title="@string/prefs_audit_log_commands_title"
       android:summary="@string/prefs_audit_log_commands_summary"
-      android:defaultValue="true"
       android:dependency="audit.enabled" />
 
     <SwitchPreferenceCompat
       android:key="audit.output"
       android:title="@string/prefs_audit_log_output_title"
       android:summary="@string/prefs_audit_log_output_summary"
-      android:defaultValue="false"
       android:dependency="audit.enabled" />
 
     <!-- Auth, host-key, SFTP, and port-forward events are always recorded

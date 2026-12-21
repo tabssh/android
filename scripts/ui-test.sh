@@ -52,7 +52,7 @@
 #   --enter                       Press Enter / Confirm
 #   --key       <keycode>         Any Android keycode (e.g. KEYCODE_TAB)
 #   --sleep     <seconds>         Pause
-#   --screenshot [label]          Pull a screenshot to $TMPDIR/tabssh-uitest/
+#   --screenshot [label]          Pull a screenshot to $TMPDIR/tabssh/tabssh/uitest/
 #   --wait-for  <text> [timeout]  Wait up to N sec (default 8) for text to appear
 #   --wait-gone <text> [timeout]  Wait up to N sec for text to disappear
 #   --present   <text>            Assert text is visible on screen
@@ -272,7 +272,7 @@ if [[ $INSTALL -eq 1 ]]; then
 fi
 
 # ── temp dir ─────────────────────────────────────────────────────────────────
-UITEST_TMP="${TMPDIR:-/tmp}/tabssh-uitest"
+UITEST_TMP="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh/uitest"
 mkdir -p "$UITEST_TMP"
 UI_XML="$UITEST_TMP/ui.xml"
 SCREENSHOT_N=0

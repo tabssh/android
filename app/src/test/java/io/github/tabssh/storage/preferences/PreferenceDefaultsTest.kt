@@ -14,8 +14,9 @@ import kotlin.test.assertTrue
 
 /**
  * AI.md PART 5, "Preferences": every key, its type and its default is listed once in the IDEA.md `### Preferences`
- * table, and a key outside the table is a defect. This test reads that table and checks it against the wrapper's
- * getters on a fresh install and against the defaults written in the preference screens.
+ * table, and a key outside the table is a defect. The default is defined once, in [PreferenceRegistry]; the preference
+ * screens carry none. This test reads that table and checks it against the registry, against the wrapper's getters on
+ * a fresh install, and against the preference XML (no default, no key outside the table).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -59,19 +60,19 @@ class PreferenceDefaultsTest {
         }
     }
 
-    private data class ScreenKey(val file: String, val key: String, val default: String?)
+    private data class ScreenKey(val file: String, val key: String)
 
     private val screenKeys: List<ScreenKey> by lazy {
         val valueTags = setOf(
             "SwitchPreferenceCompat", "CheckBoxPreference", "SwitchPreference", "ListPreference", "EditTextPreference",
             "SeekBarPreference", "MultiSelectListPreference", "DropDownPreference"
         )
-        projectFile("app/src/main/res/xml").listFiles { f -> f.extension == "xml" }!!.sortedBy { it.name }.flatMap { file ->
+        projectFile("app/src/main/res/xml").listFiles { f -> f.extension == "xml" && f.name.startsWith("preferences_") }!!.sortedBy { it.name }.flatMap { file ->
             val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(file)
             val all = doc.getElementsByTagName("*")
             (0 until all.length).map { all.item(it) as org.w3c.dom.Element }
                 .filter { it.tagName.substringAfterLast('.') in valueTags && it.hasAttributeNS(androidNs, "key") }
-                .map { ScreenKey(file.name, it.getAttributeNS(androidNs, "key"), it.getAttributeNS(androidNs, "defaultValue").takeIf { v -> v.isNotEmpty() }) }
+                .map { ScreenKey(file.name, it.getAttributeNS(androidNs, "key")) }
         }
     }
 
@@ -83,13 +84,44 @@ class PreferenceDefaultsTest {
     }
 
     @Test
-    fun `a default written in a preference screen equals the listed default`() {
-        val byKey = table.associateBy { it.key }
-        for (screen in screenKeys.filter { it.default != null }) {
-            val row = byKey.getValue(screen.key)
-            // The Debug Log switch takes its default from a per-build-type resource that mirrors BuildConfig.DEBUG_LOG.
-            val written = if (screen.default == "@bool/debug_log_default") BuildConfig.DEBUG_LOG.toString() else screen.default
-            assertEquals(expected(row), written, "default of ${screen.key} in ${screen.file}")
+    fun `no preference screen writes a default`() {
+        val offenders = projectFile("app/src/main/res/xml").listFiles { f -> f.name.startsWith("preferences_") && f.extension == "xml" }!!
+            .filter { Regex("""\b(android|app):defaultValue\s*=""").containsMatchIn(it.readText()) }
+            .map { it.name }
+        assertTrue(offenders.isEmpty(), "preference XML must not carry android:defaultValue (the wrapper owns it): $offenders")
+    }
+
+    @Test
+    fun `the registry holds exactly the keys of the table`() {
+        val listed = table.map { it.key }.toSet()
+        val registered = PreferenceRegistry.defaults.keys
+        assertEquals(emptySet(), listed - registered, "keys in the table but not in the registry")
+        assertEquals(emptySet(), registered - listed, "keys in the registry but not in the table")
+    }
+
+    @Test
+    fun `the registry has the type and default listed in the table`() {
+        for (row in table) {
+            val value = PreferenceRegistry.defaults[row.key]
+            if (row.default == "null") {
+                assertEquals(null, value, "default of ${row.key}")
+                continue
+            }
+            val type = when (row.type) {
+                "Boolean" -> Boolean::class
+                "Int" -> Int::class
+                "Long" -> Long::class
+                "String" -> String::class
+                "StringSet" -> Set::class
+                else -> error("unknown type ${row.type} of ${row.key}")
+            }
+            assertTrue(type.javaObjectType.isInstance(value), "type of ${row.key}: table ${row.type}, registry ${value?.javaClass?.simpleName}")
+            // The screenshot level lists its default with an explanation of the switch-era rule.
+            if (row.key == "security.screenshots") {
+                assertTrue(row.default.startsWith(value.toString()), "default of ${row.key}")
+            } else {
+                assertEquals(expected(row), value.toString(), "default of ${row.key}")
+            }
         }
     }
 }

@@ -12,7 +12,6 @@
       android:summary="@string/prefs_terminal_theme_summary"
       android:entries="@array/terminal_theme_entries"
       android:entryValues="@array/terminal_theme_values"
-      android:defaultValue="dracula"
       app:useSimpleSummaryProvider="true" />
 
     <Preference
@@ -37,14 +36,12 @@
       android:summary="@string/prefs_terminal_font_summary"
       android:entries="@array/terminal_font_entries"
       android:entryValues="@array/terminal_font_values"
-      android:defaultValue="hack_nerd"
       app:useSimpleSummaryProvider="true" />
 
     <SeekBarPreference
       android:key="terminal.font_size"
       android:title="@string/prefs_terminal_font_size_title"
       android:summary="@string/prefs_terminal_font_size_summary"
-      android:defaultValue="14"
       android:max="32"
       app:min="8"
       app:showSeekBarValue="true" />
@@ -53,7 +50,6 @@
       android:key="terminal.line_spacing"
       android:title="@string/prefs_terminal_line_spacing_title"
       android:summary="@string/prefs_terminal_line_spacing_summary"
-      android:defaultValue="120"
       android:max="200"
       app:min="100"
       app:showSeekBarValue="true" />
@@ -70,14 +66,12 @@
       android:summary="@string/prefs_terminal_cursor_style_summary"
       android:entries="@array/cursor_style_entries"
       android:entryValues="@array/cursor_style_values"
-      android:defaultValue="bar"
       app:useSimpleSummaryProvider="true" />
 
     <SwitchPreferenceCompat
       android:key="terminal.cursor_blink"
       android:title="@string/prefs_terminal_cursor_blink_title"
-      android:summary="@string/prefs_terminal_cursor_blink_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_terminal_cursor_blink_summary" />
 
   </PreferenceCategory>
 
@@ -88,27 +82,23 @@
     <SwitchPreferenceCompat
       android:key="terminal.word_wrap"
       android:title="@string/prefs_terminal_word_wrap_title"
-      android:summary="@string/prefs_terminal_word_wrap_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_terminal_word_wrap_summary" />
 
     <EditTextPreference
       android:key="terminal.scrollback"
       android:title="@string/prefs_terminal_scrollback_title"
       android:summary="@string/prefs_terminal_scrollback_summary"
-      android:defaultValue="-1"
       android:inputType="numberSigned" />
 
     <SwitchPreferenceCompat
       android:key="terminal.reverse_scroll"
       android:title="@string/prefs_terminal_reverse_scroll_title"
-      android:summary="@string/prefs_terminal_reverse_scroll_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_terminal_reverse_scroll_summary" />
 
     <EditTextPreference
       android:key="terminal.wheel_lines_per_notch"
       android:title="@string/prefs_terminal_wheel_lines_per_notch_title"
       android:summary="@string/prefs_terminal_wheel_lines_per_notch_summary"
-      android:defaultValue="3"
       android:inputType="number" />
 
   </PreferenceCategory>
@@ -123,20 +113,17 @@
       android:summary="@string/prefs_volume_keys_action_summary"
       android:entries="@array/volume_keys_action_entries"
       android:entryValues="@array/volume_keys_action_values"
-      android:defaultValue="font_size"
       app:useSimpleSummaryProvider="true" />
 
     <SwitchPreferenceCompat
       android:key="terminal.copy_on_select"
       android:title="@string/prefs_terminal_copy_on_select_title"
-      android:summary="@string/prefs_terminal_copy_on_select_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_terminal_copy_on_select_summary" />
 
     <SwitchPreferenceCompat
       android:key="terminal.detect_urls"
       android:title="@string/prefs_detect_urls_title"
-      android:summary="@string/prefs_detect_urls_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_detect_urls_summary" />
 
   </PreferenceCategory>
 
@@ -153,15 +140,13 @@
       android:title="@string/prefs_gesture_multiplexer_type_title"
       android:summary="@string/prefs_gesture_multiplexer_type_summary"
       android:entries="@array/multiplexer_type_entries"
-      android:entryValues="@array/multiplexer_type_values"
-      android:defaultValue="tmux" />
+      android:entryValues="@array/multiplexer_type_values" />
 
     <EditTextPreference
       android:key="mux.prefix_tmux"
       android:title="@string/prefs_multiplexer_custom_prefix_tmux_title"
       android:summary="@string/prefs_multiplexer_custom_prefix_tmux_summary"
       android:dialogMessage="@string/prefs_multiplexer_custom_prefix_tmux_dialog"
-      android:defaultValue="C-Space"
       android:inputType="text"
       app:useSimpleSummaryProvider="true" />
 
@@ -170,7 +155,6 @@
       android:title="@string/prefs_multiplexer_custom_prefix_zellij_title"
       android:summary="@string/prefs_multiplexer_custom_prefix_zellij_summary"
       android:dialogMessage="@string/prefs_multiplexer_custom_prefix_zellij_dialog"
-      android:defaultValue="C-Space"
       android:inputType="text"
       app:useSimpleSummaryProvider="true" />
 
@@ -179,7 +163,6 @@
       android:title="@string/prefs_multiplexer_custom_prefix_screen_title"
       android:summary="@string/prefs_multiplexer_custom_prefix_screen_summary"
       android:dialogMessage="@string/prefs_multiplexer_custom_prefix_screen_dialog"
-      android:defaultValue="C-x"
       android:inputType="text"
       app:useSimpleSummaryProvider="true" />
 
@@ -188,7 +171,6 @@
       android:title="@string/prefs_multiplexer_custom_prefix_herdr_title"
       android:summary="@string/prefs_multiplexer_custom_prefix_herdr_summary"
       android:dialogMessage="@string/prefs_multiplexer_custom_prefix_herdr_dialog"
-      android:defaultValue="C-b"
       android:inputType="text"
       app:useSimpleSummaryProvider="true" />
 
@@ -201,8 +183,7 @@
     <SwitchPreferenceCompat
       android:key="ui.bottom_nav"
       android:title="@string/prefs_show_bottom_nav_title"
-      android:summary="@string/prefs_show_bottom_nav_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_show_bottom_nav_summary" />
 
     <ListPreference
       android:key="kbd.row_count"
@@ -210,7 +191,6 @@
       android:summary="@string/prefs_keyboard_row_count_summary"
       android:entries="@array/keyboard_row_entries"
       android:entryValues="@array/keyboard_row_values"
-      android:defaultValue="3"
       app:useSimpleSummaryProvider="true" />
 
     <Preference
@@ -233,21 +213,18 @@
     <SwitchPreferenceCompat
       android:key="terminal.bell"
       android:title="@string/prefs_terminal_bell_title"
-      android:summary="@string/prefs_terminal_bell_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_terminal_bell_summary" />
 
     <SwitchPreferenceCompat
       android:key="terminal.bell_vibrate"
       android:title="@string/prefs_terminal_bell_vibrate_title"
       android:summary="@string/prefs_terminal_bell_vibrate_summary"
-      android:defaultValue="true"
       android:dependency="terminal.bell" />
 
     <SwitchPreferenceCompat
       android:key="terminal.bell_visual"
       android:title="@string/prefs_terminal_bell_visual_title"
       android:summary="@string/prefs_terminal_bell_visual_summary"
-      android:defaultValue="true"
       android:dependency="terminal.bell" />
 
   </PreferenceCategory>
@@ -259,14 +236,12 @@
     <SwitchPreferenceCompat
       android:key="ui.fullscreen_mode"
       android:title="@string/prefs_ui_fullscreen_mode_title"
-      android:summary="@string/prefs_ui_fullscreen_mode_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_ui_fullscreen_mode_summary" />
 
     <SwitchPreferenceCompat
       android:key="terminal.performance_overlay"
       android:title="@string/prefs_show_performance_overlay_title"
-      android:summary="@string/prefs_show_performance_overlay_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_show_performance_overlay_summary" />
 
   </PreferenceCategory>
 

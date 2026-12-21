@@ -94,12 +94,15 @@ public final class TerminalRow {
 
         int currentColumn = 0;
         int currentCharIndex = 0;
-        while (true) { // 0<2 1 < 2
+        // 0<2 1 < 2
+        while (true) {
             int newCharIndex = currentCharIndex;
-            char c = mText[newCharIndex++]; // cci=1, cci=2
+            // cci=1, cci=2
+            char c = mText[newCharIndex++];
             boolean isHigh = Character.isHighSurrogate(c);
             int codePoint = isHigh ? Character.toCodePoint(c, mText[newCharIndex++]) : c;
-            int wcwidth = WcWidth.width(codePoint); // 1, 2
+            // 1, 2
+            int wcwidth = WcWidth.width(codePoint);
             if (wcwidth > 0) {
                 currentColumn += wcwidth;
                 if (currentColumn == column) {

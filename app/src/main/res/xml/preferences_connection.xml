@@ -10,14 +10,12 @@
       android:key="ssh.default_username"
       android:title="@string/prefs_default_username_title"
       android:summary="@string/prefs_default_username_summary"
-      android:defaultValue="root"
       app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
       android:key="ssh.default_port"
       android:title="@string/prefs_default_port_title"
       android:summary="@string/prefs_default_port_summary"
-      android:defaultValue="22"
       android:inputType="number"
       app:useSimpleSummaryProvider="true" />
 
@@ -25,7 +23,6 @@
       android:key="ssh.connect_timeout"
       android:title="@string/prefs_connect_timeout_title"
       android:summary="@string/prefs_connect_timeout_summary"
-      android:defaultValue="15"
       android:inputType="number"
       app:useSimpleSummaryProvider="true" />
 
@@ -42,20 +39,17 @@
     <SwitchPreferenceCompat
       android:key="ssh.compression"
       android:title="@string/prefs_compression_enabled_title"
-      android:summary="@string/prefs_compression_enabled_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_compression_enabled_summary" />
 
     <SwitchPreferenceCompat
       android:key="ssh.auto_reconnect"
       android:title="@string/prefs_auto_reconnect_title"
-      android:summary="@string/prefs_auto_reconnect_summary"
-      android:defaultValue="true" />
+      android:summary="@string/prefs_auto_reconnect_summary" />
 
     <EditTextPreference
       android:key="ssh.server_alive_interval"
       android:title="@string/prefs_server_alive_interval_title"
       android:summary="@string/prefs_server_alive_interval_summary"
-      android:defaultValue="60"
       android:inputType="number"
       app:useSimpleSummaryProvider="true" />
 
@@ -68,14 +62,12 @@
     <SwitchPreferenceCompat
       android:key="ssh.x11_forwarding"
       android:title="@string/prefs_x11_forwarding_default_title"
-      android:summary="@string/prefs_x11_forwarding_default_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_x11_forwarding_default_summary" />
 
     <SwitchPreferenceCompat
       android:key="ssh.agent_forwarding"
       android:title="@string/prefs_agent_forwarding_default_title"
-      android:summary="@string/prefs_agent_forwarding_default_summary"
-      android:defaultValue="false" />
+      android:summary="@string/prefs_agent_forwarding_default_summary" />
 
   </PreferenceCategory>
 
@@ -87,7 +79,6 @@
       android:key="sftp.open_size_limit_mb"
       android:title="@string/prefs_file_open_size_limit_mb_title"
       android:summary="@string/prefs_file_open_size_limit_mb_summary"
-      android:defaultValue="20"
       android:inputType="number"
       app:useSimpleSummaryProvider="true" />
 

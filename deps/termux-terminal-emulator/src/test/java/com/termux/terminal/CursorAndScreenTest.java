@@ -147,7 +147,8 @@ public class CursorAndScreenTest extends TerminalTestCase {
 		withTerminalSized(10, 10);
 		for (int i = 0; i < 10; i++) {
 			for (int j = 0; j < 10; j++) {
-				enterString("\033[" + (i + 1) + ";" + (j + 1) + "H"); // CUP cursor position.
+				// CUP cursor position.
+				enterString("\033[" + (i + 1) + ";" + (j + 1) + "H");
 				assertCursorAt(i, j);
 				// Device Status Report (DSR):
 				assertEnteringStringGivesResponse("\033[6n", "\033[" + (i + 1) + ";" + (j + 1) + "R");
@@ -186,24 +187,30 @@ public class CursorAndScreenTest extends TerminalTestCase {
 		withTerminalSized(15, 6);
 
 		enterString("-----  1  ----X");
-		enterString("\033[K-");  // EL
+		// EL
+		enterString("\033[K-");
 
 		enterString("-----  2  ----X");
-		enterString("\033[J-");  // ED
+		// ED
+		enterString("\033[J-");
 
 		enterString("-----  3  ----X");
-		enterString("\033[@-");  // ICH
+		// ICH
+		enterString("\033[@-");
 
 		enterString("-----  4  ----X");
-		enterString("\033[P-");  // DCH
+		// DCH
+		enterString("\033[P-");
 
 		enterString("-----  5  ----X");
-		enterString("\033[X-");  // ECH
+		// ECH
+		enterString("\033[X-");
 
 		// DL will delete the entire line but clear the wrap bit, so we
 		// expect a hyphen at the end and nothing else.
 		enterString("XXXXXXXXXXXXXXX");
-		enterString("\033[M-");  // DL
+		// DL
+		enterString("\033[M-");
 
 		assertLinesAre(
 				"-----  1  -----",
