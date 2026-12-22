@@ -199,6 +199,10 @@ class ThemeManager(private val context: Context) {
                 return false
             }
             
+            // Re-applying the theme that is already active (a sync, a restart) is not a use, and the usage
+            // write would mark the themes table changed and start another sync, forever
+            val switched = _currentTheme.value?.id != theme.id
+
             // Apply the theme
             _currentTheme.value = theme
 
@@ -206,7 +210,7 @@ class ThemeManager(private val context: Context) {
             preferenceManager.setTheme(theme.id)
             
             // Update usage statistics
-            if (theme.isBuiltIn) {
+            if (theme.isBuiltIn && switched) {
                 try {
                     database.themeDao().incrementUsageCount(theme.id)
                 } catch (e: CancellationException) {

@@ -177,7 +177,10 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
             ctx,
             null,
             com.google.android.material.R.attr.textInputOutlinedStyle
-        ).apply { hint = ctx.getString(io.github.tabssh.R.string.report_issue_title_hint) }
+        ).apply {
+            hint = ctx.getString(io.github.tabssh.R.string.report_issue_title_hint)
+            helperText = ctx.getString(io.github.tabssh.R.string.report_issue_title_helper)
+        }
         val titleEdit = TextInputEditText(ctx).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                     android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -216,14 +219,18 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
 
         // ── result row (URL + Copy) — hidden until upload succeeds ────────────
         val resultRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             visibility  = View.GONE
         }
+        // The link wraps over as many lines as it needs and the Copy button sits under it, so nothing is cut off
         val resultUrl = TextView(ctx).apply {
-            textSize = 18f
+            textSize = 16f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextIsSelectable(true)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
         val copyBtn = MaterialButton(
             ctx,
@@ -234,7 +241,7 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).also { it.marginStart = dp(8) }
+            ).also { it.topMargin = dp(8); it.gravity = android.view.Gravity.END }
         }
         resultRow.addView(resultUrl)
         resultRow.addView(copyBtn)

@@ -3345,7 +3345,7 @@
     <string name="whats_new_asset_missing_fmt">La ressource Nouveautés est manquante.\n\nConsultez %1$s pour l’historique complet.</string>
     <string name="report_issue_heading">Créer un collage</string>
     <string name="report_issue_paste_service_hint">Service de collage</string>
-    <string name="report_issue_title_hint">Titre (facultatif pour un collage, obligatoire pour une issue)</string>
+    <string name="report_issue_title_hint">Titre</string>
     <string name="report_issue_description_hint">Décrivez le problème – étapes pour le reproduire, comportement attendu et réel</string>
     <string name="report_issue_open_issue_button">Ouvrir une issue</string>
     <string name="report_issue_clipboard_label">URL du collage</string>
@@ -4017,4 +4017,5 @@
     <string name="prefs_update_check_title">Notifier les nouvelles versions</string>
     <string name="prefs_update_check_summary">Rechercher une fois par jour une version plus récente sur votre canal de publication (devel, bêta ou stable) et afficher une notification qui ouvre la page de la version</string>
     <string name="report_issue_paste_url_hint">Adresse du serveur</string>
+    <string name="report_issue_title_helper">Facultatif pour un collage, obligatoire pour une issue</string>
 </resources>

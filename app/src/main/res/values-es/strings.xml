@@ -3345,7 +3345,7 @@
     <string name="whats_new_asset_missing_fmt">Falta el recurso de Novedades.\n\nConsulta %1$s para ver el historial completo.</string>
     <string name="report_issue_heading">Crear pegado</string>
     <string name="report_issue_paste_service_hint">Servicio de pegado</string>
-    <string name="report_issue_title_hint">Título (opcional para el pegado, obligatorio para el issue)</string>
+    <string name="report_issue_title_hint">Título</string>
     <string name="report_issue_description_hint">Describe el problema: pasos para reproducirlo, comportamiento esperado y real</string>
     <string name="report_issue_open_issue_button">Abrir issue</string>
     <string name="report_issue_clipboard_label">URL del pegado</string>
@@ -4017,4 +4017,5 @@
     <string name="prefs_update_check_title">Avisar de nuevas versiones</string>
     <string name="prefs_update_check_summary">Buscar una vez al día una versión más reciente en su canal de publicación (devel, beta o estable) y mostrar una notificación que abre la página de la versión</string>
     <string name="report_issue_paste_url_hint">Dirección del servidor</string>
+    <string name="report_issue_title_helper">Opcional para un pegado, obligatorio para un issue</string>
 </resources>

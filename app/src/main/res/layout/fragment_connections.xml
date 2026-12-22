@@ -34,7 +34,7 @@
             android:id="@+id/tab_layout_hosts"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:tabMode="fixed"
+            app:tabMode="auto"
             app:tabGravity="fill" />
 
         <FrameLayout

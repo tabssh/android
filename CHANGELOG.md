@@ -129,6 +129,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Sync no longer repeats itself every 40 seconds.** Applying a synced theme counted as a theme use, which changed the themes table and started the next sync, so a background sync ran about 40 times in two hours. Re-applying the theme that is already active no longer counts a use.
+- **Monitor slots of deleted hosts are removed.** A deleted host's monitor slot is dropped when the delete arrives by sync, and the availability worker removes any leftover slot once (telling the other devices) instead of logging a warning for it on every run.
+- **Nothing is cut off in the Auth, Infra and Hosts tab rows or in the paste dialog.** The tab rows scroll when the labels do not fit (Registries no longer breaks letter by letter), the paste link wraps in full above its Copy button, and the title field keeps a short label with its hint underneath.
 - **Text selected in a pane can be copied.** Selecting text in a pane (and in a VM console's text side) now raises the same Copy / Select All / Paste bar as a single tab; before, the pane selected the text but nothing could copy it.
 - **The issue reporter's paste menu edits the server address in place.** The address of the chosen service shows under the service picker and follows the choice; before it could only be changed at the bottom of Settings.
 - **The performance overlay reads in plain units.** CPU, memory, battery and network figures use the app's size and rate formatting and translated labels (before: fixed English `MEM: 12MB` and `NET: 3KB/s`).

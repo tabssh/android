@@ -215,7 +215,12 @@ class HostAvailabilityWorker(
                     semaphore.withPermit {
                         val profile = db.connectionDao().getConnectionById(slot.connectionId)
                         if (profile == null) {
-                            Logger.w(TAG, "Slot ${slot.id}: profile ${slot.connectionId} not found, skipping")
+                            // The host is gone, so its slot can never be probed: remove it (and tell the other
+                            // devices) instead of warning about it on every run
+                            Logger.i(TAG, "Slot ${slot.id}: profile ${slot.connectionId} not found, removing the slot")
+                            db.monitorSlotDao().delete(slot)
+                            io.github.tabssh.sync.tombstone.TombstoneRecorder
+                                .record(appContext, io.github.tabssh.sync.tombstone.TombstoneRecorder.MONITOR_SLOT, slot.id)
                             return@withPermit null
                         }
                         val probeTime = System.currentTimeMillis()

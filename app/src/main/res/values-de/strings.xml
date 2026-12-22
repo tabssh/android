@@ -3288,7 +3288,7 @@
     <string name="whats_new_asset_missing_fmt">Das Asset „Neuigkeiten“ fehlt.\n\nDen vollständigen Verlauf findest du unter %1$s.</string>
     <string name="report_issue_heading">Paste erstellen</string>
     <string name="report_issue_paste_service_hint">Paste-Dienst</string>
-    <string name="report_issue_title_hint">Titel (für Paste optional, für Issue erforderlich)</string>
+    <string name="report_issue_title_hint">Titel</string>
     <string name="report_issue_description_hint">Beschreibe das Problem – Schritte zur Reproduktion, erwartetes vs. tatsächliches Verhalten</string>
     <string name="report_issue_open_issue_button">Issue öffnen</string>
     <string name="report_issue_clipboard_label">Paste-URL</string>
@@ -3957,4 +3957,5 @@
     <string name="prefs_update_check_title">Über neue Versionen benachrichtigen</string>
     <string name="prefs_update_check_summary">Einmal täglich nach einer neueren Version in Ihrem Release-Kanal (Devel, Beta oder Stable) suchen und eine Benachrichtigung mit Link zur Release-Seite anzeigen</string>
     <string name="report_issue_paste_url_hint">Serveradresse</string>
+    <string name="report_issue_title_helper">Für eine Paste optional, für ein Issue erforderlich</string>
 </resources>

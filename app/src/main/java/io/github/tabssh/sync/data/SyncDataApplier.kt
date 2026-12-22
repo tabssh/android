@@ -884,7 +884,10 @@ class SyncDataApplier {
                                     // Keep the Panes registry and any saved pane-group membership accurate.
                                     io.github.tabssh.storage.registry.ConnectableHostRegistry
                                         .removeConnectionProfile(database, t.entityKey)
+                                    database.hypervisorDao().clearLinkedConnectionId(t.entityKey)
                                 }
+                                // A monitor slot left behind by an earlier sync points at a connection that is gone
+                                database.monitorSlotDao().deleteByConnectionId(t.entityKey)
                                 false
                             }
                         }

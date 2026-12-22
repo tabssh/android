@@ -3645,7 +3645,7 @@
     <!-- ReportIssueDialog -->
     <string name="report_issue_heading">Create Paste</string>
     <string name="report_issue_paste_service_hint">Paste service</string>
-    <string name="report_issue_title_hint">Title (optional for paste, required for issue)</string>
+    <string name="report_issue_title_hint">Title</string>
     <string name="report_issue_description_hint">Describe the issue — steps to reproduce, expected vs actual</string>
     <string name="report_issue_open_issue_button">Open Issue</string>
     <string name="report_issue_clipboard_label">Paste URL</string>
@@ -4423,4 +4423,5 @@
     <string name="prefs_update_check_title">Notify about new versions</string>
     <string name="prefs_update_check_summary">Check once a day for a newer build on your release channel (devel, beta or stable) and show a notification that opens the release page</string>
     <string name="report_issue_paste_url_hint">Server address</string>
+    <string name="report_issue_title_helper">Optional for a paste, required for an issue</string>
 </resources>

@@ -2,6 +2,7 @@
 
 ## Wave 80 — container updates, trackers, and polish
 
+- Sync no longer re-runs itself every 40 seconds, deleted hosts no longer leave monitor slots behind, and the tab rows and paste dialog no longer cut text off.
 - Text selected in a pane can be copied, and the paste menu in the issue reporter lets you edit the server address right there.
 - A daily check tells you when a newer build exists on the channel you installed from (devel, beta or stable); the notification opens the release page, and Settings > General can turn it off. The F-Droid build leaves updates to F-Droid.
 - The performance overlay shows memory and network in plain units with translated labels.
