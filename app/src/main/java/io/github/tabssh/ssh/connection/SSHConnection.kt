@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.update
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.UnknownHostException
+import io.github.tabssh.containers.transport.SshExecRunner
 
 /**
  * Represents a single SSH connection with its session and channels
@@ -914,6 +915,8 @@ class SSHConnection(
     }
 
     private companion object {
+        const val EXIT_STATUS_WAIT_MS = 2_000L
+
         // Detached daemon-style scope for blocking JSch teardown. Independent of the
         // per-connection scope so a cancelled owner cannot stop a close from running.
         val teardownScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -2095,6 +2098,50 @@ class SSHConnection(
     }
     
     /**
+     * Run [command] with a terminal attached and return everything it printed, stderr included, with
+     * its exit status. Color and pagers are off, and since nothing can be typed, a command that stops
+     * at a password prompt is ended with [CommandPasswordPromptException]. A command silent for
+     * [timeoutMs] throws [CommandIdleTimeoutException].
+     */
+    suspend fun executeInTerminal(
+        command: String,
+        timeoutMs: Long,
+        onOutput: ((String) -> Unit)? = null
+    ): TerminalCommandResult = withContext(Dispatchers.IO) {
+        val currentSession = session?.takeIf { it.isConnected }
+            ?: throw IllegalStateException("Not connected to SSH server")
+        val exec = currentSession.openChannel("exec") as ChannelExec
+        try {
+            exec.setPty(true)
+            exec.setPtyType("dumb")
+            exec.setPtySize(80, 24, 0, 0)
+            // On its own line, so a shell without `export` still runs the command
+            exec.setCommand("export NO_COLOR=1 PAGER=cat GIT_PAGER=cat SYSTEMD_PAGER=cat\n$command")
+            val input = exec.inputStream
+            exec.connect(timeoutMs.toInt())
+
+            val output = StringBuilder()
+            val finished = ExecOutputReader.readUntilClosed(
+                input,
+                { exec.isClosed },
+                output,
+                timeoutMs,
+                onOutput?.let { emit -> { chunk: String -> emit(chunk.replace("\r", "")) } },
+                detectPrompt = true
+            )
+            val text = SshExecRunner.plainLines(output.toString())
+            if (!finished) throw CommandIdleTimeoutException(text, timeoutMs)
+            // The exit status can trail the end of the output
+            val deadline = System.currentTimeMillis() + EXIT_STATUS_WAIT_MS
+            while (!exec.isClosed && System.currentTimeMillis() < deadline) delay(20L)
+            TerminalCommandResult(text, exec.exitStatus)
+        } finally {
+            // Closing the terminal hangs up whatever is still running on it
+            exec.disconnect()
+        }
+    }
+
+    /**
      * Open an SFTP channel for file operations
      */
     suspend fun openSftpChannel(): ChannelSftp? = withContext(Dispatchers.IO) {
@@ -2554,6 +2601,9 @@ internal fun wantsPty(requestTTY: String, command: String): Boolean = when (requ
     "no" -> false
     else -> command != "sftp" && command.substringBefore(' ') != "internal-sftp"
 }
+
+/** What [SSHConnection.executeInTerminal] returns; [exitStatus] is -1 when the server sent none. */
+data class TerminalCommandResult(val output: String, val exitStatus: Int)
 
 /**
  * SSH-specific exception

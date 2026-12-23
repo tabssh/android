@@ -134,6 +134,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **composemgr no longer reports a missing `/dev/tty`.** Stack actions through composemgr run in a terminal.
 - **Mosh fallback says why.** A missing `mosh-server`, a missing UTF-8 locale or the server's own error is shown instead of "produced no output".
 - **Container update checks no longer start a sync** when they only record check results.
+- **Multi-host commands get a terminal**, so `sudo` with a NOPASSWD rule and tools that insist on a TTY work. A command that stops to ask for a password is ended with an explanation instead of waiting for the timeout.
+- **Failed multi-host commands are no longer shown as successful.** A non-zero exit status marks the host failed, and error output is shown.
 - **Translated messages.** SSH connection errors, notifications, host-key prompts and their channel names are now in German, Spanish and French.
 
 - **A VNC server can no longer exhaust memory with an oversized screen image.**

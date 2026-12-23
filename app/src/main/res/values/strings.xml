@@ -4644,4 +4644,11 @@
         <item quantity="one">%1$s:%2$d — %3$d consecutive failure</item>
         <item quantity="other">%1$s:%2$d — %3$d consecutive failures</item>
     </plurals>
+
+    <!-- Multi-host command results -->
+    <string name="cluster_error_password_prompt">The command asked for a password, so it was stopped. Multi-host commands cannot type one: use a NOPASSWD sudo rule or key authentication.</string>
+    <string name="cluster_error_exit_status">Exit status %1$d</string>
+    <string name="cluster_error_no_output">No output for %1$s</string>
+    <string name="cluster_error_connect_timeout">Could not connect within %1$s</string>
+    <string name="cluster_error_connect">Could not connect</string>
 </resources>

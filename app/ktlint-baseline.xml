@@ -1321,14 +1321,14 @@
         <error line="153" column="86" source="standard:function-signature" />
     </file>
     <file name="src/main/java/io/github/tabssh/cluster/ClusterCommandExecutor.kt">
-        <error line="2" column="1" source="standard:import-ordering" />
-        <error line="8" column="1" source="standard:no-wildcard-imports" />
-        <error line="69" column="1" source="standard:no-empty-first-line-in-method-block" />
-        <error line="69" column="1" source="standard:no-trailing-spaces" />
-        <error line="73" column="1" source="standard:no-trailing-spaces" />
-        <error line="75" column="1" source="standard:no-trailing-spaces" />
-        <error line="142" column="1" source="standard:no-trailing-spaces" />
-        <error line="210" column="1" source="standard:no-trailing-spaces" />
+        <error line="10" column="1" source="standard:import-ordering" />
+        <error line="11" column="1" source="standard:no-wildcard-imports" />
+        <error line="72" column="1" source="standard:no-empty-first-line-in-method-block" />
+        <error line="72" column="1" source="standard:no-trailing-spaces" />
+        <error line="76" column="1" source="standard:no-trailing-spaces" />
+        <error line="78" column="1" source="standard:no-trailing-spaces" />
+        <error line="145" column="1" source="standard:no-trailing-spaces" />
+        <error line="229" column="1" source="standard:no-trailing-spaces" />
     </file>
     <file name="src/main/java/io/github/tabssh/containers/ComposeMembership.kt">
         <error line="95" column="59" source="standard:function-signature" />
@@ -4480,100 +4480,97 @@
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="3" column="1" source="standard:no-wildcard-imports" />
         <error line="14" column="1" source="standard:no-wildcard-imports" />
-        <error line="71" column="15" source="standard:statement-wrapping" />
-        <error line="71" column="49" source="standard:statement-wrapping" />
-        <error line="71" column="74" source="standard:statement-wrapping" />
-        <error line="71" column="173" source="standard:statement-wrapping" />
-        <error line="73" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="73" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="113" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="115" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="115" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="121" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="121" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="123" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="135" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="137" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="139" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="153" column="17" source="standard:property-naming" />
-        <error line="159" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="159" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="189" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="189" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="207" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="207" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="212" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="242" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="256" column="1" source="standard:no-trailing-spaces" />
-        <error line="257" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="493" column="83" source="standard:trailing-comma-on-call-site" />
-        <error line="511" column="1" source="standard:no-trailing-spaces" />
-        <error line="511" column="17" source="standard:no-blank-line-before-rbrace" />
-        <error line="550" column="1" source="standard:indent" />
-        <error line="594" column="47" source="standard:function-signature" />
-        <error line="624" column="13" source="standard:multiline-if-else" />
-        <error line="626" column="13" source="standard:multiline-if-else" />
-        <error line="685" column="62" source="standard:wrapping" />
-        <error line="715" column="1" source="standard:no-trailing-spaces" />
-        <error line="721" column="1" source="standard:no-trailing-spaces" />
-        <error line="726" column="1" source="standard:no-trailing-spaces" />
-        <error line="774" column="1" source="standard:indent" />
+        <error line="72" column="15" source="standard:statement-wrapping" />
+        <error line="72" column="49" source="standard:statement-wrapping" />
+        <error line="72" column="74" source="standard:statement-wrapping" />
+        <error line="72" column="173" source="standard:statement-wrapping" />
+        <error line="74" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="74" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="114" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="116" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="116" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="122" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="122" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="124" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="136" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="138" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="140" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="154" column="17" source="standard:property-naming" />
+        <error line="160" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="160" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="190" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="190" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="208" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="208" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="213" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="243" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="257" column="1" source="standard:no-trailing-spaces" />
+        <error line="258" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="494" column="83" source="standard:trailing-comma-on-call-site" />
+        <error line="512" column="1" source="standard:no-trailing-spaces" />
+        <error line="512" column="17" source="standard:no-blank-line-before-rbrace" />
+        <error line="551" column="1" source="standard:indent" />
+        <error line="595" column="47" source="standard:function-signature" />
+        <error line="625" column="13" source="standard:multiline-if-else" />
+        <error line="627" column="13" source="standard:multiline-if-else" />
+        <error line="686" column="62" source="standard:wrapping" />
+        <error line="716" column="1" source="standard:no-trailing-spaces" />
+        <error line="722" column="1" source="standard:no-trailing-spaces" />
+        <error line="727" column="1" source="standard:no-trailing-spaces" />
         <error line="775" column="1" source="standard:indent" />
         <error line="776" column="1" source="standard:indent" />
         <error line="777" column="1" source="standard:indent" />
         <error line="778" column="1" source="standard:indent" />
         <error line="779" column="1" source="standard:indent" />
         <error line="780" column="1" source="standard:indent" />
-        <error line="787" column="1" source="standard:indent" />
+        <error line="781" column="1" source="standard:indent" />
         <error line="788" column="1" source="standard:indent" />
         <error line="789" column="1" source="standard:indent" />
         <error line="790" column="1" source="standard:indent" />
         <error line="791" column="1" source="standard:indent" />
-        <error line="895" column="18" source="standard:no-multi-spaces" />
-        <error line="968" column="13" source="standard:chain-wrapping" />
-        <error line="970" column="13" source="standard:chain-wrapping" />
-        <error line="1065" column="23" source="standard:statement-wrapping" />
-        <error line="1065" column="41" source="standard:statement-wrapping" />
-        <error line="1065" column="74" source="standard:statement-wrapping" />
-        <error line="1065" column="209" source="standard:statement-wrapping" />
-        <error line="1097" column="66" source="standard:wrapping" />
-        <error line="1098" column="1" source="standard:no-empty-first-line-in-method-block" />
-        <error line="1118" column="1" source="standard:indent" />
-        <error line="1195" column="1" source="standard:no-trailing-spaces" />
+        <error line="792" column="1" source="standard:indent" />
+        <error line="896" column="18" source="standard:no-multi-spaces" />
+        <error line="971" column="13" source="standard:chain-wrapping" />
+        <error line="973" column="13" source="standard:chain-wrapping" />
+        <error line="1068" column="23" source="standard:statement-wrapping" />
+        <error line="1068" column="41" source="standard:statement-wrapping" />
+        <error line="1068" column="74" source="standard:statement-wrapping" />
+        <error line="1068" column="209" source="standard:statement-wrapping" />
+        <error line="1100" column="66" source="standard:wrapping" />
+        <error line="1101" column="1" source="standard:no-empty-first-line-in-method-block" />
+        <error line="1121" column="1" source="standard:indent" />
         <error line="1198" column="1" source="standard:no-trailing-spaces" />
-        <error line="1203" column="1" source="standard:no-trailing-spaces" />
-        <error line="1207" column="1" source="standard:no-trailing-spaces" />
-        <error line="1212" column="1" source="standard:no-trailing-spaces" />
-        <error line="1219" column="1" source="standard:no-trailing-spaces" />
-        <error line="1227" column="1" source="standard:no-trailing-spaces" />
-        <error line="1227" column="13" source="standard:no-blank-line-before-rbrace" />
-        <error line="1314" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="1315" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="1404" column="81" source="standard:string-template" />
-        <error line="1463" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="1472" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="1473" column="50" source="standard:string-template" />
-        <error line="1509" column="1" source="standard:no-blank-line-before-rbrace" />
-        <error line="1515" column="19" source="standard:statement-wrapping" />
-        <error line="1515" column="48" source="standard:statement-wrapping" />
-        <error line="1515" column="81" source="standard:statement-wrapping" />
-        <error line="1515" column="216" source="standard:statement-wrapping" />
-        <error line="1540" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="1548" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="1556" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="1586" column="13" source="standard:chain-wrapping" />
-        <error line="1604" column="16" source="standard:multiline-if-else" />
-        <error line="1724" column="1" source="standard:no-trailing-spaces" />
+        <error line="1201" column="1" source="standard:no-trailing-spaces" />
+        <error line="1206" column="1" source="standard:no-trailing-spaces" />
+        <error line="1210" column="1" source="standard:no-trailing-spaces" />
+        <error line="1215" column="1" source="standard:no-trailing-spaces" />
+        <error line="1222" column="1" source="standard:no-trailing-spaces" />
+        <error line="1230" column="1" source="standard:no-trailing-spaces" />
+        <error line="1230" column="13" source="standard:no-blank-line-before-rbrace" />
+        <error line="1317" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="1318" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="1407" column="81" source="standard:string-template" />
+        <error line="1466" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="1475" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="1476" column="50" source="standard:string-template" />
+        <error line="1512" column="1" source="standard:no-blank-line-before-rbrace" />
+        <error line="1518" column="19" source="standard:statement-wrapping" />
+        <error line="1518" column="48" source="standard:statement-wrapping" />
+        <error line="1518" column="81" source="standard:statement-wrapping" />
+        <error line="1518" column="216" source="standard:statement-wrapping" />
+        <error line="1543" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="1551" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="1559" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="1589" column="13" source="standard:chain-wrapping" />
+        <error line="1607" column="16" source="standard:multiline-if-else" />
         <error line="1727" column="1" source="standard:no-trailing-spaces" />
-        <error line="1727" column="13" source="standard:no-blank-line-before-rbrace" />
-        <error line="1733" column="1" source="standard:no-trailing-spaces" />
-        <error line="1734" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="1827" column="45" source="standard:multiline-if-else" />
-        <error line="1828" column="1" source="standard:indent" />
-        <error line="1828" column="33" source="standard:multiline-if-else" />
-        <error line="1847" column="1" source="standard:indent" />
-        <error line="1848" column="1" source="standard:indent" />
-        <error line="1849" column="1" source="standard:indent" />
+        <error line="1730" column="1" source="standard:no-trailing-spaces" />
+        <error line="1730" column="13" source="standard:no-blank-line-before-rbrace" />
+        <error line="1736" column="1" source="standard:no-trailing-spaces" />
+        <error line="1737" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="1830" column="45" source="standard:multiline-if-else" />
+        <error line="1831" column="1" source="standard:indent" />
+        <error line="1831" column="33" source="standard:multiline-if-else" />
         <error line="1850" column="1" source="standard:indent" />
         <error line="1851" column="1" source="standard:indent" />
         <error line="1852" column="1" source="standard:indent" />
@@ -4581,12 +4578,12 @@
         <error line="1854" column="1" source="standard:indent" />
         <error line="1855" column="1" source="standard:indent" />
         <error line="1856" column="1" source="standard:indent" />
-        <error line="1856" column="42" source="standard:statement-wrapping" />
-        <error line="1856" column="136" source="standard:statement-wrapping" />
-        <error line="1856" column="144" source="standard:statement-wrapping" />
         <error line="1857" column="1" source="standard:indent" />
         <error line="1858" column="1" source="standard:indent" />
         <error line="1859" column="1" source="standard:indent" />
+        <error line="1859" column="42" source="standard:statement-wrapping" />
+        <error line="1859" column="136" source="standard:statement-wrapping" />
+        <error line="1859" column="144" source="standard:statement-wrapping" />
         <error line="1860" column="1" source="standard:indent" />
         <error line="1861" column="1" source="standard:indent" />
         <error line="1862" column="1" source="standard:indent" />
@@ -4598,88 +4595,91 @@
         <error line="1868" column="1" source="standard:indent" />
         <error line="1869" column="1" source="standard:indent" />
         <error line="1870" column="1" source="standard:indent" />
-        <error line="1870" column="28" source="standard:no-multi-spaces" />
         <error line="1871" column="1" source="standard:indent" />
         <error line="1872" column="1" source="standard:indent" />
         <error line="1873" column="1" source="standard:indent" />
+        <error line="1873" column="28" source="standard:no-multi-spaces" />
         <error line="1874" column="1" source="standard:indent" />
         <error line="1875" column="1" source="standard:indent" />
         <error line="1876" column="1" source="standard:indent" />
         <error line="1877" column="1" source="standard:indent" />
         <error line="1878" column="1" source="standard:indent" />
-        <error line="1870" column="27" source="standard:statement-wrapping" />
-        <error line="1870" column="45" source="standard:statement-wrapping" />
-        <error line="1870" column="78" source="standard:statement-wrapping" />
-        <error line="1870" column="213" source="standard:statement-wrapping" />
-        <error line="1889" column="29" source="standard:no-multi-spaces" />
-        <error line="1902" column="23" source="standard:statement-wrapping" />
-        <error line="1902" column="42" source="standard:statement-wrapping" />
-        <error line="1902" column="75" source="standard:statement-wrapping" />
-        <error line="1902" column="210" source="standard:statement-wrapping" />
-        <error line="1905" column="1" source="standard:no-blank-line-before-rbrace" />
-        <error line="1922" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="1923" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="1957" column="30" source="standard:statement-wrapping" />
-        <error line="1957" column="49" source="standard:statement-wrapping" />
-        <error line="1957" column="74" source="standard:statement-wrapping" />
-        <error line="1957" column="77" source="standard:statement-wrapping" />
-        <error line="1963" column="23" source="standard:statement-wrapping" />
-        <error line="1963" column="44" source="standard:statement-wrapping" />
-        <error line="1963" column="77" source="standard:statement-wrapping" />
-        <error line="1963" column="212" source="standard:statement-wrapping" />
-        <error line="2025" column="1" source="standard:no-trailing-spaces" />
-        <error line="2026" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="2041" column="1" source="standard:no-trailing-spaces" />
-        <error line="2088" column="1" source="standard:no-blank-line-before-rbrace" />
-        <error line="2093" column="19" source="standard:statement-wrapping" />
-        <error line="2093" column="41" source="standard:statement-wrapping" />
-        <error line="2093" column="74" source="standard:statement-wrapping" />
-        <error line="2093" column="209" source="standard:statement-wrapping" />
-        <error line="2096" column="1" source="standard:no-trailing-spaces" />
-        <error line="2097" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="2106" column="1" source="standard:no-trailing-spaces" />
-        <error line="2111" column="1" source="standard:no-trailing-spaces" />
-        <error line="2119" column="23" source="standard:statement-wrapping" />
-        <error line="2119" column="44" source="standard:statement-wrapping" />
-        <error line="2119" column="77" source="standard:statement-wrapping" />
-        <error line="2119" column="212" source="standard:statement-wrapping" />
-        <error line="2126" column="1" source="standard:no-blank-line-before-rbrace" />
-        <error line="2155" column="23" source="standard:statement-wrapping" />
-        <error line="2155" column="44" source="standard:statement-wrapping" />
-        <error line="2155" column="77" source="standard:statement-wrapping" />
-        <error line="2155" column="212" source="standard:statement-wrapping" />
-        <error line="2179" column="5" source="standard:kdoc" />
-        <error line="2188" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="2228" column="27" source="standard:no-multi-spaces" />
-        <error line="2230" column="22" source="standard:no-multi-spaces" />
-        <error line="2232" column="16" source="standard:multiline-if-else" />
-        <error line="2233" column="30" source="standard:statement-wrapping" />
-        <error line="2233" column="61" source="standard:statement-wrapping" />
-        <error line="2233" column="86" source="standard:statement-wrapping" />
-        <error line="2233" column="89" source="standard:statement-wrapping" />
-        <error line="2240" column="55" source="standard:statement-wrapping" />
-        <error line="2240" column="71" source="standard:statement-wrapping" />
-        <error line="2240" column="104" source="standard:statement-wrapping" />
-        <error line="2240" column="239" source="standard:statement-wrapping" />
-        <error line="2297" column="1" source="standard:no-trailing-spaces" />
-        <error line="2320" column="1" source="standard:indent" />
-        <error line="2321" column="1" source="standard:indent" />
-        <error line="2322" column="1" source="standard:indent" />
-        <error line="2372" column="1" source="standard:no-trailing-spaces" />
-        <error line="2373" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="2385" column="82" source="standard:function-expression-body" />
-        <error line="2400" column="110" source="standard:function-expression-body" />
-        <error line="2423" column="35" source="standard:string-template" />
-        <error line="2471" column="35" source="standard:string-template" />
-        <error line="2491" column="35" source="standard:string-template" />
-        <error line="2510" column="35" source="standard:string-template" />
-        <error line="2529" column="1" source="standard:indent" />
-        <error line="2530" column="1" source="standard:indent" />
-        <error line="2535" column="43" source="standard:string-template" />
-        <error line="2554" column="43" source="standard:string-template" />
-        <error line="2570" column="1" source="standard:indent" />
-        <error line="2571" column="1" source="standard:indent" />
-        <error line="2576" column="43" source="standard:string-template" />
+        <error line="1879" column="1" source="standard:indent" />
+        <error line="1880" column="1" source="standard:indent" />
+        <error line="1881" column="1" source="standard:indent" />
+        <error line="1873" column="27" source="standard:statement-wrapping" />
+        <error line="1873" column="45" source="standard:statement-wrapping" />
+        <error line="1873" column="78" source="standard:statement-wrapping" />
+        <error line="1873" column="213" source="standard:statement-wrapping" />
+        <error line="1892" column="29" source="standard:no-multi-spaces" />
+        <error line="1905" column="23" source="standard:statement-wrapping" />
+        <error line="1905" column="42" source="standard:statement-wrapping" />
+        <error line="1905" column="75" source="standard:statement-wrapping" />
+        <error line="1905" column="210" source="standard:statement-wrapping" />
+        <error line="1908" column="1" source="standard:no-blank-line-before-rbrace" />
+        <error line="1925" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="1926" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="1960" column="30" source="standard:statement-wrapping" />
+        <error line="1960" column="49" source="standard:statement-wrapping" />
+        <error line="1960" column="74" source="standard:statement-wrapping" />
+        <error line="1960" column="77" source="standard:statement-wrapping" />
+        <error line="1966" column="23" source="standard:statement-wrapping" />
+        <error line="1966" column="44" source="standard:statement-wrapping" />
+        <error line="1966" column="77" source="standard:statement-wrapping" />
+        <error line="1966" column="212" source="standard:statement-wrapping" />
+        <error line="2028" column="1" source="standard:no-trailing-spaces" />
+        <error line="2029" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="2044" column="1" source="standard:no-trailing-spaces" />
+        <error line="2091" column="1" source="standard:no-blank-line-before-rbrace" />
+        <error line="2096" column="19" source="standard:statement-wrapping" />
+        <error line="2096" column="41" source="standard:statement-wrapping" />
+        <error line="2096" column="74" source="standard:statement-wrapping" />
+        <error line="2096" column="209" source="standard:statement-wrapping" />
+        <error line="2099" column="1" source="standard:no-trailing-spaces" />
+        <error line="2100" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="2153" column="1" source="standard:no-trailing-spaces" />
+        <error line="2158" column="1" source="standard:no-trailing-spaces" />
+        <error line="2166" column="23" source="standard:statement-wrapping" />
+        <error line="2166" column="44" source="standard:statement-wrapping" />
+        <error line="2166" column="77" source="standard:statement-wrapping" />
+        <error line="2166" column="212" source="standard:statement-wrapping" />
+        <error line="2173" column="1" source="standard:no-blank-line-before-rbrace" />
+        <error line="2202" column="23" source="standard:statement-wrapping" />
+        <error line="2202" column="44" source="standard:statement-wrapping" />
+        <error line="2202" column="77" source="standard:statement-wrapping" />
+        <error line="2202" column="212" source="standard:statement-wrapping" />
+        <error line="2226" column="5" source="standard:kdoc" />
+        <error line="2235" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="2275" column="27" source="standard:no-multi-spaces" />
+        <error line="2277" column="22" source="standard:no-multi-spaces" />
+        <error line="2279" column="16" source="standard:multiline-if-else" />
+        <error line="2280" column="30" source="standard:statement-wrapping" />
+        <error line="2280" column="61" source="standard:statement-wrapping" />
+        <error line="2280" column="86" source="standard:statement-wrapping" />
+        <error line="2280" column="89" source="standard:statement-wrapping" />
+        <error line="2287" column="55" source="standard:statement-wrapping" />
+        <error line="2287" column="71" source="standard:statement-wrapping" />
+        <error line="2287" column="104" source="standard:statement-wrapping" />
+        <error line="2287" column="239" source="standard:statement-wrapping" />
+        <error line="2344" column="1" source="standard:no-trailing-spaces" />
+        <error line="2367" column="1" source="standard:indent" />
+        <error line="2368" column="1" source="standard:indent" />
+        <error line="2369" column="1" source="standard:indent" />
+        <error line="2419" column="1" source="standard:no-trailing-spaces" />
+        <error line="2420" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="2432" column="82" source="standard:function-expression-body" />
+        <error line="2447" column="110" source="standard:function-expression-body" />
+        <error line="2470" column="35" source="standard:string-template" />
+        <error line="2518" column="35" source="standard:string-template" />
+        <error line="2538" column="35" source="standard:string-template" />
+        <error line="2557" column="35" source="standard:string-template" />
+        <error line="2576" column="1" source="standard:indent" />
+        <error line="2577" column="1" source="standard:indent" />
+        <error line="2582" column="43" source="standard:string-template" />
+        <error line="2601" column="43" source="standard:string-template" />
+        <error line="2620" column="1" source="standard:indent" />
+        <error line="2621" column="1" source="standard:indent" />
+        <error line="2626" column="43" source="standard:string-template" />
         <error line="2595" column="43" source="standard:string-template" />
         <error line="2610" column="1" source="standard:indent" />
         <error line="2611" column="1" source="standard:indent" />
@@ -4724,24 +4724,24 @@
         <error line="2813" column="43" source="standard:string-template" />
         <error line="2851" column="43" source="standard:string-template" />
         <error line="2869" column="1" source="standard:no-trailing-spaces" />
-        <error line="2386" column="5" source="standard:kdoc" />
-        <error line="2389" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="2402" column="76" source="standard:string-template" />
-        <error line="2485" column="26" source="standard:statement-wrapping" />
-        <error line="2485" column="57" source="standard:statement-wrapping" />
-        <error line="2485" column="82" source="standard:statement-wrapping" />
-        <error line="2485" column="178" source="standard:statement-wrapping" />
-        <error line="2485" column="182" source="standard:statement-wrapping" />
-        <error line="2499" column="1" source="standard:no-trailing-spaces" />
-        <error line="2500" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="2504" column="1" source="standard:no-trailing-spaces" />
-        <error line="2505" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="2517" column="1" source="standard:no-trailing-spaces" />
-        <error line="2518" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="2524" column="1" source="standard:no-trailing-spaces" />
-        <error line="2525" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="2531" column="1" source="standard:no-trailing-spaces" />
-        <error line="2580" column="5" source="standard:class-signature" />
+        <error line="2433" column="5" source="standard:kdoc" />
+        <error line="2436" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="2449" column="76" source="standard:string-template" />
+        <error line="2532" column="26" source="standard:statement-wrapping" />
+        <error line="2532" column="57" source="standard:statement-wrapping" />
+        <error line="2532" column="82" source="standard:statement-wrapping" />
+        <error line="2532" column="178" source="standard:statement-wrapping" />
+        <error line="2532" column="182" source="standard:statement-wrapping" />
+        <error line="2546" column="1" source="standard:no-trailing-spaces" />
+        <error line="2547" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="2551" column="1" source="standard:no-trailing-spaces" />
+        <error line="2552" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="2564" column="1" source="standard:no-trailing-spaces" />
+        <error line="2565" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="2571" column="1" source="standard:no-trailing-spaces" />
+        <error line="2572" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="2578" column="1" source="standard:no-trailing-spaces" />
+        <error line="2630" column="5" source="standard:class-signature" />
     </file>
     <file name="src/main/java/io/github/tabssh/ssh/connection/SSHSessionManager.kt">
         <error line="3" column="1" source="standard:import-ordering" />

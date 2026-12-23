@@ -23,19 +23,24 @@ object ExecOutputReader {
     // ends must still stop somewhere, so the whole read is bounded as well.
     private const val HARD_CEILING_MS = 2 * 60 * 60 * 1000L
 
+    // Silence after which unfinished output is judged: long enough for the rest of a line to arrive.
+    private const val PROMPT_SETTLE_MS = 2_000L
+
     /**
      * Reads from [input] into [output] until EOF or channel close. [timeoutMs] is a SILENCE limit:
      * it counts time since the last byte arrived, so a command that is still producing output is
      * never timed out while it is working. Returns true when the stream finished (EOF, or [isClosed]
      * with nothing left buffered); false after [timeoutMs] without output, or at the hard ceiling,
-     * with whatever bytes were buffered so far already appended to [output].
+     * with whatever bytes were buffered so far already appended to [output]. When [detectPrompt] is
+     * set, a command that goes quiet at a password prompt throws [CommandPasswordPromptException].
      */
     suspend fun readUntilClosed(
         input: InputStream,
         isClosed: () -> Boolean,
         output: StringBuilder,
         timeoutMs: Long,
-        onChunk: ((String) -> Unit)? = null
+        onChunk: ((String) -> Unit)? = null,
+        detectPrompt: Boolean = false
     ): Boolean {
         val buffer = ByteArray(4096)
         val started = System.currentTimeMillis()
@@ -62,6 +67,9 @@ object ExecOutputReader {
             // buffered trailing output is kept.
             if (isClosed() && input.available() <= 0) return true
             val now = System.currentTimeMillis()
+            if (detectPrompt && now - lastOutput >= PROMPT_SETTLE_MS && PasswordPrompt.isWaiting(output)) {
+                throw CommandPasswordPromptException(output.toString())
+            }
             if (now - lastOutput >= timeoutMs || now - started >= HARD_CEILING_MS) return false
             delay(IDLE_POLL_MS)
         }

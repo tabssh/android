@@ -1,10 +1,13 @@
 package io.github.tabssh.cluster
-import io.github.tabssh.utils.recordConnection
-import io.github.tabssh.utils.logging.Logger
 
+import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
-import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.ssh.connection.SSHConnection
+import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.Format
+import io.github.tabssh.utils.localized
+import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.recordConnection
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -164,30 +167,43 @@ class ClusterCommandExecutor(private val app: TabSSHApplication) {
                 // so a long command that keeps printing is never cut off while it is working.
                 val connected = withTimeout(CONNECT_BUDGET_MS) { c.connect() }
                 if (!connected) {
-                    throw IllegalStateException(c.errorMessage.value ?: "Could not connect")
+                    throw IllegalStateException(c.errorMessage.value ?: app.localized(R.string.cluster_error_connect))
                 }
                 app.recordConnection(profile.id)
-                val output = c.executeCommand(command, timeoutMs, onOutput = { chunk ->
+                val result = c.executeInTerminal(command, timeoutMs) { chunk ->
                     _live.update { current ->
                         current + (profile.id to ((current[profile.id].orEmpty() + chunk).takeLast(MAX_LIVE_CHARS)))
                     }
-                }, failOnTimeout = true)
+                }
 
                 val executionTime = System.currentTimeMillis() - startTime
 
                 ExecutionResult(
                     profile = profile,
-                    success = true,
-                    output = output,
+                    success = result.exitStatus == 0,
+                    output = result.output,
+                    error = if (result.exitStatus == 0) {
+                        null
+                    } else {
+                        app.localized(R.string.cluster_error_exit_status, result.exitStatus)
+                    },
                     executionTimeMs = executionTime
                 )
             }
+        } catch (e: io.github.tabssh.ssh.connection.CommandPasswordPromptException) {
+            ExecutionResult(
+                profile = profile,
+                success = false,
+                output = e.partialOutput,
+                error = app.localized(R.string.cluster_error_password_prompt),
+                executionTimeMs = System.currentTimeMillis() - startTime
+            )
         } catch (e: io.github.tabssh.ssh.connection.CommandIdleTimeoutException) {
             ExecutionResult(
                 profile = profile,
                 success = false,
                 output = e.partialOutput,
-                error = "No output for ${timeoutMs / 1000}s",
+                error = app.localized(R.string.cluster_error_no_output, Format.duration(app.localized(), timeoutMs)),
                 executionTimeMs = System.currentTimeMillis() - startTime
             )
         } catch (e: TimeoutCancellationException) {
@@ -195,7 +211,10 @@ class ClusterCommandExecutor(private val app: TabSSHApplication) {
                 profile = profile,
                 success = false,
                 output = "",
-                error = "Could not connect within ${CONNECT_BUDGET_MS / 1000}s",
+                error = app.localized(
+                    R.string.cluster_error_connect_timeout,
+                    Format.duration(app.localized(), CONNECT_BUDGET_MS)
+                ),
                 executionTimeMs = System.currentTimeMillis() - startTime
             )
         } catch (e: CancellationException) {
@@ -212,7 +231,7 @@ class ClusterCommandExecutor(private val app: TabSSHApplication) {
                 profile = profile,
                 success = false,
                 output = "",
-                error = e.message ?: "Unknown error",
+                error = e.message ?: app.localized(R.string.ssh_err_msg_unexpected),
                 executionTimeMs = executionTime
             )
         } finally {
