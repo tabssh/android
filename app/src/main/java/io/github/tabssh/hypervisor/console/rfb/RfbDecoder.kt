@@ -560,9 +560,13 @@ class RfbDecoder(private val fmt: PixelFormat) {
                 )
                 val imageData = ByteArray(dataLen)
                 din.readFully(imageData)
-                val bmp = BitmapFactory.decodeByteArray(imageData, 0, dataLen)
+                // The image states its own size; decoding it unchecked would let a server request any allocation
+                val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(imageData, 0, dataLen, size)
+                val oversized = size.outWidth > w || size.outHeight > h
+                val bmp = if (oversized) null else BitmapFactory.decodeByteArray(imageData, 0, dataLen)
                 if (bmp == null) {
-                    Logger.w(TAG, "Tight JPEG/PNG decode failed for rect $x,$y ${w}×$h")
+                    Logger.w(TAG, "Tight JPEG/PNG dropped for rect $x,$y $w×$h (image ${size.outWidth}×${size.outHeight})")
                 } else if (bmp.width < w || bmp.height < h) {
                     // A hostile or corrupt server can embed an image smaller
                     // than the rectangle it claims to cover; getPixels would

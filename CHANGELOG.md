@@ -129,6 +129,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A VNC server can no longer exhaust memory with an oversized screen image.**
 - **A container whose image could not be read is reported as a failed check.** It was shown as up to date.
 - **Connecting to a server no longer starts a sync.** Recording when a key was used or a host key was checked counted as a change.
 - **A connection lost while signing in is no longer reported as a wrong password or key.** It now says the server closed the connection, and it is not recorded as a failed sign-in.
