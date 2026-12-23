@@ -60,6 +60,8 @@ class SyncWorker(
 
             val collector = SyncDataCollector(applicationContext)
 
+            var deferred = 0
+
             // H6 — two-way sync: pull the peer state and merge it locally
             // BEFORE re-uploading. Without the download+apply step the worker
             // was upload-only, so a second device's changes were never ingested
@@ -80,6 +82,7 @@ class SyncWorker(
                     // when enabled, otherwise keeps local and flags the divergence.
                     val outcome = SyncMergeCoordinator(applicationContext)
                         .merge(remote.payload, syncManager.getEncryptionPassword(), resolveConflicts = null)
+                    deferred = outcome.deferredConflicts
                     Logger.d(TAG, "Applied remote sync state (${outcome.totalConflicts} conflict(s), ${outcome.deferredConflicts} deferred)")
                     if (outcome.deferredConflicts > 0) {
                         // Nobody is looking at the Sync screen during a background run, so ask through a notification.
@@ -99,6 +102,8 @@ class SyncWorker(
             val success = syncManager.upload(payload)
 
             if (success) {
+                // The merge base takes the local state only once the remote holds it.
+                if (deferred == 0) SyncMergeCoordinator(applicationContext).commitBase(syncManager.getEncryptionPassword())
                 // Refresh the shadow baseline only after a successful upload so
                 // the next backstop diffs against what we actually persisted.
                 collector.snapshotState()

@@ -131,6 +131,18 @@ class ContainerUpdateCheckWorker(
             Logger.d(TAG, "Periodic container update check scheduled (wakes every $WAKE_INTERVAL_HOURS h, network required)")
         }
 
+        /**
+         * Hosts grouped by the SSH connection they are read through. Hosts of one group are checked one after another,
+         * so one host finishing never closes the connection another is still using.
+         */
+        internal fun groupByConnection(hosts: List<ContainerHost>): List<List<ContainerHost>> = hosts.groupBy { it.linkedConnectionId ?: it.ephemeralProfileId() }.values.toList()
+
+        /**
+         * Whether a connection this worker dialled may be closed: not once a terminal took it over (no longer
+         * monitoring-only) or a container screen's session runs over it.
+         */
+        internal fun mayCloseOwnedConnection(monitoringOnly: Boolean, usedBySession: Boolean): Boolean = monitoringOnly && !usedBySession
+
         /** Input key: run every host now, ignoring each host's interval (the Check all now button). */
         private const val KEY_FORCE = "force"
 
@@ -274,28 +286,30 @@ class ContainerUpdateCheckWorker(
         }
         UpdateCheckStatus.begin(due.size)
         coroutineScope {
-            for (host in due) {
-                val hostPolicies = allPolicies[host.id].orEmpty()
+            for (group in groupByConnection(due)) {
                 launch {
                     hostSemaphore.withPermit {
-                        try {
-                            val checked = withTimeoutOrNull(HOST_LIMIT_MS) {
-                                checkHost(app, host, hostPolicies, global, checker, applier, outcome)
+                        for (host in group) {
+                            val hostPolicies = allPolicies[host.id].orEmpty()
+                            try {
+                                val checked = withTimeoutOrNull(HOST_LIMIT_MS) {
+                                    checkHost(app, host, hostPolicies, global, checker, applier, outcome)
+                                }
+                                if (checked == null) {
+                                    Logger.w(TAG, "Host ${host.name} exceeded ${HOST_LIMIT_MS / 60_000} minutes; check stopped")
+                                    UpdateCheckStatus.record(
+                                        host.id,
+                                        UpdateCheckStatus.HostResult(UpdateCheckStatus.Outcome.TIMED_OUT, System.currentTimeMillis())
+                                    )
+                                }
+                                // Only a completed pass advances the per-host clock —
+                                // a skipped host retries on the next hourly run.
+                                if (checked == true) {
+                                    db.containerHostDao().updateLastUpdateCheck(host.id, System.currentTimeMillis())
+                                }
+                            } finally {
+                                UpdateCheckStatus.hostFinished(host.id)
                             }
-                            if (checked == null) {
-                                Logger.w(TAG, "Host ${host.name} exceeded ${HOST_LIMIT_MS / 60_000} minutes; check stopped")
-                                UpdateCheckStatus.record(
-                                    host.id,
-                                    UpdateCheckStatus.HostResult(UpdateCheckStatus.Outcome.TIMED_OUT, System.currentTimeMillis())
-                                )
-                            }
-                            // Only a completed pass advances the per-host clock —
-                            // a skipped host retries on the next hourly run.
-                            if (checked == true) {
-                                db.containerHostDao().updateLastUpdateCheck(host.id, System.currentTimeMillis())
-                            }
-                        } finally {
-                            UpdateCheckStatus.hostFinished(host.id)
                         }
                     }
                 }
@@ -461,7 +475,12 @@ class ContainerUpdateCheckWorker(
             } catch (e: Exception) {
                 Logger.w(TAG, "transport close failed for ${host.name}: ${e.message}")
             }
-            ownedConnectionId?.let { app.sshSessionManager.closeConnection(it) }
+            ownedConnectionId?.let { id ->
+                val monitoringOnly = app.sshSessionManager.getConnection(id)?.isMonitoringOnly == true
+                if (mayCloseOwnedConnection(monitoringOnly, ContainerSessionManager.usesProfile(id))) {
+                    app.sshSessionManager.closeConnection(id)
+                }
+            }
         }
         return true
     }

@@ -32,4 +32,15 @@ class HypervisorFormDefaultsTest {
         assertFalse(HypervisorFormDefaults.replacesPort("2222"))
         assertFalse(HypervisorFormDefaults.replacesPort("8443"))
     }
+
+    @Test
+    fun `a saved port survives the spinner showing the saved type`() {
+        assertNull(HypervisorFormDefaults.portAfterSelection(0, 0, HypervisorType.PROXMOX, "443"))
+    }
+
+    @Test
+    fun `changing the type replaces a default port and keeps a typed one`() {
+        assertEquals("22", HypervisorFormDefaults.portAfterSelection(0, 3, HypervisorType.LIBVIRT, "8006"))
+        assertNull(HypervisorFormDefaults.portAfterSelection(0, 3, HypervisorType.LIBVIRT, "2222"))
+    }
 }

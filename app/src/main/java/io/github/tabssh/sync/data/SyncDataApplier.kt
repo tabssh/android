@@ -1,6 +1,9 @@
 package io.github.tabssh.sync.data
 
 import io.github.tabssh.sync.merge.SecretHashes
+import io.github.tabssh.sync.models.SyncMetadata
+import io.github.tabssh.sync.metadata.SyncMetadataManager
+import io.github.tabssh.sync.merge.SecretPrecedence
 import android.content.Context
 import android.database.sqlite.SQLiteDatabaseLockedException
 import androidx.preference.PreferenceManager as AndroidPreferenceManager
@@ -776,7 +779,11 @@ class SyncDataApplier {
             // Apply credentials outside the Room transaction — Keystore
             // AES-GCM encrypt/decrypt is I/O and must not run inside a DB tx.
             if (data.secrets.isNotEmpty()) {
-                applySecrets(remapAccountSecretAliases(data.secrets, hypervisorAccountIdRemap), secretBase)
+                applySecrets(
+                    remapAccountSecretAliases(data.secrets, hypervisorAccountIdRemap),
+                    secretBase,
+                    data.metadata
+                )
             } else {
                 Logger.d(TAG, "No secrets in sync payload (empty device)")
             }
@@ -1119,7 +1126,12 @@ class SyncDataApplier {
      * category — a device that has, say, VNC sync disabled must not adopt
      * `vnc_host_*` secrets from a peer even if that peer had it enabled.
      */
-    private suspend fun applySecrets(secrets: Map<String, String>, secretBase: Map<String, String>? = null) {
+    private suspend fun applySecrets(
+        secrets: Map<String, String>,
+        secretBase: Map<String, String>?,
+        source: SyncMetadata
+    ) {
+        val writtenHere = secretBase != null && source.deviceId == SyncMetadataManager(context).getDeviceId()
         val pm: SecurePasswordManager? = app?.securePasswordManager
         val ks: KeyStorage? = app?.keyStorage
         if (pm == null) Logger.w(TAG, "SecurePasswordManager unavailable — Keystore-backed secrets will not be restored")
@@ -1129,15 +1141,21 @@ class SyncDataApplier {
         secrets.forEach { (alias, value) ->
             if (value.isEmpty()) return@forEach
             if (!isSecretAliasEnabled(alias)) return@forEach
-            // A secret has no timestamp, so the last-synced hash decides: when this device changed it
-            // since then, the peer's older copy must not overwrite it (the new value is uploaded next)
+            // A value kept here is uploaded next, so the peer's older copy does not overwrite it
             if (secretBase != null && pm != null && !alias.startsWith("ssh_key_")) {
                 val keystoreAlias = alias.removePrefix("conn_pw_").removePrefix("telnet_pw_")
                 val local = try { pm.retrievePassword(keystoreAlias) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
                 if (!local.isNullOrEmpty()) {
                     if (local == value) return@forEach
-                    if (SecretHashes.of(local) != secretBase[alias]) {
-                        Logger.d(TAG, "Kept the local secret for $alias: it changed here since the last sync")
+                    if (SecretPrecedence.keepsLocal(
+                            SecretHashes.of(local),
+                            secretBase[alias],
+                            writtenHere,
+                            pm.storedAt(keystoreAlias),
+                            source.syncTimestamp
+                        )
+                    ) {
+                        Logger.d(TAG, "Kept the local secret for $alias: it is newer than the synced one")
                         return@forEach
                     }
                 }

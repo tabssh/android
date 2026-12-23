@@ -40,6 +40,10 @@ class HypervisorEditActivity : TabSSHActivity() {
     private lateinit var editName: TextInputEditText
     private lateinit var layoutName: com.google.android.material.textfield.TextInputLayout
     private lateinit var spinnerType: Spinner
+
+    // Position of the type whose port the form currently holds; -1 until the first type is shown
+    private var shownTypePosition = -1
+
     private lateinit var editHost: TextInputEditText
     private lateinit var editPort: TextInputEditText
     private lateinit var editUsername: TextInputEditText
@@ -189,6 +193,8 @@ class HypervisorEditActivity : TabSSHActivity() {
         pendingFormState?.let { saved ->
             restoreFormState(saved, findViewById(android.R.id.content))
             hasUnsavedChanges = saved.getBoolean(KEY_HAS_UNSAVED_CHANGES, false)
+            // The restored port belongs to the restored type
+            shownTypePosition = spinnerType.selectedItemPosition
         }
         pendingFormState = null
     }
@@ -226,8 +232,9 @@ class HypervisorEditActivity : TabSSHActivity() {
         // adapts the form, so changing the type never changed the port, the sign-in choices or the fields.
         spinnerType.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val typeChanged = position != shownTypePosition
                 updateUIForType(position)
-                hasUnsavedChanges = true
+                if (typeChanged) hasUnsavedChanges = true
             }
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
         }
@@ -556,22 +563,11 @@ class HypervisorEditActivity : TabSSHActivity() {
         ).show()
     }
 
-    /**
-     * Set the port field to a type-default, but only if the current value
-     * is empty or equals one of the other types' defaults — i.e. the user
-     * hasn't typed a custom port. The previous behaviour gated the update
-     * on `isEmpty()`, which meant flipping the type spinner from Proxmox
-     * (8006) to XCP-ng/VMware never replaced 8006 with 443.
-     */
-    private fun applyTypeDefaultPort(default: String) {
-        val current = editPort.text.toString()
-        if (HypervisorFormDefaults.replacesPort(current)) {
-            editPort.setText(default)
-        }
-    }
-
     private fun updateUIForType(typePosition: Int) {
         val selectedType = hypervisorTypes.getOrNull(typePosition) ?: return
+        HypervisorFormDefaults.portAfterSelection(shownTypePosition, typePosition, selectedType, editPort.text.toString())
+            ?.let { editPort.setText(it) }
+        shownTypePosition = typePosition
         val isLibvirt = selectedType == HypervisorType.LIBVIRT
         // SSH identity picker is LIBVIRT-only
         layoutSshIdentity.visibility = if (isLibvirt) View.VISIBLE else View.GONE
@@ -590,28 +586,24 @@ class HypervisorEditActivity : TabSSHActivity() {
 
         when (selectedType) {
             HypervisorType.PROXMOX -> {
-                applyTypeDefaultPort(HypervisorFormDefaults.portFor(selectedType) ?: "8006")
                 layoutRealm.visibility = View.VISIBLE
                 if (editRealm.text.toString().isEmpty()) editRealm.setText("pam")
                 layoutApiType.visibility = View.GONE
                 textApiTypeHint.visibility = View.GONE
             }
             HypervisorType.XCPNG -> {
-                applyTypeDefaultPort(HypervisorFormDefaults.portFor(selectedType) ?: "443")
                 layoutRealm.visibility = View.GONE
                 layoutApiType.visibility = View.VISIBLE
                 textApiTypeHint.visibility = View.VISIBLE
                 textApiTypeHint.text = getString(R.string.hypervisor_edit_api_hint_xcpng)
             }
             HypervisorType.VMWARE -> {
-                applyTypeDefaultPort(HypervisorFormDefaults.portFor(selectedType) ?: "443")
                 layoutRealm.visibility = View.GONE
                 layoutApiType.visibility = View.VISIBLE
                 textApiTypeHint.visibility = View.VISIBLE
                 textApiTypeHint.text = getString(R.string.hypervisor_edit_api_hint_vmware)
             }
             HypervisorType.LIBVIRT -> {
-                applyTypeDefaultPort(HypervisorFormDefaults.portFor(selectedType) ?: "22")
                 layoutRealm.visibility = View.GONE
                 layoutApiType.visibility = View.GONE
                 textApiTypeHint.visibility = View.GONE
@@ -750,6 +742,7 @@ class HypervisorEditActivity : TabSSHActivity() {
                     val typeIdx = hypervisorTypes.indexOf(hypervisor.type).takeIf { it >= 0 } ?: 0
                     // Set before the spinner callback can rebuild the auth dropdown from it.
                     selectedAuthType = hypervisor.authType
+                    shownTypePosition = typeIdx
                     spinnerType.setSelection(typeIdx)
                     editHost.setText(hypervisor.host)
                     editPort.setText(hypervisor.port.toString())

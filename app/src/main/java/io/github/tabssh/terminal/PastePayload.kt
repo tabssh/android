@@ -14,7 +14,12 @@ object PastePayload {
 
     fun build(text: String, bracketed: Boolean): String {
         // A pasted end marker would close the bracket early and let the rest run as typed input.
-        val safe = text.replace(START, "").replace(END, "")
+        // Repeated until nothing matches: removing one marker can join the halves of another around it.
+        var safe = text
+        do {
+            val before = safe
+            safe = safe.replace(START, "").replace(END, "")
+        } while (safe != before)
         if (!bracketed) return safe.trim('\r', '\n').replace(LINE_BREAKS, " ")
         return START + safe.replace("\r\n", "\r").replace('\n', '\r') + END
     }

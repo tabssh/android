@@ -286,25 +286,42 @@ class SyncMergeCoordinator(private val context: Context) {
             }
         }
 
-        // 9. Persist the reconciled state as the next base snapshot — but only
+        // 9. Persist what both sides now hold as the next base snapshot — but only
         //    when nothing was deferred. A deferred conflict means the local row
         //    is deliberately still divergent from remote; snapshotting it as
         //    the common ancestor would make the next merge read "local
         //    unchanged, remote changed" and quietly apply the remote side the
-        //    user was never asked about.
+        //    user was never asked about. Nothing is uploaded yet, so a local
+        //    change stays out of the base until commitBase runs after the upload.
         if (password != null && deferredConflicts == 0) {
-            val snapshot = SyncBaseSnapshot(
-                connections = database.connectionDao().getAllConnectionsList(),
-                keys = database.keyDao().getAllKeysList(),
-                themes = database.themeDao().getAllThemesList(),
-                hostKeys = database.hostKeyDao().getAllHostKeysList(),
-                secretHashes = SyncDataCollector(context).currentSecretHashes()
+            val peer = SyncBaseSnapshot(
+                connections = remoteConnections,
+                keys = remote.keys,
+                themes = remote.themes,
+                hostKeys = remote.hostKeys,
+                secretHashes = remote.secrets.mapValues { (_, value) -> SecretHashes.of(value) }
             )
-            snapshotStore.save(snapshot, password)
+            snapshotStore.save(SyncBaseAgreement.agreed(base, localSnapshot(), peer), password)
         }
 
         return MergeOutcome(totalConflicts = conflicts.size, deferredConflicts = deferredConflicts)
     }
+
+    /**
+     * Record the whole local state as the base. Call only after it was uploaded, and not for a merge that
+     * deferred a conflict.
+     */
+    suspend fun commitBase(password: String?) {
+        if (password != null) snapshotStore.save(localSnapshot(), password)
+    }
+
+    private suspend fun localSnapshot() = SyncBaseSnapshot(
+        connections = database.connectionDao().getAllConnectionsList(),
+        keys = database.keyDao().getAllKeysList(),
+        themes = database.themeDao().getAllThemesList(),
+        hostKeys = database.hostKeyDao().getAllHostKeysList(),
+        secretHashes = SyncDataCollector(context).currentSecretHashes()
+    )
 
     /**
      * Persist deferred conflicts, one row per entity: a conflict deferred again by a later sync

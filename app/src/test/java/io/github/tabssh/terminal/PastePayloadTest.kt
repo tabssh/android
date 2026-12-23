@@ -30,6 +30,12 @@ class PastePayloadTest {
     }
 
     @Test
+    fun `an end marker hidden around another one is dropped too`() {
+        val out = PastePayload.build("ls\u001b[2\u001b[201~01~\nrm -rf x", bracketed = true)
+        assertEquals("\u001b[200~ls\rrm -rf x\u001b[201~", out)
+    }
+
+    @Test
     fun `single line text is unchanged`() {
         assertEquals("echo hi", PastePayload.build("echo hi", bracketed = false))
     }

@@ -93,6 +93,11 @@ object ContainerSessionManager {
             ?.also { lastUsed[hostId] = System.currentTimeMillis() }
     }
 
+    /** True when a cached session runs over the SSH connection of [profileId]. */
+    fun usesProfile(profileId: String): Boolean = synchronized(lock) {
+        sessions.values.any { it.profile.id == profileId }
+    }
+
     /**
      * Acquire (or reuse) a session for [hostId]. [force] re-runs transport
      * detection even when the host has a pinned tier and drops any cached

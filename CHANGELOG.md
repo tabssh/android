@@ -129,6 +129,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Sync picks the newer password or token when it has no record of the last synced one.** It kept this device's value even when another device had changed it since.
+- **A failed sync upload no longer reverts your change.** The next sync took the older remote copy over a change that had never been uploaded.
+- **Rotating the screen no longer cancels a running container update.**
+- **Editing a hypervisor keeps its saved port.** Opening a saved hypervisor, or rotating the screen, could replace a custom port that equals another type's default (for example Proxmox on 443) with the type's default, and saving then stored the wrong port.
+- **A background container check no longer disconnects anything else.** It closed the SSH connection it had opened even when a terminal or a container screen had since started using it, or when a second host entry was read through the same connection.
+- **A pasted end-of-paste marker hidden inside another one is removed too**, so clipboard text can never end a bracketed paste early and run as typed input.
 - **No more crash when a container host connection closes mid-request.** The app crashed with "Socket is closed" if a container session was torn down while a request to it was still being set up.
 - **Restoring a backup no longer points Stikked at the wrong server.** A backup without a Stikked address now restores stikked.pste.us, and the paste token screen starts on the Cairnbin default when no fallback server is set.
 - **Sync no longer repeats itself every 40 seconds.** Applying a synced theme counted as a theme use, which changed the themes table and started the next sync, so a background sync ran about 40 times in two hours. Re-applying the theme that is already active no longer counts a use.

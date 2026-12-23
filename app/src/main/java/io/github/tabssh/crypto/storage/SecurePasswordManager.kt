@@ -460,6 +460,9 @@ class SecurePasswordManager(private val context: Context) {
     fun hasStoredPassword(alias: String): Boolean =
         sharedPrefs.contains("$PREF_ENCRYPTED_DATA_PREFIX$alias")
 
+    /** When the persisted secret of [alias] was last saved, in epoch milliseconds, or null when none is persisted. */
+    fun storedAt(alias: String): Long? = sharedPrefs.getLong("$PREF_TIMESTAMP_PREFIX$alias", 0L).takeIf { it > 0L }
+
     /**
      * Clear all stored passwords
      */

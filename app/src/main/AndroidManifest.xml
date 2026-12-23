@@ -279,6 +279,7 @@
         <activity
             android:name=".ui.activities.ContainerHostManagerActivity"
             android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:label="@string/activity_label_container_manager"
             android:parentActivityName=".ui.activities.MainActivity"
             android:windowSoftInputMode="adjustResize" />
@@ -500,6 +501,7 @@
         <activity
             android:name=".ui.activities.UpdatesOverviewActivity"
             android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:label="@string/nav_item_container_updates"
             android:parentActivityName=".ui.activities.MainActivity" />
 

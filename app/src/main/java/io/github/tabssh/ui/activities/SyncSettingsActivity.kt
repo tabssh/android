@@ -562,6 +562,8 @@ class SyncSettingsActivity : TabSSHActivity() {
                     // re-uploading so remote changes are ingested and remote
                     // deletes are not resurrected by the union upload.
                     val collector = SyncDataCollector(this@SyncSettingsActivity)
+                    val coordinator = SyncMergeCoordinator(this@SyncSettingsActivity)
+                    var deferred = 0
                     when (val remote = syncManager.download()) {
                         // The remote file exists but is unreadable. Uploading
                         // now would destroy a peer's data we merely failed to
@@ -571,17 +573,18 @@ class SyncSettingsActivity : TabSSHActivity() {
                         is SyncDownload.Data -> {
                             // §9.6 three-way merge. Foreground: hand conflicts to the
                             // resolution dialog on the main thread.
-                            SyncMergeCoordinator(this@SyncSettingsActivity).merge(
+                            deferred = coordinator.merge(
                                 remote.payload,
                                 syncManager.getEncryptionPassword(),
                                 resolveConflicts = { conflicts -> resolveConflictsInteractively(conflicts) }
-                            )
+                            ).deferredConflicts
                         }
                     }
                     val p = collector.collectAll()
                     val uploaded = syncManager.upload(p)
                     // Refresh the shadow baseline only on a successful upload.
                     if (uploaded) {
+                        if (deferred == 0) coordinator.commitBase(syncManager.getEncryptionPassword())
                         collector.snapshotState()
                         // Purge only after a successful merge+upload — the payload just uploaded still carried every tombstone.
                         collector.purgeExpiredTombstones()

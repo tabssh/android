@@ -61,7 +61,13 @@ class ScreenLayoutBySizeClassTest {
      */
     private val fullBleed = setOf("activity_tab_terminal", "activity_sftp", "activity_main", "activity_tabssh_scaffold")
 
-    private fun inflate(name: String, widthDp: Int, env: Env): View {
+    /**
+     * One themed context per width and environment. Robolectric never frees a native theme, so a new context per
+     * inflation fills the test heap.
+     */
+    private val contexts = HashMap<Pair<Int, Env>, android.content.Context>()
+
+    private fun themedContext(widthDp: Int, env: Env) = contexts.getOrPut(widthDp to env) {
         // A configuration context resolves the width, night, direction and font scale buckets of every resource.
         val base = ApplicationProvider.getApplicationContext<Application>()
         val config = android.content.res.Configuration(base.resources.configuration).apply {
@@ -72,7 +78,11 @@ class ScreenLayoutBySizeClassTest {
                 (if (env.night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
             setLayoutDirection(if (env.rtl) java.util.Locale("ar") else java.util.Locale.US)
         }
-        val context = ContextThemeWrapper(base.createConfigurationContext(config), R.style.Theme_TabSSH)
+        ContextThemeWrapper(base.createConfigurationContext(config), R.style.Theme_TabSSH)
+    }
+
+    private fun inflate(name: String, widthDp: Int, env: Env): View {
+        val context = themedContext(widthDp, env)
         val id = context.resources.getIdentifier(name, "layout", context.packageName)
         val root = LayoutInflater.from(context).inflate(id, FrameHost(context), false)
         root.measure(
