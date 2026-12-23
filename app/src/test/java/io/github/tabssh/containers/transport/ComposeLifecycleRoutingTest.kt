@@ -21,6 +21,9 @@ class ComposeLifecycleRoutingTest {
 
     private class Recorder(val withComposemgr: Boolean, val findOutput: String = "") {
         val commands = mutableListOf<String>()
+
+        /** Commands that were given a terminal. */
+        val inTerminal = mutableListOf<String>()
         val runner: SshExecRunner = mock()
 
         suspend fun install() {
@@ -42,6 +45,17 @@ class ComposeLifecycleRoutingTest {
                 val output = "running"
                 call.getArgument<(String) -> Unit>(2).invoke(output)
                 ExecResult(output, "", 0)
+            }
+            whenever(runner.runInTerminal(any(), any())).thenAnswer { call ->
+                inTerminal += call.getArgument<String>(0)
+                commands += call.getArgument<String>(0)
+                ExecResult("ok", "", 0)
+            }
+            whenever(runner.runLiveInTerminal(any(), any(), any())).thenAnswer { call ->
+                inTerminal += call.getArgument<String>(0)
+                commands += call.getArgument<String>(0)
+                call.getArgument<(String) -> Unit>(2).invoke("running")
+                ExecResult("running", "", 0)
             }
         }
     }
@@ -70,6 +84,8 @@ class ComposeLifecycleRoutingTest {
             },
             used
         )
+        // composemgr reports an error on a channel without a terminal
+        assertEquals(used, rec.inTerminal)
     }
 
     @Test
@@ -78,6 +94,7 @@ class ComposeLifecycleRoutingTest {
         val result = ops(rec).composeUp("/srv/me/compose/web") as ContainerResult.Success
         assertTrue(rec.commands.any { it.contains("cd '/srv/me/compose/web' &&") && it.endsWith("up -d") })
         assertTrue(rec.commands.none { it.contains("composemgr' --dir") })
+        assertTrue(rec.inTerminal.isEmpty())
         assertTrue(result.value.startsWith("\$ cd '/srv/me/compose/web' && docker compose up -d\n"))
     }
 
@@ -140,14 +157,10 @@ class ComposeLifecycleRoutingTest {
     @Test
     fun `a failed composemgr verb returns the entire output and the exit code`() = runBlocking {
         val rec = Recorder(withComposemgr = true)
-        whenever(rec.runner.run(any(), any())).thenAnswer { call ->
-            val cmd = call.getArgument<String>(0)
-            when {
-                cmd.startsWith("command -v composemgr") -> ExecResult("/usr/local/bin/composemgr\n", "", 0)
-                cmd.contains(" up") -> ExecResult("pulling web\nstarting db\n", "boom: port in use\n", 3)
-                else -> ExecResult("ok", "", 0)
-            }
-        }
+        whenever(rec.runner.run(any(), any())).thenReturn(ExecResult("/usr/local/bin/composemgr\n", "", 0))
+        // A terminal merges stderr into stdout
+        whenever(rec.runner.runInTerminal(any(), any()))
+            .thenReturn(ExecResult("pulling web\nstarting db\nboom: port in use\n", "", 3))
         val result = ops(rec).composeUp("/srv/me/compose/web") as ContainerResult.Error
         assertTrue(result.message.contains("exit 3"))
         val detail = result.detail.orEmpty()

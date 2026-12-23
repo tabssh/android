@@ -91,7 +91,7 @@ object ConnectionLauncher {
                 // so the user always gets a fresh tab, not a bounce back to the existing one.
                 context.startActivity(TabTerminalActivity.createIntent(context, profile, autoConnect, forceNew = true))
             }
-            .setNeutralButton("Cancel", null)
+            .setNeutralButton(context.getString(io.github.tabssh.R.string.cancel), null)
             .show()
     }
 }

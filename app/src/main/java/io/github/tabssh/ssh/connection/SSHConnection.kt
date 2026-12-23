@@ -1,6 +1,7 @@
 package io.github.tabssh.ssh.connection
 
 import com.jcraft.jsch.*
+import io.github.tabssh.R
 import io.github.tabssh.network.NetworkAwareReconnector
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.NetworkRoute
@@ -8,6 +9,7 @@ import io.github.tabssh.storage.database.entities.NetworkRouteType
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.ssh.forwarding.X11NoServerException
 import io.github.tabssh.ssh.forwarding.X11Proxy
+import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,21 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.SocketException
-import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.net.ConnectException
-
-/**
- * Detailed error information for SSH connection failures
- */
-data class SSHConnectionErrorInfo(
-    val errorType: String,
-    val userMessage: String,
-    val technicalDetails: String,
-    val possibleSolutions: List<String>,
-    val exception: Exception?
-)
 
 /**
  * Represents a single SSH connection with its session and channels
@@ -990,7 +978,7 @@ class SSHConnection(
                 Logger.i("SSHConnection", "Enabled SSH agent forwarding for ${profile.host}")
             } catch (e: Exception) {
                 Logger.w("SSHConnection", "SSH agent forwarding setup failed: ${e.message}")
-                notifyListeners { onError(id, Exception("SSH agent forwarding setup failed: ${e.message}", e)) }
+                notifyListeners { onError(id, Exception(text(R.string.ssh_err_agent_forwarding, e.message), e)) }
             }
         }
         if (effectiveX11Forwarding) {
@@ -1021,7 +1009,7 @@ class SSHConnection(
                 x11Proxy?.stop()
                 x11Proxy = null
                 notifyListeners {
-                    onError(id, Exception("X11 forwarding setup failed: ${e.message}", e))
+                    onError(id, Exception(text(R.string.ssh_err_x11_forwarding, e.message), e))
                 }
             }
         }
@@ -1336,7 +1324,7 @@ class SSHConnection(
         if (!perConn.isNullOrBlank() && perConn != NetworkRoute.DIRECT && chosen == null) {
             // Falling back to a direct connection here would silently bypass the route the user picked.
             Logger.e("SSHConnection", "Selected network route $perConn does not exist; aborting connect")
-            throw IllegalStateException("The network route selected for this connection no longer exists. Pick a route again in the connection settings.")
+            throw IllegalStateException(text(R.string.ssh_err_route_missing))
         }
         Logger.i(
             "SSHConnection",
@@ -1362,7 +1350,7 @@ class SSHConnection(
         if (effective?.builtInTor == true &&
             !io.github.tabssh.protocols.tor.TorNativeClient.isAvailable(context)
         ) {
-            throw IllegalStateException("Built-in Tor is not bundled for this device")
+            throw IllegalStateException(text(R.string.ssh_err_tor_missing))
         }
         resolvedRoute = effective?.takeIf { it.enabled || it.builtInTor }
 
@@ -1448,14 +1436,14 @@ class SSHConnection(
             when {
                 AuthType.fromString(effectiveProxyAuthType) == AuthType.PUBLIC_KEY -> {
                     val jumpKeyId = effectiveProxyKeyId
-                        ?: throw SSHException("Jump host is configured for key authentication but has no key selected")
+                        ?: throw SSHException(text(R.string.ssh_err_jump_no_key))
                     Logger.d("SSHConnection", "Jump host: Using public key authentication")
                     // Load the JSch-compatible private-key bytes; PKCS#8 DER
                     // from retrievePrivateKey().encoded is not accepted here.
                     val app = context.applicationContext as? io.github.tabssh.TabSSHApplication
                         ?: throw SSHException("applicationContext is not TabSSHApplication")
                     val jschBytes = app.keyStorage.getJSchBytesWithFallback(jumpKeyId)
-                        ?: throw SSHException("Jump host key not found: $jumpKeyId")
+                        ?: throw SSHException(text(R.string.ssh_err_jump_key_missing, jumpKeyId))
                     val passphraseBytes = app.securePasswordManager
                         .retrievePassword("key_passphrase_$jumpKeyId")
                         ?.toByteArray()
@@ -1526,7 +1514,7 @@ class SSHConnection(
             // is created, so a failure during connect()/auth no longer leaks it.
             try { pendingSession?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
             jumpHostSession = null
-            throw SSHException("Jump host setup failed: ${e.message}", e)
+            throw JumpHostException(text(R.string.ssh_err_jump_setup, e.message), e)
         }
     }
 
@@ -1830,10 +1818,8 @@ class SSHConnection(
             // (`create`), forced-`command="..."` jails in authorized_keys,
             // SFTP-only accounts (`internal-sftp`), gateway/menu hosts.
             //
-            // PTY allocation for exec channels is controlled by the `requestTTY`
-            // key in `advancedSettings` (populated by SSHConfigParser from ~/.ssh/config
-            // or set manually). Semantics match OpenSSH: "yes"/"force" → PTY allocated;
-            // "no"/"auto"/absent → no PTY (exec channels are non-interactive by default).
+            // PTY allocation for exec channels follows the `requestTTY` key in
+            // `advancedSettings`; see [wantsPty] for the default.
             //
             // We branch with two parallel blocks rather than a generic
             // `ChannelSession` variable because that class is package-private
@@ -1844,38 +1830,39 @@ class SSHConnection(
             if (remoteCmd != null) {
                 val exec = currentSession.openChannel("exec") as ChannelExec
                 try {
-                exec.setCommand(remoteCmd)
-                // Respect RequestTTY from advancedSettings (set via ~/.ssh/config import or manual edit).
-                // Semantics mirror OpenSSH: "force"/"yes" → allocate PTY; "no" → never; "auto" → no PTY
-                // for exec channels (same as OpenSSH default). Absent value defaults to "auto".
-                val requestTTY = try {
-                    profile.advancedSettings
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { org.json.JSONObject(it).optString("requestTTY", "auto") }
-                        ?: "auto"
-                } catch (e: Exception) { Logger.d("SSHConnection", "openShellChannel failed: ${e.javaClass.simpleName}: ${e.message}"); "auto" }
-                if (requestTTY == "yes" || requestTTY == "force") {
-                    exec.setPty(true)
-                    exec.setPtyType(profile.terminalType)
-                }
-                // Will be updated by terminal
-                exec.setPtySize(80, 24, 0, 0)
-                applyEnvVarsTo(exec)
-                applyForwardingFlags(currentSession, exec)
-                // JSch requires getInputStream/getOutputStream to be called BEFORE
-                // connect() to set up the piped stream infrastructure; accessing them
-                // after connect() triggers a warning and may return stale references.
-                // Capture the pre-connect refs so getInputStream()/getOutputStream()
-                // below never has to touch the channel again.
-                val execIn  = exec.inputStream
-                val execOut = exec.outputStream
-                exec.connect()
-                shellChannel = exec
-                shellChannelRawIn = execIn
-                shellChannelRawOut = execOut
-                openChannels.add(exec)
-                Logger.i("SSHConnection", "Opened exec channel: ${Logger.commandForLogging(remoteCmd)} (pty=$requestTTY)")
-                return@withContext exec
+                    exec.setCommand(remoteCmd)
+                    val requestTTY = try {
+                        profile.advancedSettings
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { org.json.JSONObject(it).optString("requestTTY", "auto") }
+                            ?: "auto"
+                    } catch (e: Exception) {
+                        Logger.d("SSHConnection", "openShellChannel failed: ${e.javaClass.simpleName}: ${e.message}")
+                        "auto"
+                    }
+                    val pty = wantsPty(requestTTY, remoteCmd)
+                    if (pty) {
+                        exec.setPty(true)
+                        exec.setPtyType(profile.terminalType)
+                    }
+                    // Will be updated by terminal
+                    exec.setPtySize(80, 24, 0, 0)
+                    applyEnvVarsTo(exec)
+                    applyForwardingFlags(currentSession, exec)
+                    // JSch requires getInputStream/getOutputStream to be called BEFORE
+                    // connect() to set up the piped stream infrastructure; accessing them
+                    // after connect() triggers a warning and may return stale references.
+                    // Capture the pre-connect refs so getInputStream()/getOutputStream()
+                    // below never has to touch the channel again.
+                    val execIn = exec.inputStream
+                    val execOut = exec.outputStream
+                    exec.connect()
+                    shellChannel = exec
+                    shellChannelRawIn = execIn
+                    shellChannelRawOut = execOut
+                    openChannels.add(exec)
+                    Logger.i("SSHConnection", "Opened exec channel: ${Logger.commandForLogging(remoteCmd)} (requestTTY=$requestTTY pty=$pty)")
+                    return@withContext exec
                 } catch (e: Exception) {
                     // Channel was opened (allocated on the Session) but not yet
                     // tracked in openChannels — disconnect it directly so it
@@ -2222,15 +2209,12 @@ class SSHConnection(
     suspend fun disconnect() = withContext(Dispatchers.IO) {
         Logger.i("SSHConnection", "Disconnecting from ${profile.host}")
         val effectiveUser = loginUser
-        val duration = if (sessionStartMs > 0) {
-            val secs = (System.currentTimeMillis() - sessionStartMs) / 1000
-            when {
-                secs < 60   -> "${secs}s"
-                secs < 3600 -> "${secs / 60}m ${secs % 60}s"
-                else        -> "${secs / 3600}h ${(secs % 3600) / 60}m"
-            }
-        } else null
-        val msg = if (duration != null) "Session ended (duration: $duration)" else "Session ended"
+        val msg = if (sessionStartMs > 0) {
+            val lasted = io.github.tabssh.utils.Format.duration(context.localized(), System.currentTimeMillis() - sessionStartMs)
+            text(R.string.ssh_host_log_ended_after, lasted)
+        } else {
+            text(R.string.ssh_host_log_ended)
+        }
         Logger.logHostEvent(profile.id, effectiveUser, profile.host, profile.port, "INFO", msg)
         sessionStartMs = 0
 
@@ -2317,8 +2301,15 @@ class SSHConnection(
 
         Logger.e("SSHConnection", "Connection failed: ${errorInfo.userMessage}", error)
         val effectiveUser = loginUser
-        val hostLogLevel = if (errorInfo.errorType.contains("AUTH", ignoreCase = true)) "WARN" else "ERROR"
-        Logger.logHostEvent(profile.id, effectiveUser, profile.host, profile.port, hostLogLevel, "Connection failed: ${errorInfo.userMessage}")
+        val hostLogLevel = if (errorInfo.kind.isAuth) "WARN" else "ERROR"
+        Logger.logHostEvent(
+            profile.id,
+            effectiveUser,
+            profile.host,
+            profile.port,
+            hostLogLevel,
+            text(R.string.ssh_host_log_failed, errorInfo.userMessage)
+        )
         sessionStartMs = 0
 
         _connectionState.value = ConnectionState.ERROR
@@ -2382,491 +2373,16 @@ class SSHConnection(
     /**
      * Build detailed error information with diagnostics and solutions
      */
-    private fun buildDetailedErrorInfo(error: Exception): SSHConnectionErrorInfo {
-        return classifyError(error, error, depth = 0)
-    }
+    private fun buildDetailedErrorInfo(error: Exception): SSHConnectionErrorInfo = SSHErrorClassifier(
+        context = context.localized(),
+        profile = profile,
+        loginUser = loginUser,
+        route = ::describeEffectiveRoute,
+        keyRefused = keyOfferedToServer && cachedPassword == null
+    ).classify(error)
 
-    /**
-     * Dispatches [effective] through the classifier `when`. [original] is the
-     * outermost exception actually thrown by JSch (kept for the technical
-     * details / "exception" field so the UI still shows what JSch reported),
-     * while [effective] is the exception currently being matched — it starts
-     * as [original] and becomes `.cause` on each unwrap so a JSch-wrapped
-     * `SocketTimeoutException`/`UnknownHostException`/etc. reaches its real
-     * branch instead of falling into the generic JSchException `else`.
-     * [depth] bounds the unwrap to guard against a pathological cyclic cause
-     * chain.
-     */
-    private fun classifyError(effective: Exception, original: Exception, depth: Int): SSHConnectionErrorInfo {
-        return when (effective) {
-            is AuthDroppedException -> SSHConnectionErrorInfo(
-                errorType = "Connection Closed",
-                userMessage = "${profile.host}:${profile.port} closed the connection before sign-in finished",
-                technicalDetails = buildString {
-                    appendLine("Target: $loginUser@${profile.host}:${profile.port}")
-                    appendLine("Message: ${effective.message}")
-                    appendLine("\nStack Trace:")
-                    appendLine(original.stackTraceToString())
-                },
-                possibleSolutions = listOf(
-                    "• Try again; the server may be busy or the network unstable",
-                    "• Check the server's LoginGraceTime and MaxStartups settings"
-                ),
-                exception = original
-            )
+    private fun text(id: Int, vararg args: Any?): String = context.localized(id, *args)
 
-            is SocketTimeoutException -> SSHConnectionErrorInfo(
-                errorType = "Connection Timeout",
-                userMessage = "Connection to ${profile.host}:${profile.port} timed out after ${profile.connectTimeout}s",
-                technicalDetails = buildString {
-                    appendLine("Exception: ${effective.javaClass.simpleName}")
-                    appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                    appendLine("Timeout: ${profile.connectTimeout}s")
-                    appendLine("Proxy: ${describeEffectiveRoute()}")
-                    if (profile.portKnockEnabled == true) {
-                        // The knock sequence is the shared secret that opens the
-                        // firewall — report only that knocking is configured.
-                        appendLine("Port Knock: Enabled")
-                    }
-                    appendLine("\nStack Trace:")
-                    appendLine(original.stackTraceToString())
-                },
-                possibleSolutions = listOf(
-                    "• Check if the server is running and accessible",
-                    "• Verify the hostname/IP address is correct",
-                    "• Ensure port ${profile.port} is not blocked by firewall",
-                    "• Try increasing connection timeout in settings",
-                    "• Check your network connection",
-                    "• If using port knocking, verify the sequence is correct"
-                ),
-                exception = original
-            )
-
-            is UnknownHostException -> SSHConnectionErrorInfo(
-                errorType = "Unknown Host",
-                userMessage = "Cannot resolve hostname: ${profile.host}",
-                technicalDetails = buildString {
-                    appendLine("Exception: ${effective.javaClass.simpleName}")
-                    appendLine("Hostname: ${profile.host}")
-                    appendLine("Port: ${profile.port}")
-                    appendLine("Message: ${effective.message}")
-                    appendLine("\nStack Trace:")
-                    appendLine(original.stackTraceToString())
-                },
-                possibleSolutions = listOf(
-                    "• Check if the hostname is spelled correctly",
-                    "• Try using IP address instead of hostname",
-                    "• Verify DNS settings on your device",
-                    "• Check if you have internet connectivity",
-                    "• Test the hostname in a browser or ping tool"
-                ),
-                exception = original
-            )
-
-            is ConnectException -> SSHConnectionErrorInfo(
-                errorType = "Connection Refused",
-                userMessage = "Server at ${profile.host}:${profile.port} refused connection",
-                technicalDetails = buildString {
-                    appendLine("Exception: ${effective.javaClass.simpleName}")
-                    appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                    appendLine("Message: ${effective.message}")
-                    appendLine("\nStack Trace:")
-                    appendLine(original.stackTraceToString())
-                },
-                possibleSolutions = listOf(
-                    "• Verify SSH server is running on port ${profile.port}",
-                    "• Check if firewall is blocking the connection",
-                    "• Ensure the port number is correct (default: 22)",
-                    "• Server may not be accepting connections",
-                    "• Try connecting from another device to verify server status"
-                ),
-                exception = original
-            )
-
-            is java.net.NoRouteToHostException -> SSHConnectionErrorInfo(
-                errorType = "No Route To Host",
-                userMessage = "No route to ${profile.host}:${profile.port} — the network can't reach this host",
-                technicalDetails = buildString {
-                    appendLine("Exception: ${effective.javaClass.simpleName}")
-                    appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                    appendLine("Message: ${effective.message}")
-                    appendLine("\nStack Trace:")
-                    appendLine(original.stackTraceToString())
-                },
-                possibleSolutions = listOf(
-                    "• Check the host is reachable from this network (VPN, routing, firewall)",
-                    "• Verify the IP address/subnet is correct",
-                    "• Try switching between WiFi and mobile data",
-                    "• If the host is on a private network, confirm the VPN is connected"
-                ),
-                exception = original
-            )
-
-            is SocketException -> SSHConnectionErrorInfo(
-                errorType = "Network Error",
-                userMessage = "Network error: ${effective.message}",
-                technicalDetails = buildString {
-                    appendLine("Exception: ${effective.javaClass.simpleName}")
-                    appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                    appendLine("Message: ${effective.message}")
-                    appendLine("\nStack Trace:")
-                    appendLine(original.stackTraceToString())
-                },
-                possibleSolutions = listOf(
-                    "• Check your network connection",
-                    "• Try switching between WiFi and mobile data",
-                    "• Server may have dropped the connection",
-                    "• Check if there's a network proxy interfering",
-                    "• Restart your network connection"
-                ),
-                exception = original
-            )
-
-            is JSchException -> {
-                val msg = effective.message ?: "Unknown SSH error"
-                when {
-                    msg.contains("HostKey has been changed", ignoreCase = true) ||
-                    msg.contains("host key", ignoreCase = true) ||
-                    msg.contains("UnknownHostKey", ignoreCase = true) -> SSHConnectionErrorInfo(
-                        errorType = "Host Key Mismatch",
-                        userMessage = "The host key for ${profile.host}:${profile.port} does not match the saved key",
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = listOf(
-                            "• This can mean the server was reinstalled — or a man-in-the-middle attack",
-                            "• Verify the new host key out-of-band before trusting it",
-                            "• If expected, remove the old saved key and reconnect",
-                            "• Do not proceed if you cannot verify the change"
-                        ),
-                        exception = original
-                    )
-
-                    msg.contains("Too many authentication failures", ignoreCase = true) -> SSHConnectionErrorInfo(
-                        errorType = "Too Many Authentication Failures",
-                        userMessage = "Server closed the connection after too many failed authentication attempts",
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("Auth Type: ${profile.authType}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = listOf(
-                            "• The server has a MaxAuthTries limit — wait before retrying",
-                            "• Remove unused keys from your SSH agent/app to reduce offered keys",
-                            "• Verify the correct key or password is being used",
-                            "• Check server logs for the exact rejection reason"
-                        ),
-                        exception = original
-                    )
-
-                    msg.contains("session is down", ignoreCase = true) ||
-                    msg.contains("channel is not opened", ignoreCase = true) ||
-                    msg.contains("SSH_MSG_DISCONNECT", ignoreCase = true) -> SSHConnectionErrorInfo(
-                        errorType = "Session Closed",
-                        userMessage = "The server closed the SSH session",
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = listOf(
-                            "• Server may have an idle timeout or ClientAliveInterval limit",
-                            "• Check server logs for why the session was terminated",
-                            "• Server may be under load, restarting, or shutting down",
-                            "• Try reconnecting"
-                        ),
-                        exception = original
-                    )
-
-                    msg.contains("invalid privatekey", ignoreCase = true) -> SSHConnectionErrorInfo(
-                        errorType = "Wrong Key Passphrase",
-                        userMessage = "The passphrase for this SSH key appears to be incorrect",
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("SSH Key ID: ${profile.keyId ?: "None"}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = listOf(
-                            "• Re-enter the key passphrase and try again",
-                            "• Verify this is the correct key for this connection",
-                            "• Re-import the key if the passphrase was recently changed"
-                        ),
-                        exception = original
-                    )
-
-                    msg.contains("Auth cancel", ignoreCase = true) ||
-                    msg.contains("no methods available", ignoreCase = true) -> {
-                    // The usual cause: the server refused the stored key and the connection has no saved password
-                    // to fall back on, so every other method the server offered had nothing to send.
-                    val keyRefused = keyOfferedToServer && cachedPassword == null
-                    SSHConnectionErrorInfo(
-                        errorType = if (keyRefused) "SSH Key Rejected" else "Unsupported Auth Method",
-                        userMessage = if (keyRefused) {
-                            "The server refused this connection's SSH key, and no password is saved to fall back on"
-                        } else {
-                            "The server does not accept any authentication method this app offered"
-                        },
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("Auth Type: ${profile.authType}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = if (keyRefused) listOf(
-                            "• Add this key's public half to ~/.ssh/authorized_keys for ${loginUser} on the server",
-                            "• Or pick the key the server already trusts in this connection's auth settings",
-                            "• Or save a password for this connection so it can fall back to it"
-                        ) else listOf(
-                            "• Check server's sshd_config: AuthenticationMethods, PubkeyAuthentication, PasswordAuthentication",
-                            "• Try a different auth type (key vs password vs keyboard-interactive)",
-                            "• Verify the account allows the auth method configured here"
-                        ),
-                        exception = original
-                    )
-                    }
-
-                    msg.contains("Auth fail", ignoreCase = true) -> SSHConnectionErrorInfo(
-                        errorType = "Authentication Failed",
-                        userMessage = "Authentication failed for ${loginUser}@${profile.host}",
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("Auth Type: ${profile.authType}")
-                            appendLine("Message: ${effective.message}")
-                            if (profile.authType == AuthType.PUBLIC_KEY.name) {
-                                appendLine("SSH Key ID: ${profile.keyId ?: "None"}")
-                            }
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = if (profile.authType == AuthType.PUBLIC_KEY.name) {
-                            listOf(
-                                "• Verify the SSH key is correct and authorized on server",
-                                "• Check ~/.ssh/authorized_keys on the server",
-                                "• Ensure the private key matches the public key on server",
-                                "• Try using password authentication instead",
-                                "• Check if key passphrase is correct (if encrypted)",
-                                "• Server may require specific key types (RSA/ECDSA/Ed25519)"
-                            )
-                        } else {
-                            listOf(
-                                "• Check username and password are correct",
-                                "• Verify the user account exists on the server",
-                                "• Account may be locked or disabled",
-                                "• Try SSH key authentication instead",
-                                "• Check server logs for authentication errors",
-                                "• Server may require different auth method (keyboard-interactive)"
-                            )
-                        },
-                        exception = original
-                    )
-
-                    msg.contains("Connection refused", ignoreCase = true) -> SSHConnectionErrorInfo(
-                        errorType = "Connection Refused",
-                        userMessage = "Server at ${profile.host}:${profile.port} refused connection",
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = listOf(
-                            "• Verify SSH server is running: sudo systemctl status sshd",
-                            "• Check if firewall is blocking port ${profile.port}",
-                            "• Ensure the port number is correct (default: 22)",
-                            "• Server may not be accepting connections",
-                            "• Check server's sshd_config: AllowUsers, DenyUsers, etc."
-                        ),
-                        exception = original
-                    )
-
-                    // Compensator for the missing .cause unwrap on older JSch
-                    // builds where the wrapped UnknownHostException never
-                    // surfaces as a real .cause — JSch's own wrapped message
-                    // still names the class, so this substring match is the
-                    // one reliable signal in that case. Cause-unwrapping
-                    // above (see classifyError's else branch) now handles
-                    // this correctly whenever a real .cause is present; this
-                    // stays as a fallback for when it isn't.
-                    msg.contains("UnknownHostException", ignoreCase = true) -> SSHConnectionErrorInfo(
-                        errorType = "Unknown Host",
-                        userMessage = "Cannot resolve hostname: ${profile.host}",
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Hostname: ${profile.host}")
-                            appendLine("Port: ${profile.port}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = listOf(
-                            "• Check if the hostname is spelled correctly",
-                            "• Try using IP address instead of hostname",
-                            "• Verify DNS settings on your device",
-                            "• Check if you have internet connectivity"
-                        ),
-                        exception = original
-                    )
-
-                    msg.contains("Algorithm", ignoreCase = true) -> SSHConnectionErrorInfo(
-                        errorType = "Algorithm Mismatch",
-                        userMessage = "Server and client don't have compatible algorithms",
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = listOf(
-                            "• Server may be using outdated/deprecated algorithms",
-                            "• Try enabling legacy algorithms in Settings → Security",
-                            "• Update the SSH server to support modern algorithms",
-                            "• Check server's sshd_config: Ciphers, MACs, KexAlgorithms",
-                            "• Consider upgrading server SSH version"
-                        ),
-                        exception = original
-                    )
-
-                    else -> {
-                        // Nothing in this JSchException's own message matched a
-                        // known pattern — unwrap one more level of .cause (if
-                        // any) and re-dispatch through the same classifier
-                        // before giving up to the generic "SSH Error" bucket,
-                        // so a JSch-wrapped SocketTimeoutException/
-                        // UnknownHostException/etc. reaches its real branch.
-                        val nextCause = effective.cause as? Exception
-                        if (depth < 5 && nextCause != null && nextCause !== effective) {
-                            classifyError(nextCause, original, depth + 1)
-                        } else {
-                            SSHConnectionErrorInfo(
-                                errorType = "SSH Error",
-                                userMessage = msg,
-                                technicalDetails = buildString {
-                                    appendLine("Exception: ${effective.javaClass.simpleName}")
-                                    appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                                    appendLine("Message: ${effective.message}")
-                                    appendLine("\nStack Trace:")
-                                    appendLine(original.stackTraceToString())
-                                },
-                                possibleSolutions = listOf(
-                                    "• Check all connection parameters are correct",
-                                    "• Try connecting with ssh command line to verify server",
-                                    "• Check server logs: /var/log/auth.log or /var/log/secure",
-                                    "• Enable debug logging in app settings for more details",
-                                    "• Report this issue if problem persists"
-                                ),
-                                exception = original
-                            )
-                        }
-                    }
-                }
-            }
-
-            is SSHException -> {
-                val msg = effective.message ?: "Unknown SSH connection error"
-                if (msg.contains("Jump host", ignoreCase = true) || msg.contains("Proxy", ignoreCase = true)) {
-                    SSHConnectionErrorInfo(
-                        errorType = "Proxy / Jump Host Failed",
-                        userMessage = msg,
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("Proxy: ${describeEffectiveRoute()}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nCaused by:")
-                            effective.cause?.let {
-                                appendLine(it.javaClass.simpleName + ": " + it.message)
-                            }
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = listOf(
-                            "• Verify the jump host / proxy is reachable and its credentials are correct",
-                            "• Check the jump host's own SSH key is authorized",
-                            "• Confirm the proxy type and address are configured correctly",
-                            "• Try connecting to the jump host directly to isolate the failure"
-                        ),
-                        exception = original
-                    )
-                } else {
-                    SSHConnectionErrorInfo(
-                        errorType = "SSH Connection Error",
-                        userMessage = msg,
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nCaused by:")
-                            effective.cause?.let {
-                                appendLine(it.javaClass.simpleName + ": " + it.message)
-                            }
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = listOf(
-                            "• Review connection settings for errors",
-                            "• Check server accessibility",
-                            "• Try connecting with standard SSH tools to verify",
-                            "• Check app permissions and network settings",
-                            "• Enable debug logging for more details"
-                        ),
-                        exception = original
-                    )
-                }
-            }
-
-            else -> {
-                // No direct match on this exception — try unwrapping one more
-                // level of .cause and re-dispatching before giving up to the
-                // generic "Unknown Error" bucket. This is what lets a
-                // JSch-wrapped SocketTimeoutException (message:
-                // "Session.connect: java.net.SocketTimeoutException: Read
-                // timed out") reach the real "Connection Timeout" branch
-                // above instead of landing here.
-                val nextCause = effective.cause as? Exception
-                if (depth < 5 && nextCause != null && nextCause !== effective) {
-                    classifyError(nextCause, original, depth + 1)
-                } else {
-                    SSHConnectionErrorInfo(
-                        errorType = "Unknown Error",
-                        userMessage = effective.message ?: "An unexpected error occurred",
-                        technicalDetails = buildString {
-                            appendLine("Exception: ${effective.javaClass.simpleName}")
-                            appendLine("Target: ${loginUser}@${profile.host}:${profile.port}")
-                            appendLine("Message: ${effective.message}")
-                            appendLine("\nStack Trace:")
-                            appendLine(original.stackTraceToString())
-                        },
-                        possibleSolutions = listOf(
-                            "• Try restarting the app",
-                            "• Check device has sufficient memory",
-                            "• Clear app cache if problem persists",
-                            "• Report this error to developers with debug logs",
-                            "• Try a different connection method"
-                        ),
-                        exception = original
-                    )
-                }
-            }
-        }
-    }
-    
     /**
      * Get input stream for shell channel
      */
@@ -3029,9 +2545,23 @@ data class ConnectionStats(
 )
 
 /**
+ * Whether a remote command's exec channel gets a PTY. Its output is shown in a terminal tab, so anything
+ * but the SFTP subsystem commands gets one unless `requestTTY` says otherwise; those speak a binary
+ * protocol a terminal would corrupt.
+ */
+internal fun wantsPty(requestTTY: String, command: String): Boolean = when (requestTTY.lowercase()) {
+    "yes", "force" -> true
+    "no" -> false
+    else -> command != "sftp" && command.substringBefore(' ') != "internal-sftp"
+}
+
+/**
  * SSH-specific exception
  */
-class SSHException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class SSHException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** The jump host in front of the target could not be set up */
+class JumpHostException(message: String, cause: Throwable? = null) : SSHException(message, cause)
 
 /**
  * Interface for connection events

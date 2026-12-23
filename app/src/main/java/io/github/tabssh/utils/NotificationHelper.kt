@@ -11,6 +11,8 @@ import androidx.core.app.NotificationCompat
 import io.github.tabssh.R
 import io.github.tabssh.storage.preferences.PreferenceManager
 import io.github.tabssh.ui.activities.MainActivity
+import io.github.tabssh.utils.localized
+import io.github.tabssh.utils.localizedQuantity
 import io.github.tabssh.utils.logging.Logger
 
 /**
@@ -135,10 +137,10 @@ object NotificationHelper {
             // Importance LOW: must not surface as a heads-up banner or make noise.
             val serviceChannel = NotificationChannel(
                 CHANNEL_SERVICE,
-                "Session Service",
+                context.localized(R.string.notif_channel_session_service),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Transient foreground-service anchor while a session is starting"
+                description = context.localized(R.string.notif_channel_session_service_desc)
                 setShowBadge(false)
                 enableVibration(false)
                 setSound(null, null)
@@ -150,10 +152,10 @@ object NotificationHelper {
             // Importance LOW: progress updates should not interrupt the user.
             val fileTransferChannel = NotificationChannel(
                 CHANNEL_FILE_TRANSFER,
-                "File Transfers",
+                context.localized(R.string.notif_channel_transfers),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "SFTP file upload and download progress"
+                description = context.localized(R.string.notif_channel_transfers_desc)
                 setShowBadge(false)
                 enableVibration(false)
                 setSound(null, null)
@@ -166,10 +168,10 @@ object NotificationHelper {
             // Importance HIGH: these are actionable failures that need attention.
             val errorChannel = NotificationChannel(
                 CHANNEL_ERROR,
-                "Connection Errors",
+                context.localized(R.string.notif_channel_errors),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "SSH connection failures and authentication errors"
+                description = context.localized(R.string.notif_channel_errors_desc)
                 setShowBadge(true)
                 enableVibration(true)
             }
@@ -184,10 +186,10 @@ object NotificationHelper {
             // Importance LOW: status rows must never interrupt the user.
             val sshSilent = NotificationChannel(
                 CHANNEL_SSH_SILENT,
-                "Active Sessions",
+                context.localized(R.string.notif_channel_sessions),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Ongoing status for each open SSH terminal session"
+                description = context.localized(R.string.notif_channel_sessions_desc)
                 setShowBadge(false)
                 enableVibration(false)
                 setSound(null, null)
@@ -203,10 +205,10 @@ object NotificationHelper {
             // able to beep and vibrate.
             val sshAlerts = NotificationChannel(
                 CHANNEL_SSH_ALERTS,
-                "Session Alerts",
+                context.localized(R.string.notif_channel_session_alerts),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Sound or vibration alerts for SSH session connect/disconnect events"
+                description = context.localized(R.string.notif_channel_session_alerts_desc)
                 setShowBadge(true)
                 enableVibration(true)
             }
@@ -220,10 +222,10 @@ object NotificationHelper {
             // Importance HIGH: an outage alert should surface immediately.
             val hostMonitoring = NotificationChannel(
                 CHANNEL_HOST_MONITORING,
-                "Host Monitoring Alerts",
+                context.localized(R.string.notif_channel_host_monitoring),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Alerts when a monitored host goes down or comes back online"
+                description = context.localized(R.string.notif_channel_host_monitoring_desc)
                 setShowBadge(true)
                 enableVibration(true)
             }
@@ -237,10 +239,10 @@ object NotificationHelper {
             // Importance DEFAULT: shows in the shade but does not interrupt.
             val hostMetrics = NotificationChannel(
                 CHANNEL_HOST_METRICS,
-                "Performance Alerts",
+                context.localized(R.string.notif_channel_performance),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Alerts when CPU, memory, disk, or load exceed configured thresholds"
+                description = context.localized(R.string.notif_channel_performance_desc)
                 setShowBadge(true)
                 enableVibration(false)
                 setSound(null, null)
@@ -253,10 +255,10 @@ object NotificationHelper {
             // Importance DEFAULT: worth surfacing, but never an interruption.
             val containerUpdates = NotificationChannel(
                 CHANNEL_CONTAINER_UPDATES,
-                "Container Update Alerts",
+                context.localized(R.string.notif_channel_containers),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Alerts when a newer image is available for a watched container"
+                description = context.localized(R.string.notif_channel_containers_desc)
                 setShowBadge(true)
                 enableVibration(false)
                 setSound(null, null)
@@ -266,10 +268,10 @@ object NotificationHelper {
             // the user, so it asks through this channel. Importance DEFAULT: needs a decision, not urgent.
             val syncConflicts = NotificationChannel(
                 CHANNEL_SYNC_CONFLICTS,
-                "Sync Conflicts",
+                context.localized(R.string.notif_channel_sync_conflicts),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Asks you to choose when the same item changed on two devices"
+                description = context.localized(R.string.notif_channel_sync_conflicts_desc)
                 setShowBadge(true)
             }
 
@@ -282,10 +284,10 @@ object NotificationHelper {
             // outage-alert channels).
             val renewalReminders = NotificationChannel(
                 CHANNEL_RENEWAL_REMINDERS,
-                "Renewal Reminders",
+                context.localized(R.string.notif_channel_renewals),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Reminders when a tracked domain or VPS renewal date is approaching"
+                description = context.localized(R.string.notif_channel_renewals_desc)
                 setShowBadge(true)
                 enableVibration(false)
                 setSound(null, null)
@@ -296,10 +298,10 @@ object NotificationHelper {
             // Importance DEFAULT, same posture as the container update alerts.
             val appUpdates = NotificationChannel(
                 CHANNEL_APP_UPDATES,
-                context.getString(R.string.notif_channel_app_updates),
+                context.localized(R.string.notif_channel_app_updates),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = context.getString(R.string.notif_channel_app_updates_desc)
+                description = context.localized(R.string.notif_channel_app_updates_desc)
                 setShowBadge(true)
                 enableVibration(false)
                 setSound(null, null)
@@ -312,10 +314,10 @@ object NotificationHelper {
             // the recording itself was already an explicit, in-context user action.
             val sessionRecording = NotificationChannel(
                 CHANNEL_SESSION_RECORDING,
-                "Session Recording",
+                context.localized(R.string.notif_channel_recording),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Ongoing status while a session video/cast recording is active"
+                description = context.localized(R.string.notif_channel_recording_desc)
                 setShowBadge(false)
                 enableVibration(false)
                 setSound(null, null)
@@ -398,11 +400,13 @@ object NotificationHelper {
                 // sees e.g. "prod server — bash" after a title-setting shell.
                 displayName to (if (title != null) "$title ($protocol)" else protocol)
             io.github.tabssh.ssh.connection.ConnectionState.CONNECTING ->
-                displayName to "Connecting…"
+                displayName to context.localized(R.string.notif_status_connecting)
             io.github.tabssh.ssh.connection.ConnectionState.ERROR ->
-                displayName to "Connection error"
+                displayName to context.localized(R.string.notif_status_error)
             io.github.tabssh.ssh.connection.ConnectionState.DISCONNECTED ->
-                displayName to (if (cleanExit) "Disconnected" else "Disconnected (error)")
+                displayName to context.localized(
+                    if (cleanExit) R.string.notif_status_disconnected else R.string.notif_status_disconnected_error
+                )
             else ->
                 displayName to protocol
         }
@@ -459,7 +463,7 @@ object NotificationHelper {
             builder.addAction(
                 NotificationCompat.Action.Builder(
                     R.drawable.ic_disconnect,
-                    "Disconnect",
+                    context.localized(R.string.notif_action_disconnect),
                     disconnectPi
                 ).build()
             )
@@ -511,11 +515,11 @@ object NotificationHelper {
             io.github.tabssh.ssh.connection.ConnectionState.CONNECTED ->
                 displayTitle to protocolLabel
             io.github.tabssh.ssh.connection.ConnectionState.CONNECTING ->
-                displayTitle to "Connecting…"
+                displayTitle to context.localized(R.string.notif_status_connecting)
             io.github.tabssh.ssh.connection.ConnectionState.ERROR ->
-                displayTitle to "Connection error"
+                displayTitle to context.localized(R.string.notif_status_error)
             io.github.tabssh.ssh.connection.ConnectionState.DISCONNECTED ->
-                displayTitle to "Disconnected"
+                displayTitle to context.localized(R.string.notif_status_disconnected)
             else ->
                 displayTitle to protocolLabel
         }
@@ -558,7 +562,7 @@ object NotificationHelper {
             builder.addAction(
                 NotificationCompat.Action.Builder(
                     R.drawable.ic_disconnect,
-                    "Disconnect",
+                    context.localized(R.string.notif_action_disconnect),
                     buildDisconnectPendingIntent(context, tabId)
                 ).build()
             )
@@ -631,7 +635,6 @@ object NotificationHelper {
             nm.cancel(NOTIFICATION_ID_SSH_GROUP)
             return
         }
-        val sessionWord = if (connectedCount == 1) "session" else "sessions"
         val tapIntent = Intent(context, io.github.tabssh.ui.activities.MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(
@@ -641,8 +644,10 @@ object NotificationHelper {
         // "active session(s)" — the count now includes graphical (VNC/
         // console) sessions, not only SSH ones.
         val summary = NotificationCompat.Builder(context, CHANNEL_SSH_SILENT)
-            .setContentTitle("TabSSH")
-            .setContentText("$connectedCount active $sessionWord")
+            .setContentTitle(context.localized(R.string.app_name))
+            .setContentText(
+                context.localizedQuantity(R.plurals.notif_active_sessions, connectedCount, connectedCount)
+            )
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pi)
             .setGroup(GROUP_SSH_SESSIONS)
@@ -783,8 +788,8 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notif = NotificationCompat.Builder(context, CHANNEL_SERVICE)
-            .setContentTitle("Monitoring suspended")
-            .setContentText("No network — host checks will resume when connectivity returns")
+            .setContentTitle(context.localized(R.string.notif_monitoring_suspended_title))
+            .setContentText(context.localized(R.string.notif_monitoring_suspended_text))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -814,8 +819,8 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notif = NotificationCompat.Builder(context, CHANNEL_SERVICE)
-            .setContentTitle("Open TabSSH to keep sessions alive")
-            .setContentText("Android blocked the background connection service — tap to restore it")
+            .setContentTitle(context.localized(R.string.notif_service_blocked_title))
+            .setContentText(context.localized(R.string.notif_service_blocked_text))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -860,7 +865,7 @@ object NotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ERROR)
-            .setContentTitle("Failed to connect to $serverName")
+            .setContentTitle(context.localized(R.string.notif_connect_failed_title, serverName))
             .setContentText(errorMessage)
             .setSmallIcon(R.drawable.ic_error)
             .setContentIntent(pendingIntent)
@@ -897,19 +902,23 @@ object NotificationHelper {
             return null
         }
 
-        val action = if (isUpload) "Uploading" else "Downloading"
         val progress = if (totalBytes > 0) {
             ((bytesTransferred * 100) / totalBytes).toInt().coerceIn(0, 100)
         } else 0
 
         val notification = NotificationCompat.Builder(context, CHANNEL_FILE_TRANSFER)
-            .setContentTitle("$action $fileName")
+            .setContentTitle(
+                context.localized(
+                    if (isUpload) R.string.notif_uploading_title else R.string.notif_downloading_title,
+                    fileName
+                )
+            )
             .setContentText(
-                context.getString(
+                context.localized(
                     R.string.notification_transfer_progress_fmt,
                     progress,
-                    Format.size(context, bytesTransferred),
-                    Format.size(context, totalBytes)
+                    Format.size(context.localized(), bytesTransferred),
+                    Format.size(context.localized(), totalBytes)
                 )
             )
             .setSmallIcon(if (isUpload) R.drawable.ic_upload else R.drawable.ic_download)
@@ -945,12 +954,14 @@ object NotificationHelper {
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        val action = if (isUpload) "Upload" else "Download"
-        val title = if (success) {
-            "$action complete"
-        } else {
-            "$action failed"
-        }
+        val title = context.localized(
+            when {
+                isUpload && success -> R.string.notif_upload_complete
+                isUpload -> R.string.notif_upload_failed
+                success -> R.string.notif_download_complete
+                else -> R.string.notif_download_failed
+            }
+        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_FILE_TRANSFER)
             .setContentTitle(title)
@@ -987,8 +998,8 @@ object NotificationHelper {
         val pi = dashboardPendingIntent(context)
         val n = NotificationCompat.Builder(context, CHANNEL_HOST_MONITORING)
             .setSmallIcon(R.drawable.ic_error)
-            .setContentTitle("Host unreachable: ${profile.getDisplayName()}")
-            .setContentText("${profile.host}:${profile.port} is not responding")
+            .setContentTitle(context.localized(R.string.notif_host_down_title, profile.getDisplayName()))
+            .setContentText(context.localized(R.string.notif_host_down_text, profile.host, profile.port))
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -1012,8 +1023,8 @@ object NotificationHelper {
         val pi = dashboardPendingIntent(context)
         val n = NotificationCompat.Builder(context, CHANNEL_HOST_MONITORING)
             .setSmallIcon(R.drawable.ic_connected)
-            .setContentTitle("Host recovered: ${profile.getDisplayName()}")
-            .setContentText("${profile.host}:${profile.port} is back online")
+            .setContentTitle(context.localized(R.string.notif_host_up_title, profile.getDisplayName()))
+            .setContentText(context.localized(R.string.notif_host_up_text, profile.host, profile.port))
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -1038,8 +1049,16 @@ object NotificationHelper {
         val pi = dashboardPendingIntent(context)
         val n = NotificationCompat.Builder(context, CHANNEL_HOST_MONITORING)
             .setSmallIcon(R.drawable.ic_error)
-            .setContentTitle("Host still unreachable: ${profile.getDisplayName()}")
-            .setContentText("${profile.host}:${profile.port} — $consecutiveFailures consecutive failures")
+            .setContentTitle(context.localized(R.string.notif_host_still_down_title, profile.getDisplayName()))
+            .setContentText(
+                context.localizedQuantity(
+                    R.plurals.notif_host_still_down_text,
+                    consecutiveFailures,
+                    profile.host,
+                    profile.port,
+                    consecutiveFailures
+                )
+            )
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -1065,8 +1084,8 @@ object NotificationHelper {
         val pi = dashboardPendingIntent(context)
         val n = NotificationCompat.Builder(context, CHANNEL_HOST_METRICS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("${profile.getDisplayName()}: $metric threshold exceeded")
-            .setContentText("$metric is $currentValue (threshold: $threshold)")
+            .setContentTitle(context.localized(R.string.notif_threshold_title, profile.getDisplayName(), metric))
+            .setContentText(context.localized(R.string.notif_threshold_text, metric, currentValue, threshold))
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -1096,8 +1115,8 @@ object NotificationHelper {
     private fun postMonitoringGroupSummary(context: Context, nm: NotificationManager) {
         val pi = dashboardPendingIntent(context)
         val summary = NotificationCompat.Builder(context, CHANNEL_HOST_MONITORING)
-            .setContentTitle("TabSSH Monitoring")
-            .setContentText("Host monitoring alerts")
+            .setContentTitle(context.localized(R.string.notif_monitoring_summary_title))
+            .setContentText(context.localized(R.string.notif_monitoring_summary_text))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pi)
             .setGroup(GROUP_MONITORING)
@@ -1118,12 +1137,8 @@ object NotificationHelper {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val n = NotificationCompat.Builder(context, CHANNEL_CONTAINER_UPDATES)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.resources.getQuantityString(
-                R.plurals.container_updates_notification_title, containers, containers
-            ))
-            .setContentText(context.resources.getQuantityString(
-                R.plurals.container_updates_notification_text, hosts, hosts
-            ))
+            .setContentTitle(context.localizedQuantity(R.plurals.container_updates_notification_title, containers, containers))
+            .setContentText(context.localizedQuantity(R.plurals.container_updates_notification_text, hosts, hosts))
             .setContentIntent(containerUpdatesPendingIntent(context))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
@@ -1143,8 +1158,8 @@ object NotificationHelper {
         )
         val n = NotificationCompat.Builder(context, CHANNEL_SYNC_CONFLICTS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.resources.getQuantityString(R.plurals.sync_conflicts_notification_title, count, count))
-            .setContentText(context.getString(R.string.sync_conflicts_notification_text))
+            .setContentTitle(context.localizedQuantity(R.plurals.sync_conflicts_notification_title, count, count))
+            .setContentText(context.localized(R.string.sync_conflicts_notification_text))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
@@ -1191,7 +1206,7 @@ object NotificationHelper {
         val title = when {
             failed == 0 -> res.getQuantityString(R.plurals.container_updates_applied_title, updated, updated)
             updated == 0 -> res.getQuantityString(R.plurals.container_updates_failed_title, failed, failed)
-            else -> context.getString(R.string.container_updates_applied_mixed_title, updated, failed)
+            else -> context.localized(R.string.container_updates_applied_mixed_title, updated, failed)
         }
         val n = NotificationCompat.Builder(context, CHANNEL_CONTAINER_UPDATES)
             .setSmallIcon(if (failed == 0) R.drawable.ic_connected else R.drawable.ic_error)
@@ -1228,15 +1243,15 @@ object NotificationHelper {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val pi = trackerPendingIntent(context, isVps = false)
         val text = if (daysRemaining < 0) {
-            context.resources.getQuantityString(R.plurals.renewal_reminder_days_overdue, (-daysRemaining).toInt(), (-daysRemaining).toInt(), domainName)
+            context.localizedQuantity(R.plurals.renewal_reminder_days_overdue, (-daysRemaining).toInt(), (-daysRemaining).toInt(), domainName)
         } else if (daysRemaining == 0L) {
-            "$domainName expires today"
+            context.localized(R.string.notif_domain_expires_today, domainName)
         } else {
-            context.resources.getQuantityString(R.plurals.renewal_reminder_days_remaining, daysRemaining.toInt(), daysRemaining.toInt(), domainName)
+            context.localizedQuantity(R.plurals.renewal_reminder_days_remaining, daysRemaining.toInt(), daysRemaining.toInt(), domainName)
         }
         val n = NotificationCompat.Builder(context, CHANNEL_RENEWAL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Domain renewal reminder")
+            .setContentTitle(context.localized(R.string.notif_domain_renewal_title))
             .setContentText(withSshNames(context, text, sshNames))
             .setStyle(NotificationCompat.BigTextStyle().bigText(withSshNames(context, text, sshNames)))
             .setContentIntent(pi)
@@ -1257,10 +1272,10 @@ object NotificationHelper {
             context, APP_UPDATE_NOTIFICATION_ID, open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val text = context.getString(R.string.notif_app_update_text, version)
+        val text = context.localized(R.string.notif_app_update_text, version)
         val n = NotificationCompat.Builder(context, CHANNEL_APP_UPDATES)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(R.string.notif_app_update_title))
+            .setContentTitle(context.localized(R.string.notif_app_update_title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(pi)
@@ -1286,15 +1301,15 @@ object NotificationHelper {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val pi = trackerPendingIntent(context, isVps = true)
         val text = if (daysRemaining < 0) {
-            context.resources.getQuantityString(R.plurals.renewal_reminder_days_overdue, (-daysRemaining).toInt(), (-daysRemaining).toInt(), hostname)
+            context.localizedQuantity(R.plurals.renewal_reminder_days_overdue, (-daysRemaining).toInt(), (-daysRemaining).toInt(), hostname)
         } else if (daysRemaining == 0L) {
-            "$hostname renews today"
+            context.localized(R.string.notif_vps_renews_today, hostname)
         } else {
-            context.resources.getQuantityString(R.plurals.renewal_reminder_days_remaining, daysRemaining.toInt(), daysRemaining.toInt(), hostname)
+            context.localizedQuantity(R.plurals.renewal_reminder_days_remaining, daysRemaining.toInt(), daysRemaining.toInt(), hostname)
         }
         val n = NotificationCompat.Builder(context, CHANNEL_RENEWAL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("VPS renewal reminder")
+            .setContentTitle(context.localized(R.string.notif_vps_renewal_title))
             .setContentText(withSshNames(context, text, sshNames))
             .setStyle(NotificationCompat.BigTextStyle().bigText(withSshNames(context, text, sshNames)))
             .setContentIntent(pi)
@@ -1309,7 +1324,7 @@ object NotificationHelper {
 
     /** A reminder names the saved SSH connections that belong to the domain or VPS, so it says which servers are affected. */
     private fun withSshNames(context: Context, text: String, sshNames: List<String>): String =
-        if (sshNames.isEmpty()) text else text + context.getString(R.string.renewal_reminder_ssh_suffix_fmt, sshNames.joinToString(", "))
+        if (sshNames.isEmpty()) text else text + context.localized(R.string.renewal_reminder_ssh_suffix_fmt, sshNames.joinToString(", "))
 
     /** Stable notification ID for a given entity type + id pair. */
     private fun renewalReminderNotificationId(type: String, id: String): Int {
@@ -1321,8 +1336,8 @@ object NotificationHelper {
     private fun postRenewalRemindersGroupSummary(context: Context, nm: NotificationManager) {
         val pi = trackerPendingIntent(context, isVps = false)
         val summary = NotificationCompat.Builder(context, CHANNEL_RENEWAL_REMINDERS)
-            .setContentTitle("TabSSH Renewal Reminders")
-            .setContentText("Domain and VPS renewal reminders")
+            .setContentTitle(context.localized(R.string.notif_renewal_summary_title))
+            .setContentText(context.localized(R.string.notif_renewal_summary_text))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pi)
             .setGroup(GROUP_RENEWAL_REMINDERS)

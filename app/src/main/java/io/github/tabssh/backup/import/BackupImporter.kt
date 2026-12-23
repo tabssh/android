@@ -190,7 +190,7 @@ class BackupImporter(
 
         // Secrets must be restored AFTER entity rows so all IDs are present.
         backupData[BackupExporter.FILE_SECRETS]?.let {
-            restoreSecrets(it)
+            restoreSecrets(it, effectiveOverwrite)
             out["secrets"] = 1
             Logger.d(TAG, "Restored credentials from secrets file")
         } ?: Logger.d(TAG, "Skipping secrets — not in backup (pre-v3 or unencrypted backup)")
@@ -776,70 +776,70 @@ class BackupImporter(
      * SSH key JSch bytes are re-encrypted with fresh Keystore AES keys via
      * [KeyStorage.importKeyFromBackup] so the companion [StoredKey] metadata rows
      * (restored by [restoreKeys]) are immediately usable for SSH authentication.
+     *
+     * A merge ([overwriteExisting] false) leaves a secret the device already has,
+     * just as it leaves the row that owns it. Every secret that cannot be written
+     * is reported in the restore outcome.
      */
-    private suspend fun restoreSecrets(data: String) {
-        val pm = securePasswordManager
-        val ks = keyStorage
+    private suspend fun restoreSecrets(data: String, overwriteExisting: Boolean) {
         try {
             val root = json.parseToJsonElement(data).jsonObject
 
             // Passwords / tokens / OCI keys / connection passwords
+            var failedPasswords = 0
             (root["passwords"] as? JsonObject)?.forEach { (alias, element) ->
                 val value = element.jsonPrimitive.content
-                if (value.isEmpty()) return@forEach
-                try {
-                    if (alias.startsWith("conn_pw_")) {
-                        // Wire alias is conn_pw_{id}; the Keystore alias is the
-                        // bare connection id, which is what the SSH path reads.
-                        val connId = alias.removePrefix("conn_pw_")
-                        pm?.storePassword(connId, value,
-                            SecurePasswordManager.StorageLevel.ENCRYPTED)
-                        Logger.d(TAG, "Restored connection password: $connId")
-                    } else if (alias.startsWith("telnet_pw_")) {
-                        // Wire alias is telnet_pw_{id}; the Keystore alias is the
-                        // bare telnet host id, same convention as conn_pw_.
-                        val telnetId = alias.removePrefix("telnet_pw_")
-                        pm?.storePassword(telnetId, value,
-                            SecurePasswordManager.StorageLevel.ENCRYPTED)
-                        Logger.d(TAG, "Restored telnet host password: $telnetId")
-                    } else if (pm != null) {
-                        pm.storePassword(alias, value,
-                            SecurePasswordManager.StorageLevel.ENCRYPTED)
-                        Logger.d(TAG, "Restored secret alias: $alias")
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Logger.w(TAG, "Failed to restore secret $alias: ${e.message}")
-                }
+                if (value.isNotEmpty() && !restorePassword(alias, value, overwriteExisting)) failedPasswords++
             }
-            if (pm == null) {
-                Logger.w(TAG, "SecurePasswordManager unavailable — Keystore-backed passwords not restored")
+            if (failedPasswords > 0) {
+                restoreErrors.add("Failed to restore $failedPasswords saved password(s)")
             }
 
             // SSH private key JSch bytes
-            if (ks != null) {
-                (root["ssh_keys"] as? JsonObject)?.forEach { (keyId, element) ->
-                    val b64 = element.jsonPrimitive.content
-                    if (b64.isNotEmpty()) {
-                        try {
-                            val bytes = android.util.Base64.decode(b64, android.util.Base64.NO_WRAP)
-                            ks.importKeyFromBackup(keyId, bytes)
-                            Logger.d(TAG, "Restored SSH key: $keyId")
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Logger.w(TAG, "Failed to restore SSH key $keyId: ${e.message}")
-                        }
-                    }
-                }
-            } else {
-                Logger.w(TAG, "KeyStorage unavailable — SSH key bytes not restored")
+            var failedKeys = 0
+            (root["ssh_keys"] as? JsonObject)?.forEach { (keyId, element) ->
+                val b64 = element.jsonPrimitive.content
+                if (b64.isNotEmpty() && !restoreKeyMaterial(keyId, b64, overwriteExisting)) failedKeys++
+            }
+            if (failedKeys > 0) {
+                restoreErrors.add("Failed to restore $failedKeys SSH key(s)")
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.w(TAG, "Failed to parse secrets file: ${e.message}")
+            restoreErrors.add("Failed to read the saved passwords and keys")
+        }
+    }
+
+    /** True when [alias] ends up stored, or was deliberately kept as it is. */
+    private suspend fun restorePassword(alias: String, value: String, overwriteExisting: Boolean): Boolean {
+        val pm = securePasswordManager ?: return false
+        // Connection and telnet passwords travel as conn_pw_{id} and telnet_pw_{id},
+        // but the SSH and telnet paths read them under the bare id
+        val stored = alias.removePrefix("conn_pw_").removePrefix("telnet_pw_")
+        return try {
+            (!overwriteExisting && pm.hasStoredPassword(stored)) ||
+                pm.storePassword(stored, value, SecurePasswordManager.StorageLevel.ENCRYPTED)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(TAG, "Failed to restore secret $alias: ${e.message}")
+            false
+        }
+    }
+
+    /** True when the key material of [keyId] ends up stored, or was deliberately kept as it is. */
+    private fun restoreKeyMaterial(keyId: String, b64: String, overwriteExisting: Boolean): Boolean {
+        val ks = keyStorage ?: return false
+        return try {
+            (!overwriteExisting && ks.retrieveJSchBytes(keyId) != null) ||
+                ks.importKeyFromBackup(keyId, android.util.Base64.decode(b64, android.util.Base64.NO_WRAP))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(TAG, "Failed to restore SSH key $keyId: ${e.message}")
+            false
         }
     }
 

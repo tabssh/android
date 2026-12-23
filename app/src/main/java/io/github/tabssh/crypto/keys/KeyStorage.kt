@@ -657,9 +657,9 @@ class KeyStorage(private val context: Context) {
         return try {
             // Idempotent — returns existing key if present
             createKeyEncryptionKey(keyId)
-            storeJSchBytes(keyId, jschBytes)
-            Logger.i("KeyStorage", "Restored key material from backup: $keyId")
-            true
+            val stored = storeJSchBytes(keyId, jschBytes)
+            if (stored) Logger.i("KeyStorage", "Restored key material from backup: $keyId")
+            stored
         } catch (e: Exception) {
             Logger.e("KeyStorage", "importKeyFromBackup($keyId) failed", e)
             false
@@ -668,24 +668,33 @@ class KeyStorage(private val context: Context) {
 
     /**
      * Encrypt and store JSch-native bytes.  Reuses the same AES-GCM keystore key
-     * already created by storePrivateKey() for this keyId.
+     * already created by storePrivateKey() for this keyId. False when the bytes
+     * were not stored.
      */
-    internal fun storeJSchBytes(keyId: String, jschBytes: ByteArray) {
-        try {
-            val encKey = keyStore.getKey("$KEY_ENCRYPTION_ALIAS_PREFIX$keyId", null) as? SecretKey
-                ?: run { Logger.w("KeyStorage", "No keystore entry for $keyId – skipping JSch bytes"); return }
+    internal fun storeJSchBytes(keyId: String, jschBytes: ByteArray): Boolean = try {
+        val encKey = keyStore.getKey("$KEY_ENCRYPTION_ALIAS_PREFIX$keyId", null) as? SecretKey
+        if (encKey == null) {
+            Logger.w("KeyStorage", "No keystore entry for $keyId – skipping JSch bytes")
+            false
+        } else {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, encKey)
             val encrypted = cipher.doFinal(jschBytes)
             sharedPrefs.edit()
-                .putString("$PREF_JSCH_BYTES_PREFIX$keyId",
-                    android.util.Base64.encodeToString(encrypted, android.util.Base64.NO_WRAP))
-                .putString("$PREF_JSCH_IV_PREFIX$keyId",
-                    android.util.Base64.encodeToString(cipher.iv, android.util.Base64.NO_WRAP))
+                .putString(
+                    "$PREF_JSCH_BYTES_PREFIX$keyId",
+                    android.util.Base64.encodeToString(encrypted, android.util.Base64.NO_WRAP)
+                )
+                .putString(
+                    "$PREF_JSCH_IV_PREFIX$keyId",
+                    android.util.Base64.encodeToString(cipher.iv, android.util.Base64.NO_WRAP)
+                )
                 .apply()
-        } catch (e: Exception) {
-            Logger.e("KeyStorage", "Failed to store JSch bytes for $keyId", e)
+            true
         }
+    } catch (e: Exception) {
+        Logger.e("KeyStorage", "Failed to store JSch bytes for $keyId", e)
+        false
     }
 
     /**

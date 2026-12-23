@@ -13,6 +13,7 @@ import io.github.tabssh.hypervisor.vnc.VncBackgroundSessionStore
 import io.github.tabssh.ui.activities.MainActivity
 import io.github.tabssh.utils.NotificationHelper
 import io.github.tabssh.utils.PowerLockHelper
+import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 
 /**
@@ -178,7 +179,7 @@ class VncKeepAliveService : Service() {
             "Holding $count VNC sessions open in the background"
         }
         return NotificationCompat.Builder(this, NotificationHelper.CHANNEL_SERVICE)
-            .setContentTitle("TabSSH")
+            .setContentTitle(localized(R.string.app_name))
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)

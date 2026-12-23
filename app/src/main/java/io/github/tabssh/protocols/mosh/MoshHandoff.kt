@@ -105,6 +105,9 @@ object MoshHandoff {
             // now left to do what mosh does by default: it still writes its own
             // utmp/wtmp/lastlog, and MOTD prints through the login shell.
             val input = ch.inputStream
+            // mosh-server says why it failed on stderr
+            val errors = CappedOutputStream(MAX_SERVER_ERROR_BYTES)
+            ch.setErrStream(errors)
             ch.connect(10_000)
 
             val sb = StringBuilder()
@@ -142,13 +145,10 @@ object MoshHandoff {
 
             val match = Regex("""MOSH CONNECT (\d+) (\S+)""").find(raw)
             if (match == null) {
-                return@withContext Result.Error(
-                    if (raw.contains("not found", ignoreCase = true) ||
-                        raw.contains("command not found", ignoreCase = true)
-                    ) "mosh-server is not installed on the remote host"
-                    else if (raw.isBlank()) "mosh-server produced no output"
-                    else "Could not parse mosh-server response (mosh installed?)"
-                )
+                // The error stream can trail the end of the output stream
+                val errorDeadline = System.currentTimeMillis() + ERROR_GRACE_MS
+                while (!ch.isClosed && System.currentTimeMillis() < errorDeadline) Thread.sleep(20L)
+                return@withContext Result.Error(bootstrapFailureMessage(raw, errors.text()))
             }
             val (portStr, key) = match.destructured
             // Everything past this point is remote-controlled. Validate before
@@ -186,6 +186,39 @@ object MoshHandoff {
         } finally {
             try { ch?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("MoshHandoff", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
         }
+    }
+
+    /** Why no `MOSH CONNECT` line arrived, from what mosh-server printed. */
+    internal fun bootstrapFailureMessage(stdout: String, stderr: String): String {
+        val all = "$stdout\n$stderr"
+        val firstError = stderr.lineSequence()
+            .map { line -> line.filterNot { it.isISOControl() }.trim() }
+            .firstOrNull { it.isNotEmpty() }
+        return when {
+            all.contains("not found", ignoreCase = true) -> "mosh-server is not installed on the remote host"
+            all.contains("UTF-8", ignoreCase = true) -> "mosh-server needs a UTF-8 locale on the remote host"
+            firstError != null -> "mosh-server failed: ${firstError.take(MAX_SHOWN_ERROR_CHARS)}"
+            stdout.isBlank() -> "mosh-server produced no output"
+            else -> "Could not parse mosh-server response (mosh installed?)"
+        }
+    }
+
+    /** Keeps the first [limit] bytes written and drops the rest, so a remote host cannot grow it without bound. */
+    private class CappedOutputStream(private val limit: Int) : java.io.OutputStream() {
+        private val kept = java.io.ByteArrayOutputStream()
+
+        @Synchronized
+        override fun write(b: Int) {
+            if (kept.size() < limit) kept.write(b)
+        }
+
+        @Synchronized
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            kept.write(b, off, len.coerceAtMost(limit - kept.size()).coerceAtLeast(0))
+        }
+
+        @Synchronized
+        fun text(): String = kept.toString("UTF-8")
     }
 
     /**
@@ -272,6 +305,9 @@ object MoshHandoff {
     private val MOSH_PID_REGEX = Regex("""mosh-server detached, pid\s*=?\s*(\d+)""")
 
     private const val MAX_SERVER_OUTPUT_CHARS = 64 * 1024
+    private const val MAX_SERVER_ERROR_BYTES = 4 * 1024
+    private const val MAX_SHOWN_ERROR_CHARS = 200
+    private const val ERROR_GRACE_MS = 1_000L
 
     // Grace window (ms) to keep reading after "MOSH CONNECT" so the detached-pid
     // line can be captured; short enough not to add noticeable connect latency.

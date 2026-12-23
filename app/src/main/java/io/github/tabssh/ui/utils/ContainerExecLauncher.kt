@@ -44,9 +44,9 @@ object ContainerExecLauncher {
         )
         val shell = probe.stdout.trim().lines().lastOrNull()?.trim()
             .takeIf { it == "bash" } ?: "sh"
-        // An interactive exec needs a client-side PTY; the exec channel only
-        // allocates one when requestTTY is yes/force (auto = no PTY), so
-        // force it on the ephemeral profile while preserving other settings
+        // An interactive exec needs a client-side PTY, so force one on the
+        // ephemeral profile even when the host's own settings say requestTTY=no,
+        // while preserving the other settings
         val adv = try {
             JSONObject(
                 session.profile.advancedSettings?.takeIf { it.isNotBlank() } ?: "{}"

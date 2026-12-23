@@ -21,6 +21,7 @@ import io.github.tabssh.ui.activities.MainActivity
 import io.github.tabssh.utils.NotificationHelper
 import io.github.tabssh.utils.PowerLockHelper
 import io.github.tabssh.utils.VideoRecordingStorage
+import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 
 /**
@@ -392,12 +393,12 @@ class SessionRecordingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val text = when {
-            paused -> "Recording paused — return to the recorded tab to resume"
-            startedAt > 0 -> "Recording session video"
-            else -> "Starting session recording…"
+            paused -> localized(R.string.notif_recording_paused)
+            startedAt > 0 -> localized(R.string.notif_recording_video)
+            else -> localized(R.string.notif_recording_starting)
         }
         return NotificationCompat.Builder(this, NotificationHelper.CHANNEL_SESSION_RECORDING)
-            .setContentTitle("TabSSH")
+            .setContentTitle(localized(R.string.app_name))
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)

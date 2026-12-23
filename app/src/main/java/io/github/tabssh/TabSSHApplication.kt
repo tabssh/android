@@ -20,6 +20,7 @@ import io.github.tabssh.utils.performance.PerformanceManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import io.github.tabssh.utils.localized
 
 /**
  * Main application class for TabSSH
@@ -645,15 +646,15 @@ class TabSSHApplication : Application() {
     private fun wireGlobalHostKeyCallbacks() {
         sshSessionManager.newHostKeyCallback = { info ->
             promptHostKey(
-                title = "New Host Key",
-                message = info.getDisplayMessage(),
+                title = localized(io.github.tabssh.R.string.host_key_dialog_new_title),
+                message = info.getDisplayMessage(localized()),
                 changedHost = false,
             )
         }
         sshSessionManager.hostKeyChangedCallback = { info ->
             promptHostKey(
-                title = "⚠️ Host Key CHANGED",
-                message = info.getDisplayMessage(),
+                title = localized(io.github.tabssh.R.string.host_key_dialog_changed_title),
+                message = info.getDisplayMessage(localized()),
                 changedHost = true,
             )
         }
@@ -692,30 +693,30 @@ class TabSSHApplication : Application() {
                 if (changedHost) {
                     // MITM warning — make Reject the prominent choice.
                     builder
-                        .setNegativeButton("Reject (recommended)") { _, _ ->
+                        .setNegativeButton(activity.getString(R.string.host_key_reject_recommended)) { _, _ ->
                             userAction = io.github.tabssh.ssh.connection.HostKeyAction.REJECT_CONNECTION
                             latch.countDown()
                         }
-                        .setPositiveButton("Accept new key & save") { _, _ ->
+                        .setPositiveButton(activity.getString(R.string.host_key_accept_new)) { _, _ ->
                             userAction = io.github.tabssh.ssh.connection.HostKeyAction.ACCEPT_NEW_KEY
                             latch.countDown()
                         }
-                        .setNeutralButton("Accept once") { _, _ ->
+                        .setNeutralButton(activity.getString(R.string.host_key_accept_once)) { _, _ ->
                             userAction = io.github.tabssh.ssh.connection.HostKeyAction.ACCEPT_ONCE
                             latch.countDown()
                         }
                 } else {
                     // First-time host — Accept-and-save is the common path.
                     builder
-                        .setPositiveButton("Accept & save") { _, _ ->
+                        .setPositiveButton(activity.getString(R.string.host_key_accept_save)) { _, _ ->
                             userAction = io.github.tabssh.ssh.connection.HostKeyAction.ACCEPT_NEW_KEY
                             latch.countDown()
                         }
-                        .setNeutralButton("Accept once") { _, _ ->
+                        .setNeutralButton(activity.getString(R.string.host_key_accept_once)) { _, _ ->
                             userAction = io.github.tabssh.ssh.connection.HostKeyAction.ACCEPT_ONCE
                             latch.countDown()
                         }
-                        .setNegativeButton("Reject") { _, _ ->
+                        .setNegativeButton(activity.getString(R.string.host_key_reject)) { _, _ ->
                             userAction = io.github.tabssh.ssh.connection.HostKeyAction.REJECT_CONNECTION
                             latch.countDown()
                         }

@@ -341,10 +341,11 @@ class RemoteExecOps(
         return withExpanded(stackDir) { real ->
             val cmd = "${env}${SshExecRunner.shQuote(mgr)} --dir ${SshExecRunner.shQuote(real)} $mgrVerb"
             onOutput?.invoke("\$ $cmd")
+            // composemgr opens /dev/tty and reports an error on a plain exec channel
             val result = if (onOutput != null) {
-                runner.runLive(cmd, COMPOSE_TIMEOUT_MS, onOutput)
+                runner.runLiveInTerminal(cmd, COMPOSE_TIMEOUT_MS, onOutput)
             } else {
-                runner.run(cmd, COMPOSE_TIMEOUT_MS)
+                runner.runInTerminal(cmd, COMPOSE_TIMEOUT_MS)
             }
             if (result.isSuccess) {
                 ContainerResult.Success(commandOutput(cmd, result))

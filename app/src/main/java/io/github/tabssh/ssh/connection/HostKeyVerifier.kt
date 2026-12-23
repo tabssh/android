@@ -6,9 +6,11 @@ import com.jcraft.jsch.HostKey
 import com.jcraft.jsch.HostKeyRepository
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.UserInfo
+import io.github.tabssh.R
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.dao.HostKeyVerificationResult
 import io.github.tabssh.storage.database.entities.HostKeyEntry
+import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -515,12 +517,12 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
      */
     private fun showBlockingNewHostDialog(info: NewHostKeyInfo): HostKeyAction =
         showBlockingHostDialog(
-            title = "New Host Key",
-            message = info.getDisplayMessage(),
+            title = context.localized(R.string.host_key_dialog_new_title),
+            message = info.getDisplayMessage(context.localized()),
             icon = null,
-            positiveLabel = "Accept & Save",
-            neutralLabel = "Accept Once",
-            negativeLabel = "Reject",
+            positiveLabel = context.localized(R.string.host_key_accept_save),
+            neutralLabel = context.localized(R.string.host_key_accept_once),
+            negativeLabel = context.localized(R.string.host_key_reject),
             logTag = "new host: ${info.hostname}:${info.port}"
         )
 
@@ -530,12 +532,12 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
      */
     private fun showBlockingChangedHostDialog(info: HostKeyChangedInfo): HostKeyAction =
         showBlockingHostDialog(
-            title = "WARNING: Host Key Changed!",
-            message = info.getDisplayMessage(),
+            title = context.localized(R.string.host_key_dialog_changed_title),
+            message = info.getDisplayMessage(context.localized()),
             icon = android.R.drawable.ic_dialog_alert,
-            positiveLabel = "Accept New Key",
-            neutralLabel = "Accept Once",
-            negativeLabel = "Reject (Recommended)",
+            positiveLabel = context.localized(R.string.host_key_accept_new),
+            neutralLabel = context.localized(R.string.host_key_accept_once),
+            negativeLabel = context.localized(R.string.host_key_reject_recommended),
             logTag = "CHANGED host key: ${info.hostname}:${info.port}"
         )
 
@@ -745,34 +747,20 @@ data class HostKeyChangedInfo(
     val firstSeen: Long,
     val lastVerified: Long
 ) {
-    fun getDisplayMessage(): String = buildString {
-        appendLine("SERVER KEY CHANGED")
-        appendLine()
-        appendLine("🌐 Server: $hostname:$port")
-        appendLine()
-        appendLine("The SSH server presented a different key than before.")
-        appendLine()
-        appendLine("💭 This could mean:")
-        appendLine("  ✓ Server was reinstalled or upgraded")
-        appendLine("  ✓ SSH configuration was changed")
-        appendLine("  Man-in-the-middle attack (rare but serious)")
-        appendLine()
-        appendLine("📜 Previous Key ($oldKeyType):")
-        appendLine("   $oldFingerprint")
-        appendLine()
-        appendLine("✨ New Key ($newKeyType):")
-        appendLine("   $newFingerprint")
-        appendLine()
-        appendLine("📅 Timeline:")
-        appendLine("   First seen: ${formatTimestamp(firstSeen)}")
-        appendLine("   Last verified: ${formatTimestamp(lastVerified)}")
-    }
+    fun getDisplayMessage(context: Context): String = context.getString(
+        R.string.host_key_changed_message,
+        hostname,
+        port,
+        oldKeyType,
+        oldFingerprint,
+        newKeyType,
+        newFingerprint,
+        formatTimestamp(firstSeen),
+        formatTimestamp(lastVerified)
+    )
 
-    private fun formatTimestamp(timestamp: Long): String {
-        val date = java.util.Date(timestamp)
-        val format = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault())
-        return format.format(date)
-    }
+    private fun formatTimestamp(timestamp: Long): String = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.LONG, java.text.DateFormat.MEDIUM)
+        .format(java.util.Date(timestamp))
 }
 
 /**
@@ -797,20 +785,5 @@ data class NewHostKeyInfo(
     val fingerprint: String,
     val publicKey: String
 ) {
-    fun getDisplayMessage(): String = buildString {
-        appendLine("NEW HOST KEY")
-        appendLine()
-        appendLine("🌐 Server: $hostname:$port")
-        appendLine()
-        appendLine("The authenticity of this host can't be established.")
-        appendLine("This is the first time you're connecting to this server.")
-        appendLine()
-        appendLine("🔑 Key Type: $keyType")
-        appendLine()
-        appendLine("📜 Fingerprint:")
-        appendLine("   $fingerprint")
-        appendLine()
-        appendLine("Please verify this fingerprint matches the server.")
-        appendLine("If you're unsure, contact your server administrator.")
-    }
+    fun getDisplayMessage(context: Context): String = context.getString(R.string.host_key_new_message, hostname, port, keyType, fingerprint)
 }

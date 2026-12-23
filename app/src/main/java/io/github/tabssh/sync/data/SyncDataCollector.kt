@@ -19,6 +19,7 @@ import io.github.tabssh.sync.models.SyncItemCounts
 import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.SharedPrefsCodec
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.sync.observer.forSync
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -407,8 +408,7 @@ class SyncDataCollector {
     /** Container host connection profiles. Custom-endpoint password travels via secrets. */
     private suspend fun collectContainerHosts(): List<io.github.tabssh.storage.database.entities.ContainerHost> {
         return try {
-            // The update-check clock and usage counter are per device and are not sent.
-            database.containerHostDao().getAllList().map { it.copy(lastUpdateCheck = 0, connectionCount = 0) }
+            database.containerHostDao().getAllList().map { it.forSync() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -452,11 +452,7 @@ class SyncDataCollector {
     /** Container/stack auto-update policies — user config, not audit data. */
     private suspend fun collectContainerAutoUpdatePolicies(): List<io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy> {
         return try {
-            // Settings only. The result of a check (pending update, last digest, check time) belongs to the
-            // device that ran it; sending it let a stale copy overwrite fresh results on the next sync.
-            database.containerAutoUpdatePolicyDao().getAllList().map {
-                it.copy(lastCheckedAt = 0, lastDigestSeen = null, pendingUpdateDigest = null)
-            }
+            database.containerAutoUpdatePolicyDao().getAllList().map { it.forSync() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

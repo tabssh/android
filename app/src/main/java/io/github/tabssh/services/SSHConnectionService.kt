@@ -19,6 +19,7 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.ssh.connection.SessionManagerListener
 import io.github.tabssh.ssh.connection.ConnectionState
 import io.github.tabssh.ui.activities.MainActivity
+import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.*
 import io.github.tabssh.utils.tabSSHApp
@@ -377,8 +378,8 @@ class SSHConnectionService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, io.github.tabssh.utils.NotificationHelper.CHANNEL_SERVICE)
-            .setContentTitle("TabSSH")
-            .setContentText("Starting SSH session…")
+            .setContentTitle(localized(R.string.app_name))
+            .setContentText(localized(R.string.notif_starting_session))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
             .setOngoing(true)

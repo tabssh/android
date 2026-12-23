@@ -48,6 +48,10 @@ class SshExecRunner(
         /** Longest unterminated line buffered by [stream] before it is emitted. */
         const val MAX_STREAM_LINE_CHARS = 64 * 1024
 
+        /** Terminal size offered to commands that need a terminal. */
+        private const val TERMINAL_COLUMNS = 80
+        private const val TERMINAL_ROWS = 40
+
         /**
          * POSIX single-quote-escape [value] for safe interpolation into a
          * remote shell command. Same injection barrier as
@@ -68,6 +72,9 @@ class SshExecRunner(
         /** [command] preceded by an export that appends [REMOTE_PATH_DIRS] to the remote PATH. */
         fun withRemotePath(command: String): String =
             "PATH=\"\${PATH:+\$PATH:}$REMOTE_PATH_DIRS\"; export PATH; $command"
+
+        /** Terminal output with its CR LF endings and carriage-return redraws turned into plain lines. */
+        internal fun plainLines(output: String): String = output.replace("\r\n", "\n").replace('\r', '\n')
     }
 
     /** The live session, or a [TransportUnavailableException] when gone. */
@@ -83,13 +90,28 @@ class SshExecRunner(
     suspend fun run(
         command: String,
         timeoutMs: Long = DEFAULT_EXEC_TIMEOUT_MS
+    ): ExecResult = execute(command, timeoutMs, terminal = false)
+
+    /**
+     * [run] with a terminal attached, for helpers such as composemgr that open `/dev/tty` and report an
+     * error when there is none. stderr arrives merged into stdout, and color is turned off.
+     */
+    suspend fun runInTerminal(
+        command: String,
+        timeoutMs: Long = DEFAULT_EXEC_TIMEOUT_MS
+    ): ExecResult = execute(command, timeoutMs, terminal = true)
+
+    private suspend fun execute(
+        command: String,
+        timeoutMs: Long,
+        terminal: Boolean
     ): ExecResult = withContext(Dispatchers.IO) {
         val sess = requireSession()
         var ch: ChannelExec? = null
         try {
             val channel = sess.openChannel("exec") as ChannelExec
             ch = channel
-            channel.setCommand(withRemotePath(command))
+            prepare(channel, command, terminal)
             channel.setInputStream(null)
             // Streams must be obtained BEFORE connect() (JSch requirement).
             val stdout = channel.inputStream
@@ -127,7 +149,7 @@ class SshExecRunner(
             val exit = if (channel.isClosed) channel.exitStatus else -1
             Logger.d(TAG, "run: exit=$exit cmdLen=${command.length}")
             ExecResult(
-                stdout = outBuf.toString("UTF-8"),
+                stdout = outBuf.toString("UTF-8").let { if (terminal) plainLines(it) else it },
                 stderr = errBuf.toString("UTF-8"),
                 exitStatus = exit
             )
@@ -142,11 +164,13 @@ class SshExecRunner(
      * and CLI pull output. Runs on Dispatchers.IO; cancellation is honored at
      * every poll via delay().
      */
-    fun stream(command: String): Flow<String> = flow {
+    fun stream(command: String): Flow<String> = stream(command, terminal = false)
+
+    private fun stream(command: String, terminal: Boolean): Flow<String> = flow {
         val sess = requireSession()
         val channel = sess.openChannel("exec") as ChannelExec
         try {
-            channel.setCommand(withRemotePath(command))
+            prepare(channel, command, terminal)
             channel.setInputStream(null)
             val stdout = channel.inputStream
             channel.connect(CHANNEL_CONNECT_TIMEOUT_MS)
@@ -196,6 +220,20 @@ class SshExecRunner(
         command: String,
         timeoutMs: Long = DEFAULT_EXEC_TIMEOUT_MS,
         onLine: (String) -> Unit
+    ): ExecResult = executeLive(command, timeoutMs, terminal = false, onLine)
+
+    /** [runLive] with a terminal attached; see [runInTerminal]. */
+    suspend fun runLiveInTerminal(
+        command: String,
+        timeoutMs: Long = DEFAULT_EXEC_TIMEOUT_MS,
+        onLine: (String) -> Unit
+    ): ExecResult = executeLive(command, timeoutMs, terminal = true, onLine)
+
+    private suspend fun executeLive(
+        command: String,
+        timeoutMs: Long,
+        terminal: Boolean,
+        onLine: (String) -> Unit
     ): ExecResult {
         val out = StringBuilder()
         var exit = -1
@@ -204,7 +242,7 @@ class SshExecRunner(
             var lastLine = System.currentTimeMillis()
             val started = lastLine
             val collector = launch {
-                stream("{ $command ; } 2>&1; echo \"$EXIT_MARKER\$?\"").collect { line ->
+                stream("{ $command ; } 2>&1; echo \"$EXIT_MARKER\$?\"", terminal).collect { line ->
                     lastLine = System.currentTimeMillis()
                     if (line.startsWith(EXIT_MARKER)) {
                         exit = line.removePrefix(EXIT_MARKER).trim().toIntOrNull() ?: -1
@@ -226,6 +264,18 @@ class SshExecRunner(
         }
         if (timedOut) Logger.w(TAG, "runLive: no output for ${timeoutMs}ms cmdLen=${command.length}")
         return ExecResult(stdout = out.toString().trimEnd('\n'), stderr = "", exitStatus = exit)
+    }
+
+    /** Set the command, and the terminal when asked for, before the channel connects. */
+    private fun prepare(channel: ChannelExec, command: String, terminal: Boolean) {
+        if (terminal) {
+            channel.setPty(true)
+            channel.setPtyType("dumb")
+            channel.setPtySize(TERMINAL_COLUMNS, TERMINAL_ROWS, 0, 0)
+            channel.setCommand(withRemotePath("NO_COLOR=1; export NO_COLOR; $command"))
+        } else {
+            channel.setCommand(withRemotePath(command))
+        }
     }
 
     /**

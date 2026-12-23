@@ -129,6 +129,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A merge restore no longer overwrites your passwords and keys.** Secrets already on the device are kept, and any password or key that cannot be restored is now listed instead of the restore reporting success.
+- **Remote commands get a terminal.** A connection with a remote command (such as `tmux attach`) failed for lack of a TTY although the editor said one was allocated. `requestTTY no` and the SFTP commands are unchanged.
+- **composemgr no longer reports a missing `/dev/tty`.** Stack actions through composemgr run in a terminal.
+- **Mosh fallback says why.** A missing `mosh-server`, a missing UTF-8 locale or the server's own error is shown instead of "produced no output".
+- **Container update checks no longer start a sync** when they only record check results.
+- **Translated messages.** SSH connection errors, notifications, host-key prompts and their channel names are now in German, Spanish and French.
+
 - **A VNC server can no longer exhaust memory with an oversized screen image.**
 - **A container whose image could not be read is reported as a failed check.** It was shown as up to date.
 - **Connecting to a server no longer starts a sync.** Recording when a key was used or a host key was checked counted as a change.

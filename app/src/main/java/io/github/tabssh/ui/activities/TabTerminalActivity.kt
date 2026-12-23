@@ -117,6 +117,8 @@ import io.github.tabssh.sftp.RemoteFileOpener
 import io.github.tabssh.sftp.SFTPManager
 import io.github.tabssh.ssh.HistoryFetcher
 import io.github.tabssh.ssh.connection.SSHConnectionErrorInfo
+import io.github.tabssh.ssh.connection.SSHErrorClassifier
+import io.github.tabssh.ssh.connection.SSHErrorKind
 import io.github.tabssh.ssh.connection.TelnetConnection
 import io.github.tabssh.storage.database.entities.Macro
 import io.github.tabssh.storage.database.entities.Snippet
@@ -1891,13 +1893,13 @@ class TabTerminalActivity : TabSSHActivity() {
         
         // Populate connection details
         dialogView.findViewById<TextView>(R.id.text_connection_name)?.text = 
-            "Connection: ${profile.getDisplayName()}"
+            getString(R.string.terminal_error_report_connection_fmt, profile.getDisplayName())
         dialogView.findViewById<TextView>(R.id.text_connection_host)?.text = 
-            "Host: ${profile.host}:${profile.port}"
+            getString(R.string.terminal_error_report_host_fmt, profile.host, profile.port)
         dialogView.findViewById<TextView>(R.id.text_connection_username)?.text = 
-            "Username: ${profile.username}"
+            getString(R.string.terminal_error_report_username_fmt, profile.username)
         dialogView.findViewById<TextView>(R.id.text_auth_type)?.text = 
-            "Auth: ${profile.authType}"
+            getString(R.string.terminal_error_report_auth_fmt, profile.authType)
         
         // Set error message
         dialogView.findViewById<TextView>(R.id.text_error_message)?.text = errorInfo.userMessage
@@ -1911,9 +1913,13 @@ class TabTerminalActivity : TabSSHActivity() {
         // debugMode-gated wording, applied here at the single display site
         // rather than in each classifier branch).
         val debugLoggingAlreadyOn = app.preferencesManager.isDebugLoggingEnabled()
+        val debugLoggingSolutions = listOf(
+            R.string.ssh_err_sol_debug_logging,
+            R.string.ssh_err_sol_debug_details
+        ).map { SSHErrorClassifier.BULLET + getString(it) }
         val solutions = if (debugLoggingAlreadyOn) {
             errorInfo.possibleSolutions.filterNot {
-                it.contains("debug logging", ignoreCase = true) || it.contains("debug logs", ignoreCase = true)
+                it in debugLoggingSolutions
             }
         } else {
             errorInfo.possibleSolutions
@@ -1949,7 +1955,7 @@ class TabTerminalActivity : TabSSHActivity() {
         val retryCredentialInput = dialogView.findViewById<TextInputEditText>(R.id.input_retry_credential)
         val isKeyPassphrase = profile.authType == AuthType.PUBLIC_KEY.name && !profile.keyId.isNullOrBlank()
         val retryCredentialStorageKey = if (isKeyPassphrase) "key_passphrase_${profile.keyId}" else profile.id
-        if (errorInfo.errorType == "Authentication Failed") {
+        if (errorInfo.kind == SSHErrorKind.AUTH_FAILED) {
             retryCredentialLayout?.visibility = View.VISIBLE
             retryCredentialLayout?.hint = getString(
                 if (isKeyPassphrase) R.string.key_passphrase_hint else R.string.password_hint
@@ -3014,6 +3020,7 @@ class TabTerminalActivity : TabSSHActivity() {
 
             // Try to create a detailed error info from the exception
             val errorInfo = SSHConnectionErrorInfo(
+                kind = SSHErrorKind.UNKNOWN,
                 errorType = getString(R.string.terminal_connection_error_title),
                 userMessage = e.message ?: getString(R.string.terminal_error_unknown_occurred),
                 technicalDetails = buildString {

@@ -5,9 +5,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.PowerManager
 import androidx.work.*
+import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.performance.MetricsCollector
 import io.github.tabssh.utils.NotificationHelper
+import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -390,8 +392,11 @@ class HostAvailabilityWorker(
         val cpuValue = (metrics.loadAverage.load5min / cores) * 100f
         if (cpuValue > effectiveCpu) {
             NotificationHelper.notifyMetricThreshold(
-                appContext, profile, "CPU (5 min avg)",
-                "%.0f%%".format(cpuValue), "$effectiveCpu%"
+                appContext,
+                profile,
+                appContext.localized(R.string.notif_metric_cpu),
+                "%.0f%%".format(cpuValue),
+                "$effectiveCpu%"
             )
         }
 
@@ -399,8 +404,11 @@ class HostAvailabilityWorker(
         val memValue = metrics.memoryUsage.usedPercent
         if (memValue > effectiveMem) {
             NotificationHelper.notifyMetricThreshold(
-                appContext, profile, "Memory",
-                "%.0f%%".format(memValue), "$effectiveMem%"
+                appContext,
+                profile,
+                appContext.localized(R.string.notif_metric_memory),
+                "%.0f%%".format(memValue),
+                "$effectiveMem%"
             )
         }
 
@@ -408,8 +416,11 @@ class HostAvailabilityWorker(
         val diskValue = metrics.diskUsage.usedPercent
         if (diskValue > effectiveDisk) {
             NotificationHelper.notifyMetricThreshold(
-                appContext, profile, "Disk",
-                "%.0f%%".format(diskValue), "$effectiveDisk%"
+                appContext,
+                profile,
+                appContext.localized(R.string.notif_metric_disk),
+                "%.0f%%".format(diskValue),
+                "$effectiveDisk%"
             )
         }
 
@@ -418,8 +429,11 @@ class HostAvailabilityWorker(
             val value = metrics.loadAverage.load1min
             if (value > threshold) {
                 NotificationHelper.notifyMetricThreshold(
-                    appContext, profile, "Load",
-                    "%.2f".format(value), "%.2f".format(threshold)
+                    appContext,
+                    profile,
+                    appContext.localized(R.string.notif_metric_load),
+                    "%.2f".format(value),
+                    "%.2f".format(threshold)
                 )
             }
         }
