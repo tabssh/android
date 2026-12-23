@@ -53,7 +53,7 @@ else
 fi
 
 if [[ -z "$tag" ]]; then
-    echo "⚠️  No mosh-* release found on ${REPO}. APK will build without Mosh support."
+    echo "⚠️  No mosh-* release found on ${REPO}. APK will build without Mosh support." >&2
     echo "   The monthly workflow should publish one — re-run \`make build\` after that."
     exit 0
 fi

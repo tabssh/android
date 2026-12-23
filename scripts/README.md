@@ -66,6 +66,13 @@ git push origin main
 
 ---
 
+### fetch-robolectric-jars.sh
+
+Restores the offline Android jars the JVM tests run on, into
+`$PROJECT_TMP_DIR/android/robolectric-cache`. `make check` runs it first
+(`make fetch-robolectric` on its own). Jars already present with the right
+checksum are kept.
+
 ### clean-build.sh
 **Purpose:** Full clean and rebuild from scratch  
 **Run Time:** ~10-12 minutes  

@@ -110,7 +110,7 @@ class IncusApiTransport(
      * SSH relay hangs until the read timeout, while a fresh connection (its
      * own SSH channel to the daemon socket) always works.
      */
-    private val client = io.github.tabssh.network.SharedHttpClient.client.newBuilder()
+    private val client = io.github.tabssh.network.SharedHttpClient.isolatedBuilder()
         .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
         .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
         .writeTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)

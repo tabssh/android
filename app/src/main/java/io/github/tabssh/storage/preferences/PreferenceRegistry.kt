@@ -83,7 +83,7 @@ internal object PreferenceRegistry {
         "renewal.reminders" to true,
         "security.autolock_background" to false,
         "security.autolock_timeout" to 300,
-        "security.biometric" to true,
+        "security.biometric" to false,
         "security.clipboard_clear" to 0,
         "security.lock_timeout" to "300",
         "security.lock" to false,

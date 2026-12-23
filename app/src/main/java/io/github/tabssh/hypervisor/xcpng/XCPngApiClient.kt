@@ -89,7 +89,7 @@ class XCPngApiClient(
     )
 
     init {
-        val builder = io.github.tabssh.network.SharedHttpClient.client.newBuilder()
+        val builder = io.github.tabssh.network.SharedHttpClient.isolatedBuilder()
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)

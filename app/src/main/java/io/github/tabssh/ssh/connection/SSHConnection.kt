@@ -90,6 +90,9 @@ class SSHConnection(
     @Volatile
     private var session: Session? = null
 
+    @Volatile
+    private var authDrop = AuthDropDetector()
+
     // In-module accessor for the underlying JSch session. Collaborators that
     // must open their own channels on the same authenticated connection
     // (SCPClient, HistoryFetcher, MoshHandoff, PortForwardingManager) reach the
@@ -420,6 +423,8 @@ class SSHConnection(
                         )
                     }
                 }
+                authDrop = AuthDropDetector()
+                newSession.setLogger(authDrop)
                 stepDone("dns+session-create")
 
                 // Setup HTTP/SOCKS proxy if configured
@@ -495,7 +500,7 @@ class SSHConnection(
                         reconnector = NetworkAwareReconnector(
                             networkDetector = app.networkDetector,
                             scope = scope,
-                            tag = "SSHConnection/${profile.host}:${profile.port}",
+                            tag = "SSHConnection/${profile.id.take(8)}",
                             reconnect = { connect() },
                             enabled = { app.preferencesManager.isAutoReconnect() },
                         ).also { it.start() }
@@ -523,7 +528,7 @@ class SSHConnection(
                 throw e
             } catch (e: Exception) {
                 Logger.e("SSHConnection", "Connection failed at some step", e)
-                handleConnectionError(e)
+                handleConnectionError(if (authDrop.dropped) AuthDroppedException(e) else e)
                 return@launch
             }
         }
@@ -583,6 +588,7 @@ class SSHConnection(
         configureSession(retrySession)
         retrySession.timeout = effectiveConnectTimeoutMs()
         setupUserInfo(retrySession)
+        retrySession.setLogger(authDrop)
         setupAuthentication(jsch, retrySession)
         retrySession.connect()
         Logger.i("SSHConnection", "Silent retry succeeded for ${profile.host}")
@@ -1639,7 +1645,7 @@ class SSHConnection(
                 // Track passphrase ByteArray so we can scrub it on every exit path.
                 var passphraseBytes: ByteArray? = null
                 try {
-                    Logger.d("SSHConnection", "Auth: JSch bytes retrieved, size=${jschBytes.size} bytes")
+                    Logger.d("SSHConnection", "Loaded key material for authentication, size=${jschBytes.size} bytes")
                     passphraseBytes = cachedPassphrase?.toByteArray()
 
                     // Wave 2.2 — if an OpenSSH user certificate is attached to this
@@ -1687,7 +1693,7 @@ class SSHConnection(
                 // keyId that was never bound to a real key. Without surfacing
                 // this, the auth chain falls through to password → keyboard-
                 // interactive → "Auth cancel" with no UX clue.
-                Logger.w("SSHConnection", "Auth: JSch bytes null for keyId=$effectiveKeyId — stored key missing")
+                Logger.w("SSHConnection", "No key material for keyId=$effectiveKeyId — stored key missing")
                 if (profile.authType == AuthType.PUBLIC_KEY.name && effectivePassword == null) {
                     val msg = "Configured SSH key (id=$effectiveKeyId) is missing from the keystore. " +
                         "Re-import the key in Identities, or change this connection's auth type to Password."
@@ -2324,12 +2330,7 @@ class SSHConnection(
 
         // Auth-fail markers JSch actually emits — substring matches on
         // "password" / "publickey" alone caught unrelated kex failures.
-        val isAuthError = error.message?.let { msg ->
-            msg.contains("Auth fail", ignoreCase = true) ||
-            msg.contains("Auth cancel", ignoreCase = true) ||
-            msg.contains("Permission denied", ignoreCase = true) ||
-            msg.contains("Too many authentication failures", ignoreCase = true)
-        } ?: false
+        val isAuthError = isAuthRejection(error.message)
 
         // Audit logging — best-effort, fire-and-forget so a logging failure
         // never interferes with error reporting or reconnect logic. Only real
@@ -2398,6 +2399,22 @@ class SSHConnection(
      */
     private fun classifyError(effective: Exception, original: Exception, depth: Int): SSHConnectionErrorInfo {
         return when (effective) {
+            is AuthDroppedException -> SSHConnectionErrorInfo(
+                errorType = "Connection Closed",
+                userMessage = "${profile.host}:${profile.port} closed the connection before sign-in finished",
+                technicalDetails = buildString {
+                    appendLine("Target: $loginUser@${profile.host}:${profile.port}")
+                    appendLine("Message: ${effective.message}")
+                    appendLine("\nStack Trace:")
+                    appendLine(original.stackTraceToString())
+                },
+                possibleSolutions = listOf(
+                    "• Try again; the server may be busy or the network unstable",
+                    "• Check the server's LoginGraceTime and MaxStartups settings"
+                ),
+                exception = original
+            )
+
             is SocketTimeoutException -> SSHConnectionErrorInfo(
                 errorType = "Connection Timeout",
                 userMessage = "Connection to ${profile.host}:${profile.port} timed out after ${profile.connectTimeout}s",

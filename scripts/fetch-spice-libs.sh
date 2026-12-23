@@ -54,7 +54,7 @@ else
 fi
 
 if [[ -z "$tag" ]]; then
-    echo "⚠️  No spice-libs-* release found on ${REPO}. APK will build without SPICE support."
+    echo "⚠️  No spice-libs-* release found on ${REPO}. APK will build without SPICE support." >&2
     echo "   Run the 'SPICE Native Libraries' workflow to publish one, then re-run \`make build\`."
     exit 0
 fi

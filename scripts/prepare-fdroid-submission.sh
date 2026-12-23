@@ -25,7 +25,7 @@ cp "$ROOT/metadata/io.github.tabssh.yml" "$OUT/"
 
 # Docs
 for f in README.md CHANGELOG.md LICENSE.md; do
-    [[ -f "$ROOT/$f" ]] && cp "$ROOT/$f" "$OUT/" || echo "⚠  $f not found — skipping"
+    [[ -f "$ROOT/$f" ]] && cp "$ROOT/$f" "$OUT/" || echo "⚠  $f not found — skipping" >&2
 done
 
 # Generate RFP stub

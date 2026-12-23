@@ -393,6 +393,20 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `an image inspect the transport cannot run is an error and never up to date`() = runTest {
+        val transport = object : FakeTransport() {
+            override suspend fun inspectContainer(id: String): ContainerResult<String> = ContainerResult.Success("""{"Id":"c1","Image":"sha256:imageid","Config":{"Image":"nginx:1.27"}}""")
+
+            override suspend fun inspectImage(ref: String): ContainerResult<String> = ContainerResult.TransportUnavailable("socket closed")
+        }
+        val checker = checker(FakePolicyDao(policy()), registryDigest = NEW)
+
+        val results = checker.checkMany(policies("web"), transport)
+
+        assertEquals(listOf(UpdateChecker.Status.ERROR), results.map { it.status })
+    }
+
+    @Test
     fun `a registry failure is reported for every container sharing the image`() = runTest {
         val host = CountingHost()
         val failing = object : RegistryClient() {

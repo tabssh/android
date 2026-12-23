@@ -197,7 +197,7 @@ __start_avd() {
 
   # KVM hint — soft, the emulator will fall back to TCG if kvm is absent.
   if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
-    echo "⚠  /dev/kvm not accessible — emulator will run in software mode (slower)."
+    echo "⚠  /dev/kvm not accessible — emulator will run in software mode (slower)." >&2
   fi
 
   # Pick a free port pair to bind a known serial we can wait on. Without
@@ -237,7 +237,7 @@ __start_avd() {
   echo
 
   if [[ "$("$ADB" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ]]; then
-    echo "⚠  Emulator did not finish booting. See $logdir/${name}.log"
+    echo "⚠  Emulator did not finish booting. See $logdir/${name}.log" >&2
     return 1
   fi
 

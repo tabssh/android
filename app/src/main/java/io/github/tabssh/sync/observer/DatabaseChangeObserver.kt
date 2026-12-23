@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.InvalidationTracker
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.preferences.PreferenceManager
+import io.github.tabssh.sync.merge.MergeEngine
 import io.github.tabssh.sync.worker.SyncWorkScheduler
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.*
@@ -58,6 +59,17 @@ class DatabaseChangeObserver(private val context: Context) {
     private var observerJob: Job? = null
     private var debounceJob: Job? = null
 
+    private val contentGate = SyncedContentGate(
+        mapOf(
+            "host_keys" to {
+                database.hostKeyDao().getAllHostKeysList().map { MergeEngine.syncedView(it) }.sortedBy { it.id }.hashCode()
+            },
+            "stored_keys" to {
+                database.keyDao().getAllKeysList().map { MergeEngine.syncedView(it).copy(lastUsed = 0L) }.sortedBy { it.keyId }.hashCode()
+            }
+        )
+    )
+
     /**
      * Start observing database changes
      */
@@ -93,6 +105,7 @@ class DatabaseChangeObserver(private val context: Context) {
                 onDataChanged(tables)
             }
         }
+        contentGate.prime()
         database.invalidationTracker.addObserver(observer)
         try {
             awaitCancellation()
@@ -107,13 +120,18 @@ class DatabaseChangeObserver(private val context: Context) {
     private fun onDataChanged(tables: Set<String>) {
         if (!preferenceManager.isSyncEnabled()) return
         if (!preferenceManager.isSyncOnChangeEnabled()) return
-        Logger.d(TAG, "Database changed: ${tables.joinToString(", ")}")
-        scheduleDelayedSync()
+        scope.launch {
+            val changed = contentGate.changed(tables)
+            if (changed.isEmpty()) return@launch
+            Logger.d(TAG, "Database changed: ${changed.joinToString(", ")}")
+            scheduleDelayedSync()
+        }
     }
 
     /**
      * Schedule sync with debounce delay
      */
+    @Synchronized
     private fun scheduleDelayedSync() {
         debounceJob?.cancel()
 

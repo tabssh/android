@@ -1165,8 +1165,11 @@ class SyncDataApplier {
                     if (ks != null) {
                         val keyId = alias.removePrefix("ssh_key_")
                         val bytes = android.util.Base64.decode(value, android.util.Base64.NO_WRAP)
-                        ks.importKeyFromBackup(keyId, bytes)
-                        keyCount++
+                        // Re-encrypting identical material on every sync is Keystore work for nothing
+                        if (ks.retrieveJSchBytes(keyId)?.contentEquals(bytes) != true) {
+                            ks.importKeyFromBackup(keyId, bytes)
+                            keyCount++
+                        }
                     }
                 } else if (alias.startsWith("conn_pw_")) {
                     // Wire alias is conn_pw_{id}; the Keystore alias is the bare

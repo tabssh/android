@@ -460,7 +460,10 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
                 val updated = transform(fresh).copy(modifiedAt = System.currentTimeMillis())
                 try {
                     dao.update(updated)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
+                    Logger.w(TAG, "saving the host update settings failed: ${e.message}")
                     if (isAdded) {
                         Toast.makeText(
                             requireContext(), R.string.container_updates_settings_save_failed, Toast.LENGTH_SHORT

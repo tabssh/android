@@ -55,7 +55,7 @@ else
 fi
 
 if [[ -z "$tag" ]]; then
-    echo "⚠️  No tor-* release found on ${REPO}. APK will build without the built-in Tor route."
+    echo "⚠️  No tor-* release found on ${REPO}. APK will build without the built-in Tor route." >&2
     echo "   The monthly workflow should publish one — re-run \`make build\` after that."
     exit 0
 fi

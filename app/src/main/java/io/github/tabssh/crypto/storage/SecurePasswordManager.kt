@@ -403,11 +403,14 @@ class SecurePasswordManager(private val context: Context) {
      */
     suspend fun clearPassword(connectionId: String) {
         // In-memory remove is lock-free, do it first regardless of dispatcher.
-        sessionPasswords.remove(connectionId)
-        withContext(Dispatchers.IO) {
+        val held = sessionPasswords.remove(connectionId) != null
+        val stored = withContext(Dispatchers.IO) {
+            val present = sharedPrefs.contains("$PREF_ENCRYPTED_DATA_PREFIX$connectionId")
             clearPersistedPassword(connectionId)
+            present
         }
-        Logger.d("SecurePasswordManager", "Cleared password for $connectionId")
+        // Sync replays every tombstone each run, so only a real removal is worth a log line
+        if (held || stored) Logger.d("SecurePasswordManager", "Cleared password for $connectionId")
     }
 
     private fun clearPersistedPassword(connectionId: String) {

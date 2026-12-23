@@ -3,6 +3,7 @@ package io.github.tabssh.network
 import io.github.tabssh.BuildConfig
 import android.content.Context
 import okhttp3.Cache
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -44,6 +45,12 @@ object SharedHttpClient {
         }
         .build()
         private set
+
+    /**
+     * A derived builder with its own dispatcher. Required by every owner that calls `dispatcher.cancelAll()` or shuts
+     * its executor down: on the shared dispatcher that cancels every request in the app.
+     */
+    fun isolatedBuilder(): OkHttpClient.Builder = client.newBuilder().dispatcher(Dispatcher())
 
     /**
      * Install one bounded disk cache before app networking starts. OkHttp

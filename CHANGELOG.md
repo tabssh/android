@@ -129,6 +129,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A container whose image could not be read is reported as a failed check.** It was shown as up to date.
+- **Connecting to a server no longer starts a sync.** Recording when a key was used or a host key was checked counted as a change.
+- **A connection lost while signing in is no longer reported as a wrong password or key.** It now says the server closed the connection, and it is not recorded as a failed sign-in.
+- **Debug logs are readable again and no longer show a server address in line labels.** Method names, file names and stack traces were replaced with `serverN` placeholders, while the connection address in a log label was written as is.
+- **Finishing one container host or hypervisor no longer cuts off the others.** Closing its connection cancelled every web request in the app, so a second host being checked at the same time could report its containers as up to date without having read them.
+- **Biometric unlock is off until you turn it on.** The PIN screen offered fingerprint or face unlock, and the security lock accepted it, on installs that had never enabled Biometric Authentication.
 - **Sync picks the newer password or token when it has no record of the last synced one.** It kept this device's value even when another device had changed it since.
 - **A failed sync upload no longer reverts your change.** The next sync took the older remote copy over a change that had never been uploaded.
 - **Rotating the screen no longer cancels a running container update.**

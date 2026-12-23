@@ -41,7 +41,7 @@ echo ""
 if [[ -n "${MATRIX_TOKEN:-}" ]]; then
     echo "📱 Sending Matrix notification..."
     if [[ -z "${MATRIX_ROOM:-}" ]]; then
-        echo "  ⚠️  MATRIX_ROOM not set — skipping Matrix notification"
+        echo "  ⚠️  MATRIX_ROOM not set — skipping Matrix notification" >&2
     else
         MATRIX_HOMESERVER="${MATRIX_HOMESERVER:-https://matrix.org}"
         MATRIX_PAYLOAD="$(printf '%s' "$MESSAGE" |

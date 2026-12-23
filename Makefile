@@ -59,7 +59,7 @@ CONTAINER_DEBUG_DIR := /project-tmp/android/build/app/outputs/apk/debug
 # VERSION with its own build id; the image's ENV (JAVA_HOME, ANDROID_HOME) stays.
 DOCKER_RUN = docker run --rm \
 	--entrypoint "" \
-	--name $(PROJECT)-$(shell tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+	--name $(PROJECT)-$(shell head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=$(DOCKER_CPU_SHARES) \
 	-v $(PWD):/workspace \
 	-v $(PROJECT_TMP_DIR):/project-tmp \
@@ -81,7 +81,7 @@ BLUE := \033[0;34m
 YELLOW := \033[1;33m
 NC := \033[0m
 
-.PHONY: help check build release test test-install install clean image fetch-mosh fetch-tor fetch-spice fetch-fonts adb-reconnect logs _ensure-image
+.PHONY: help check build release test test-install install clean image fetch-mosh fetch-tor fetch-spice fetch-fonts adb-reconnect logs _ensure-image fetch-robolectric
 
 .DEFAULT_GOAL := help
 
@@ -90,10 +90,10 @@ help: ## Show available targets
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 	@grep -E -- '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  $(BLUE)%-12s$(NC) %s\n", $$1, $$2}'
 
-check: _ensure-image ## Compile + lint + JVM unit tests in Docker (pre-commit gate)
+check: _ensure-image fetch-robolectric ## Compile + lint + JVM unit tests in Docker (pre-commit gate)
 	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "$(GRADLE_SEED); ./gradlew kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest processDebugResources $(GRADLE_ARGS)" \
 		&& echo -e "$(GREEN)✅ No errors$(NC)" \
-		|| { echo -e "$(YELLOW)❌ Errors found$(NC)"; exit 1; }
+		|| { echo -e "$(YELLOW)❌ Errors found$(NC)" >&2; exit 1; }
 
 build: _ensure-image fetch-mosh fetch-tor fetch-spice fetch-fonts ## Build debug APKs -> $(PROJECT_TMP_DIR)/android/build/
 	@echo -e "$(GREEN)🚀 Building TabSSH v$(VERSION)...$(NC)"
@@ -141,6 +141,9 @@ fetch-spice: ## Fetch SPICE native libs (libtabssh_native.so) from latest GH rel
 fetch-fonts: ## Fetch Nerd Fonts (skip-if-present, --force to refresh)
 	@scripts/fetch-fonts.sh
 
+fetch-robolectric: ## Fetch the Android jars the JVM tests run on (verified, skip-if-present)
+	@scripts/fetch-robolectric-jars.sh
+
 clean: ## Remove the build output under the project temp root (the Gradle cache stays)
 	@rm -rf $(PROJECT_TMP_DIR)/android/build
 	@echo -e "$(GREEN)✅ Cleaned$(NC)"
@@ -157,8 +160,8 @@ adb-reconnect: ## Reconnect to phone over WireGuard (use after phone reboot)
 			echo "Connecting to phone on wireless-debug port $$PORT..."; \
 			adb connect "10.200.0.2:$$PORT"; \
 		else \
-			echo "Wireless debugging not active. Enable it in Developer Options, then retry."; \
-			exit 1; \
+			echo "Wireless debugging not active. Enable it in Developer Options, then retry." >&2; \
+			exit 69; \
 		fi'
 
 install: ## Install universal APK to device

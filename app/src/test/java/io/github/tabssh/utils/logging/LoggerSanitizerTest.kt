@@ -176,4 +176,28 @@ class LoggerSanitizerTest {
         assertTrue("expected xxxxx marker: $out", out.contains("\"password\": \"xxxxx\""))
         assertTrue("expected xxxxx marker: $out", out.contains("\"api_key\": \"xxxxx\""))
     }
+
+    // ── code identifiers are not hostnames ───────────────────────────────
+
+    @Test
+    fun `method calls, member names and file names stay readable`() {
+        val line = "Calling session.connect() for identity.keyId via /var/run/docker.sock"
+
+        assertEquals(line, Logger.sanitize(line))
+    }
+
+    @Test
+    fun `obfuscated stack frames and the jsch prefix stay readable`() {
+        val trace = "JSchException: Session.connect: timeout\n\tat ai2.ex(r8-map-id-6f95:80)"
+
+        assertEquals(trace, Logger.sanitize(trace))
+    }
+
+    @Test
+    fun `a host name next to code is still anonymized`() {
+        val out = Logger.sanitize("open(vault.internal.example) failed at box.mylab.lan")
+
+        assertFalse("host leaked: $out", out.contains("vault.internal"))
+        assertFalse("host leaked: $out", out.contains("box.mylab"))
+    }
 }

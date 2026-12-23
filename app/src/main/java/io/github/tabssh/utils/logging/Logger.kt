@@ -198,6 +198,11 @@ object Logger {
     // sanitized log (issue #12 comment thread). TLD must start with a letter
     // so version numbers like "2.0", "8.7", "SSH-2.0" are not matched.
     private val RE_HOSTNAME      = Regex("""\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z][a-zA-Z0-9]+\b""")
+
+    // Dotted code identifiers that must not read as hosts: source and runtime file names, camelCase members, JSch's prefix
+    private val CODE_SUFFIXES = setOf("sock", "kt", "kts", "java", "xml", "json", "log", "txt", "conf", "jar", "apk", "db", "yml", "yaml", "pem")
+    private val RE_CAMEL_CASE = Regex("""[a-z][A-Z]""")
+    private val CODE_TOKENS = setOf("Session.connect")
     private val RE_USER_AT    = Regex("""([a-zA-Z0-9_.-]+)@([a-zA-Z0-9.-]+)""")
     private val RE_HOME_PATH  = Regex("""/home/[a-zA-Z0-9_-]+""")
     private val RE_USERS_PATH = Regex("""/Users/[a-zA-Z0-9_-]+""")
@@ -232,6 +237,16 @@ object Logger {
     // "chacha20-poly1305@openssh.com"'s host part (openssh).
     private fun isSafeHost(host: String): Boolean =
         host.lowercase().split('.').any { it in SAFE_DOMAIN_LABELS }
+
+    // True when the dotted match is code: a no-argument call, a stack-frame symbol, a file name or a member name.
+    private fun isCodeIdentifier(text: String, match: MatchResult): Boolean {
+        val value = match.value
+        val last = value.substringAfterLast('.')
+        if (value in CODE_TOKENS || last in CODE_SUFFIXES || RE_CAMEL_CASE.containsMatchIn(last)) return true
+        val after = match.range.last + 1
+        if (text.startsWith("()", after)) return true
+        return text.startsWith("(", after) && text.substring(0, match.range.first).endsWith("at ")
+    }
 
     /**
      * Initialize the logger
@@ -506,6 +521,7 @@ object Logger {
     internal class NoiseGate(private val now: () -> Long = System::currentTimeMillis) {
         private var lastKey: String? = null
         private var lastTag: String = ""
+        private var lastLevel: String = ""
         private var repeatCount = 0
         private val windowStart = mutableMapOf<String, Long>()
         private val windowCount = mutableMapOf<String, Int>()
@@ -520,11 +536,12 @@ object Logger {
                 return out
             }
             if (repeatCount > 0) {
-                out.add("$timestamp I/$TAG_PREFIX:$lastTag: (previous line repeated $repeatCount more times)\n")
+                out.add("$timestamp $lastLevel/$TAG_PREFIX:$lastTag: (previous line repeated $repeatCount more times)\n")
                 repeatCount = 0
             }
             lastKey = key
             lastTag = tag
+            lastLevel = level
 
             if (rateCapped) {
                 val now = now()
@@ -617,7 +634,7 @@ object Logger {
                 }
             }
             val rateCapped = false
-            for (line in debugGate.filter(level, tag, body, rateCapped, timestamp)) {
+            for (line in debugGate.filter(level, sanitizeForPublic(tag), body, rateCapped, timestamp)) {
                 debugSink.writeLine(logFile, line)
             }
         }
@@ -654,7 +671,7 @@ object Logger {
                         append(sanitizeForPublic(condenseThrowable(it)))
                     }
                 }
-                for (line in appGate.filter(level, tag, body, rateCapped, timestamp)) {
+                for (line in appGate.filter(level, sanitizeForPublic(tag), body, rateCapped, timestamp)) {
                     appSink.writeLine(appLogFile, line)
                 }
             } catch (e: Exception) {
@@ -798,7 +815,7 @@ object Logger {
         // anything private.
         s = RE_HOSTNAME.replace(s) { match ->
             val host = match.value
-            if (isSafeHost(host)) {
+            if (isSafeHost(host) || isCodeIdentifier(s, match)) {
                 host
             } else {
                 anonForHost(host) { hostMap.getOrPut(host) { "server${++hostCounter}" } }

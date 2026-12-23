@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
  * val reconnector = NetworkAwareReconnector(
  *     networkDetector = app.networkDetector,
  *     scope = connectionScope,
- *     tag = "SSHConnection/${profile.host}",
+ *     tag = "SSHConnection/${profile.id.take(8)}",
  *     reconnect = { connect() }
  * )
  * reconnector.start()

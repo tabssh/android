@@ -103,7 +103,7 @@ http_client: OkHttp
 ### Security requirements
 - All passwords and private key passphrases must never be stored in plaintext or in the database. Migration-only exception: pre-v14 hypervisor passwords are staged in a dedicated carryover table until startup moves them into Android Keystore; no new credential is written there, and successfully migrated rows are deleted.
 - Credential storage with tiered access levels: never / session-only / encrypted / biometric — encrypted tiers are backed by hardware-backed device key storage
-- Security Lock: after the app has been in the background longer than the chosen timeout, the device biometric or screen lock is required to continue (skipped when the device has neither); Biometric Authentication also offers fingerprint/face on the PIN screen, and the PIN always remains available
+- Security Lock: after the app has been in the background longer than the chosen timeout, the device biometric or screen lock is required to continue (skipped when the device has neither); Biometric Authentication is off until the user turns it on, and then also offers fingerprint/face on the PIN screen; the PIN always remains available
 - Biometric unlock for stored passwords — re-authentication gates every read; encrypted credentials persist until the user removes them, never expiring on a timer (no TTL)
 - App-lock PIN with a failed-attempt lockout — the PIN must never be stored in plaintext or in any recoverable form
 - Screenshot capture prevention at three levels in Settings > App Security: Disabled (every screen blocked), Limited (the default: screens and dialogs that show secrets such as container environment values and logs, the Compose and run-config editors and the registry and sync password dialogs are blocked), and Allow (everything may be captured). The PIN screen and Settings > App Security are blocked at every level. An older "prevent screenshots" setting becomes Disabled
@@ -448,7 +448,7 @@ One row per preference key. The wrapper keeps each key's type and default once, 
 | `renewal.reminders` | Boolean | `true` | `isRenewalRemindersEnabled` | Domain & VPS renewal reminders |
 | `security.autolock_background` | Boolean | `false` | `isAutoLockOnBackground` | auto lock on background |
 | `security.autolock_timeout` | Int | `300` | `getAutoLockTimeout` | auto lock timeout |
-| `security.biometric` | Boolean | `true` | `isRequireBiometricForSensitive` | require biometric for sensitive |
+| `security.biometric` | Boolean | `false` | `isRequireBiometricForSensitive` | require biometric for sensitive |
 | `security.clipboard_clear` | Int | `0` | `getClearClipboardTimeout` | clear clipboard timeout |
 | `security.lock_timeout` | String | `300` | `getSecurityLockTimeoutSec` | Lock Timeout |
 | `security.lock` | Boolean | `false` | `isSecurityLockEnabled` | Security Lock |

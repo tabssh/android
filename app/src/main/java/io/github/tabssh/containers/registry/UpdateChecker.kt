@@ -167,7 +167,7 @@ class UpdateChecker(
     ): List<CheckResult> {
         if (policies.isEmpty()) return emptyList()
         val located = locateContainers(policies.map { it.containerNameOrStackName }.distinct(), transport)
-        val digestsByImageId = runningDigests(
+        val running = runningDigests(
             located.values.mapNotNull { (it as? Located.Found)?.inspect?.optString("Image")?.takeIf(String::isNotEmpty) }.distinct(),
             transport
         )
@@ -177,6 +177,11 @@ class UpdateChecker(
             val found = when (val l = located.getValue(policy.containerNameOrStackName)) {
                 is Located.Missing -> return@map Prepared.Failed(error(policy, null, l.message))
                 is Located.Found -> l.inspect
+            }
+            // Without the running digest nothing can be compared, so this is a failed check and never "up to date"
+            val digestsByImageId = when (running) {
+                is ContainerResult.Success -> running.value
+                else -> return@map Prepared.Failed(error(policy, null, failureMessage(running)))
             }
             prepare(policy, found, digestsByImageId, credentials)
         }
@@ -266,14 +271,24 @@ class UpdateChecker(
     private suspend fun runningDigests(
         imageIds: List<String>,
         transport: ContainerTransport
-    ): Map<String, List<String>> {
-        if (imageIds.isEmpty()) return emptyMap()
+    ): ContainerResult<Map<String, List<String>>> {
+        if (imageIds.isEmpty()) return ContainerResult.Success(emptyMap())
         val inspected: Map<String, String> = when (val batch = transport.inspectImages(imageIds)) {
             is ContainerResult.Success -> batch.value
-            is ContainerResult.TransportUnavailable -> return emptyMap()
+
+            is ContainerResult.TransportUnavailable -> return batch
+
             else -> {
                 Logger.w(TAG, "batched image inspect unusable; inspecting one by one: ${batch.failureSummary()}")
-                imageIds.mapNotNull { id -> transport.inspectImage(id).valueOrNull()?.let { id to it } }.toMap()
+                val single = LinkedHashMap<String, String>()
+                for (id in imageIds) {
+                    when (val one = transport.inspectImage(id)) {
+                        is ContainerResult.Success -> single[id] = one.value
+                        is ContainerResult.TransportUnavailable -> return one
+                        else -> Unit
+                    }
+                }
+                single
             }
         }
         val out = HashMap<String, List<String>>()
@@ -281,7 +296,7 @@ class UpdateChecker(
             val array = normalizeInspect(raw)?.optJSONArray("RepoDigests") ?: continue
             out[id] = (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotEmpty) }
         }
-        return out
+        return ContainerResult.Success(out)
     }
 
     /** The local half of one check: the image reference, the digest it is running, and the credential to use. */
