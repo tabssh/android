@@ -129,6 +129,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **No more crash when a container host connection closes mid-request.** The app crashed with "Socket is closed" if a container session was torn down while a request to it was still being set up.
 - **Restoring a backup no longer points Stikked at the wrong server.** A backup without a Stikked address now restores stikked.pste.us, and the paste token screen starts on the Cairnbin default when no fallback server is set.
 - **Sync no longer repeats itself every 40 seconds.** Applying a synced theme counted as a theme use, which changed the themes table and started the next sync, so a background sync ran about 40 times in two hours. Re-applying the theme that is already active no longer counts a use.
 - **Monitor slots of deleted hosts are removed.** A deleted host's monitor slot is dropped when the delete arrives by sync, and the availability worker removes any leftover slot once (telling the other devices) instead of logging a warning for it on every run.

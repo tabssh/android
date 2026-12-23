@@ -364,7 +364,7 @@ class SocketRelay(
     // ── Shared accept loop / pipe machinery ─────────────────────────────────
 
     /** A connected channel (either tier) with its pre-connect streams. */
-    private class OpenedChannel(
+    internal class OpenedChannel(
         val channel: Channel,
         val input: InputStream,
         val output: OutputStream
@@ -449,8 +449,7 @@ class SocketRelay(
     }
 
     /** Pipe one accepted TCP connection over a fresh channel from [opener]. */
-    private fun relayConnection(client: Socket, opener: () -> OpenedChannel) {
-        client.tcpNoDelay = true
+    internal fun relayConnection(client: Socket, opener: () -> OpenedChannel) {
         if (!authenticateClient(client)) {
             Logger.w(TAG, "relay connection dropped: token preamble missing or invalid")
             try {
@@ -465,12 +464,16 @@ class SocketRelay(
             val opened = opener()
             conn = opened
             handle.channel = opened.channel
-            val toRemote = Thread { pipe(client.getInputStream(), opened.output) }
+            client.tcpNoDelay = true
+            // Both socket streams are taken here: close() can shut the socket at any time, and a throw inside the new thread would crash the app.
+            val fromClient = client.getInputStream()
+            val toClient = client.getOutputStream()
+            val toRemote = Thread { pipe(fromClient, opened.output) }
             toRemote.isDaemon = true
             toRemote.start()
             // Remote→local runs on this coroutine's thread; when the channel
             // EOFs the socket is closed below, which also unblocks toRemote.
-            pipe(opened.input, client.getOutputStream())
+            pipe(opened.input, toClient)
             toRemote.join(1000)
         } catch (e: Exception) {
             Logger.d(TAG, "relay connection ended: ${e.message}")
