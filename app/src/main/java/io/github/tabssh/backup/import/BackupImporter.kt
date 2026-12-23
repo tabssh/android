@@ -1002,7 +1002,7 @@ class BackupImporter(
             preferenceManager.setPasteService(p.optString("service", "auto"))
             preferenceManager.setPasteMicrobinUrl(p.optString("microbinUrl", "https://mb.pste.us"))
             preferenceManager.setPasteLenpasteUrl(p.optString("lenpasteUrl", "https://lp.pste.us"))
-            preferenceManager.setPasteStikkedUrl(p.optString("stikkedUrl", "https://pste.us"))
+            preferenceManager.setPasteStikkedUrl(p.optString("stikkedUrl", io.github.tabssh.utils.paste.PasteServices.defaultUrl(io.github.tabssh.utils.paste.PasteServices.STIKKED)))
             // Newer services: absent in older backups, so only write what is present
             for ((id, key) in listOf(
                 "pastebin" to "pastebinUrl", "auto" to "autoUrl", "cairnbin" to "cairnbinUrl",

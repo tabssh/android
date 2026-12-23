@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.backup.export.BackupExporter
+import io.github.tabssh.storage.preferences.PreferenceManager
+import io.github.tabssh.utils.paste.PasteServices
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,6 +129,22 @@ class BackupRoundTripTest {
         assertTrue(
             manager.restoreBackup(uri).success,
             "a legacy v3 single-JSON archive must still restore"
+        )
+
+        // ── Missing paste server ─────────────────────────────────────────────
+        archive.writeText(
+            """
+            {"v":3,"metadata":{"version":3,"createdAt":0,"appVersion":"legacy",
+             "deviceModel":"legacy","androidVersion":33,"itemCounts":{}},
+             "data":{"preferences.json":"{\"paste\":{}}"}}
+            """.trimIndent(),
+            Charsets.UTF_8
+        )
+        assertTrue(manager.restoreBackup(uri).success, "a preferences-only archive must restore")
+        assertEquals(
+            PasteServices.defaultUrl(PasteServices.STIKKED),
+            PreferenceManager(context).getPasteStikkedUrl(),
+            "a backup without a Stikked URL must restore the Stikked default"
         )
 
         // ── Unsupported format ───────────────────────────────────────────────

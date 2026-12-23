@@ -102,7 +102,7 @@ created, synced, or paired on any one of the three works unmodified on the other
 - ⏺️ **Macros** — Capture and replay raw byte sequences (escape codes, modifier-composed Ctrl/Alt)
 - 🎮 **Automation** — Tasker integration, intent-based actions, deep links
 - 📊 **Multi-Host Dashboard** — Side-by-side CPU/memory/disk metrics across hosts; dashboard groups independent from connection groups, with a text action menu per group and edits that survive sync
-- 📋 **Issue Reporting & My Pastes** — Upload diagnostics to Cairnbin (default pste.us, with a changeable fallback server) and other paste services, keep a list of your pastes, and delete them on the server where the service supports it
+- 📋 **Issue Reporting & My Pastes** — Upload diagnostics to Cairnbin (default cb.pste.us, with a changeable fallback server) and other paste services, keep a list of your pastes, and delete them on the server where the service supports it
 - 🗓️ **Domain & VPS Renewal Tracking** — Track domain/VPS renewal dates with CSV/Markdown import-export and reminder notifications as expiry approaches; card rows with labeled details and a renewal-urgency color stripe, a summary of overdue and expiring entries, long-press multi-select to renew, cancel or delete several at once (past-due or canceled entries can be marked renewed from the renewal pill), plus per-tracker sort (name, renewal date, price) and filter (all, overdue, expiring soon, canceled) that persist across restarts
 
 ### Hypervisor Management

@@ -1075,7 +1075,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
         }
         val serverEdit = com.google.android.material.textfield.TextInputEditText(ctx).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            setText(prefs.getPasteFallbackUrl() ?: "https://pste.us")
+            setText(prefs.getPasteFallbackUrl() ?: io.github.tabssh.utils.paste.PasteServices.defaultUrl(io.github.tabssh.utils.paste.PasteServices.CAIRNBIN))
         }
         serverLayout.addView(serverEdit)
         val tokenLayout = com.google.android.material.textfield.TextInputLayout(ctx).apply {

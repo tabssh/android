@@ -214,9 +214,9 @@ New entity checklist: decide sync inclusion, then update
 - Supported locales: English (default), German, Spanish, French — additional `values-xx/` folders added as translations arrive
 
 ### Issue reporting and pastes
-- Diagnostics can be uploaded to a paste service for sharing: Cairnbin (default https://pste.us, any Cairnbin server, recognised even when white-labelled), MicroBin, Lenpaste, Stikked, Pastebin, Hastebin, dpaste, 0x0.st-style and termbin services
+- Diagnostics can be uploaded to a paste service for sharing: Cairnbin (default https://cb.pste.us, any Cairnbin server, recognised even when white-labelled), MicroBin, Lenpaste, Stikked, Pastebin, Hastebin, dpaste, 0x0.st-style and termbin services
 - Cairnbin uploads keep and reuse the owner token the server issues (Keystore-only, one per server); a rejected token is dropped and the upload repeated without it so the server issues a new one
-- When a service's built-in public server is down the upload falls back once to a Cairnbin fallback server (default pste.us, changeable or switched off in settings, and required to run Cairnbin); a server the user configured themselves never falls back unless the user saved a fallback explicitly
+- When a service's built-in public server is down the upload falls back once to a Cairnbin fallback server (default cb.pste.us, changeable or switched off in settings, and required to run Cairnbin); a server the user configured themselves never falls back unless the user saved a fallback explicitly
 - My pastes lists the pastes the device created with link, service, date and time; Cairnbin pastes, and Lenpaste-compatible pastes that return a delete token, can be deleted on the server from the list, and for every other service an entry only leaves the list. Refresh asks each Cairnbin server which pastes the owner token still lists. Server size limits are never hard-coded
 
 ### Automation and integrations
