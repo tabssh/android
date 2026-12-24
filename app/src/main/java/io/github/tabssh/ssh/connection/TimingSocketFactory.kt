@@ -71,12 +71,9 @@ class TimingSocketFactory(
         // ipMode "ipv4"/"ipv6" hosts arrive pre-resolved to a literal from
         // resolveHostForIpMode(), so ordering only matters for "auto" —
         // still, partition defensively so an unresolved ipv4/ipv6 profile
-        // behaves correctly too. "auto" keeps resolver (RFC 6724) order.
-        val ordered: List<InetAddress> = when (ipMode) {
-            "ipv4" -> resolved.sortedByDescending { it is Inet4Address }
-            "ipv6" -> resolved.sortedBy { it is Inet4Address }
-            else -> resolved.toList()
-        }
+        // behaves correctly too. "auto" keeps resolver (RFC 6724) order unless a
+        // family has already connected to this host, which then goes first.
+        val ordered = orderAddresses(resolved.toList(), ipMode, workedOverIpv4[host])
 
         var lastError: IOException? = null
         for ((idx, addr) in ordered.withIndex()) {
@@ -91,6 +88,7 @@ class TimingSocketFactory(
             val socket = Socket()
             try {
                 socket.connect(InetSocketAddress(addr, port), attemptMs)
+                workedOverIpv4[host] = addr is Inet4Address
                 Logger.i(
                     TAG,
                     "TIMING $host: tcp-connect ($family, attempt ${idx + 1}/${ordered.size}) " +
@@ -136,6 +134,9 @@ class TimingSocketFactory(
     }
 
     private companion object {
+        /** Per host name, whether its last successful connect was over IPv4. */
+        val workedOverIpv4 = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
         const val TAG = "TimingSocketFactory"
         // Matches the historical profile.connectTimeout default.
         const val DEFAULT_BUDGET_MS = 30_000
@@ -157,4 +158,16 @@ class TimingSocketFactory(
             }
         })
     }
+}
+
+/**
+ * The order to try [resolved] addresses in. An explicit [ipMode] puts its family first; "auto" keeps
+ * the resolver's order unless [preferIpv4] names the family that last connected, so a host with a
+ * dead IPv6 address does not cost its timeout on every connect.
+ */
+internal fun orderAddresses(resolved: List<InetAddress>, ipMode: String, preferIpv4: Boolean?): List<InetAddress> = when {
+    ipMode == "ipv4" -> resolved.sortedByDescending { it is Inet4Address }
+    ipMode == "ipv6" -> resolved.sortedBy { it is Inet4Address }
+    preferIpv4 != null -> resolved.sortedByDescending { (it is Inet4Address) == preferIpv4 }
+    else -> resolved
 }

@@ -136,6 +136,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Container update checks no longer start a sync** when they only record check results.
 - **Multi-host commands get a terminal**, so `sudo` with a NOPASSWD rule and tools that insist on a TTY work. A command that stops to ask for a password is ended with an explanation instead of waiting for the timeout.
 - **Failed multi-host commands are no longer shown as successful.** A non-zero exit status marks the host failed, and error output is shown.
+- **A paste without a title is named `TabSSH {version} {date}`**, and runs of empty lines are uploaded as one.
+- **Host monitoring no longer starts a sync** after every availability check.
+- **The theme is no longer reloaded on every sync** when it has not changed.
+- **A disconnect behind a jump host or proxy no longer reports the server as down** from a direct probe.
+- **Hosts with a dead IPv6 address connect faster.** The address family that last worked is tried first.
 - **Translated messages.** SSH connection errors, notifications, host-key prompts and their channel names are now in German, Spanish and French.
 
 - **A VNC server can no longer exhaust memory with an oversized screen image.**

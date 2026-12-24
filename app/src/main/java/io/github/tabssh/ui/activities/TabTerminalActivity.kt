@@ -3861,6 +3861,8 @@ class TabTerminalActivity : TabSSHActivity() {
         // mosh UDP blocked) instead of leaving the user with the generic
         // socket error JSch surfaced. The dialog stays interactive while
         // the probe runs — worst case it finishes ~4 s later.
+        // A probe from this device says nothing about a server behind a jump host or proxy
+        if (tab.connection?.isRouted == true) return
         lifecycleScope.launch {
             val result = ConnectionDiagnostic.diagnose(
                 host = profile.host,

@@ -287,7 +287,8 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
         fun preparedContent(maxBytes: Int): String {
             // Both debug and app logs are sanitized at write time in Logger —
             // no post-hoc full-blob regex pass needed here.
-            return io.github.tabssh.utils.paste.LogUploadFit.fit(logContent, maxBytes)
+            val tidied = io.github.tabssh.utils.paste.PasteText.tidy(logContent)
+            return io.github.tabssh.utils.paste.LogUploadFit.fit(tidied, maxBytes)
         }
 
         fun upload(
@@ -296,7 +297,9 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
             setUploading(true)
             lifecycleScope.launch {
                 try {
-                    val title = titleEdit.text.toString().trim().ifBlank { ctx.getString(io.github.tabssh.R.string.report_issue_default_title) }
+                    val title = titleEdit.text.toString().trim().ifBlank {
+                        io.github.tabssh.utils.paste.PasteText.defaultTitle(io.github.tabssh.BuildConfig.VERSION_NAME)
+                    }
                     val url = withContext(Dispatchers.IO) {
                         val provider = PasteProviderFactory.createForService(selectedServiceId, prefs)
                         var limit = MAX_UPLOAD_BYTES

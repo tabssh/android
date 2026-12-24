@@ -3650,7 +3650,6 @@
     <string name="report_issue_open_issue_button">Open Issue</string>
     <string name="report_issue_clipboard_label">Paste URL</string>
     <string name="report_issue_url_copied_toast">URL copied</string>
-    <string name="report_issue_default_title">Log</string>
     <string name="report_issue_submit_button">Submit Issue</string>
     <string name="report_issue_title_required">Title is required</string>
     <string name="report_issue_description_required">Description is required</string>

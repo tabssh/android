@@ -475,13 +475,7 @@ class SyncDataCollector {
      *  MonitorSlot has no modifiedAt column so full-table sync is used. */
     private suspend fun collectMonitorSlots(): List<io.github.tabssh.storage.database.entities.MonitorSlot> {
         return try {
-            // Settings only: what this device observed (up/down, check times) is not sent.
-            database.monitorSlotDao().getAllSlots().first().map {
-                it.copy(
-                    lastCheckedAt = 0, lastSeenUp = 0, lastNotifiedDownAt = 0, lastNotifiedUpAt = 0,
-                    isCurrentlyDown = false, consecutiveFailures = 0
-                )
-            }
+            database.monitorSlotDao().getAllSlots().first().map { it.forSync() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

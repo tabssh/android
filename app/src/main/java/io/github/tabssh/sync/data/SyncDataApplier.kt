@@ -1912,7 +1912,9 @@ class SyncDataApplier {
                     "theme" -> {
                         val themeId = value as String
                         val activeApp = app
-                        if (activeApp != null) {
+                        if (themeId == preferenceManager.getTheme()) {
+                            // Reapplying it on every sync reloads the theme for nothing
+                        } else if (activeApp != null) {
                             activeApp.themeManager.applyTheme(themeId)
                         } else {
                             preferenceManager.setTheme(themeId)

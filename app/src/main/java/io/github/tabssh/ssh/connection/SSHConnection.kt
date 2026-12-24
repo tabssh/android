@@ -1252,6 +1252,10 @@ class SSHConnection(
             }
         }
 
+    /** True when the server is reached through a jump host or proxy, so it cannot be probed directly. */
+    internal val isRouted: Boolean
+        get() = effectiveProxyType != null || !profile.proxyType.isNullOrBlank()
+
     /** Human-readable resolved route for error reports ("None" when connecting directly). */
     private fun describeEffectiveRoute(): String {
         val type = effectiveProxyType ?: return profile.proxyType ?: "None"

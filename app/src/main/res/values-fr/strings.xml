@@ -3350,7 +3350,6 @@
     <string name="report_issue_open_issue_button">Ouvrir une issue</string>
     <string name="report_issue_clipboard_label">URL du collage</string>
     <string name="report_issue_url_copied_toast">URL copiée</string>
-    <string name="report_issue_default_title">Journal</string>
     <string name="report_issue_submit_button">Soumettre l’issue</string>
     <string name="report_issue_title_required">Le titre est obligatoire</string>
     <string name="report_issue_description_required">La description est obligatoire</string>

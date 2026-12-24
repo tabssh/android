@@ -3293,7 +3293,6 @@
     <string name="report_issue_open_issue_button">Issue öffnen</string>
     <string name="report_issue_clipboard_label">Paste-URL</string>
     <string name="report_issue_url_copied_toast">URL kopiert</string>
-    <string name="report_issue_default_title">Protokoll</string>
     <string name="report_issue_submit_button">Issue absenden</string>
     <string name="report_issue_title_required">Der Titel ist erforderlich</string>
     <string name="report_issue_description_required">Die Beschreibung ist erforderlich</string>

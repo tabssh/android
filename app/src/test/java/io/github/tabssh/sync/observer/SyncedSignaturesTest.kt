@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.storage.database.entities.MonitorSlot
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,5 +43,18 @@ class SyncedSignaturesTest {
         val policy = database.containerAutoUpdatePolicyDao().getById(policyId)!!
         database.containerAutoUpdatePolicyDao().update(policy.copy(autoApplyOverride = true))
         assertEquals(setOf("container_auto_update_policies"), gate.changed(tables))
+    }
+
+    @Test
+    fun hostChecksAreIgnoredAndMonitorSettingsAreNot() = runBlocking {
+        val slot = MonitorSlot(id = "s", connectionId = "c")
+        database.monitorSlotDao().insertOrReplace(slot)
+        gate.prime()
+
+        database.monitorSlotDao().insertOrReplace(slot.copy(lastCheckedAt = 1_000L, isCurrentlyDown = true))
+        assertEquals(emptySet<String>(), gate.changed(setOf("monitor_slots")))
+
+        database.monitorSlotDao().insertOrReplace(slot.copy(enabled = false))
+        assertEquals(setOf("monitor_slots"), gate.changed(setOf("monitor_slots")))
     }
 }

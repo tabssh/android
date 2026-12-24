@@ -3350,7 +3350,6 @@
     <string name="report_issue_open_issue_button">Abrir issue</string>
     <string name="report_issue_clipboard_label">URL del pegado</string>
     <string name="report_issue_url_copied_toast">URL copiada</string>
-    <string name="report_issue_default_title">Registro</string>
     <string name="report_issue_submit_button">Enviar issue</string>
     <string name="report_issue_title_required">El título es obligatorio</string>
     <string name="report_issue_description_required">La descripción es obligatoria</string>

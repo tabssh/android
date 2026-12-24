@@ -123,7 +123,8 @@ http_client: OkHttp
 - Remote commands run over SSH (cluster commands, compose actions, libvirt) and image pulls are limited by silence, not by total time: the limit counts from the last output, a command that keeps printing is never cut off, and only a stream that goes quiet for the whole limit ends. A hard ceiling stops a stream that never ends
 - A connection's remote command runs in a terminal tab, so it gets a PTY unless `requestTTY` is `no` or the command is the SFTP subsystem (`sftp`, `internal-sftp`). composemgr actions also get a terminal, with color off
 - Multi-host (cluster) commands get a terminal with color and pagers off. They cannot be typed into, so one that stops at a password prompt is ended with that explanation, and a non-zero exit status marks the host as failed
-- Sync-on-change ignores writes that change nothing sync carries, such as a key's last use, a host key's last verification and the results of a container update check
+- Sync-on-change ignores writes that change nothing sync carries, such as a key's last use, a host key's last verification and the results of a container update or host availability check
+- A paste uploaded without a title is named `TabSSH {version} {date}`, and runs of empty lines in it are reduced to one
 - Restoring a backup in merge mode keeps the passwords and key material already on the device; every secret that cannot be restored is reported
 - Backup and restore intentionally leave out the paste records (see the matrix); everything else the app stores is covered
 - Encrypted sync files and backups carry a version tag (the `TABSSH_SYNC_V3` magic; the backup archive has its own manifest version), a key-derivation tag (Argon2id) and a cipher tag (AES-256-GCM, 256-bit key, byte 24 of the header), so an algorithm can change later without breaking an old file; files written before the cipher tag existed read as AES-256-GCM, and an unknown tag is refused, never guessed
