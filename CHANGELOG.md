@@ -129,6 +129,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A connection reset by the server is retried once**, as intended. The retry never ran, so one dropped connection failed the attempt and, in a container update check, discarded that host's pending updates.
 - **A merge restore no longer overwrites your passwords and keys.** Secrets already on the device are kept, and any password or key that cannot be restored is now listed instead of the restore reporting success.
 - **Remote commands get a terminal.** A connection with a remote command (such as `tmux attach`) failed for lack of a TTY although the editor said one was allocated. `requestTTY no` and the SFTP commands are unchanged.
 - **composemgr no longer reports a missing `/dev/tty`.** Stack actions through composemgr run in a terminal.

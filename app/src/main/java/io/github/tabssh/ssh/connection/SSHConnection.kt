@@ -528,7 +528,7 @@ class SSHConnection(
 
     /**
      * Wrap [Session.connect] with a single silent retry on transient
-     * post-auth IO errors (Issue #40). Returns the connected Session.
+     * IO errors (Issue #40, see [isTransientConnectError]). Returns the connected Session.
      *
      * The first attempt's `firstSession` is fully configured by the caller
      * (`configureSession`, `setupAuthentication`, `setupUserInfo`, etc.). The
@@ -545,14 +545,11 @@ class SSHConnection(
         try {
             firstSession.connect()
             return firstSession
-        } catch (e: java.io.IOException) {
-            val msg = e.message.orEmpty()
-            val isTransient = msg.contains("End of IO Stream Read", ignoreCase = true) ||
-                              msg.contains("connection is closed by foreign host", ignoreCase = true)
-            if (!isTransient) throw e
+        } catch (e: Exception) {
+            if (!isTransientConnectError(e)) throw e
             Logger.w(
                 "SSHConnection",
-                "session.connect() hit transient IO error '$msg' — retrying once silently"
+                "session.connect() hit transient IO error '${e.message}' — retrying once silently"
             )
         }
 
@@ -2608,6 +2605,16 @@ internal fun wantsPty(requestTTY: String, command: String): Boolean = when (requ
 
 /** What [SSHConnection.executeInTerminal] returns; [exitStatus] is -1 when the server sent none. */
 data class TerminalCommandResult(val output: String, val exitStatus: Int)
+
+private val TRANSIENT_CONNECT_MESSAGES =
+    listOf("End of IO Stream Read", "connection is closed by foreign host", "Connection reset")
+
+/**
+ * True when [error] is a connection that dropped for no reason to do with the settings or credentials,
+ * so one more attempt is worthwhile. JSch reports these as a [JSchException] wrapping the IO error.
+ */
+internal fun isTransientConnectError(error: Throwable): Boolean = (error is java.io.IOException || error is JSchException) &&
+    TRANSIENT_CONNECT_MESSAGES.any { error.message.orEmpty().contains(it, ignoreCase = true) }
 
 /**
  * SSH-specific exception
