@@ -1321,14 +1321,14 @@
         <error line="153" column="86" source="standard:function-signature" />
     </file>
     <file name="src/main/java/io/github/tabssh/cluster/ClusterCommandExecutor.kt">
-        <error line="10" column="1" source="standard:import-ordering" />
-        <error line="11" column="1" source="standard:no-wildcard-imports" />
-        <error line="72" column="1" source="standard:no-empty-first-line-in-method-block" />
-        <error line="72" column="1" source="standard:no-trailing-spaces" />
-        <error line="76" column="1" source="standard:no-trailing-spaces" />
-        <error line="78" column="1" source="standard:no-trailing-spaces" />
-        <error line="145" column="1" source="standard:no-trailing-spaces" />
-        <error line="229" column="1" source="standard:no-trailing-spaces" />
+        <error line="11" column="1" source="standard:import-ordering" />
+        <error line="12" column="1" source="standard:no-wildcard-imports" />
+        <error line="73" column="1" source="standard:no-empty-first-line-in-method-block" />
+        <error line="73" column="1" source="standard:no-trailing-spaces" />
+        <error line="77" column="1" source="standard:no-trailing-spaces" />
+        <error line="79" column="1" source="standard:no-trailing-spaces" />
+        <error line="146" column="1" source="standard:no-trailing-spaces" />
+        <error line="232" column="1" source="standard:no-trailing-spaces" />
     </file>
     <file name="src/main/java/io/github/tabssh/containers/ComposeMembership.kt">
         <error line="95" column="59" source="standard:function-signature" />
@@ -1983,9 +1983,9 @@
     </file>
     <file name="src/main/java/io/github/tabssh/containers/transport/SshExecRunner.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="61" column="45" source="standard:function-signature" />
-        <error line="73" column="54" source="standard:function-signature" />
-        <error line="81" column="36" source="standard:function-signature" />
+        <error line="63" column="45" source="standard:function-signature" />
+        <error line="75" column="54" source="standard:function-signature" />
+        <error line="83" column="36" source="standard:function-signature" />
     </file>
     <file name="src/main/java/io/github/tabssh/containers/transport/TransportCapabilityDetector.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -4450,7 +4450,7 @@
         <error line="21" column="33" source="standard:function-expression-body" />
     </file>
     <file name="src/main/java/io/github/tabssh/ssh/connection/ExecOutputReader.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="5" column="1" source="standard:import-ordering" />
     </file>
     <file name="src/main/java/io/github/tabssh/ssh/connection/HostKeyVerifier.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -8497,34 +8497,34 @@
     </file>
     <file name="src/main/java/io/github/tabssh/ui/activities/ContainerDetailActivity.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="37" column="33" source="standard:class-signature" />
-        <error line="37" column="51" source="standard:class-signature" />
-        <error line="43" column="9" source="standard:spacing-between-declarations-with-comments" />
-        <error line="50" column="9" source="standard:spacing-between-declarations-with-comments" />
+        <error line="38" column="33" source="standard:class-signature" />
+        <error line="38" column="51" source="standard:class-signature" />
+        <error line="44" column="9" source="standard:spacing-between-declarations-with-comments" />
+        <error line="51" column="9" source="standard:spacing-between-declarations-with-comments" />
         <error line="53" column="9" source="standard:spacing-between-declarations-with-comments" />
-        <error line="200" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="222" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="330" column="58" source="standard:argument-list-wrapping" />
-        <error line="355" column="59" source="standard:argument-list-wrapping" />
-        <error line="380" column="58" source="standard:argument-list-wrapping" />
-        <error line="396" column="65" source="standard:function-expression-body" />
-        <error line="402" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="197" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="219" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="327" column="58" source="standard:argument-list-wrapping" />
+        <error line="352" column="59" source="standard:argument-list-wrapping" />
+        <error line="377" column="58" source="standard:argument-list-wrapping" />
+        <error line="393" column="65" source="standard:function-expression-body" />
+        <error line="399" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="403" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="404" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="405" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="406" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="407" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="408" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="409" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="410" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="411" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="417" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="421" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="425" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="455" column="64" source="standard:argument-list-wrapping" />
-        <error line="459" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="485" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="538" column="51" source="standard:argument-list-wrapping" />
-        <error line="538" column="60" source="standard:argument-list-wrapping" />
-        <error line="538" column="68" source="standard:argument-list-wrapping" />
-        <error line="538" column="81" source="standard:argument-list-wrapping" />
+        <error line="414" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="418" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="422" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="452" column="64" source="standard:argument-list-wrapping" />
+        <error line="456" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="482" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="535" column="51" source="standard:argument-list-wrapping" />
+        <error line="535" column="60" source="standard:argument-list-wrapping" />
+        <error line="535" column="68" source="standard:argument-list-wrapping" />
+        <error line="535" column="81" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/java/io/github/tabssh/ui/activities/ContainerHostEditActivity.kt">
         <error line="3" column="1" source="standard:import-ordering" />

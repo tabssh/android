@@ -5,6 +5,7 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.Format
+import io.github.tabssh.utils.TerminalText
 import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.recordConnection
@@ -170,10 +171,12 @@ class ClusterCommandExecutor(private val app: TabSSHApplication) {
                     throw IllegalStateException(c.errorMessage.value ?: app.localized(R.string.cluster_error_connect))
                 }
                 app.recordConnection(profile.id)
+                // Kept raw: a redraw or escape sequence can be split across two chunks
+                val raw = StringBuilder()
                 val result = c.executeInTerminal(command, timeoutMs) { chunk ->
-                    _live.update { current ->
-                        current + (profile.id to ((current[profile.id].orEmpty() + chunk).takeLast(MAX_LIVE_CHARS)))
-                    }
+                    raw.append(chunk)
+                    if (raw.length > MAX_LIVE_CHARS) raw.delete(0, raw.length - MAX_LIVE_CHARS)
+                    _live.update { current -> current + (profile.id to TerminalText.plain(raw.toString())) }
                 }
 
                 val executionTime = System.currentTimeMillis() - startTime

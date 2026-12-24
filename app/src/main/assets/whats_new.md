@@ -14,6 +14,7 @@
 - A paste without a title is named after the app, version and date, and runs of empty lines are trimmed. A failed upload can fall back to cb.pste.us.
 - Icons on dark toolbars are visible again, the terminal no longer turns grey, and a hardware keyboard no longer washes lists grey.
 - More messages are translated into German, Spanish and French: connection, backup, restore, key, file transfer, Mosh, paste and sync errors.
+- Multi-host command output shows progress bars as their final line, and long commands are no longer flagged by a 1000-character counter.
 - Debug logs are readable again and no longer show server addresses in line labels.
 
 ## Wave 80 — container updates, trackers, and polish

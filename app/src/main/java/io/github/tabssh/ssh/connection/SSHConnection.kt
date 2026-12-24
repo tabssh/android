@@ -2102,7 +2102,7 @@ class SSHConnection(
      * Run [command] with a terminal attached and return everything it printed, stderr included, with
      * its exit status. Color and pagers are off, and since nothing can be typed, a command that stops
      * at a password prompt is ended with [CommandPasswordPromptException]. A command silent for
-     * [timeoutMs] throws [CommandIdleTimeoutException].
+     * [timeoutMs] throws [CommandIdleTimeoutException]. [onOutput] receives the raw terminal output.
      */
     suspend fun executeInTerminal(
         command: String,
@@ -2127,7 +2127,7 @@ class SSHConnection(
                 { exec.isClosed },
                 output,
                 timeoutMs,
-                onOutput?.let { emit -> { chunk: String -> emit(chunk.replace("\r", "")) } },
+                onOutput,
                 detectPrompt = true
             )
             val text = SshExecRunner.plainLines(output.toString())

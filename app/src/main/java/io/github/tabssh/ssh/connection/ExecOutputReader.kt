@@ -1,7 +1,8 @@
 package io.github.tabssh.ssh.connection
 
-import kotlinx.coroutines.delay
+import io.github.tabssh.utils.Utf8ChunkDecoder
 import java.io.InputStream
+import kotlinx.coroutines.delay
 
 /**
  * Cancellable output reader for exec-channel streams.
@@ -43,6 +44,17 @@ object ExecOutputReader {
         detectPrompt: Boolean = false
     ): Boolean {
         val buffer = ByteArray(4096)
+        // A read can end inside a multi-byte character; the decoder holds those bytes for the next one
+        val decoder = Utf8ChunkDecoder()
+        fun take(chunk: String) {
+            if (chunk.isEmpty()) return
+            output.append(chunk)
+            onChunk?.invoke(chunk)
+        }
+        fun end(finished: Boolean): Boolean {
+            take(decoder.finish())
+            return finished
+        }
         val started = System.currentTimeMillis()
         var lastOutput = started
         while (true) {
@@ -57,20 +69,18 @@ object ExecOutputReader {
                 }
                 if (n > 0) {
                     lastOutput = System.currentTimeMillis()
-                    val chunk = String(buffer, 0, n, Charsets.UTF_8)
-                    output.append(chunk)
-                    onChunk?.invoke(chunk)
+                    take(decoder.decode(buffer, n))
                 }
             }
-            if (sawEof) return true
+            if (sawEof) return end(true)
             // JSch sets isClosed on SSH_MSG_CHANNEL_CLOSE; checked only after a full drain so
             // buffered trailing output is kept.
-            if (isClosed() && input.available() <= 0) return true
+            if (isClosed() && input.available() <= 0) return end(true)
             val now = System.currentTimeMillis()
             if (detectPrompt && now - lastOutput >= PROMPT_SETTLE_MS && PasswordPrompt.isWaiting(output)) {
                 throw CommandPasswordPromptException(output.toString())
             }
-            if (now - lastOutput >= timeoutMs || now - started >= HARD_CEILING_MS) return false
+            if (now - lastOutput >= timeoutMs || now - started >= HARD_CEILING_MS) return end(false)
             delay(IDLE_POLL_MS)
         }
     }

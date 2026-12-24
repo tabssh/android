@@ -2,6 +2,8 @@ package io.github.tabssh.containers.transport
 
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.Session
+import io.github.tabssh.utils.TerminalText
+import io.github.tabssh.utils.Utf8ChunkDecoder
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -73,8 +75,8 @@ class SshExecRunner(
         fun withRemotePath(command: String): String =
             "PATH=\"\${PATH:+\$PATH:}$REMOTE_PATH_DIRS\"; export PATH; $command"
 
-        /** Terminal output with its CR LF endings and carriage-return redraws turned into plain lines. */
-        internal fun plainLines(output: String): String = output.replace("\r\n", "\n").replace('\r', '\n')
+        /** Terminal output as plain lines, each redrawn line in its final state. */
+        internal fun plainLines(output: String): String = TerminalText.plain(output)
     }
 
     /** The live session, or a [TransportUnavailableException] when gone. */
@@ -324,43 +326,6 @@ class SshExecRunner(
         }
     }
 
-    /**
-     * Incremental UTF-8 decoder for a byte stream read in arbitrary chunks.
-     * Bytes forming an incomplete trailing sequence are carried into the next
-     * [decode] call; genuinely malformed bytes become U+FFFD.
-     */
-    private class Utf8ChunkDecoder {
-        private val decoder = Charsets.UTF_8.newDecoder()
-            .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
-            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE)
-        private var carry = ByteArray(0)
-
-        /** Decode [count] bytes of [buf] plus any carried-over partial sequence. */
-        fun decode(buf: ByteArray, count: Int): String {
-            val input = java.nio.ByteBuffer.allocate(carry.size + count)
-            input.put(carry)
-            input.put(buf, 0, count)
-            input.flip()
-            val chars = java.nio.CharBuffer.allocate(input.remaining())
-            decoder.decode(input, chars, false)
-            carry = ByteArray(input.remaining()).also { input.get(it) }
-            chars.flip()
-            return chars.toString()
-        }
-
-        /** Flush a dangling partial sequence at end of stream as replacement output. */
-        fun finish(): String {
-            if (carry.isEmpty()) return ""
-            val input = java.nio.ByteBuffer.wrap(carry)
-            val chars = java.nio.CharBuffer.allocate(carry.size)
-            decoder.decode(input, chars, true)
-            decoder.flush(chars)
-            carry = ByteArray(0)
-            chars.flip()
-            return chars.toString()
-        }
-    }
-
     /** Emit every complete \n-terminated line in [pending], keeping the rest. */
     private suspend fun emitCompleteLines(
         pending: StringBuilder,
@@ -368,7 +333,7 @@ class SshExecRunner(
     ) {
         var idx = pending.indexOf("\n")
         while (idx >= 0) {
-            val line = pending.substring(0, idx).removeSuffix("\r")
+            val line = TerminalText.plain(pending.substring(0, idx))
             pending.delete(0, idx + 1)
             emit(line)
             idx = pending.indexOf("\n")

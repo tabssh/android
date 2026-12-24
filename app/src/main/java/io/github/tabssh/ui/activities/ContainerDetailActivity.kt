@@ -23,6 +23,7 @@ import io.github.tabssh.ui.dialogs.ContainerErrorPresenter
 import io.github.tabssh.ui.utils.ContainerExecLauncher
 import io.github.tabssh.ui.utils.ContainerText
 import io.github.tabssh.ui.views.SparklineView
+import io.github.tabssh.utils.TerminalText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -50,10 +51,6 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
         // A single daemon log line is untrusted remote data — cap it so one
         // pathological line cannot blow up the TextView layout pass.
         private const val MAX_LOG_LINE_LENGTH = 1024
-        // CSI sequences, OSC sequences (BEL or ST terminated), and stray ESCs.
-        private val ANSI_REGEX = Regex(
-            "\u001B\\[[0-9;?]*[ -/]*[@-~]|\u001B\\][^\u0007\u001B]*(\u0007|\u001B\\\\)?|\u001B"
-        )
     }
 
     private lateinit var app: TabSSHApplication
@@ -314,7 +311,7 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
                     // Daemon-controlled: strip ANSI first, then the remaining
                     // C0/C1 controls and bidi overrides, and cap the line.
                     logLines.addLast(
-                        ContainerText.display(ANSI_REGEX.replace(line, ""), MAX_LOG_LINE_LENGTH)
+                        ContainerText.display(TerminalText.ANSI.replace(line, ""), MAX_LOG_LINE_LENGTH)
                     )
                     while (logLines.size > MAX_LOG_LINES) {
                         logLines.removeFirst()

@@ -1,5 +1,6 @@
 package io.github.tabssh.containers.transport
 
+import io.github.tabssh.utils.Utf8ChunkDecoder
 import kotlin.test.assertEquals
 import org.junit.Test
 
@@ -7,7 +8,29 @@ import org.junit.Test
 class TerminalOutputTest {
 
     @Test
-    fun `carriage returns become plain line endings`() {
-        assertEquals("a\nb\nc\nd\n", SshExecRunner.plainLines("a\r\nb\rc\nd\r\n"))
+    fun `a line redrawn with carriage returns keeps its final state`() {
+        assertEquals("a\nc\nd\n", SshExecRunner.plainLines("a\r\nb\rc\nd\r\n"))
+    }
+
+    @Test
+    fun `a progress bar collapses to its last redraw`() {
+        val printed = "repo [ === ] ETA\rrepo [  ===] ETA\rrepo 3.0 kB 00:00\r\nnext 10%\r"
+
+        assertEquals("repo 3.0 kB 00:00\nnext 10%", SshExecRunner.plainLines(printed))
+    }
+
+    @Test
+    fun `escape sequences are dropped`() {
+        assertEquals("ok\n", SshExecRunner.plainLines("\u001B[1;32mok\u001B[0m\r\n"))
+    }
+
+    @Test
+    fun `a character split between two reads stays whole`() {
+        val bytes = "é".toByteArray()
+        val decoder = Utf8ChunkDecoder()
+
+        val text = decoder.decode(bytes.copyOfRange(0, 1), 1) + decoder.decode(bytes.copyOfRange(1, 2), 1)
+
+        assertEquals("é", text)
     }
 }

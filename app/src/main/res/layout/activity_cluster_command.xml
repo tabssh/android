@@ -152,9 +152,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:hint="@string/cluster_command_input_hint"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                app:counterEnabled="true"
-                app:counterMaxLength="1000">
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/command_input"
