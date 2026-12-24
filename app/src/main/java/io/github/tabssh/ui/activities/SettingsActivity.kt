@@ -3,6 +3,7 @@ package io.github.tabssh.ui.activities
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.lifecycleScope
@@ -13,6 +14,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.preferences.bindPreferencesToWrapper
+import io.github.tabssh.ui.utils.AppUpdatePrompt
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -108,11 +110,17 @@ class SettingsMainFragment : PreferenceFragmentCompat() {
             try {
                 val versionName = io.github.tabssh.BuildConfig.VERSION_NAME
                 val versionCode = io.github.tabssh.BuildConfig.VERSION_CODE
-                summary = getString(R.string.settings_summary_version, versionName, versionCode)
+                val version = getString(R.string.settings_summary_version, versionName, versionCode)
+                summary = version + "\n" + getString(R.string.update_check_hint)
             } catch (e: Exception) {
                 Logger.e("SettingsMainFragment", "Failed to load version info", e)
                 summary = getString(R.string.settings_summary_version_unavailable)
             }
+        }
+
+        findPreference<Preference>("about_version")?.setOnPreferenceClickListener {
+            (activity as? AppCompatActivity)?.let { host -> AppUpdatePrompt.start(host) }
+            true
         }
 
         findPreference<Preference>("about_build")?.apply {

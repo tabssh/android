@@ -1,6 +1,8 @@
 package io.github.tabssh.crypto
 
 import android.util.Base64
+import io.github.tabssh.R
+import io.github.tabssh.utils.uiText
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.openssl.PKCS8Generator
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter
@@ -172,12 +174,15 @@ object SSHKeyGenerator {
                     256 -> "ecdsa-sha2-nistp256"
                     384 -> "ecdsa-sha2-nistp384"
                     521 -> "ecdsa-sha2-nistp521"
-                    else -> throw IllegalArgumentException("Unsupported EC curve")
+                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
                 }
             }
             else -> {
-                if (publicKey.algorithm == "Ed25519") "ssh-ed25519"
-                else throw IllegalArgumentException("Unsupported key type: ${publicKey.algorithm}")
+                if (publicKey.algorithm == "Ed25519") {
+                    "ssh-ed25519"
+                } else {
+                    throw IllegalArgumentException(uiText(R.string.key_error_type, publicKey.algorithm))
+                }
             }
         }
 
@@ -199,7 +204,7 @@ object SSHKeyGenerator {
                     256 -> "nistp256"
                     384 -> "nistp384"
                     521 -> "nistp521"
-                    else -> throw IllegalArgumentException("Unsupported EC curve")
+                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
                 }
 
                 // Write curve name
@@ -222,7 +227,7 @@ object SSHKeyGenerator {
                     buffer.write(ByteBuffer.allocate(4).putInt(keyBytes.size).array())
                     buffer.write(keyBytes)
                 } else {
-                    throw IllegalArgumentException("Unsupported key type: ${publicKey.algorithm}")
+                    throw IllegalArgumentException(uiText(R.string.key_error_type, publicKey.algorithm))
                 }
             }
         }
@@ -300,11 +305,15 @@ object SSHKeyGenerator {
                     256 -> "ecdsa-sha2-nistp256"
                     384 -> "ecdsa-sha2-nistp384"
                     521 -> "ecdsa-sha2-nistp521"
-                    else -> throw IllegalArgumentException("Unsupported EC curve")
+                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
                 }
             }
-            else -> if (publicKey.algorithm == "Ed25519") "ssh-ed25519"
-            else throw IllegalArgumentException("Unsupported key type")
+
+            else -> if (publicKey.algorithm == "Ed25519") {
+                "ssh-ed25519"
+            } else {
+                throw IllegalArgumentException(uiText(R.string.key_error_type_unknown))
+            }
         }
 
         writeString(buffer, keyType.toByteArray(StandardCharsets.UTF_8))
@@ -319,7 +328,7 @@ object SSHKeyGenerator {
                     256 -> "nistp256"
                     384 -> "nistp384"
                     521 -> "nistp521"
-                    else -> throw IllegalArgumentException("Unsupported EC curve")
+                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
                 }
                 writeString(buffer, curveNameSSH.toByteArray(StandardCharsets.UTF_8))
                 val pointBytes = encodeECPoint(publicKey.w, publicKey.params.order.bitLength())
@@ -357,11 +366,15 @@ object SSHKeyGenerator {
                     256 -> "ecdsa-sha2-nistp256"
                     384 -> "ecdsa-sha2-nistp384"
                     521 -> "ecdsa-sha2-nistp521"
-                    else -> throw IllegalArgumentException("Unsupported EC curve")
+                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
                 }
             }
-            else -> if (publicKey.algorithm == "Ed25519") "ssh-ed25519"
-            else throw IllegalArgumentException("Unsupported key type")
+
+            else -> if (publicKey.algorithm == "Ed25519") {
+                "ssh-ed25519"
+            } else {
+                throw IllegalArgumentException(uiText(R.string.key_error_type_unknown))
+            }
         }
         writeString(buffer, keyType.toByteArray(StandardCharsets.UTF_8))
 
@@ -392,7 +405,7 @@ object SSHKeyGenerator {
                     256 -> "nistp256"
                     384 -> "nistp384"
                     521 -> "nistp521"
-                    else -> throw IllegalArgumentException("Unsupported EC curve")
+                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
                 }
                 writeString(buffer, curveNameSSH.toByteArray(StandardCharsets.UTF_8))
                 val pointBytes = encodeECPoint(publicKey.w, publicKey.params.order.bitLength())
@@ -416,7 +429,7 @@ object SSHKeyGenerator {
                 writeString(buffer, skBlob)
             }
             else -> throw IllegalArgumentException(
-                "Unsupported key type for OpenSSH export: ${publicKey.algorithm}"
+                uiText(R.string.key_error_type, publicKey.algorithm)
             )
         }
 

@@ -11,16 +11,12 @@ import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
 import io.github.tabssh.BuildConfig
-import io.github.tabssh.network.SharedHttpClient
 import io.github.tabssh.storage.preferences.NamedPreferences
 import io.github.tabssh.storage.preferences.PreferenceManager
 import io.github.tabssh.utils.NotificationHelper
 import io.github.tabssh.utils.logging.Logger
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.Request
 
 /**
  * Tells the user when a newer build exists on the installed build's own channel (devel follows devel, beta follows
@@ -35,7 +31,7 @@ class AppUpdateWorker(
     override suspend fun doWork(): Result {
         if (!isCheckAllowed() || !PreferenceManager.of(appContext).isAppUpdateCheckEnabled()) return Result.success()
         val releases = try {
-            fetchReleases()
+            ReleaseFeed.fetch()
         } catch (e: IOException) {
             Logger.w(TAG, "Update check failed: ${e.message}")
             return Result.retry()
@@ -57,23 +53,11 @@ class AppUpdateWorker(
         return Result.success()
     }
 
-    private suspend fun fetchReleases(): List<PublishedRelease> = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(RELEASES_URL)
-            .header("Accept", "application/vnd.github+json")
-            .build()
-        SharedHttpClient.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            UpdateDecision.parseReleases(response.body?.string() ?: throw IOException("empty body"))
-        }
-    }
-
     companion object {
         private const val TAG = "AppUpdateWorker"
         const val WORK_NAME = "app_update_check"
         private const val STATE_FILE = "app_update_state"
         private const val KEY_NOTIFIED = "notified_version"
-        private const val RELEASES_URL = "https://api.github.com/repos/tabssh/android/releases?per_page=30"
         private const val INTERVAL_HOURS = 24L
         private const val FDROID_BUILD_TYPE = "fdroid"
 

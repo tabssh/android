@@ -2,6 +2,7 @@ package io.github.tabssh.sync.data
 
 import android.content.Context
 import androidx.preference.PreferenceManager as AndroidPreferenceManager
+import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.keys.KeyStorage
 import io.github.tabssh.crypto.storage.SecurePasswordManager
@@ -20,6 +21,7 @@ import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.SharedPrefsCodec
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.sync.observer.forSync
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -1571,5 +1573,4 @@ class SyncDataCollector {
  * empty makes every peer merge against "user deleted everything", while an
  * aborted sync is safe — the caller reports the error and retries later.
  */
-class SyncCollectException(category: String, cause: Throwable) :
-    Exception("Sync aborted: failed to collect $category (${cause.message})", cause)
+class SyncCollectException(category: String, cause: Throwable) : Exception(uiText(R.string.sync_error_collect, category, cause.message), cause)

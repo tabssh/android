@@ -51,6 +51,9 @@ interface ContainerAutoUpdatePolicyDao {
     @Query("UPDATE container_auto_update_policies SET pending_update_digest = :digest WHERE id = :id")
     suspend fun updatePendingUpdateDigest(id: Long, digest: String?)
 
+    @Query("UPDATE container_auto_update_policies SET compose_project = :project WHERE id = :id")
+    suspend fun updateComposeProject(id: Long, project: String?)
+
     /**
      * Removes every pending-update flag on a host and returns how many were removed. Used when the host
      * cannot be reached or listed: an update that cannot be confirmed is not left on the list.

@@ -15,6 +15,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -402,6 +403,8 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         adapter = DashboardAdapter()
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
+        spanHeadersAcrossGrid()
+        shrinkFabWhileScrollingDown()
 
         binding.fabNewGroup.setOnClickListener { showAddGroupDialog() }
 
@@ -418,6 +421,27 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         }
 
         loadPersistedState()
+    }
+
+    /** On a wide window only host cards share a row; group headers and the empty state take the whole width. */
+    private fun spanHeadersAcrossGrid() {
+        val grid = binding.recycler.layoutManager as? GridLayoutManager ?: return
+        grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int = if (adapter.items.getOrNull(position) is DashboardItem.Host) 1 else grid.spanCount
+        }
+    }
+
+    /** The button keeps only its icon while the list moves down, so it covers less of the rows under it. */
+    private fun shrinkFabWhileScrollingDown() {
+        binding.recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy > 0) {
+                    binding.fabNewGroup.shrink()
+                } else if (dy < 0) {
+                    binding.fabNewGroup.extend()
+                }
+            }
+        })
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

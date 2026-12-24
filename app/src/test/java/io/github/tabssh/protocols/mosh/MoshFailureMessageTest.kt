@@ -2,8 +2,11 @@ package io.github.tabssh.protocols.mosh
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /** mosh-server reports why it failed on stderr; the fallback notice has to carry it. */
+@RunWith(RobolectricTestRunner::class)
 class MoshFailureMessageTest {
 
     @Test

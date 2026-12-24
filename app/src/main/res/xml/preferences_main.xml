@@ -111,8 +111,7 @@
       android:key="about_version"
       android:title="@string/prefs_about_version_title"
       android:summary="@string/prefs_about_loading_summary"
-      android:icon="@drawable/ic_info"
-      android:selectable="false" />
+      android:icon="@drawable/ic_info" />
 
     <Preference
       android:key="about_build"

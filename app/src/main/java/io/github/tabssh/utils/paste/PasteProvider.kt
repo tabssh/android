@@ -1,7 +1,12 @@
 package io.github.tabssh.utils.paste
 
+import io.github.tabssh.R
 import io.github.tabssh.network.readBoundedText
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -12,9 +17,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.net.InetSocketAddress
-import java.net.Socket
-import java.util.concurrent.TimeUnit
 
 /**
  * What an upload produced. [service] and [serverUrl] say where the paste lives (filled in by the
@@ -89,9 +91,9 @@ class MicroBinProvider(private val baseUrl: String) : PasteProvider {
             .post(requestBody)
             .build()
         sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("MicroBin upload failed: HTTP ${response.code}")
+            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "MicroBin", response.code))
             response.request.url.toString().also { url ->
-                if (!url.startsWith("http")) throw Exception("MicroBin returned unexpected response: $url")
+                if (!url.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "MicroBin", url))
             }
         }
     }
@@ -115,13 +117,13 @@ class LenpasteProvider(private val baseUrl: String) : PasteProvider {
             .post(requestBody)
             .build()
         val responseBody = sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("Lenpaste upload failed: HTTP ${response.code}")
-            response.body?.readBoundedText(1024 * 1024L) ?: throw Exception("Lenpaste returned empty response")
+            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "Lenpaste", response.code))
+            response.body?.readBoundedText(1024 * 1024L) ?: throw Exception(uiText(R.string.paste_error_empty, "Lenpaste"))
         }
         val json = JSONObject(responseBody)
         val id = json.getString("id")
         val url = "$base/$id"
-        if (!url.startsWith("http")) throw Exception("Lenpaste returned unexpected id: $id")
+        if (!url.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "Lenpaste", id))
         PasteResult(
             url = url,
             service = PasteServices.LENPASTE,
@@ -146,9 +148,9 @@ class StikkedProvider(private val baseUrl: String) : PasteProvider {
             .post(requestBody)
             .build()
         sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("Stikked upload failed: HTTP ${response.code}")
-            val url = response.body?.readBoundedText(1024 * 1024L)?.trim() ?: throw Exception("Stikked returned empty response")
-            if (!url.startsWith("http")) throw Exception("Stikked returned unexpected response: $url")
+            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "Stikked", response.code))
+            val url = response.body?.readBoundedText(1024 * 1024L)?.trim() ?: throw Exception(uiText(R.string.paste_error_empty, "Stikked"))
+            if (!url.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "Stikked", url))
             url
         }
     }
@@ -170,8 +172,8 @@ class PastebinProvider(private val apiKey: String, private val baseUrl: String) 
             .post(requestBody)
             .build()
         val responseText = sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("Pastebin upload failed: HTTP ${response.code}")
-            response.body?.readBoundedText(1024 * 1024L)?.trim() ?: throw Exception("Pastebin returned empty response")
+            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "Pastebin", response.code))
+            response.body?.readBoundedText(1024 * 1024L)?.trim() ?: throw Exception(uiText(R.string.paste_error_empty, "Pastebin"))
         }
         if (responseText.startsWith("Bad API request")) throw Exception(responseText)
         responseText
@@ -219,7 +221,7 @@ class CairnbinProvider(
         }
         val data = JSONObject(reply.body).optJSONObject("data")
         val link = data?.optString("link").orEmpty()
-        if (!link.startsWith("http")) throw Exception("Cairnbin returned unexpected response")
+        if (!link.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "Cairnbin", link.take(80)))
         // Present only when the server issued a new token; a still-valid one is kept as is.
         data?.optString("owner_token")?.takeIf { it.isNotBlank() }?.let {
             tokens?.set(base, it)
@@ -311,11 +313,11 @@ class HastebinProvider(private val baseUrl: String) : PasteProvider {
             .post(content.toRequestBody("text/plain".toMediaType()))
             .build()
         val body = sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("Hastebin upload failed: HTTP ${response.code}")
-            response.body?.readBoundedText(1024 * 1024L) ?: throw Exception("Hastebin returned empty response")
+            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "Hastebin", response.code))
+            response.body?.readBoundedText(1024 * 1024L) ?: throw Exception(uiText(R.string.paste_error_empty, "Hastebin"))
         }
         val key = JSONObject(body).optString("key")
-        if (key.isBlank()) throw Exception("Hastebin returned no key")
+        if (key.isBlank()) throw Exception(uiText(R.string.paste_error_no_key))
         "$base/$key"
     }
 }
@@ -331,11 +333,11 @@ class DpasteProvider(private val baseUrl: String) : PasteProvider {
             .build()
         val request = Request.Builder().url("$base/api/").post(requestBody).build()
         sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("dpaste upload failed: HTTP ${response.code}")
+            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "dpaste", response.code))
             // The v2 API answers the bare URL, sometimes JSON-quoted
             val url = response.body?.readBoundedText(1024 * 1024L)?.trim()?.trim('"')
-                ?: throw Exception("dpaste returned empty response")
-            if (!url.startsWith("http")) throw Exception("dpaste returned unexpected response: $url")
+                ?: throw Exception(uiText(R.string.paste_error_empty, "dpaste"))
+            if (!url.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "dpaste", url))
             url
         }
     }
@@ -379,7 +381,7 @@ class TermbinProvider(private val hostPort: String) : PasteProvider {
             socket.shutdownOutput()
             val reply = socket.getInputStream().readNBytes(4096).toString(Charsets.UTF_8)
                 .trim().trim('\u0000')
-            if (!reply.startsWith("http")) throw Exception("termbin returned unexpected response: $reply")
+            if (!reply.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "termbin", reply))
             reply
         }
     }
@@ -495,7 +497,7 @@ object PasteProviderFactory {
         PasteServices.DPASTE      -> DpasteProvider(url)
         PasteServices.NULLPOINTER -> NullPointerProvider(url)
         PasteServices.TERMBIN     -> TermbinProvider(url)
-        else                      -> throw IllegalArgumentException("Unknown paste service: $type")
+        else -> throw IllegalArgumentException(uiText(R.string.paste_error_service, type))
     }
 
     /** Human-readable label shown in the service picker. */

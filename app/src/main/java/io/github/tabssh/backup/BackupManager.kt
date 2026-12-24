@@ -3,6 +3,7 @@ package io.github.tabssh.backup
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.pm.PackageInfoCompat
+import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.backup.export.BackupExporter
 import io.github.tabssh.backup.import.BackupImporter
@@ -13,6 +14,8 @@ import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.preferences.PreferenceManager
 import io.github.tabssh.sync.encryption.SyncEncryptor
 import io.github.tabssh.utils.BoundedTextReader
+import io.github.tabssh.utils.localized
+import io.github.tabssh.utils.localizedQuantity
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +83,7 @@ class BackupManager(private val context: Context) {
         BackupImporter(context, database, preferenceManager,
             securePasswordManager, keyStorage)
     }
-    private val validator = BackupValidator()
+    private val validator = BackupValidator(context)
     // Credential encryption reuses the sync subsystem's SyncEncryptor
     // (AES-256-GCM + Argon2id key derivation, see SyncEncryptor.kt) so the
     // backup format never grows its own crypto.
@@ -106,7 +109,9 @@ class BackupManager(private val context: Context) {
         val success: Boolean,
         val message: String,
         val restoredItems: Map<String, Int> = emptyMap(),
-        val errors: List<String> = emptyList()
+        val errors: List<String> = emptyList(),
+        /** True when the archive is encrypted and the password was missing or wrong. */
+        val needsPassword: Boolean = false
     )
 
     /** File-level container a backup archive was written in, detected by magic bytes. */
@@ -304,7 +309,7 @@ class BackupManager(private val context: Context) {
             if (password != null && password.isBlank()) {
                 return@withContext BackupResult(
                     success = false,
-                    message = "Backup password must not be blank"
+                    message = context.localized(R.string.backup_blank_password)
                 )
             }
 
@@ -334,7 +339,7 @@ class BackupManager(private val context: Context) {
             val output = context.contentResolver.openOutputStream(outputUri, "wt")
                 ?: return@withContext BackupResult(
                     success = false,
-                    message = "Unable to open the backup destination for writing"
+                    message = context.localized(R.string.backup_destination_unopenable)
                 )
             output.use { writeBackupZip(it, manifestJson, entries) }
 
@@ -353,14 +358,14 @@ class BackupManager(private val context: Context) {
             if (!verified) {
                 return@withContext BackupResult(
                     success = false,
-                    message = "Backup write could not be verified — the file may be incomplete"
+                    message = context.localized(R.string.backup_write_unverified)
                 )
             }
 
             Logger.i(TAG, "Backup created successfully")
             return@withContext BackupResult(
                 success = true,
-                message = "Backup created successfully",
+                message = context.localized(R.string.backup_created),
                 metadata = metadata,
                 filePath = outputUri.path
             )
@@ -370,7 +375,7 @@ class BackupManager(private val context: Context) {
             Logger.e(TAG, "Failed to create backup", e)
             return@withContext BackupResult(
                 success = false,
-                message = "Failed to create backup: ${e.message}"
+                message = context.localized(R.string.backup_create_failed, e.message)
             )
         }
     }
@@ -385,36 +390,36 @@ class BackupManager(private val context: Context) {
             val allBytes = context.contentResolver.openInputStream(inputUri)?.use {
                 BoundedTextReader.readBytes(it, MAX_BACKUP_FILE_BYTES)
             }
-                ?: return@withContext BackupResult(false, "Unable to open the backup file")
+                ?: return@withContext BackupResult(false, context.localized(R.string.backup_file_unopenable))
             when (sniffFormat(allBytes)) {
                 BackupFileFormat.ZIP -> {
                     val manifestJson = readManifestOnly(ByteArrayInputStream(allBytes))
-                        ?: return@withContext BackupResult(false, "Invalid backup: missing $MANIFEST_ENTRY")
+                        ?: return@withContext BackupResult(false, context.localized(R.string.backup_missing_manifest))
                     val metadata = parseManifest(manifestJson)
                     unsupportedVersionMessage(metadata.version)?.let {
                         return@withContext BackupResult(false, it)
                     }
-                    BackupResult(true, "Backup is valid", metadata)
+                    BackupResult(true, context.localized(R.string.backup_valid), metadata)
                 }
                 BackupFileFormat.LEGACY_ENCRYPTED ->
                     // Whole-file encryption hides even the metadata; the archive is
                     // plausible but cannot be inspected without the password.
-                    BackupResult(true, "Encrypted legacy backup — password required to inspect")
+                    BackupResult(true, context.localized(R.string.backup_legacy_encrypted))
                 BackupFileFormat.LEGACY_JSON -> {
                     val metadata = parseLegacyRoot(allBytes).first
                     unsupportedVersionMessage(metadata.version)?.let {
                         return@withContext BackupResult(false, it)
                     }
-                    BackupResult(true, "Backup is valid", metadata)
+                    BackupResult(true, context.localized(R.string.backup_valid), metadata)
                 }
                 BackupFileFormat.UNKNOWN ->
-                    BackupResult(false, "Not a TabSSH backup file")
+                    BackupResult(false, context.localized(R.string.backup_not_tabssh))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.w("BackupManager", "validateBackup failed: ${e.javaClass.simpleName}: ${e.message}")
-            BackupResult(false, "Invalid backup: ${e.message}")
+            BackupResult(false, context.localized(R.string.backup_invalid, e.message))
         }
     }
 
@@ -444,7 +449,7 @@ class BackupManager(private val context: Context) {
             }
                 ?: return@withContext RestoreResult(
                     success = false,
-                    message = "Unable to open the backup file"
+                    message = context.localized(R.string.backup_file_unopenable)
                 )
 
             val backupData = mutableMapOf<String, String>()
@@ -456,7 +461,7 @@ class BackupManager(private val context: Context) {
                     if (manifestJson == null) {
                         return@withContext RestoreResult(
                             success = false,
-                            message = "Invalid backup: missing $MANIFEST_ENTRY"
+                            message = context.localized(R.string.backup_missing_manifest)
                         )
                     }
                     // Manifest-first: the format version is checked before any
@@ -470,7 +475,8 @@ class BackupManager(private val context: Context) {
                             if (password == null) {
                                 return@withContext RestoreResult(
                                     success = false,
-                                    message = "This backup is encrypted — enter your backup password to restore"
+                                    message = context.localized(R.string.backup_encrypted),
+                                    needsPassword = true
                                 )
                             }
                             val plain = try {
@@ -479,7 +485,8 @@ class BackupManager(private val context: Context) {
                                 Logger.w("BackupManager", "restoreBackup failed: ${e.javaClass.simpleName}: ${e.message}")
                                 return@withContext RestoreResult(
                                     success = false,
-                                    message = "Incorrect backup password",
+                                    message = context.localized(R.string.backup_wrong_password),
+                                    needsPassword = true,
                                     errors = listOf(e.message ?: "Decryption failed")
                                 )
                             }
@@ -493,7 +500,8 @@ class BackupManager(private val context: Context) {
                     if (password == null) {
                         return@withContext RestoreResult(
                             success = false,
-                            message = "This backup is encrypted — enter your backup password to restore"
+                            message = context.localized(R.string.backup_encrypted),
+                            needsPassword = true
                         )
                     }
                     val plainBytes = try {
@@ -502,7 +510,8 @@ class BackupManager(private val context: Context) {
                         Logger.w("BackupManager", "restoreBackup failed: ${e.javaClass.simpleName}: ${e.message}")
                         return@withContext RestoreResult(
                             success = false,
-                            message = "Incorrect backup password",
+                            message = context.localized(R.string.backup_wrong_password),
+                            needsPassword = true,
                             errors = listOf(e.message ?: "Decryption failed")
                         )
                     }
@@ -518,7 +527,7 @@ class BackupManager(private val context: Context) {
                 BackupFileFormat.UNKNOWN -> {
                     return@withContext RestoreResult(
                         success = false,
-                        message = "Not a TabSSH backup file"
+                        message = context.localized(R.string.backup_not_tabssh)
                     )
                 }
             }
@@ -528,7 +537,7 @@ class BackupManager(private val context: Context) {
             if (!validationResult.isValid) {
                 return@withContext RestoreResult(
                     success = false,
-                    message = "Invalid backup: ${validationResult.errors.joinToString(", ")}",
+                    message = context.localized(R.string.backup_invalid, validationResult.errors.joinToString(", ")),
                     errors = validationResult.errors
                 )
             }
@@ -538,9 +547,9 @@ class BackupManager(private val context: Context) {
 
             // Per-item failures must never be reported as an unqualified success.
             val message = if (outcome.errors.isEmpty()) {
-                "Restore completed successfully"
+                context.localized(R.string.backup_restore_done)
             } else {
-                "Restore completed with ${outcome.errors.size} failed item(s)"
+                context.localizedQuantity(R.plurals.backup_restore_partial, outcome.errors.size, outcome.errors.size)
             }
             Logger.i(TAG, message)
             return@withContext RestoreResult(
@@ -555,7 +564,7 @@ class BackupManager(private val context: Context) {
             Logger.e(TAG, "Failed to restore backup", e)
             return@withContext RestoreResult(
                 success = false,
-                message = "Failed to restore backup: ${e.message}",
+                message = context.localized(R.string.backup_restore_failed, e.message),
                 errors = listOf(e.message ?: "Unknown error")
             )
         }
@@ -564,8 +573,7 @@ class BackupManager(private val context: Context) {
     /** Error message for a version this build cannot read, or null when supported. */
     private fun unsupportedVersionMessage(version: Int): String? =
         if (version != BACKUP_VERSION && version != LEGACY_BACKUP_VERSION) {
-            "Unsupported backup format: version $version " +
-                "(this build reads versions $LEGACY_BACKUP_VERSION and $BACKUP_VERSION)"
+            context.localized(R.string.backup_unsupported_version, version, LEGACY_BACKUP_VERSION, BACKUP_VERSION)
         } else {
             null
         }

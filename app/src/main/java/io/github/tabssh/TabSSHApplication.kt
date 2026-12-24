@@ -79,6 +79,10 @@ class TabSSHApplication : Application() {
         // gesture_multiplexer_type). Intentionally not exposed via
         // public API; treat as a last-resort accessor.
         @Volatile private var INSTANCE: TabSSHApplication? = null
+
+        /** The application when one is running, for callers that can do without it. */
+        fun instanceOrNull(): TabSSHApplication? = INSTANCE
+
         fun get(): TabSSHApplication = INSTANCE
             ?: error("TabSSHApplication.get() called before onCreate()")
     }

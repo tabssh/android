@@ -1,6 +1,7 @@
 package io.github.tabssh.sync.merge
 
 import android.content.Context
+import io.github.tabssh.R
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.ConnectionGroup
 import io.github.tabssh.storage.database.entities.PendingSyncConflictCodec
@@ -13,6 +14,7 @@ import io.github.tabssh.sync.models.Conflict
 import io.github.tabssh.sync.models.ConflictResolution
 import io.github.tabssh.sync.models.SyncDataPackage
 import io.github.tabssh.sync.tombstone.TombstoneRecorder
+import io.github.tabssh.utils.uiText
 
 /**
  * Orchestrates the full §9.6 three-way merge on top of the existing apply path.
@@ -91,7 +93,7 @@ class SyncMergeCoordinator(private val context: Context) {
         val base = password?.let { snapshotStore.load(it) }
         when (val remainderResult = applier.applyAll(remainder, base?.secretHashes)) {
             is ApplyResult.Error -> throw MergeAbortedException(
-                "Failed to apply remote data: ${remainderResult.message}"
+                uiText(R.string.sync_error_apply, remainderResult.message)
             )
             is ApplyResult.Success -> Unit
         }
@@ -225,7 +227,7 @@ class SyncMergeCoordinator(private val context: Context) {
             )
         ) {
             is ApplyResult.Error -> throw MergeAbortedException(
-                "Failed to apply merged data: ${mergeApply.message}"
+                uiText(R.string.sync_error_apply, mergeApply.message)
             )
             is ApplyResult.Success -> Unit
         }

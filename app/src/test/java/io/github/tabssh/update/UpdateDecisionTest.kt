@@ -67,4 +67,25 @@ class UpdateDecisionTest {
         assertEquals(1, out.size)
         assertEquals(1767323045L, out[0].publishedAtSeconds)
     }
+
+    @Test
+    fun releaseAssetsAreReadAndOnlyHttpsLinksKept() {
+        val json = """[{"tag_name":"v2.0.0","html_url":"https://example.org/r","published_at":"2026-01-01T00:00:00Z",
+            "assets":[{"name":"tabssh-android-arm64.apk","browser_download_url":"https://example.org/a"},
+            {"name":"tabssh-android-x86.apk","browser_download_url":"http://example.org/b"}]}]"""
+        val assets = UpdateDecision.parseReleases(json).single().assets
+        assertEquals(listOf(ReleaseAsset("tabssh-android-arm64.apk", "https://example.org/a")), assets)
+    }
+
+    @Test
+    fun theDeviceArchitectureWinsOverTheUniversalApk() {
+        val assets = listOf(
+            ReleaseAsset("tabssh-android-universal.apk", "u"),
+            ReleaseAsset("tabssh-android-arm.apk", "arm"),
+            ReleaseAsset("tabssh-android-arm64.apk", "arm64")
+        )
+        assertEquals("arm64", UpdateDecision.apkFor(assets, listOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals("u", UpdateDecision.apkFor(assets, listOf("x86_64")))
+        assertNull(UpdateDecision.apkFor(emptyList(), listOf("arm64-v8a")))
+    }
 }

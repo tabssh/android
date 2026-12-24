@@ -4,10 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import io.github.tabssh.R
 import io.github.tabssh.sync.encryption.SyncEncryptor
 import io.github.tabssh.sync.models.SyncDataPackage
 import io.github.tabssh.utils.BoundedTextReader
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -265,7 +267,7 @@ class SAFSyncManager(private val context: Context) {
 
         val uri = getSyncUri()
         if (uri == null) {
-            val msg = "No sync location configured"
+            val msg = uiText(R.string.sync_error_no_location)
             lastError = msg
             Logger.e(TAG, msg)
             return@withContext false
@@ -273,7 +275,7 @@ class SAFSyncManager(private val context: Context) {
 
         val password = getSyncPassword()
         if (password == null) {
-            val msg = "Sync password not found - please re-enter your password in Settings"
+            val msg = uiText(R.string.sync_error_no_password)
             lastError = msg
             Logger.e(TAG, msg)
             return@withContext false
@@ -294,7 +296,7 @@ class SAFSyncManager(private val context: Context) {
             Logger.d(TAG, "upload: starting AES-GCM encrypt (Argon2id key derivation)")
             val encrypted = encryptor.encrypt(compressed, password)
             if (encrypted.size > MAX_SYNC_FILE_BYTES) {
-                throw IOException("Sync data exceeds the supported file size limit")
+                throw IOException(uiText(R.string.sync_error_too_large))
             }
             Logger.d(TAG, "upload: encrypted to ${encrypted.size} bytes")
 
@@ -312,7 +314,7 @@ class SAFSyncManager(private val context: Context) {
             context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
                 output.write(encrypted)
                 output.flush()
-            } ?: throw Exception("Could not open output stream")
+            } ?: throw Exception(uiText(R.string.sync_error_open_write))
 
             // Remote write completed — the journal is no longer needed
             pendingUploadFile().delete()
@@ -326,7 +328,7 @@ class SAFSyncManager(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            lastError = "Upload failed: ${e.message}"
+            lastError = uiText(R.string.sync_error_upload, e.message)
             Logger.e(TAG, "Upload failed", e)
             false
         }
@@ -348,7 +350,7 @@ class SAFSyncManager(private val context: Context) {
 
         val uri = getSyncUri()
         if (uri == null) {
-            val msg = "No sync location configured"
+            val msg = uiText(R.string.sync_error_no_location)
             lastError = msg
             Logger.e(TAG, msg)
             return@withContext SyncDownload.Failed(msg)
@@ -356,7 +358,7 @@ class SAFSyncManager(private val context: Context) {
 
         val password = getSyncPassword()
         if (password == null) {
-            val msg = "Sync password not found - please re-enter your password in Settings"
+            val msg = uiText(R.string.sync_error_no_password)
             lastError = msg
             Logger.e(TAG, msg)
             return@withContext SyncDownload.Failed(msg)
@@ -366,7 +368,7 @@ class SAFSyncManager(private val context: Context) {
             // Read from URI
             val encrypted = context.contentResolver.openInputStream(uri)?.use { input ->
                 BoundedTextReader.readBytes(input, MAX_SYNC_FILE_BYTES)
-            } ?: throw Exception("Could not open input stream")
+            } ?: throw Exception(uiText(R.string.sync_error_open_read))
 
             Logger.d(TAG, "Read ${encrypted.size} bytes from sync file")
 
@@ -384,7 +386,7 @@ class SAFSyncManager(private val context: Context) {
                     encryptor.decrypt(encrypted, password)
                 } catch (e: Exception) {
                     recoverFromPendingUpload(uri, password) ?: run {
-                        val msg = "Decryption failed - wrong password or corrupted data"
+                        val msg = uiText(R.string.sync_error_decrypt)
                         lastError = msg
                         Logger.e(TAG, "Decryption failed", e)
                         return@withContext SyncDownload.Failed(msg)
@@ -420,7 +422,7 @@ class SAFSyncManager(private val context: Context) {
                 Logger.d(TAG, "Sync file does not exist yet - treating as first sync")
                 return@withContext SyncDownload.Empty
             }
-            val msg = "Download failed: ${e.message}"
+            val msg = uiText(R.string.sync_error_download, e.message)
             lastError = msg
             Logger.e(TAG, "Download failed", e)
             SyncDownload.Failed(msg)
@@ -443,7 +445,7 @@ class SAFSyncManager(private val context: Context) {
         if (!tmp.renameTo(pending)) {
             pending.delete()
             if (!tmp.renameTo(pending)) {
-                throw java.io.IOException("Could not move pending journal into place")
+                throw java.io.IOException(uiText(R.string.sync_error_journal))
             }
         }
     }

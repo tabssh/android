@@ -72,5 +72,9 @@ data class ContainerAutoUpdatePolicy(
 
     /** Last local modification time, used for sync last-write-wins comparisons. */
     @ColumnInfo(name = "modified_at")
-    val modifiedAt: Long = 0
+    val modifiedAt: Long = 0,
+
+    /** Compose project the last check saw this container in; NULL = standalone or not yet checked. Per device. */
+    @ColumnInfo(name = "compose_project")
+    val composeProject: String? = null
 )

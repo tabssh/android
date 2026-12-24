@@ -1,9 +1,12 @@
 package io.github.tabssh.backup.validation
 
+import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.backup.BackupManager
-import org.junit.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * Format-gate tests for [BackupValidator].
@@ -14,9 +17,10 @@ import kotlin.test.assertTrue
  * "unsupported backup format" error rather than be parsed best-effort against
  * a shape that no longer exists.
  */
+@RunWith(RobolectricTestRunner::class)
 class BackupValidatorTest {
 
-    private val validator = BackupValidator()
+    private val validator = BackupValidator(ApplicationProvider.getApplicationContext())
 
     private fun metadata(version: Int) = BackupManager.BackupMetadata(
         version = version,
@@ -89,7 +93,7 @@ class BackupValidatorTest {
             metadata(BackupManager.BACKUP_VERSION)
         )
         assertFalse(result.isValid)
-        assertTrue(result.errors.any { it.contains("Missing items array") })
+        assertTrue(result.errors.any { it.contains("No item list") })
     }
 
     @Test

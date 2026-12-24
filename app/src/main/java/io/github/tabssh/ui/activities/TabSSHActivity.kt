@@ -14,10 +14,12 @@ import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import io.github.tabssh.BuildConfig
 import io.github.tabssh.R
+import io.github.tabssh.ui.utils.AppUpdatePrompt
 import io.github.tabssh.ui.utils.ContainerFocusHighlight
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.tabSSHApp
@@ -479,13 +481,20 @@ abstract class TabSSHActivity : AppCompatActivity(), NavigationView.OnNavigation
             nativeComponents
         )
 
-        MaterialAlertDialogBuilder(this)
+        val checkButton = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle)
+        checkButton.setText(R.string.update_check_action)
+        val about = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.about_title)
             .setMessage(aboutText)
+            .setView(checkButton)
             .setPositiveButton(R.string.ok, null)
             .setNeutralButton(R.string.action_github) { _, _ -> openProjectUrl(PROJECT_URL) }
             .setNegativeButton(R.string.action_license) { _, _ -> openProjectUrl(LICENSE_URL) }
             .show()
+        checkButton.setOnClickListener {
+            about.dismiss()
+            AppUpdatePrompt.start(this)
+        }
     }
 
     private fun openProjectUrl(url: String) {

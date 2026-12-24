@@ -184,6 +184,8 @@ class ImportExportActivity : TabSSHActivity() {
                 if (result.success) {
                     showImportSuccessDialog(result)
                     Logger.i("ImportExportActivity", "Imported backup successfully")
+                } else if (result.needsPassword) {
+                    showImportPasswordDialog(uri, replaceMode)
                 } else {
                     throw Exception(result.message)
                 }
@@ -192,18 +194,18 @@ class ImportExportActivity : TabSSHActivity() {
                 throw e
             } catch (e: Exception) {
                 if (isFinishing || isDestroyed) return@launch
-                if (e.message?.contains("encrypted", ignoreCase = true) == true ||
-                    e.message?.contains("password", ignoreCase = true) == true ||
-                    e.message?.contains("decrypt", ignoreCase = true) == true) {
-                    showImportPasswordDialog(uri, replaceMode)
-                } else {
-                    val mapped = ThrowableMapper.map(this@ImportExportActivity, "ImportExportActivity", e, "Failed to import backup")
-                    io.github.tabssh.ui.utils.DialogUtils.showErrorDialog(
-                        this@ImportExportActivity, getString(R.string.identity_import_failed_title),
-                        getString(R.string.import_export_import_failed_message, mapped.message),
-                        copyText = mapped.technicalDetail
-                    )
-                }
+                val mapped = ThrowableMapper.map(
+                    this@ImportExportActivity,
+                    "ImportExportActivity",
+                    e,
+                    "Failed to import backup"
+                )
+                io.github.tabssh.ui.utils.DialogUtils.showErrorDialog(
+                    this@ImportExportActivity,
+                    getString(R.string.identity_import_failed_title),
+                    getString(R.string.import_export_import_failed_message, mapped.message),
+                    copyText = mapped.technicalDetail
+                )
             }
         }
     }
@@ -272,6 +274,46 @@ class ImportExportActivity : TabSSHActivity() {
         }
     }
 
+    /** The name shown for one of the importer's table keys. */
+    private fun restoreTypeLabel(type: String): String = when (type) {
+        "preferences" -> R.string.restore_type_preferences
+        "dashboard_config" -> R.string.restore_type_dashboard_config
+        "prefs_tabssh" -> R.string.restore_type_prefs_tabssh
+        "prefs_cluster_commands" -> R.string.restore_type_prefs_cluster_commands
+        "prefs_snippet_var_recall" -> R.string.restore_type_prefs_snippet_var_recall
+        "secrets" -> R.string.restore_type_secrets
+        "connections" -> R.string.restore_type_connections
+        "keys" -> R.string.restore_type_keys
+        "themes" -> R.string.restore_type_themes
+        "certificates" -> R.string.restore_type_certificates
+        "host_keys" -> R.string.restore_type_host_keys
+        "identities" -> R.string.restore_type_identities
+        "connection_groups" -> R.string.restore_type_connection_groups
+        "snippets" -> R.string.restore_type_snippets
+        "hypervisors" -> R.string.restore_type_hypervisors
+        "hypervisor_accounts" -> R.string.restore_type_hypervisor_accounts
+        "workspaces" -> R.string.restore_type_workspaces
+        "cloud_accounts" -> R.string.restore_type_cloud_accounts
+        "macros" -> R.string.restore_type_macros
+        "monitor_slots" -> R.string.restore_type_monitor_slots
+        "vnc_hosts" -> R.string.restore_type_vnc_hosts
+        "vnc_identities" -> R.string.restore_type_vnc_identities
+        "telnet_hosts" -> R.string.restore_type_telnet_hosts
+        "port_forwards" -> R.string.restore_type_port_forwards
+        "network_routes" -> R.string.restore_type_network_routes
+        "pane_groups" -> R.string.restore_type_pane_groups
+        "domains" -> R.string.restore_type_domains
+        "vps_hosts" -> R.string.restore_type_vps_hosts
+        "container_hosts" -> R.string.restore_type_container_hosts
+        "registry_credentials" -> R.string.restore_type_registry_credentials
+        "compose_stacks" -> R.string.restore_type_compose_stacks
+        "single_container_configs" -> R.string.restore_type_single_container_configs
+        "container_auto_update_policies" -> R.string.restore_type_container_auto_update_policies
+        "tab_sessions" -> R.string.restore_type_tab_sessions
+        "audit_log" -> R.string.restore_type_audit_log
+        else -> null
+    }?.let { getString(it) } ?: type
+
     /**
      * Show a summary dialog listing what was restored from a successful import.
      */
@@ -280,7 +322,7 @@ class ImportExportActivity : TabSSHActivity() {
             append(getString(R.string.import_export_import_success_header))
             result.restoredItems.forEach { (type, count) ->
                 if (count > 0) {
-                    append(getString(R.string.import_export_item_count_line, count, type))
+                    append(getString(R.string.import_export_item_count_line, count, restoreTypeLabel(type)))
                 }
             }
             // A restore with failed items must never look like a clean success.
@@ -912,7 +954,7 @@ class ImportExportActivity : TabSSHActivity() {
                                 append(getString(R.string.import_export_exported_header))
                                 items.forEach { (type, count) ->
                                     if (count > 0) {
-                                        append(getString(R.string.import_export_item_count_line, count, type))
+                                        append(getString(R.string.import_export_item_count_line, count, restoreTypeLabel(type)))
                                     }
                                 }
                             }

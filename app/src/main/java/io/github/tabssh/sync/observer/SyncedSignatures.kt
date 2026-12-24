@@ -12,7 +12,12 @@ import kotlinx.coroutines.flow.first
 internal fun ContainerHost.forSync(): ContainerHost = copy(lastUpdateCheck = 0, connectionCount = 0)
 
 /** An update policy as sync sends it: what a check found belongs to the device that ran it. */
-internal fun ContainerAutoUpdatePolicy.forSync(): ContainerAutoUpdatePolicy = copy(lastCheckedAt = 0, lastDigestSeen = null, pendingUpdateDigest = null)
+internal fun ContainerAutoUpdatePolicy.forSync(): ContainerAutoUpdatePolicy = copy(
+    lastCheckedAt = 0,
+    lastDigestSeen = null,
+    pendingUpdateDigest = null,
+    composeProject = null
+)
 
 /** A monitor slot as sync sends it: what this device observed (up or down, check times) is its own. */
 internal fun MonitorSlot.forSync(): MonitorSlot = copy(

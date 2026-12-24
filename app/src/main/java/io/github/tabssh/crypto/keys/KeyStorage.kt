@@ -1,17 +1,17 @@
 package io.github.tabssh.crypto.keys
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
-
 import android.content.Context
 import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import io.github.tabssh.storage.database.entities.StoredKey
+import io.github.tabssh.R
+import io.github.tabssh.crypto.KeyPassphraseException
+import io.github.tabssh.crypto.SSHKeyParser
 import io.github.tabssh.storage.database.TabSSHDatabase
+import io.github.tabssh.storage.database.entities.StoredKey
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.first
+import io.github.tabssh.utils.uiText
 import java.io.*
 import java.security.*
 import java.security.interfaces.*
@@ -21,20 +21,20 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-
-// BouncyCastle imports for comprehensive PEM parsing
-import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import org.bouncycastle.asn1.ASN1OctetString
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
-import org.bouncycastle.openssl.PEMParser
-import org.bouncycastle.openssl.PEMKeyPair
 import org.bouncycastle.openssl.PEMEncryptedKeyPair
+import org.bouncycastle.openssl.PEMKeyPair
+import org.bouncycastle.openssl.PEMParser
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter
 import org.bouncycastle.openssl.jcajce.JcePEMDecryptorProviderBuilder
 import org.bouncycastle.pkcs.PKCS8EncryptedPrivateKeyInfo
 import org.bouncycastle.pkcs.jcajce.JcePKCSPBEInputDecryptorProviderBuilder
-import io.github.tabssh.crypto.SSHKeyParser
 
 /**
  * Manages SSH private key storage with hardware-backed encryption
@@ -118,7 +118,7 @@ class KeyStorage(private val context: Context) {
     ): GenerateResult = withContext(Dispatchers.IO) {
         
         if (!KeyType.isValidKeySize(keyType, keySize)) {
-            return@withContext GenerateResult.Error("Invalid key size $keySize for $keyType")
+            return@withContext GenerateResult.Error(uiText(R.string.key_error_size, keySize, keyType.name))
         }
         
         Logger.d("KeyStorage", "Generating $keyType key with size $keySize")
@@ -127,8 +127,7 @@ class KeyStorage(private val context: Context) {
             val keyPair = when (keyType) {
                 KeyType.RSA -> generateRSAKeyPair(keySize)
                 KeyType.DSA -> return@withContext GenerateResult.Error(
-                    "DSA key generation is not supported — DSA is deprecated and rejected by " +
-                    "modern OpenSSH. Use Ed25519 or ECDSA instead. (Existing DSA keys can still be imported.)"
+                    uiText(R.string.key_error_dsa_generate)
                 )
                 KeyType.ECDSA -> generateECDSAKeyPair(keySize)
                 KeyType.ED25519 -> generateEd25519KeyPair()
@@ -170,12 +169,12 @@ class KeyStorage(private val context: Context) {
                 Logger.i("KeyStorage", "Generated $keyType key: $keyName")
                 GenerateResult.Success(keyId, keyPair, fingerprint)
             } else {
-                GenerateResult.Error("Failed to store generated key")
+                GenerateResult.Error(uiText(R.string.key_error_store))
             }
             
         } catch (e: Exception) {
             Logger.e("KeyStorage", "Failed to generate $keyType key", e)
-            GenerateResult.Error("Key generation failed: ${e.message}")
+            GenerateResult.Error(uiText(R.string.key_error_generate, e.message))
         }
     }
     
@@ -210,8 +209,7 @@ class KeyStorage(private val context: Context) {
         } catch (e: Exception) {
             Logger.w("KeyStorage", "Ed25519 not supported on this device", e)
             throw UnsupportedOperationException(
-                "Ed25519 is not supported on this device (requires Android 11 / API 30 or newer). " +
-                "Choose ECDSA or RSA instead.",
+                uiText(R.string.key_error_ed25519_device),
                 e
             )
         }
@@ -265,19 +263,16 @@ class KeyStorage(private val context: Context) {
      * underlying library didn't give a more specific signal, a decrypt failure
      * is far more likely to be a wrong passphrase than file corruption.
      */
-    private fun classifyParseException(e: Throwable, passphrase: String?): KeyImportErrorType {
-        val msg = e.message.orEmpty()
-        return when {
-            msg.contains("Passphrase required", ignoreCase = true) ->
-                KeyImportErrorType.ENCRYPTED_NEEDS_PASSPHRASE
-            msg.contains("Incorrect passphrase", ignoreCase = true) ||
-                msg.contains("wrong passphrase", ignoreCase = true) ||
-                msg.contains("MAC verification failed", ignoreCase = true) ||
-                msg.contains("MAC mismatch", ignoreCase = true) ->
-                KeyImportErrorType.WRONG_PASSPHRASE
-            passphrase != null -> KeyImportErrorType.WRONG_PASSPHRASE
-            else -> KeyImportErrorType.CORRUPT
-        }
+    private fun classifyParseException(e: Throwable, passphrase: String?): KeyImportErrorType = when {
+        e is KeyPassphraseException && e.missing -> KeyImportErrorType.ENCRYPTED_NEEDS_PASSPHRASE
+
+        // "MAC mismatch" is how the crypto library itself reports a wrong passphrase
+        e is KeyPassphraseException || e.message.orEmpty().contains("MAC mismatch", ignoreCase = true) ->
+            KeyImportErrorType.WRONG_PASSPHRASE
+
+        passphrase != null -> KeyImportErrorType.WRONG_PASSPHRASE
+
+        else -> KeyImportErrorType.CORRUPT
     }
 
     /**

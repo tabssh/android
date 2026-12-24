@@ -1,5 +1,21 @@
 # What's New
 
+## Wave 81 — updates, dashboard and reliability
+
+- You can check for a new version yourself: Settings > About > Version, or About in the drawer. If there is one, Download opens it in your browser. The F-Droid build opens its F-Droid page instead.
+- Container Updates groups a compose stack under its name, updated as one unit, and each host has its own Update all button. Stacks group after the next update check.
+- On wide screens the Multi-Host Dashboard gives every group header a full row, the group numbers are spaced properly, usage bars lost their stray end dot, and New Group shrinks while you scroll down.
+- Restoring a backup by merge no longer overwrites saved passwords and keys, and anything that could not be restored is listed.
+- Fingerprint or face unlock stays off until you turn it on.
+- Remote commands, composemgr and multi-host commands now get a terminal; a command that stops at a password prompt ends with an explanation, and a failed command is no longer shown as successful.
+- Sync runs far less often, no longer reverts a change after a failed upload, and keeps the newer password or token.
+- VNC desktops resize to the screen, Proxmox consoles no longer reconnect after a normal close, and pasting non-English text into them works.
+- A connection the server resets is retried once, a dead IPv6 address no longer slows connecting, and a lost connection is no longer reported as a wrong password.
+- A paste without a title is named after the app, version and date, and runs of empty lines are trimmed. A failed upload can fall back to cb.pste.us.
+- Icons on dark toolbars are visible again, the terminal no longer turns grey, and a hardware keyboard no longer washes lists grey.
+- More messages are translated into German, Spanish and French: connection, backup, restore, key, file transfer, Mosh, paste and sync errors.
+- Debug logs are readable again and no longer show server addresses in line labels.
+
 ## Wave 80 — container updates, trackers, and polish
 
 - Sync no longer re-runs itself every 40 seconds, deleted hosts no longer leave monitor slots behind, and the tab rows and paste dialog no longer cut text off.

@@ -1,10 +1,12 @@
 package io.github.tabssh.utils.paste
 
+import io.github.tabssh.R
 import io.github.tabssh.network.readBoundedText
+import io.github.tabssh.utils.uiText
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Works out which paste service type runs at a base URL. Known host names are
@@ -80,7 +82,7 @@ object PasteDetector {
                 serverInfo = fetch("$base/api/v1/getServerInfo"),
                 homePage = fetch("$base/")
             )
-        } ?: throw Exception("Could not detect the paste server type at $base; choose a specific paste service in settings")
+        } ?: throw Exception(uiText(R.string.paste_error_detect, base))
         cache[base] = type
         return type
     }

@@ -1,8 +1,10 @@
 package io.github.tabssh.sftp
 
 import com.jcraft.jsch.ChannelExec
+import io.github.tabssh.R
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -118,7 +120,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
 
             if (!checkAck(inStream)) {
                 Logger.e(TAG, "SCP server didn't ack initial handshake")
-                task.complete(TransferResult.Error("SCP handshake failed"))
+                task.complete(TransferResult.Error(uiText(R.string.scp_error_handshake)))
                 return@withContext false
             }
 
@@ -131,7 +133,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
             val name = File(remotePath).name
             if (!isSafeScpName(name)) {
                 Logger.e(TAG, "SCP refused unsafe remote filename")
-                task.complete(TransferResult.Error("Unsafe remote filename"))
+                task.complete(TransferResult.Error(uiText(R.string.scp_error_filename)))
                 return@withContext false
             }
             val header = "C$mode ${localFile.length()} $name\n"
@@ -139,7 +141,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
             out.flush()
             if (!checkAck(inStream)) {
                 Logger.e(TAG, "SCP server rejected header")
-                task.complete(TransferResult.Error("SCP rejected header"))
+                task.complete(TransferResult.Error(uiText(R.string.scp_error_transfer)))
                 return@withContext false
             }
 
@@ -170,7 +172,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
             out.flush()
             if (!checkAck(inStream)) {
                 Logger.e(TAG, "SCP server rejected transfer terminator")
-                task.complete(TransferResult.Error("SCP terminator rejected"))
+                task.complete(TransferResult.Error(uiText(R.string.scp_error_transfer)))
                 return@withContext false
             }
 
@@ -182,7 +184,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "SCP upload failed", e)
-            task.complete(TransferResult.Error(e.message ?: "SCP error"))
+            task.complete(TransferResult.Error(e.message ?: uiText(R.string.scp_error_generic)))
             false
         } finally {
             try { out?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
@@ -244,7 +246,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
             val remoteParent = scpParentPath(remoteDir)
             val remoteName = scpBaseName(remoteDir)
             if (!isSafeScpName(remoteName)) {
-                task.complete(TransferResult.Error("Unsafe remote directory name"))
+                task.complete(TransferResult.Error(uiText(R.string.scp_error_filename)))
                 return@withContext false
             }
             val cmd = "scp -t -r " + shellEscape(remoteParent)
@@ -257,7 +259,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
 
             if (!checkAck(inStream)) {
                 Logger.e(TAG, "SCP server didn't ack initial handshake")
-                task.complete(TransferResult.Error("SCP handshake failed"))
+                task.complete(TransferResult.Error(uiText(R.string.scp_error_handshake)))
                 return@withContext false
             }
 
@@ -266,7 +268,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
             out.flush()
             if (!checkAck(inStream)) {
                 Logger.e(TAG, "SCP server rejected top-level directory header for $remoteName")
-                task.complete(TransferResult.Error("SCP rejected directory $remoteName"))
+                task.complete(TransferResult.Error(uiText(R.string.scp_error_rejected, remoteName)))
                 return@withContext false
             }
 
@@ -291,7 +293,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
                 out.write("E\n".toByteArray(Charsets.UTF_8))
                 out.flush()
                 if (!checkAck(inStream)) {
-                    throw java.io.IOException("SCP server rejected top-level directory pop for $remoteName")
+                    throw java.io.IOException(uiText(R.string.scp_error_rejected, remoteName))
                 }
             }
 
@@ -309,7 +311,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "SCP directory upload failed", e)
-            task.complete(TransferResult.Error(e.message ?: "SCP error"))
+            task.complete(TransferResult.Error(e.message ?: uiText(R.string.scp_error_generic)))
             false
         } finally {
             try { out?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
@@ -336,7 +338,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
         depth: Int
     ): Boolean {
         if (depth >= MAX_DIRECTORY_DEPTH) {
-            throw IOException("Local directory tree exceeds the supported depth")
+            throw IOException(uiText(R.string.transfer_error_depth))
         }
         val children = localDir.listFiles()?.sortedBy { it.name } ?: emptyList()
         for (child in children) {
@@ -348,7 +350,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
             }
             val canonicalChild = child.canonicalFile
             if (!isStrictDescendant(localRoot, canonicalChild)) {
-                throw IOException("Local directory entry escapes the selected upload directory")
+                throw IOException(uiText(R.string.transfer_error_escape))
             }
 
             if (child.isDirectory) {
@@ -358,7 +360,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
                 out.write(header.toByteArray(Charsets.UTF_8))
                 out.flush()
                 if (!checkAck(inStream)) {
-                    throw java.io.IOException("SCP server rejected directory header for ${child.name}")
+                    throw java.io.IOException(uiText(R.string.scp_error_rejected, child.name))
                 }
 
                 if (!uploadDirectoryContents(
@@ -375,7 +377,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
                 out.write("E\n".toByteArray(Charsets.UTF_8))
                 out.flush()
                 if (!checkAck(inStream)) {
-                    throw java.io.IOException("SCP server rejected directory pop for ${child.name}")
+                    throw java.io.IOException(uiText(R.string.scp_error_rejected, child.name))
                 }
                 continue
             }
@@ -384,7 +386,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
             out.write(header.toByteArray(Charsets.UTF_8))
             out.flush()
             if (!checkAck(inStream)) {
-                throw java.io.IOException("SCP server rejected file header for ${child.name}")
+                throw java.io.IOException(uiText(R.string.scp_error_rejected, child.name))
             }
 
             child.inputStream().use { fin ->
@@ -403,7 +405,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
             out.write(byteArrayOf(0))
             out.flush()
             if (!checkAck(inStream)) {
-                throw java.io.IOException("SCP server rejected transfer terminator for ${child.name}")
+                throw java.io.IOException(uiText(R.string.scp_error_rejected, child.name))
             }
         }
         return true

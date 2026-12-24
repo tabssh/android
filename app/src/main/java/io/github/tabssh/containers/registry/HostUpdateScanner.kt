@@ -128,10 +128,15 @@ class HostUpdateScanner(
                     containerHostId = host.id,
                     containerNameOrStackName = name,
                     scope = if (project != null) SCOPE_STACK_SERVICE else SCOPE_CONTAINER,
-                    modifiedAt = System.currentTimeMillis()
+                    modifiedAt = System.currentTimeMillis(),
+                    composeProject = project
                 )
                 policy = fresh.copy(id = policyDao.insert(fresh))
                 Logger.d(TAG, "scan ${host.name}: created policy ${policy.id} for $name")
+            }
+            if (policy.composeProject != project) {
+                policyDao.updateComposeProject(policy.id, project)
+                policy = policy.copy(composeProject = project)
             }
             candidates += Candidate(policy, settings.autoApply.value, project)
         }

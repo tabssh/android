@@ -30,4 +30,13 @@ class SyncContentTest {
         assertFalse(sameSyncContent(base, payload(listOf(first.copy(name = "x")), 1)))
         assertFalse(sameSyncContent(base, payload(listOf(first), 1, mapOf("conn_pw_a" to "p"))))
     }
+
+    @Test
+    fun aRowStampedInTheSameMillisecondStillMatches() {
+        // A default of "now" must not vanish from one side of the comparison
+        repeat(2_000) {
+            val row = ConnectionProfile(id = "a", name = "a", host = "a.example", username = "u")
+            assertTrue(sameSyncContent(payload(listOf(row), 1), payload(listOf(row.copy()), 2)))
+        }
+    }
 }

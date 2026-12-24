@@ -27,4 +27,14 @@
         android:textSize="@dimen/text_size_small_body"
         android:textColor="?attr/colorOnSurfaceVariant" />
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/button_update_host"
+        style="?attr/borderlessButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_sm"
+        android:minHeight="@dimen/min_touch_target"
+        android:minWidth="@dimen/min_touch_target"
+        android:text="@string/container_updates_update_all" />
+
 </LinearLayout>

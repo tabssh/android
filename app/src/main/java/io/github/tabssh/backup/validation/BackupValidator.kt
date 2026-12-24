@@ -1,6 +1,9 @@
 package io.github.tabssh.backup.validation
 
+import android.content.Context
+import io.github.tabssh.R
 import io.github.tabssh.backup.BackupManager
+import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 import org.json.JSONObject
 
@@ -12,7 +15,7 @@ import org.json.JSONObject
  * ([BackupManager.LEGACY_BACKUP_VERSION]). Any other version is an unsupported
  * archive and is rejected rather than best-effort parsed.
  */
-class BackupValidator {
+class BackupValidator(private val context: Context) {
 
     private companion object {
         private const val TAG = "BackupValidator"
@@ -39,7 +42,7 @@ class BackupValidator {
 
         // Validate metadata
         if (metadata == null) {
-            errors.add("Missing backup metadata")
+            errors.add(context.localized(R.string.backup_missing_metadata))
         } else {
             // One writer version, one supported legacy read version. Anything
             // else — older or newer — is not a format this build can read.
@@ -47,9 +50,12 @@ class BackupValidator {
                 metadata.version != BackupManager.LEGACY_BACKUP_VERSION
             ) {
                 errors.add(
-                    "Unsupported backup format: version ${metadata.version} " +
-                        "(this build reads versions ${BackupManager.LEGACY_BACKUP_VERSION} " +
-                        "and ${BackupManager.BACKUP_VERSION})"
+                    context.localized(
+                        R.string.backup_unsupported_version,
+                        metadata.version,
+                        BackupManager.LEGACY_BACKUP_VERSION,
+                        BackupManager.BACKUP_VERSION
+                    )
                 )
             }
         }
@@ -97,20 +103,20 @@ class BackupValidator {
             val json = JSONObject(data)
             val arr = json.optJSONArray("items")
             if (arr == null) {
-                errors.add("Missing items array in connections.json")
+                errors.add(context.localized(R.string.backup_missing_items, "connections.json"))
             } else {
                 for (i in 0 until arr.length()) {
                     val connection = arr.getJSONObject(i)
-                    if (!connection.has("id")) errors.add("Connection at index $i missing id")
-                    if (!connection.has("name")) errors.add("Connection at index $i missing name")
-                    if (!connection.has("host")) errors.add("Connection at index $i missing host")
-                    if (!connection.has("port")) errors.add("Connection at index $i missing port")
-                    if (!connection.has("username")) errors.add("Connection at index $i missing username")
-                    if (!connection.has("authType")) errors.add("Connection at index $i missing authType")
+                    if (!connection.has("id")) errors.add(context.localized(R.string.backup_missing_field, "connections.json", i, "id"))
+                    if (!connection.has("name")) errors.add(context.localized(R.string.backup_missing_field, "connections.json", i, "name"))
+                    if (!connection.has("host")) errors.add(context.localized(R.string.backup_missing_field, "connections.json", i, "host"))
+                    if (!connection.has("port")) errors.add(context.localized(R.string.backup_missing_field, "connections.json", i, "port"))
+                    if (!connection.has("username")) errors.add(context.localized(R.string.backup_missing_field, "connections.json", i, "username"))
+                    if (!connection.has("authType")) errors.add(context.localized(R.string.backup_missing_field, "connections.json", i, "authType"))
 
                     val port = connection.optInt("port", -1)
                     if (port < 1 || port > 65535) {
-                        errors.add("Connection at index $i has invalid port: $port")
+                        errors.add(context.localized(R.string.backup_invalid_port, "connections.json", i, port))
                     }
                     // ConnectionProfile.authType stores AuthType.name.
                     val authType = connection.optString("authType", "")
@@ -120,7 +126,7 @@ class BackupValidator {
             }
         } catch (e: Exception) {
             Logger.w(TAG, "Failed to parse connections.json: ${e.message}")
-            errors.add("Invalid JSON in connections.json: ${e.message}")
+            errors.add(context.localized(R.string.backup_invalid_json, "connections.json", e.message))
         }
 
         return ValidationResult(errors.isEmpty(), errors, warnings)
@@ -134,14 +140,14 @@ class BackupValidator {
             val json = JSONObject(data)
             val arr = json.optJSONArray("items")
             if (arr == null) {
-                errors.add("Missing items array in keys.json")
+                errors.add(context.localized(R.string.backup_missing_items, "keys.json"))
             } else {
                 for (i in 0 until arr.length()) {
                     val key = arr.getJSONObject(i)
-                    if (!key.has("keyId")) errors.add("Key at index $i missing keyId")
-                    if (!key.has("name")) errors.add("Key at index $i missing name")
-                    if (!key.has("keyType")) errors.add("Key at index $i missing keyType")
-                    if (!key.has("fingerprint")) errors.add("Key at index $i missing fingerprint")
+                    if (!key.has("keyId")) errors.add(context.localized(R.string.backup_missing_field, "keys.json", i, "keyId"))
+                    if (!key.has("name")) errors.add(context.localized(R.string.backup_missing_field, "keys.json", i, "name"))
+                    if (!key.has("keyType")) errors.add(context.localized(R.string.backup_missing_field, "keys.json", i, "keyType"))
+                    if (!key.has("fingerprint")) errors.add(context.localized(R.string.backup_missing_field, "keys.json", i, "fingerprint"))
                     val keyType = key.optString("keyType")
                     if (keyType !in listOf("RSA", "DSA", "ECDSA", "Ed25519")) {
                         warnings.add("Key at index $i has unknown keyType: $keyType")
@@ -150,7 +156,7 @@ class BackupValidator {
             }
         } catch (e: Exception) {
             Logger.w(TAG, "Failed to parse keys.json: ${e.message}")
-            errors.add("Invalid JSON in keys.json: ${e.message}")
+            errors.add(context.localized(R.string.backup_invalid_json, "keys.json", e.message))
         }
 
         return ValidationResult(errors.isEmpty(), errors, warnings)
@@ -192,7 +198,7 @@ class BackupValidator {
             }
         } catch (e: Exception) {
             Logger.w(TAG, "Failed to parse preferences.json: ${e.message}")
-            errors.add("Invalid JSON in preferences.json: ${e.message}")
+            errors.add(context.localized(R.string.backup_invalid_json, "preferences.json", e.message))
         }
 
         return ValidationResult(errors.isEmpty(), errors, warnings)
@@ -210,15 +216,15 @@ class BackupValidator {
             } else {
                 for (i in 0 until arr.length()) {
                     val theme = arr.getJSONObject(i)
-                    if (!theme.has("themeId")) errors.add("Theme at index $i missing themeId")
-                    if (!theme.has("name")) errors.add("Theme at index $i missing name")
-                    if (!theme.has("isDark")) errors.add("Theme at index $i missing isDark")
+                    if (!theme.has("themeId")) errors.add(context.localized(R.string.backup_missing_field, "themes.json", i, "themeId"))
+                    if (!theme.has("name")) errors.add(context.localized(R.string.backup_missing_field, "themes.json", i, "name"))
+                    if (!theme.has("isDark")) errors.add(context.localized(R.string.backup_missing_field, "themes.json", i, "isDark"))
                     if (!theme.has("ansiColors")) warnings.add("Theme at index $i missing ansiColors")
                 }
             }
         } catch (e: Exception) {
             Logger.w(TAG, "Failed to parse themes.json: ${e.message}")
-            errors.add("Invalid JSON in themes.json: ${e.message}")
+            errors.add(context.localized(R.string.backup_invalid_json, "themes.json", e.message))
         }
 
         return ValidationResult(errors.isEmpty(), errors, warnings)

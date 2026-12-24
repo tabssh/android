@@ -62,11 +62,12 @@ import io.github.tabssh.utils.logging.Logger
         HypervisorPasswordCarryover::class,
         PasteRecord::class
     ],
-    version = 33,
+    version = 34,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 31, to = 32, spec = TabSSHDatabase.Migration31To32::class),
-        AutoMigration(from = 32, to = 33)
+        AutoMigration(from = 32, to = 33),
+        AutoMigration(from = 33, to = 34)
     ]
 )
 @TypeConverters(Converters::class)

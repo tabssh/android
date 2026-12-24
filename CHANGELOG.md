@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Check for updates yourself.** Settings > About > Version and the drawer's About dialog check your channel on demand; a newer build offers Download, which opens the APK for your device in the browser. The app installs nothing itself. The F-Droid build opens its F-Droid page and contacts no release server.
+- **Update all on one host.** Each host on the Container Updates page with more than one pending unit has its own Update all button.
 - **Update notification.** Once a day the app checks whether a newer build exists on the channel you installed from (devel follows devel, beta follows beta, stable follows the version tags) and shows one notification per new version that opens its release page. It never downloads or installs anything, can be switched off in Settings > General, and is not part of the F-Droid build.
 - **You can change how panes are arranged.** A pane group can now be laid out as an automatic grid, side by side, stacked, one large pane on the left, or one large pane on top, with any number of panes (before, only a group of exactly two could pick side by side or stacked, and three or more were always a fixed grid). Change it while the group is open from the terminal menu (Change Pane Layout) or when you edit the group; it is saved on the group, so it comes back the next time and travels with sync and backups. Groups you already saved keep their old arrangement. On a phone the automatic grid still stacks the panes in a column, and a layout you pick applies as chosen.
 - **Compose command visibility.** Stack action output now begins with the exact command selected: `composemgr --dir …`, `docker compose`, or `docker-compose`.
@@ -84,6 +86,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Compose stacks are one row on the Container Updates page**, under the stack name, listing the containers waiting and updated together. Stacks group after the next update check.
 - **Settings screens read and write through the preference wrapper.** Every settings screen is now bound to the app's preference wrapper instead of reading the preference file itself, and the screen layouts no longer carry their own default values: each preference's type and default is written once, in the wrapper, and the settings tests check it against the key table in IDEA.md. Stored values, backups and sync files keep the same format. Fixes the backup and sync of the Autodetect, Cairnbin, Hastebin, dpaste, 0x0 and termbin paste server addresses, which were read from a key the settings screen never writes, so a changed address was lost.
 - **A beta release is now made by pushing a `-beta` tag, and stable tags may start with `V`.** Pushing `YYYYMMDDHHMMSS-beta` or `X.Y.Z-beta` (optional leading `v` or `V`) builds and publishes the beta; the old `beta` branch trigger is gone, and the workflow no longer creates or moves the tag. A stable release tag is `X.Y.Z` with an optional `v` or `V`, never `-beta`, and each release is titled with the tag as pushed. A tag of any other shape stops with a message saying what to push instead. This applies to GitHub, Gitea, Forgejo, GitLab and Jenkins.
 - **`make check` and CI now run ktlint.** Kotlin style (ktlint 1.8.0, Android Studio style) is checked on every build; existing violations are recorded in `app/ktlint-baseline.xml`, so only new ones fail. detekt is not added yet because its stable release does not support Kotlin 2.4.
@@ -129,6 +132,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Multi-host dashboard on wide screens.** Group headers take a full row instead of sharing one with host cards and being stretched; group numbers are spaced correctly; usage bars no longer end in a stray dot; the New Group button shrinks while scrolling down.
+- **More translated messages.** Backup and restore results, key, SFTP/SCP, Mosh, paste and sync errors are now in German, Spanish and French.
 - **VM consoles.** A VNC desktop now resizes to the screen when the server supports it, a Proxmox console that simply closes is no longer reconnected as if a resize had killed it, and long non-ASCII pastes into a Proxmox text console are no longer garbled.
 - **Sync does less work.** Connecting to a host no longer starts a sync by itself, a sync that changed nothing no longer rewrites the sync file, and the encryption key is derived once while the app runs instead of several times per sync, so connects are not slowed by it.
 - **No grey wash with a hardware keyboard.** Lists and forms no longer get Android's focus highlight over the whole screen; the items in them still show focus.

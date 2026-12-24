@@ -1,6 +1,7 @@
 package io.github.tabssh.crypto
 
 import android.app.Application
+import kotlin.test.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -59,20 +60,17 @@ class SSHKeyParserEncryptedOpenSSHKeyTest {
 
     @Test
     fun `wrong passphrase fails with a passphrase-specific error, not a generic one`() {
-        val e = assertFailsWith<IllegalArgumentException> {
+        val e = assertFailsWith<KeyPassphraseException> {
             SSHKeyParser.parse(encryptedEd25519Key, "not the passphrase")
         }
-        assertTrue(
-            e.message.orEmpty().contains("passphrase", ignoreCase = true),
-            "expected a passphrase-specific message, got: ${e.message}"
-        )
+        assertFalse(e.missing)
     }
 
     @Test
     fun `missing passphrase on an encrypted key is reported as required`() {
-        val e = assertFailsWith<IllegalArgumentException> {
+        val e = assertFailsWith<KeyPassphraseException> {
             SSHKeyParser.parse(encryptedEd25519Key, null)
         }
-        assertEquals("Passphrase required for encrypted key", e.message)
+        assertTrue(e.missing)
     }
 }

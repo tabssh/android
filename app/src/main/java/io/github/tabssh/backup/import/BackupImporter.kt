@@ -2,6 +2,7 @@ package io.github.tabssh.backup.import
 
 import android.content.Context
 import androidx.room.withTransaction
+import io.github.tabssh.R
 import io.github.tabssh.backup.export.BackupExporter
 import io.github.tabssh.crypto.keys.KeyStorage
 import io.github.tabssh.crypto.storage.SecurePasswordManager
@@ -36,6 +37,8 @@ import io.github.tabssh.storage.database.entities.VncIdentity
 import io.github.tabssh.storage.database.entities.VpsHost
 import io.github.tabssh.storage.database.entities.Workspace
 import io.github.tabssh.storage.preferences.PreferenceManager
+import io.github.tabssh.utils.localized
+import io.github.tabssh.utils.localizedQuantity
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -757,7 +760,7 @@ class BackupImporter(
                 // RestoreOutcome so the restore is never reported as an
                 // unqualified success. The item itself is never logged.
                 Logger.w(TAG, "Failed to restore item from entity list: ${e.message}")
-                restoreErrors.add("Failed to restore an item: ${e.message ?: "unknown error"}")
+                restoreErrors.add(context.localized(R.string.restore_item_failed, e.message ?: e.javaClass.simpleName))
             }
         }
         return count
@@ -792,7 +795,7 @@ class BackupImporter(
                 if (value.isNotEmpty() && !restorePassword(alias, value, overwriteExisting)) failedPasswords++
             }
             if (failedPasswords > 0) {
-                restoreErrors.add("Failed to restore $failedPasswords saved password(s)")
+                restoreErrors.add(context.localizedQuantity(R.plurals.restore_passwords_failed, failedPasswords, failedPasswords))
             }
 
             // SSH private key JSch bytes
@@ -802,13 +805,13 @@ class BackupImporter(
                 if (b64.isNotEmpty() && !restoreKeyMaterial(keyId, b64, overwriteExisting)) failedKeys++
             }
             if (failedKeys > 0) {
-                restoreErrors.add("Failed to restore $failedKeys SSH key(s)")
+                restoreErrors.add(context.localizedQuantity(R.plurals.restore_keys_failed, failedKeys, failedKeys))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.w(TAG, "Failed to parse secrets file: ${e.message}")
-            restoreErrors.add("Failed to read the saved passwords and keys")
+            restoreErrors.add(context.localized(R.string.restore_secrets_unreadable))
         }
     }
 

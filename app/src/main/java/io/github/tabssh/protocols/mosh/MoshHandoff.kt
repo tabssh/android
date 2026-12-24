@@ -2,8 +2,10 @@ package io.github.tabssh.protocols.mosh
 
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.Session
+import io.github.tabssh.R
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,7 +80,7 @@ object MoshHandoff {
         commandOverride: String? = null,
         networkTimeoutSeconds: Int = DEFAULT_NETWORK_TMOUT_SECONDS
     ): Result = withContext(Dispatchers.IO) {
-        val session = grabSession(ssh) ?: return@withContext Result.Error("SSH session not connected")
+        val session = grabSession(ssh) ?: return@withContext Result.Error(uiText(R.string.mosh_error_ssh))
         // Do NOT use -s here. The -s flag tells mosh-server to read its
         // session key from stdin; since we never write to the exec channel's
         // stdin, mosh-server blocks indefinitely and the 8-second deadline
@@ -157,10 +159,10 @@ object MoshHandoff {
             // violation, not something to pass through.
             val parsedPort = portStr.toIntOrNull()
             if (parsedPort == null || parsedPort !in 1..65535) {
-                return@withContext Result.Error("mosh-server reported an invalid UDP port")
+                return@withContext Result.Error(uiText(R.string.mosh_error_port))
             }
             if (!isValidMoshKey(key)) {
-                return@withContext Result.Error("mosh-server reported a malformed session key")
+                return@withContext Result.Error(uiText(R.string.mosh_error_key))
             }
             return@withContext Result.Success(
                 MoshHandoffInfo(
@@ -182,7 +184,7 @@ object MoshHandoff {
             val friendly = io.github.tabssh.utils.ThrowableMapper.map(
                 io.github.tabssh.TabSSHApplication.get(), TAG, e, "Mosh handoff failed"
             ).message
-            return@withContext Result.Error("Bootstrap failed: $friendly")
+            return@withContext Result.Error(uiText(R.string.mosh_error_bootstrap, friendly))
         } finally {
             try { ch?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("MoshHandoff", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
         }
@@ -195,11 +197,11 @@ object MoshHandoff {
             .map { line -> line.filterNot { it.isISOControl() }.trim() }
             .firstOrNull { it.isNotEmpty() }
         return when {
-            all.contains("not found", ignoreCase = true) -> "mosh-server is not installed on the remote host"
-            all.contains("UTF-8", ignoreCase = true) -> "mosh-server needs a UTF-8 locale on the remote host"
-            firstError != null -> "mosh-server failed: ${firstError.take(MAX_SHOWN_ERROR_CHARS)}"
-            stdout.isBlank() -> "mosh-server produced no output"
-            else -> "Could not parse mosh-server response (mosh installed?)"
+            all.contains("not found", ignoreCase = true) -> uiText(R.string.mosh_error_not_installed)
+            all.contains("UTF-8", ignoreCase = true) -> uiText(R.string.mosh_error_locale)
+            firstError != null -> uiText(R.string.mosh_error_failed, firstError.take(MAX_SHOWN_ERROR_CHARS))
+            stdout.isBlank() -> uiText(R.string.mosh_error_no_output)
+            else -> uiText(R.string.mosh_error_unparsed)
         }
     }
 

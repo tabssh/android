@@ -9,11 +9,15 @@ data class PublishedRelease(
     val name: String,
     val prerelease: Boolean,
     val publishedAtSeconds: Long,
-    val url: String
+    val url: String,
+    val assets: List<ReleaseAsset> = emptyList()
 )
 
+/** One file attached to a release. */
+data class ReleaseAsset(val name: String, val url: String)
+
 /** A newer build found on the installed build's own channel. */
-data class AvailableUpdate(val version: String, val url: String)
+data class AvailableUpdate(val version: String, val url: String, val assets: List<ReleaseAsset> = emptyList())
 
 /**
  * Decides whether a newer build exists on the installed build's own channel: devel follows the rolling devel
@@ -22,6 +26,10 @@ data class AvailableUpdate(val version: String, val url: String)
 object UpdateDecision {
 
     private const val DEVEL_TAG = "devel"
+    private const val UNIVERSAL_TAG = "universal"
+
+    // Release file names use these short architecture tags (app/build.gradle)
+    private val ARCH_TAGS = mapOf("arm64-v8a" to "arm64", "armeabi-v7a" to "arm", "x86_64" to "amd64", "x86" to "x86")
     private const val DEVEL_NAME_PREFIX = "Devel Build "
     private val SEMVER = Regex("""^[vV]?(\d+)\.(\d+)\.(\d+)$""")
 
@@ -41,9 +49,26 @@ object UpdateDecision {
                 name = o.optString("name"),
                 prerelease = o.optBoolean("prerelease"),
                 publishedAtSeconds = parseIsoSeconds(o.optString("published_at")),
-                url = url
+                url = url,
+                assets = parseAssets(o.optJSONArray("assets"))
             )
         }
+    }
+
+    private fun parseAssets(array: JSONArray?): List<ReleaseAsset> {
+        if (array == null) return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            val o = array.optJSONObject(i) ?: return@mapNotNull null
+            val name = o.optString("name")
+            val url = o.optString("browser_download_url")
+            if (name.isEmpty() || !url.startsWith("https://")) null else ReleaseAsset(name, url)
+        }
+    }
+
+    /** The APK for the first of [abis] the release carries, else the universal one, else null. */
+    fun apkFor(assets: List<ReleaseAsset>, abis: List<String>): String? {
+        val tags = abis.mapNotNull { ARCH_TAGS[it] } + UNIVERSAL_TAG
+        return tags.firstNotNullOfOrNull { tag -> assets.firstOrNull { it.name.endsWith("-android-$tag.apk") }?.url }
     }
 
     /** The newer build on [installedVersion]'s channel, or null when it is current, ahead or nothing is published. */
@@ -54,20 +79,21 @@ object UpdateDecision {
     ): AvailableUpdate? {
         val candidate = when (ReleaseChannel.of(installedVersion)) {
             ReleaseChannel.DEVEL -> releases.firstOrNull { it.tag == DEVEL_TAG }?.let {
-                AvailableUpdate(it.name.removePrefix(DEVEL_NAME_PREFIX).trim().ifEmpty { DEVEL_TAG }, it.url) to it
+                val version = it.name.removePrefix(DEVEL_NAME_PREFIX).trim().ifEmpty { DEVEL_TAG }
+                AvailableUpdate(version, it.url, it.assets) to it
             }
 
             ReleaseChannel.BETA ->
                 releases
                     .filter { it.prerelease && it.tag.endsWith("-beta") }
                     .maxByOrNull { it.publishedAtSeconds }
-                    ?.let { AvailableUpdate(versionOfTag(it.tag), it.url) to it }
+                    ?.let { AvailableUpdate(versionOfTag(it.tag), it.url, it.assets) to it }
 
             ReleaseChannel.STABLE ->
                 releases
                     .filter { !it.prerelease && SEMVER.matches(it.tag) }
                     .maxWithOrNull(compareBy({ semver(it.tag)?.first }, { semver(it.tag)?.second }, { semver(it.tag)?.third }))
-                    ?.let { AvailableUpdate(versionOfTag(it.tag), it.url) to it }
+                    ?.let { AvailableUpdate(versionOfTag(it.tag), it.url, it.assets) to it }
         } ?: return null
         val (update, release) = candidate
         if (update.version == installedVersion) return null

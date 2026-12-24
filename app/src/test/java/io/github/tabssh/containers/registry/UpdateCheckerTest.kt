@@ -526,6 +526,10 @@ private class FakePolicyDao(
         stored = stored.copy(pendingUpdateDigest = null)
     }
 
+    override suspend fun updateComposeProject(id: Long, project: String?) {
+        stored = stored.copy(composeProject = project)
+    }
+
     override suspend fun clearRegistryCredentialId(credentialId: Long) {}
 }
 

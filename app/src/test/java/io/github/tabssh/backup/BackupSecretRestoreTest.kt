@@ -28,7 +28,7 @@ class BackupSecretRestoreTest {
     fun lostPasswordsAndKeysAreReported() {
         val errors = errorsFor("""{"passwords":{"conn_pw_a":"one","telnet_pw_b":"two"},"ssh_keys":{"k":"AAAA"}}""")
 
-        assertEquals(listOf("Failed to restore 2 saved password(s)", "Failed to restore 1 SSH key(s)"), errors)
+        assertEquals(listOf("Failed to restore 2 saved passwords", "Failed to restore 1 SSH key"), errors)
     }
 
     @Test

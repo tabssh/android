@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import io.github.tabssh.containers.registry.PendingUnit
 import io.github.tabssh.containers.registry.UpdateAllRunner
 import io.github.tabssh.containers.registry.UpdateApplier
 import io.github.tabssh.utils.logging.Logger
@@ -115,22 +116,55 @@ class UpdatesOverviewActivity : TabSSHActivity() {
             header.findViewById<TextView>(R.id.text_count).text =
                 resources.getQuantityString(R.plurals.container_updates_overview_host_count, items.size, items.size)
             listHosts.addView(header)
-            for (policy in items.sortedBy { it.containerNameOrStackName.lowercase() }) {
-                val row = inflater.inflate(R.layout.item_update_available, listHosts, false)
-                row.findViewById<TextView>(R.id.text_title).text =
-                    ContainerText.display(policy.containerNameOrStackName)
-                row.findViewById<TextView>(R.id.text_subtitle).text =
-                    getString(R.string.container_updates_overview_row_subtitle)
-                row.setOnClickListener { openHost(hostId) }
-                val name = ContainerText.display(policy.containerNameOrStackName)
-                row.findViewById<MaterialButton>(R.id.button_update).apply {
-                    contentDescription = getString(R.string.container_updates_update_desc, name)
-                    setOnClickListener { applyUpdate(this, hostId, policy, name) }
+            val units = PendingUnit.of(items)
+            header.findViewById<MaterialButton>(R.id.button_update_host).apply {
+                visibility = if (units.size > 1) View.VISIBLE else View.GONE
+                contentDescription = getString(R.string.container_updates_update_all_host_desc, hostName)
+                setOnClickListener {
+                    confirmRun(
+                        getString(R.string.container_updates_update_all_host_title, hostName),
+                        getString(R.string.container_updates_update_all_host_confirm, hostName),
+                        items
+                    )
                 }
-                listHosts.addView(row)
             }
+            for (unit in units) listHosts.addView(unitRow(inflater, hostId, unit))
         }
         refreshActionState()
+    }
+
+    /** One row per thing the user updates: a whole stack under its name, or one standalone container. */
+    private fun unitRow(inflater: LayoutInflater, hostId: Long, unit: PendingUnit): View {
+        val row = inflater.inflate(R.layout.item_update_available, listHosts, false)
+        val name = ContainerText.display(unit.name)
+        row.findViewById<TextView>(R.id.text_title).text = name
+        row.findViewById<TextView>(R.id.text_subtitle).text = if (unit.project == null) {
+            getString(R.string.container_updates_overview_row_subtitle)
+        } else {
+            val members = unit.members.joinToString { ContainerText.display(it.containerNameOrStackName) }
+            resources.getQuantityString(
+                R.plurals.container_updates_stack_members,
+                unit.members.size,
+                unit.members.size,
+                members
+            )
+        }
+        row.setOnClickListener { openHost(hostId) }
+        row.findViewById<MaterialButton>(R.id.button_update).apply {
+            contentDescription = getString(R.string.container_updates_update_desc, name)
+            setOnClickListener {
+                if (unit.project == null) {
+                    applyUpdate(this, hostId, unit.members.first(), name)
+                } else {
+                    confirmRun(
+                        getString(R.string.container_updates_stack_title, name),
+                        getString(R.string.container_updates_stack_confirm, name),
+                        unit.members
+                    )
+                }
+            }
+        }
+        return row
     }
 
     /** Says what the last check actually did per host, so a stale list is never mistaken for a fresh one. */
@@ -197,10 +231,18 @@ class UpdatesOverviewActivity : TabSSHActivity() {
     private fun confirmUpdateAll() {
         val targets = lastPending
         if (targets.isEmpty()) return
+        confirmRun(
+            getString(R.string.container_updates_update_all_title),
+            getString(R.string.container_updates_update_all_confirm),
+            targets
+        )
+    }
+
+    private fun confirmRun(title: String, message: String, targets: List<ContainerAutoUpdatePolicy>) {
         MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.container_updates_update_all_title)
-            .setMessage(R.string.container_updates_update_all_confirm)
-            .setPositiveButton(R.string.container_updates_update_all) { _, _ -> runUpdateAll(targets) }
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(R.string.container_updates_update_action) { _, _ -> runUpdateAll(title, targets) }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
@@ -216,7 +258,9 @@ class UpdatesOverviewActivity : TabSSHActivity() {
             if (UpdateCheckStatus.running.value) View.VISIBLE else View.GONE
         findViewById<MaterialButton>(R.id.button_update_all).isEnabled = !busy
         for (i in 0 until listHosts.childCount) {
-            listHosts.getChildAt(i).findViewById<MaterialButton>(R.id.button_update)?.isEnabled = !busy
+            val child = listHosts.getChildAt(i)
+            child.findViewById<MaterialButton>(R.id.button_update)?.isEnabled = !busy
+            child.findViewById<MaterialButton>(R.id.button_update_host)?.isEnabled = !busy
         }
     }
 
@@ -225,7 +269,7 @@ class UpdatesOverviewActivity : TabSSHActivity() {
      * connected, each unit's steps, the command and pull output as it arrives, and a result per unit.
      * The list and its count follow the database, so each finished update leaves the list live.
      */
-    private fun runUpdateAll(targets: List<ContainerAutoUpdatePolicy>) {
+    private fun runUpdateAll(title: String, targets: List<ContainerAutoUpdatePolicy>) {
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_update_apply, null)
         val textStep = view.findViewById<TextView>(R.id.text_step)
         val textStatus = view.findViewById<TextView>(R.id.text_status)
@@ -245,7 +289,7 @@ class UpdatesOverviewActivity : TabSSHActivity() {
 
         var job: Job? = null
         val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.container_updates_update_all_title)
+            .setTitle(title)
             .setView(view)
             .setCancelable(false)
             .setNegativeButton(R.string.cancel, null)

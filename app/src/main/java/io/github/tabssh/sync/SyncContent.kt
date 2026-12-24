@@ -10,8 +10,11 @@ import kotlinx.serialization.json.encodeToJsonElement
 /** True when both packages carry the same synced content; the metadata (who, when, which version) is not content. */
 internal fun sameSyncContent(first: SyncDataPackage, second: SyncDataPackage): Boolean = contentOf(first) == contentOf(second)
 
+// Defaults are written out: several are the current time, so omitting them would depend on when the rows are compared
+private val everyField = Json { encodeDefaults = true }
+
 private fun contentOf(payload: SyncDataPackage): JsonElement {
-    val whole = Json.encodeToJsonElement(payload) as JsonObject
+    val whole = everyField.encodeToJsonElement(payload) as JsonObject
     return unordered(JsonObject(whole - "metadata"))
 }
 

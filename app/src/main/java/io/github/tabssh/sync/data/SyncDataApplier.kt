@@ -1,12 +1,10 @@
 package io.github.tabssh.sync.data
 
-import io.github.tabssh.sync.merge.SecretHashes
-import io.github.tabssh.sync.models.SyncMetadata
-import io.github.tabssh.sync.metadata.SyncMetadataManager
-import io.github.tabssh.sync.merge.SecretPrecedence
 import android.content.Context
 import android.database.sqlite.SQLiteDatabaseLockedException
 import androidx.preference.PreferenceManager as AndroidPreferenceManager
+import androidx.room.withTransaction
+import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.keys.KeyStorage
 import io.github.tabssh.crypto.storage.SecurePasswordManager
@@ -18,13 +16,17 @@ import io.github.tabssh.storage.database.entities.StoredKey
 import io.github.tabssh.storage.database.entities.SyncTombstone
 import io.github.tabssh.storage.database.entities.ThemeDefinition
 import io.github.tabssh.storage.preferences.PreferenceManager
+import io.github.tabssh.sync.merge.SecretHashes
+import io.github.tabssh.sync.merge.SecretPrecedence
+import io.github.tabssh.sync.metadata.SyncMetadataManager
 import io.github.tabssh.sync.models.MergeResult
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.sync.models.MergeStrategy
 import io.github.tabssh.sync.models.SyncDataPackage
+import io.github.tabssh.sync.models.SyncMetadata
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.SharedPrefsCodec
 import io.github.tabssh.utils.logging.Logger
-import androidx.room.withTransaction
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -741,9 +743,10 @@ class SyncDataApplier {
                         // never taken from sync: applying it put back updates that had just been cleared
                         // and replaced the real check time with an older one.
                         val incoming = p.copy(
-                            lastCheckedAt = existing?.lastCheckedAt ?: 0,
-                            lastDigestSeen = existing?.lastDigestSeen,
-                            pendingUpdateDigest = existing?.pendingUpdateDigest
+                                lastCheckedAt = existing?.lastCheckedAt ?: 0,
+                                lastDigestSeen = existing?.lastDigestSeen,
+                                pendingUpdateDigest = existing?.pendingUpdateDigest,
+                                composeProject = existing?.composeProject
                         )
                         if (writeIfChanged(existing, incoming) {
                                 if (existing == null) database.containerAutoUpdatePolicyDao().insert(it)
@@ -805,7 +808,7 @@ class SyncDataApplier {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to apply sync data", e)
-            ApplyResult.Error("Failed to apply sync data: ${e.message}")
+            ApplyResult.Error(uiText(R.string.sync_error_apply, e.message))
         }
     }
 
@@ -1265,7 +1268,7 @@ class SyncDataApplier {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to apply sync data", e)
-            ApplyResult.Error("Failed to apply sync data: ${e.message}")
+            ApplyResult.Error(uiText(R.string.sync_error_apply, e.message))
         }
     }
 
