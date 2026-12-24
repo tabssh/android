@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.storage.database.TabSSHDatabase
+import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.storage.database.entities.MonitorSlot
@@ -56,5 +57,18 @@ class SyncedSignaturesTest {
 
         database.monitorSlotDao().insertOrReplace(slot.copy(enabled = false))
         assertEquals(setOf("monitor_slots"), gate.changed(setOf("monitor_slots")))
+    }
+
+    @Test
+    fun connectStampsAreIgnoredAndConnectionEditsAreNot() = runBlocking {
+        val profile = ConnectionProfile(id = "c", name = "h", host = "example.com", username = "u")
+        database.connectionDao().insertConnection(profile)
+        gate.prime()
+
+        database.connectionDao().updateLastConnected("c", 1_000L)
+        assertEquals(emptySet<String>(), gate.changed(setOf("connections")))
+
+        database.connectionDao().updateConnection(profile.copy(name = "renamed"))
+        assertEquals(setOf("connections"), gate.changed(setOf("connections")))
     }
 }

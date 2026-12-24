@@ -18,6 +18,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import io.github.tabssh.BuildConfig
 import io.github.tabssh.R
+import io.github.tabssh.ui.utils.ContainerFocusHighlight
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
@@ -141,6 +142,8 @@ abstract class TabSSHActivity : AppCompatActivity(), NavigationView.OnNavigation
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+
+        ContainerFocusHighlight.suppressUnder(scaffold)
 
         drawerLayout = scaffold
         navigationView = scaffold.findViewById(R.id.tabssh_nav_view)

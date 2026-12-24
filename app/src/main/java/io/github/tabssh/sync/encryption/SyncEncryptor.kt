@@ -61,7 +61,13 @@ class SyncEncryptor(
      * the file. Injectable so unit tests can use a cheap cost without weakening
      * the production defaults.
      */
-    private val kdfParams: Argon2Params = DEFAULT_KDF_PARAMS
+    private val kdfParams: Argon2Params = DEFAULT_KDF_PARAMS,
+    /**
+     * Keep derived keys for the life of the process, and write with the salt of the last file read or
+     * written under the same password and cost. A sync run then derives once instead of once per file.
+     * Every write still takes a fresh random IV. Off for backups, where each archive gets its own salt.
+     */
+    private val reuseKeys: Boolean = false
 ) {
 
     /**
@@ -171,6 +177,19 @@ class SyncEncryptor(
         private const val CIPHER_ID_OFFSET = 24
 
         private const val HEADER_SIZE = 32
+
+        private const val MAX_CACHED_KEYS = 8
+
+        // Newest last; keyed by password digest, cost and salt
+        private val cachedKeys = LinkedHashMap<String, Pair<ByteArray, SecretKey>>()
+
+        /** Drop every cached key, for when the sync password is removed. */
+        fun forgetKeys() = synchronized(cachedKeys) { cachedKeys.clear() }
+
+        private fun cacheId(password: String, params: Argon2Params): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(password.toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(it) } + "/$params/"
+        }
     }
 
     // Lazy: BouncyCastle's DRBG seeds SecureRandom by calling Provider.getServices()
@@ -200,8 +219,9 @@ class SyncEncryptor(
      */
     fun encryptSyncFile(data: ByteArray, password: String): EncryptedData {
         try {
-            val salt = generateSalt()
-            val key = deriveKey(password, salt)
+            val cached = if (reuseKeys) latestKey(password) else null
+            val salt = cached?.first ?: generateSalt()
+            val key = cached?.second ?: keyFor(password, salt, kdfParams)
             val iv = generateIV()
 
             val cipher = Cipher.getInstance(ALGORITHM)
@@ -209,6 +229,7 @@ class SyncEncryptor(
             cipher.init(Cipher.ENCRYPT_MODE, key, gcmSpec)
 
             val ciphertext = cipher.doFinal(data)
+            if (reuseKeys) remember(password, salt, kdfParams, key)
 
             Logger.d(TAG, "Sync file encrypted successfully (${data.size} bytes -> ${ciphertext.size} bytes)")
 
@@ -236,12 +257,14 @@ class SyncEncryptor(
         params: Argon2Params = kdfParams
     ): ByteArray {
         try {
-            val key = deriveKey(password, encrypted.salt, params)
+            val key = keyFor(password, encrypted.salt, params)
             val cipher = Cipher.getInstance(ALGORITHM)
             val gcmSpec = GCMParameterSpec(TAG_SIZE, encrypted.iv)
             cipher.init(Cipher.DECRYPT_MODE, key, gcmSpec)
 
             val plaintext = cipher.doFinal(encrypted.ciphertext)
+            // Cached only once the tag has verified, so a wrong password never supplies the next salt
+            if (reuseKeys) remember(password, encrypted.salt, params, key)
 
             Logger.d(TAG, "Sync file decrypted successfully (${encrypted.ciphertext.size} bytes -> ${plaintext.size} bytes)")
 
@@ -266,6 +289,27 @@ class SyncEncryptor(
         } catch (e: Exception) {
             Logger.w("SyncEncryptor", "validatePassword failed: ${e.javaClass.simpleName}: ${e.message}")
             false
+        }
+    }
+
+    private fun keyFor(password: String, salt: ByteArray, params: Argon2Params): SecretKey {
+        if (!reuseKeys) return deriveKey(password, salt, params)
+        val id = cacheId(password, params) + salt.contentToString()
+        synchronized(cachedKeys) { cachedKeys[id]?.let { return it.second } }
+        return deriveKey(password, salt, params)
+    }
+
+    private fun latestKey(password: String): Pair<ByteArray, SecretKey>? {
+        val prefix = cacheId(password, kdfParams)
+        return synchronized(cachedKeys) { cachedKeys.entries.lastOrNull { it.key.startsWith(prefix) }?.value }
+    }
+
+    private fun remember(password: String, salt: ByteArray, params: Argon2Params, key: SecretKey) {
+        val id = cacheId(password, params) + salt.contentToString()
+        synchronized(cachedKeys) {
+            cachedKeys.remove(id)
+            cachedKeys[id] = salt.copyOf() to key
+            while (cachedKeys.size > MAX_CACHED_KEYS) cachedKeys.remove(cachedKeys.keys.first())
         }
     }
 

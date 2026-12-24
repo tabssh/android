@@ -78,13 +78,17 @@ jobs:
         set -uo pipefail
         log="$(mktemp)"
         trap 'rm -f "$log"' EXIT
+        extra=()
         for attempt in 1 2 3; do
-          ./gradlew "$@" 2>&1 | tee "$log"
+          ./gradlew "$@" "${extra[@]}" 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
           [ "$rc" -eq 0 ] && exit 0
           if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
-            echo "::warning::Gradle attempt $attempt failed on a transient resolution error; retrying in 20s" >&2
-            sleep 20
+            delay=$((attempt * 45))
+            echo "::warning::Gradle attempt $attempt failed on a transient resolution error; retrying in ${delay}s" >&2
+            # A retry must ask the repositories again, not reuse the failed lookup
+            extra=(--refresh-dependencies)
+            sleep "$delay"
             continue
           fi
           exit "$rc"

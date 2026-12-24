@@ -52,7 +52,7 @@ class SAFSyncManager(private val context: Context) {
     }
 
     private val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, PREF_NAME)
-    private val encryptor = SyncEncryptor()
+    private val encryptor = SyncEncryptor(reuseKeys = true)
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = false
@@ -243,6 +243,18 @@ class SAFSyncManager(private val context: Context) {
             Logger.w(TAG, "Could not get location name", e)
             uri.lastPathSegment
         }
+    }
+
+    /**
+     * Upload [payload] unless the file read at the start of this run already holds the same content.
+     * Returns true when the remote holds the payload's content afterwards.
+     */
+    suspend fun uploadIfChanged(payload: SyncDataPackage, remote: SyncDownload): Boolean {
+        if (remote is SyncDownload.Data && sameSyncContent(remote.payload, payload)) {
+            Logger.i(TAG, "Sync file already up to date, not uploading")
+            return true
+        }
+        return upload(payload)
     }
 
     /**
@@ -553,6 +565,7 @@ class SAFSyncManager(private val context: Context) {
 
         // Clear in-memory password
         inMemoryPassword = null
+        SyncEncryptor.forgetKeys()
 
         prefs.edit()
             .remove(KEY_SYNC_URI)

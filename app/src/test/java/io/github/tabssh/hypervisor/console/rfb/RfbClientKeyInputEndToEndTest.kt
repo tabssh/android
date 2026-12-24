@@ -10,6 +10,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -150,8 +151,8 @@ class RfbClientKeyInputEndToEndTest {
                 // SetDesktopSize: pad + w + h + numScreens + pad + screens.
                 251 -> {
                     din.skipFully(5)
-                    val screens = din.readUnsignedShort()
-                    din.skipFully(2 + screens * 16)
+                    val screens = din.readUnsignedByte()
+                    din.skipFully(1 + screens * 16)
                 }
                 else -> throw AssertionError("Unexpected C2S message type $type")
             }
@@ -273,5 +274,51 @@ class RfbClientKeyInputEndToEndTest {
         // Anything unexpected the parser saw would have thrown AssertionError
         // on the server thread; also verify no extra key events trickled in.
         assertNull(receivedKeys.poll(300, TimeUnit.MILLISECONDS))
+    }
+
+    /** An ExtendedDesktopSize rectangle: [reason] 0 is the server's own announcement, 1 answers this client. */
+    private fun sendDesktopSize(reason: Int) {
+        val out = DataOutputStream(s2c.sink)
+        // FramebufferUpdate with one rectangle
+        out.writeByte(0)
+        out.writeByte(0)
+        out.writeShort(1)
+        out.writeShort(reason)
+        out.writeShort(0)
+        out.writeShort(640)
+        out.writeShort(480)
+        out.writeInt(RfbConstants.ENC_EXTENDED_DESKTOP_SIZE)
+        // No screens, then padding
+        out.write(ByteArray(4))
+        out.flush()
+    }
+
+    private fun waitUntil(what: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 15_000
+        while (!condition()) {
+            assertTrue(what, System.currentTimeMillis() < deadline)
+            Thread.sleep(10)
+        }
+    }
+
+    @Test
+    fun onlyAnUnansweredResizeExplainsAClose() {
+        val ch = connect()
+        val rfb = client!!
+        val ready = CountDownLatch(1)
+        rfb.listener = ch.wrapListener(object : RfbListener {
+            override fun onConnected(width: Int, height: Int, name: String, framebuffer: IntArray) = Unit
+            override fun onFramebufferUpdate(x: Int, y: Int, w: Int, h: Int, framebuffer: IntArray) = Unit
+            override fun onDesktopResize(width: Int, height: Int, framebuffer: IntArray) = Unit
+            override fun onError(message: String) = Unit
+            override fun onExtendedDesktopSizeReady() = ready.countDown()
+        })
+        assertFalse(rfb.closedByResize)
+        sendDesktopSize(reason = 0)
+        assertTrue(ready.await(15, TimeUnit.SECONDS))
+        rfb.sendSetDesktopSize(800, 600)
+        assertTrue(rfb.closedByResize)
+        sendDesktopSize(reason = 1)
+        waitUntil("resize reply not noticed") { !rfb.closedByResize }
     }
 }

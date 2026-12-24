@@ -378,7 +378,8 @@ class TerminalPagerAdapter(
             val ch = VncConsoleChannel(rfbClient)
             channel = ch
             boundClient = rfbClient
-            val listener = vncView.asRfbListener()
+            // Wrapped so the view's size is sent once the server says it accepts resizes
+            val listener = ch.wrapListener(vncView.asRfbListener())
             boundListener = listener
             rfbClient.listener = listener
             vncView.onPointerEvent = { x, y, mask -> ch.sendPointerEvent(x, y, mask) }
@@ -570,7 +571,8 @@ class TerminalPagerAdapter(
             val ch = VncConsoleChannel(rfbClient)
             channel = ch
             boundClient = rfbClient
-            val listener = vncView.asRfbListener()
+            // Wrapped so the view's size is sent once the server says it accepts resizes
+            val listener = ch.wrapListener(vncView.asRfbListener())
             boundListener = listener
             rfbClient.listener = listener
             vncView.onPointerEvent = { x, y, mask -> ch.sendPointerEvent(x, y, mask) }

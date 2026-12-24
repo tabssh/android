@@ -564,7 +564,8 @@ class SyncSettingsActivity : TabSSHActivity() {
                     val collector = SyncDataCollector(this@SyncSettingsActivity)
                     val coordinator = SyncMergeCoordinator(this@SyncSettingsActivity)
                     var deferred = 0
-                    when (val remote = syncManager.download()) {
+                    val remote = syncManager.download()
+                    when (remote) {
                         // The remote file exists but is unreadable. Uploading
                         // now would destroy a peer's data we merely failed to
                         // read, so fail the sync instead of overwriting it.
@@ -581,7 +582,7 @@ class SyncSettingsActivity : TabSSHActivity() {
                         }
                     }
                     val p = collector.collectAll()
-                    val uploaded = syncManager.upload(p)
+                    val uploaded = syncManager.uploadIfChanged(p, remote)
                     // Refresh the shadow baseline only on a successful upload.
                     if (uploaded) {
                         if (deferred == 0) coordinator.commitBase(syncManager.getEncryptionPassword())

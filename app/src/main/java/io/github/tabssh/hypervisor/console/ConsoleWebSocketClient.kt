@@ -42,6 +42,25 @@ class ConsoleWebSocketClient(
             val wireBytes = msg.toByteArray(Charsets.UTF_8).size
             return "0:$wireBytes:$msg"
         }
+
+        /**
+         * How many leading bytes of [data] end on a UTF-8 character boundary. A character cut by the read buffer is
+         * left for the next frame, since a text frame carries it whole or garbled.
+         */
+        internal fun completeUtf8Length(data: ByteArray, length: Int): Int {
+            var lead = length - 1
+            while (lead >= 0 && length - lead <= 3 && data[lead].toInt() and 0xC0 == 0x80) lead--
+            if (lead < 0) return length
+            val first = data[lead].toInt() and 0xFF
+            val needed = when {
+                first and 0xE0 == 0xC0 -> 2
+                first and 0xF0 == 0xE0 -> 3
+                first and 0xF8 == 0xF0 -> 4
+                else -> 1
+            }
+            return if (length - lead < needed) lead else length
+        }
+
         // OkHttp pings happen at the WS protocol layer; Proxmox's termproxy
         // doesn't see them, so its idle-inactivity timer (~10 s) still fires.
         // We keep WS pings frequent for transport health AND emit an
@@ -519,12 +538,17 @@ class ConsoleWebSocketClient(
     private fun startOutputReader() {
         Thread {
             val buffer = ByteArray(4096)
+            // Bytes of a character the last read cut in two, for the text-framed protocol only
+            var held = 0
             try {
                 while (isConnected) {
-                    val bytesRead = outboundPipe?.source?.read(buffer) ?: -1
+                    val bytesRead = outboundPipe?.source?.read(buffer, held, buffer.size - held) ?: -1
                     if (bytesRead > 0) {
-                        val data = buffer.copyOf(bytesRead)
-                        sendToWebSocket(data)
+                        val filled = held + bytesRead
+                        val whole = if (protocol == ConsoleProtocol.PROXMOX_TERM) completeUtf8Length(buffer, filled) else filled
+                        if (whole > 0) sendToWebSocket(buffer.copyOf(whole))
+                        buffer.copyInto(buffer, 0, whole, filled)
+                        held = filled - whole
                     } else if (bytesRead < 0) {
                         break
                     }

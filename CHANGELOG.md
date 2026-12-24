@@ -129,6 +129,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **VM consoles.** A VNC desktop now resizes to the screen when the server supports it, a Proxmox console that simply closes is no longer reconnected as if a resize had killed it, and long non-ASCII pastes into a Proxmox text console are no longer garbled.
+- **Sync does less work.** Connecting to a host no longer starts a sync by itself, a sync that changed nothing no longer rewrites the sync file, and the encryption key is derived once while the app runs instead of several times per sync, so connects are not slowed by it.
+- **No grey wash with a hardware keyboard.** Lists and forms no longer get Android's focus highlight over the whole screen; the items in them still show focus.
 - **A connection reset by the server is retried once**, as intended. The retry never ran, so one dropped connection failed the attempt and, in a container update check, discarded that host's pending updates.
 - **A merge restore no longer overwrites your passwords and keys.** Secrets already on the device are kept, and any password or key that cannot be restored is now listed instead of the restore reporting success.
 - **Remote commands get a terminal.** A connection with a remote command (such as `tmux attach`) failed for lack of a TTY although the editor said one was allocated. `requestTTY no` and the SFTP commands are unchanged.

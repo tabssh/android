@@ -6,6 +6,7 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -258,6 +259,36 @@ class SyncEncryptorTest {
         assertTrue(encryptor.isPasswordStrong("Abcd1234!xyz"))
         assertTrue(!encryptor.isPasswordStrong("short1!"))
         assertTrue(!encryptor.isPasswordStrong("alllowercaseletters"))
+    }
+
+    @Test
+    fun reusedKeys_shareTheSaltButNeverTheIv() {
+        SyncEncryptor.forgetKeys()
+        val data = "payload".toByteArray()
+        val writer = SyncEncryptor(cheapParams, reuseKeys = true)
+        val first = writer.encrypt(data, "pw-one")
+        val second = writer.encrypt(data, "pw-one")
+        assertContentEquals(first.copyOfRange(32, 64), second.copyOfRange(32, 64))
+        assertNotEquals(first.copyOfRange(64, 76).toList(), second.copyOfRange(64, 76).toList())
+        assertContentEquals(data, encryptor.decrypt(second, "pw-one"))
+        assertFailsWith<SyncEncryptionException> { writer.decrypt(second, "pw-two") }
+    }
+
+    @Test
+    fun reusedKeys_adoptTheSaltOfTheFileRead() {
+        SyncEncryptor.forgetKeys()
+        val peer = encryptor.encrypt("peer".toByteArray(), "pw-one")
+        val reader = SyncEncryptor(cheapParams, reuseKeys = true)
+        reader.decrypt(peer, "pw-one")
+        val written = reader.encrypt("mine".toByteArray(), "pw-one")
+        assertContentEquals(peer.copyOfRange(32, 64), written.copyOfRange(32, 64))
+    }
+
+    @Test
+    fun separateArchivesGetTheirOwnSaltByDefault() {
+        val first = encryptor.encrypt("a".toByteArray(), "pw-one")
+        val second = encryptor.encrypt("a".toByteArray(), "pw-one")
+        assertNotEquals(first.copyOfRange(32, 64).toList(), second.copyOfRange(32, 64).toList())
     }
 
     private fun readInt32(buffer: ByteArray, offset: Int): Int {

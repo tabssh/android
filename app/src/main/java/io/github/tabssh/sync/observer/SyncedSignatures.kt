@@ -1,6 +1,7 @@
 package io.github.tabssh.sync.observer
 
 import io.github.tabssh.storage.database.TabSSHDatabase
+import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.storage.database.entities.MonitorSlot
@@ -23,10 +24,22 @@ internal fun MonitorSlot.forSync(): MonitorSlot = copy(
     consecutiveFailures = 0
 )
 
+/** A connection without its usage stamps: a connect writes them, and they travel with the periodic sync. */
+private fun ConnectionProfile.withoutUsage(): ConnectionProfile = copy(connectionCount = 0, lastConnected = 0)
+
 /**
  * The synced content of every table that also holds per-device stamps, for [SyncedContentGate].
  */
 internal fun syncedSignatures(database: TabSSHDatabase): Map<String, suspend () -> Int> = mapOf(
+    "connections" to {
+        database.connectionDao().getAllConnectionsList().map { it.withoutUsage() }.sortedBy { it.id }.hashCode()
+    },
+    "vnc_hosts" to {
+        database.vncHostDao().getAllHostsList().map { it.copy(connectionCount = 0, lastConnected = 0) }.sortedBy { it.id }.hashCode()
+    },
+    "hypervisors" to {
+        database.hypervisorDao().getAllList().map { it.copy(connectionCount = 0, lastConnected = 0) }.sortedBy { it.id }.hashCode()
+    },
     "host_keys" to {
         database.hostKeyDao().getAllHostKeysList().map { MergeEngine.syncedView(it) }.sortedBy { it.id }.hashCode()
     },

@@ -66,7 +66,8 @@ class SyncWorker(
             // BEFORE re-uploading. Without the download+apply step the worker
             // was upload-only, so a second device's changes were never ingested
             // and its deletes were resurrected on the next union upload.
-            when (val remote = syncManager.download()) {
+            val remote = syncManager.download()
+            when (remote) {
                 // The remote file exists but could not be read (IO error, wrong
                 // password, corrupt payload). Uploading now would overwrite a
                 // peer's data that we simply failed to read, so retry instead.
@@ -98,8 +99,8 @@ class SyncWorker(
             // so deletions since then are emitted in this payload.
             val payload = collector.collectAll()
 
-            // Upload the merged result.
-            val success = syncManager.upload(payload)
+            // Upload the merged result when it differs from what the file holds.
+            val success = syncManager.uploadIfChanged(payload, remote)
 
             if (success) {
                 // The merge base takes the local state only once the remote holds it.

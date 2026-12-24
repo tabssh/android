@@ -86,7 +86,7 @@ class HypervisorConsoleManager {
      * callback silently keeping a stale reference alive for as long as the
      * WebSocket (or a pending async fallback/reconnect) is running.
      */
-    private var activeListener: ConsoleEventListener? = null
+    @Volatile private var activeListener: ConsoleEventListener? = null
 
     // Stored for VNC fallback when termproxy WebSocket reports a serial error
     // after a successful API call (the API-level fallback is in connectProxmoxConsole
@@ -340,12 +340,10 @@ class HypervisorConsoleManager {
                     // Older Proxmox vncproxy servers reject an ExtendedDesktopSize
                     // request (ClientInit-time resize on connect, e.g. rotating the
                     // device) by closing the WebSocket outright instead of replying
-                    // with a rejection rect — RfbClient still flips canRequestResize
-                    // to false, so that flag doubles as "a resize was in flight when
-                    // this connection died" and lets us tell that case apart from a
-                    // real disconnect worth surfacing to the user.
+                    // with a rejection rect. closedByResize covers both, and keeps a
+                    // real disconnect apart from them.
                     if (protocol == ConsoleWebSocketClient.ConsoleProtocol.PROXMOX_VNC &&
-                        activeRfbClient?.canRequestResize == false &&
+                        activeRfbClient?.closedByResize == true &&
                         resizeReconnectAttempted.not()
                     ) {
                         resizeReconnectAttempted = true
@@ -774,7 +772,7 @@ class HypervisorConsoleManager {
                 Logger.i(TAG, "VNC fallback disconnected: $reason")
                 // Same rejected-resize recovery as the direct vncproxy path above —
                 // this WebSocket is also PROXMOX_VNC once the serial fallback lands here.
-                if (activeRfbClient?.canRequestResize == false && resizeReconnectAttempted.not()) {
+                if (activeRfbClient?.closedByResize == true && resizeReconnectAttempted.not()) {
                     resizeReconnectAttempted = true
                     Logger.i(TAG, "Proxmox VNC (fallback) closed after a rejected resize — reconnecting without resize")
                     scope.launch { reconnectGraphicalWithoutResize(activeListener) }

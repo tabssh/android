@@ -272,6 +272,15 @@ class RfbClient(
      */
     @Volatile private var pendingResizeRejection = false
 
+    /** True from sending SetDesktopSize until the server answers it. */
+    @Volatile private var resizeAwaitingReply = false
+
+    /**
+     * True when a connection that closes now was closed over a resize: one was refused, or one was never answered.
+     * [canRequestResize] cannot tell, since it is also off from the start for servers known to refuse resizes.
+     */
+    val closedByResize: Boolean get() = pendingResizeRejection || resizeAwaitingReply
+
     /**
      * Minor version of the RFB protocol agreed with this server during [handshake].
      * 3 = RFB 3.3 (U32 security type, no SecurityResult for None)
@@ -1113,6 +1122,7 @@ class RfbClient(
             Logger.d(TAG, "SetDesktopSize suppressed — canRequestResize=false")
             return
         }
+        resizeAwaitingReply = true
         synchronized(outLock) {
             // SetDesktopSize message type
             dout.writeByte(RfbConstants.C2S_SET_DESKTOP_SIZE)
@@ -1375,6 +1385,8 @@ class RfbClient(
                     skipFully(3)
                     // screen descriptors: U32 id + U16 x + U16 y + U16 w + U16 h + U32 flags
                     skipFully(numScreens * 16)
+                    // Reason 1 answers this client's request
+                    if (rx == 1) resizeAwaitingReply = false
                     if (ry == 0) {
                         pendingResizeRejection = false
                         if (rw > 0 && rh > 0) {

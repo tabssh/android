@@ -61,7 +61,7 @@ class SyncBaseSnapshotStore(private val context: Context) {
         private const val MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
     }
 
-    private val encryptor = SyncEncryptor()
+    private val encryptor = SyncEncryptor(reuseKeys = true)
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun snapshotFile(): File = File(context.filesDir, FILE_NAME)
