@@ -217,7 +217,7 @@ Load PARTs on demand with `grep -n "^# PART N" AI.md` — never read this file e
 
 **Projects built on this spec are spec-driven and test-driven: the spec says how the project works, the tests prove it works that way, and the code is written to pass them.**
 
-- Order of work for every change: read the spec section, write or update the test that asserts what the spec says, see it fail, write the code, see it pass
+- Order of work: read the spec sections, make ALL the related changes together with the tests that assert what the spec says, then run the gate ONCE over the whole change set; never a test, build or lint run after each file or edit. A test asserts the new behavior, so it would fail on the old code
 - A test asserts the behavior the spec defines, never whatever the code currently does; a test copied from the code's current output freezes its bugs in place
 - When code and a test disagree, the spec decides: fix the code to match the spec; change a test only when the spec changed
 - Every ordered sequence, checklist item and MUST/NEVER rule in this spec with observable behavior has a test that fails when it is violated. Example: the spec orders the Room migration before the first screen reads the database; a start that reads first fails the test
@@ -444,7 +444,8 @@ Getting code correct on the first try is much harder than iterating with feedbac
 | Documentation / README | Render markdown; verify links, code samples, and example commands actually work |
 
 **Iteration rules:**
-- A failed check is data, not failure — adjust and re-run until green
+- Checks run once, after all related changes are made, never after each file or edit
+- A failed check is data, not failure — fix everything it reported, then run it again until green
 - Never report "done" while any verification is still red
 - If a check reveals the change is wrong in a way that can't be patched, revert and re-plan; do not paper over a failing check
 - When verification is genuinely impossible in this environment (no emulator, no device, no network): say so explicitly. List what was checked and what could not be, so the user knows where to look
@@ -681,7 +682,7 @@ Version bumps are their own commits, verified with `make check` before anything 
 
 ## Toolchain image — `casjaysdev/android:latest`
 
-All Android CI jobs and containerized builds use this maintained image by default. Built from `dockersrc/android` on the CasjaysDev debian base, it ships: Temurin JDK 17 (`JAVA_HOME=/opt/jdk-17`), the Android SDK at `/opt/android-sdk` (`ANDROID_HOME`/`ANDROID_SDK_ROOT`) with cmdline-tools, platform-tools, and pinned platforms, build-tools, `cmake`, and NDK baked in, a pre-warmed Gradle wrapper distribution (unpacked under `/root/.gradle`), the GitHub CLI (`gh`) for release-managing jobs, and `git`/`curl`/`wget`/`unzip`/`gnupg` — `gradle`, build-tools, `cmake`, and the NDK LLVM toolchain are all on `PATH`, and CI jobs run inside the container and must never inline-install tools (PART 12). Tool versions are pinned in the image and exported as env vars — discover them at runtime (`$GRADLE_VERSION`, `$ANDROID_BUILD_TOOLS_VERSION`, `$ANDROID_CMAKE_VERSION`, `$ANDROID_NDK_VERSION`; installed platforms via `sdkmanager --list_installed`) instead of hardcoding, and align the project's Gradle wrapper, `compileSdk`, and NDK/CMake pins to what the image ships. Selection precedence (first match):
+All Android CI jobs and containerized builds use this maintained image by default. Built from `dockersrc/android` on the CasjaysDev debian base, it ships: Temurin JDK 17 (`JAVA_HOME=/opt/jdk-17`), the Android SDK at `/opt/android-sdk` (`ANDROID_HOME`/`ANDROID_SDK_ROOT`) with cmdline-tools, platform-tools, and pinned platforms, build-tools, `cmake`, and NDK baked in, a pre-warmed Gradle wrapper distribution (unpacked under `/root/.gradle`), the GitHub CLI (`gh`) and the Gitea CLI (`tea`) for release-managing jobs, the Kotlin compiler (`kotlinc`), `shellcheck`, `shfmt`, and `git`/`curl`/`wget`/`unzip`/`gnupg` — `gradle`, build-tools, `cmake`, and the NDK LLVM toolchain are all on `PATH`, and CI jobs run inside the container and must never inline-install tools (PART 12). Tool versions are pinned in the image and exported as env vars — discover them at runtime (`$GRADLE_VERSION`, `$ANDROID_BUILD_TOOLS_VERSION`, `$ANDROID_CMAKE_VERSION`, `$ANDROID_NDK_VERSION`; installed platforms via `sdkmanager --list_installed`) instead of hardcoding, and align the project's Gradle wrapper, `compileSdk`, and NDK/CMake pins to what the image ships. Selection precedence (first match):
 
 1. Image declared by the project in IDEA.md/SPEC.md/AI.md
 2. Project `docker/Dockerfile.build` if it exists (escape hatch below)
@@ -757,6 +758,7 @@ INTERNAL_NAME ?= {internal_name}
 DOCKER_MEM   ?= 8g
 DOCKER_CPUS  ?= 2
 
+
 # CPU weight under contention (Docker's default is 1024): a build never starves the host's other work
 DOCKER_CPU_SHARES ?= 256
 TMP_ROOT ?= $(if $(TMPDIR),$(TMPDIR),$(HOME)/.local/tmp)
@@ -764,6 +766,9 @@ PROJECT_TMP_DIR ?= $(TMP_ROOT)/$(PROJECT_ORG)/$(INTERNAL_NAME)
 # Local builds only: VERSION env > non-empty release.txt > devel rule (short commit id, devel outside git)
 VERSION      ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
 BUILD_EPOCH  := $(shell date -u +%s)
+# Size cap of the build outputs plus the Gradle build cache in MB (20 GB); a run at or over it empties both first
+BUILD_MAX_MB ?= 20480
+TRIM_BUILD   = { [ $$(du -smc /project-tmp/android/build /project-tmp/android/gradle/caches/build-cache-* 2>/dev/null | tail -n 1 | cut -f1) -lt $(BUILD_MAX_MB) ] || rm -rf /project-tmp/android/build/* /project-tmp/android/gradle/caches/build-cache-*; }
 
 build:
 	@mkdir -p $(PROJECT_TMP_DIR)/android/gradle $(PROJECT_TMP_DIR)/android/build
@@ -773,18 +778,20 @@ build:
 	  -e PROJECT_TMP_DIR=/project-tmp -e GRADLE_USER_HOME=/project-tmp/android/gradle \
 	  -e VERSION=$(VERSION) -e BUILD_EPOCH=$(BUILD_EPOCH) \
 	  $(DOCKER_IMAGE) \
-	  sh -c 'mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/; ./gradlew assembleDebug'
+	  sh -c 'mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/; $(TRIM_BUILD); ./gradlew assembleDebug'
 ```
 
 Rules:
 - Source tree → `/workspace`; the single project Gradle cache → `GRADLE_USER_HOME=/project-tmp/android/gradle`; all module build outputs → `/project-tmp/android/build` (configure each module's `layout.buildDirectory` from `PROJECT_TMP_DIR`).
+- **Size cap:** every Gradle run (`build`, `release`, `test`, `check`) first runs `TRIM_BUILD`, which empties the build outputs and the Gradle build cache once together they reach `BUILD_MAX_MB` (20 GB); downloaded dependencies and the wrapper stay.
 - The image's pre-warmed wrapper distribution lives at `/root/.gradle`; seed it once into the canonical Gradle cache: `mkdir -p /project-tmp/android/gradle; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/` as the first container step.
 - **Never volume-mount `/opt/android-sdk`** — it overlays the baked SDK. `ANDROID_HOME` is preset in the image.
-- `--rm --name {project_name}-{8 hex characters}` on every run (the suffix of the sample: `head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8`); resource limits always set; never `-it` for batch commands.
+- `--rm --name {project_name}-{8 hex characters}` on every run (EXACTLY 8 lowercase hex characters, the suffix of the sample: `head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8`); resource limits always set; never `-it` for batch commands.
+- At most ONE run per project: one toolchain container plus the sidecars it declares, started after it and removed before it ends; no container is kept alive to be entered later (`sleep infinity`).
 - Native (JNI/NDK) projects: `cmake`/`ndk` versions are pinned in `app/build.gradle` AND pre-baked into the toolchain image at those same versions — Gradle must never lazily download SDK components mid-build (nondeterministic, and corrupt mid-build `sdkmanager` downloads are a known CI flake).
 - The container receives `VERSION` and `BUILD_EPOCH` as `-e` flags on every Gradle run (they feed `versionName`/`versionCode`, PART 13 → Versioning), plus `KEYSTORE_PASSWORD`/`KEY_PASSWORD` for signed builds.
 - In Makefiles use `$(PWD)`; in direct shell commands use `$PWD` (never `$(pwd)`).
-- Test-service containers (a test sshd, a mock API) run on an isolated named network `{project_name}-test-net`, torn down after tests.
+- Test-service containers (a test sshd, a mock API) run on an isolated named network `{project_name}-XXXXXXXX` (8 lowercase hex characters, never a fixed name) removed by exact name after its containers when the tests end, even on failure.
 
 ---
 
@@ -1523,7 +1530,7 @@ Sample resolution step (applies identically to all three workflows):
     echo "Keystore decoded and ready"
 ```
 
-The `$GITHUB_ENV` line is the GitHub form: Gitea and Forgejo use `$GITEA_ENV` (or `$GITHUB_ENV` where the runner sets it); GitLab and Jenkins export the two variables in the job script instead. The hard-fail checks are identical on every provider.
+`$GITHUB_ENV` is used on GitHub, Gitea and Forgejo alike (Forgejo sets no `GITEA_ENV`); GitLab and Jenkins export the two variables in the job script instead. The hard-fail checks are identical on every provider.
 
 Never commit a fixed fallback password (the `Makefile`'s dev-keystore default excepted, since that keystore is itself a throwaway, gitignored, never-committed dev artifact regenerated on demand).
 
