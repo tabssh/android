@@ -136,6 +136,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Container update checks no longer start a sync** when they only record check results.
 - **Multi-host commands get a terminal**, so `sudo` with a NOPASSWD rule and tools that insist on a TTY work. A command that stops to ask for a password is ended with an explanation instead of waiting for the timeout.
 - **Failed multi-host commands are no longer shown as successful.** A non-zero exit status marks the host failed, and error output is shown.
+- **Icons that were invisible on dark toolbars** (sort, filter, import, export, save) are now drawn in the text color.
+- **Command and script fields are no longer spell-checked**, and multi-host run times read as seconds and minutes instead of milliseconds.
+- **The terminal no longer turns grey** after a key press or the Back button.
+- **Screen titles, the port label and buttons** were corrected in Sync settings, Import / Export, the connection editor and the theme editor, and the host-key prompt no longer repeats its title.
 - **A paste without a title is named `TabSSH {version} {date}`**, and runs of empty lines are uploaded as one.
 - **Host monitoring no longer starts a sync** after every availability check.
 - **The theme is no longer reloaded on every sync** when it has not changed.

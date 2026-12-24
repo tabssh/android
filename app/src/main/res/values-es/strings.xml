@@ -2947,7 +2947,6 @@
     <string name="cluster_no_output">Sin salida</string>
     <string name="cluster_status_success">✅ Correcto</string>
     <string name="cluster_status_failed">❌ Fallido</string>
-    <string name="cluster_execution_time_ms">%1$d ms</string>
     <string name="conn_edit_title_edit_named">Editar %1$s</string>
     <string name="conn_edit_load_connection_failed">No se pudo cargar la conexión</string>
     <string name="conn_edit_vnc_host_not_found">Host VNC no encontrado</string>
@@ -4227,8 +4226,8 @@
     <string name="host_key_accept_once">Aceptar una vez</string>
     <string name="host_key_reject">Rechazar</string>
     <string name="host_key_reject_recommended">Rechazar (recomendado)</string>
-    <string name="host_key_changed_message">LA CLAVE DEL SERVIDOR HA CAMBIADO\n\n🌐 Servidor: %1$s:%2$d\n\nEl servidor SSH presentó una clave distinta a la anterior.\n\n💭 Puede significar que:\n  ✓ El servidor se reinstaló o actualizó\n  ✓ Cambió la configuración de SSH\n  Hay un ataque de intermediario (poco común pero grave)\n\n📜 Clave anterior (%3$s):\n   %4$s\n\n✨ Clave nueva (%5$s):\n   %6$s\n\n📅 Cronología:\n   Vista por primera vez: %7$s\n   Última verificación: %8$s</string>
-    <string name="host_key_new_message">NUEVA CLAVE DE HOST\n\n🌐 Servidor: %1$s:%2$d\n\nNo se puede comprobar la autenticidad de este host.\nEs la primera vez que se conecta a este servidor.\n\n🔑 Tipo de clave: %3$s\n\n📜 Huella digital:\n   %4$s\n\nCompruebe que la huella coincida con la del servidor.\nSi tiene dudas, consulte a su administrador.</string>
+    <string name="host_key_changed_message">🌐 Servidor: %1$s:%2$d\n\nEl servidor SSH presentó una clave distinta a la anterior.\n\n💭 Puede significar que:\n  ✓ El servidor se reinstaló o actualizó\n  ✓ Cambió la configuración de SSH\n  Hay un ataque de intermediario (poco común pero grave)\n\n📜 Clave anterior (%3$s):\n   %4$s\n\n✨ Clave nueva (%5$s):\n   %6$s\n\n📅 Cronología:\n   Vista por primera vez: %7$s\n   Última verificación: %8$s</string>
+    <string name="host_key_new_message">🌐 Servidor: %1$s:%2$d\n\nNo se puede comprobar la autenticidad de este host.\nEs la primera vez que se conecta a este servidor.\n\n🔑 Tipo de clave: %3$s\n\n📜 Huella digital:\n   %4$s\n\nCompruebe que la huella coincida con la del servidor.\nSi tiene dudas, consulte a su administrador.</string>
     <plurals name="notif_active_sessions">
         <item quantity="one">%1$d sesión activa</item>
         <item quantity="other">%1$d sesiones activas</item>

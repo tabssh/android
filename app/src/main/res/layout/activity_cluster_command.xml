@@ -160,7 +160,7 @@
                     android:id="@+id/command_input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:inputType="textMultiLine"
+                    android:inputType="textMultiLine|textNoSuggestions"
                     android:minLines="2"
                     android:maxLines="6"
                     android:gravity="top"

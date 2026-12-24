@@ -38,7 +38,7 @@
                 android:id="@+id/edit_snippet_command"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:inputType="textMultiLine"
+                android:inputType="textMultiLine|textNoSuggestions"
                 android:minLines="2"
                 android:maxLines="5"
                 android:gravity="top"

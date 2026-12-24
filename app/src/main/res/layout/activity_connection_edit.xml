@@ -143,7 +143,8 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:hint="@string/connection_port_hint"
+                            android:hint="@string/route_port_hint"
+                            app:placeholderText="@string/connection_port_hint"
                             android:layout_marginEnd="@dimen/space_sm"
                             app:errorEnabled="true"
                             app:helperText="@string/connection_edit_port_range_helper"
@@ -155,8 +156,7 @@
                                 android:layout_height="wrap_content"
                                 android:inputType="number"
                                 android:imeOptions="actionNext"
-                                android:maxLength="5"
-                                android:hint="@string/connection_port_hint" />
+                                android:maxLength="5" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
@@ -244,6 +244,7 @@
                             android:contentDescription="@string/connection_edit_color_tag_content_description" />
 
                         <Button
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:id="@+id/btn_pick_color_tag"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -251,6 +252,7 @@
                             android:layout_marginEnd="@dimen/space_sm" />
 
                         <Button
+                            style="@style/Widget.Material3.Button.TextButton"
                             android:id="@+id/btn_clear_color_tag"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -1012,7 +1014,7 @@
                             android:id="@+id/edit_post_connect_script"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="textMultiLine"
+                            android:inputType="textMultiLine|textNoSuggestions"
                             android:minLines="2"
                             android:maxLines="5"
                             android:gravity="top"
@@ -1035,7 +1037,7 @@
                             android:id="@+id/edit_env_vars"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="textMultiLine"
+                            android:inputType="textMultiLine|textNoSuggestions"
                             android:minLines="2"
                             android:maxLines="6"
                             android:gravity="top"

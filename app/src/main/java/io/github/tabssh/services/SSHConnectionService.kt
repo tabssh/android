@@ -826,6 +826,11 @@ class SSHConnectionService : Service() {
             .count { it.connectionState.value == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED } +
             graphicalLiveTabs().size
 
+        // A tab that is still connecting keeps the locks the service just took for it
+        val connecting = app.tabManager.getAllTabs()
+            .any { it.connectionState.value == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING }
+        if (activeConnections == 0 && connecting) return
+
         if (activeConnections == 0) {
             // Last session disconnected. Don't tear the service down
             // immediately — the per-tab "Disconnected" notifications

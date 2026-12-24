@@ -544,6 +544,7 @@
 
         <activity
             android:name=".ui.activities.ImportExportActivity"
+            android:label="@string/prefs_import_export_title"
             android:exported="false"
             android:parentActivityName=".ui.activities.SettingsActivity" />
 
@@ -763,6 +764,7 @@
         <!-- Sync settings (custom Material 3 activity) -->
         <activity
             android:name=".ui.activities.SyncSettingsActivity"
+            android:label="@string/prefs_sync_settings_title"
             android:exported="false"
             android:parentActivityName=".ui.activities.SettingsActivity" />
 

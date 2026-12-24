@@ -687,6 +687,8 @@ class VncView @JvmOverloads constructor(
         // and so the Android IME will attach to it when it gains focus.
         isFocusable = true
         isFocusableInTouchMode = true
+        // The default focus highlight would wash out the whole remote screen once a key is pressed
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
     }
 
     // ── IME / soft-keyboard support ───────────────────────────────────────

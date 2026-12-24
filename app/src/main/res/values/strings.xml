@@ -3206,7 +3206,6 @@
     <string name="cluster_no_output">No output</string>
     <string name="cluster_status_success">✅ Success</string>
     <string name="cluster_status_failed">❌ Failed</string>
-    <string name="cluster_execution_time_ms">%1$dms</string>
 
     <!-- ConnectionEditActivity -->
     <string name="conn_edit_title_edit_named">Edit %1$s</string>
@@ -4633,8 +4632,8 @@
     <string name="host_key_accept_once">Accept Once</string>
     <string name="host_key_reject">Reject</string>
     <string name="host_key_reject_recommended">Reject (Recommended)</string>
-    <string name="host_key_changed_message">SERVER KEY CHANGED\n\n🌐 Server: %1$s:%2$d\n\nThe SSH server presented a different key than before.\n\n💭 This could mean:\n  ✓ Server was reinstalled or upgraded\n  ✓ SSH configuration was changed\n  Man-in-the-middle attack (rare but serious)\n\n📜 Previous Key (%3$s):\n   %4$s\n\n✨ New Key (%5$s):\n   %6$s\n\n📅 Timeline:\n   First seen: %7$s\n   Last verified: %8$s</string>
-    <string name="host_key_new_message">NEW HOST KEY\n\n🌐 Server: %1$s:%2$d\n\nThe authenticity of this host can\'t be established.\nThis is the first time you\'re connecting to this server.\n\n🔑 Key Type: %3$s\n\n📜 Fingerprint:\n   %4$s\n\nPlease verify this fingerprint matches the server.\nIf you\'re unsure, contact your server administrator.</string>
+    <string name="host_key_changed_message">🌐 Server: %1$s:%2$d\n\nThe SSH server presented a different key than before.\n\n💭 This could mean:\n  ✓ Server was reinstalled or upgraded\n  ✓ SSH configuration was changed\n  Man-in-the-middle attack (rare but serious)\n\n📜 Previous Key (%3$s):\n   %4$s\n\n✨ New Key (%5$s):\n   %6$s\n\n📅 Timeline:\n   First seen: %7$s\n   Last verified: %8$s</string>
+    <string name="host_key_new_message">🌐 Server: %1$s:%2$d\n\nThe authenticity of this host can\'t be established.\nThis is the first time you\'re connecting to this server.\n\n🔑 Key Type: %3$s\n\n📜 Fingerprint:\n   %4$s\n\nPlease verify this fingerprint matches the server.\nIf you\'re unsure, contact your server administrator.</string>
     <plurals name="notif_active_sessions">
         <item quantity="one">%1$d active session</item>
         <item quantity="other">%1$d active sessions</item>

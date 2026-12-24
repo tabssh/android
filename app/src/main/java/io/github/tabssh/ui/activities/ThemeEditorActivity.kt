@@ -22,6 +22,7 @@ import androidx.appcompat.widget.Toolbar
 import androidx.core.view.setMargins
 import androidx.core.view.setPadding
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.themes.definitions.BuiltInThemes
@@ -108,7 +109,11 @@ class ThemeEditorActivity : TabSSHActivity() {
 
         // ── Base theme picker ─────────────────────────────────────────
         content.addView(sectionHeader(getString(io.github.tabssh.R.string.theme_editor_section_base)))
-        val baseBtn = Button(this).apply { text = getString(io.github.tabssh.R.string.theme_editor_pick_base_button) }
+        val baseBtn = MaterialButton(
+            this,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply { text = getString(io.github.tabssh.R.string.theme_editor_pick_base_button) }
         baseBtn.setOnClickListener {
             showBasePicker { id ->
                 hasUnsavedChanges = true
@@ -170,7 +175,7 @@ class ThemeEditorActivity : TabSSHActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(12))
         }
-        val saveBtn = Button(this).apply {
+        val saveBtn = MaterialButton(this).apply {
             text = getString(io.github.tabssh.R.string.save)
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         }

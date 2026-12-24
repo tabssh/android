@@ -580,7 +580,7 @@ class ClusterCommandActivity : TabSSHActivity() {
                 }
             )
             holder.output.text = outputText
-            holder.time.text = if (result.running) "" else holder.itemView.context.getString(R.string.cluster_execution_time_ms, result.executionTimeMs)
+            holder.time.text = if (result.running) "" else io.github.tabssh.utils.Format.duration(holder.itemView.context, result.executionTimeMs)
 
             holder.status.setTextColor(
                 if (result.success || result.running) androidx.core.content.ContextCompat.getColor(holder.status.context, R.color.status_success) else androidx.core.content.ContextCompat.getColor(holder.status.context, R.color.status_error)
