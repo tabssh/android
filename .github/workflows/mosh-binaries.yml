@@ -112,7 +112,7 @@ jobs:
 
       - name: Cross-compile mosh-client for ${{ matrix.abi }}
         run: |
-          docker run --rm \
+          docker run --rm --name "tabssh-$(openssl rand -hex 4)" \
             -v "${{ github.workspace }}/deps/prereqs/mosh:/work" \
             local/mosh-build:latest \
             /work/build-android.sh ${{ matrix.abi }}
@@ -172,7 +172,7 @@ jobs:
 
           These binaries are bundled into the TabSSH APK at \`app/src/main/jniLibs/<abi>/libmosh-client.so\` so they get unpacked to the app's \`nativeLibraryDir\` on install.
 
-          **License:** \`mosh-client\` is GPL-3.0 (see [mobile-shell/mosh LICENSE](https://github.com/mobile-shell/mosh/blob/master/COPYING)). It is aggregated alongside TabSSH (MIT) — neither license infects the other.
+          **License:** \`mosh-client\` is GPL-3.0 (see [mobile-shell/mosh LICENSE](https://github.com/mobile-shell/mosh/blob/master/COPYING)). The APK that bundles it is GPL-3.0-or-later; TabSSH's own source is MIT.
 
           **Built from:** \`mosh-${version}\` upstream release, via \`deps/prereqs/mosh/Dockerfile\` + \`deps/prereqs/mosh/build-android.sh\` in this repo.
           EOF

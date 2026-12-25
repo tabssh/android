@@ -468,6 +468,12 @@
 
         <!-- Wave 3.6 — What's new -->
         <activity
+            android:name=".ui.activities.LicensesActivity"
+            android:exported="false"
+            android:label="@string/action_license"
+            android:parentActivityName=".ui.activities.MainActivity" />
+
+        <activity
             android:name=".ui.activities.WhatsNewActivity"
             android:exported="false"
             android:label="@string/nav_item_whats_new"

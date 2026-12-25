@@ -211,11 +211,11 @@ validate:
     - |
       if [ -f "metadata/${APP_ID}.yml" ]; then
         if grep -q "Categories:" "metadata/${APP_ID}.yml" && \
-           grep -q "License: MIT" "metadata/${APP_ID}.yml" && \
+           grep -q "License: GPL-3.0-or-later" "metadata/${APP_ID}.yml" && \
            grep -q "Summary:" "metadata/${APP_ID}.yml"; then
           echo "F-Droid metadata is valid"
         else
-          echo "ERROR: F-Droid metadata metadata/${APP_ID}.yml is incomplete (needs Categories, License: MIT, Summary)." >&2
+          echo "ERROR: F-Droid metadata metadata/${APP_ID}.yml is incomplete (needs Categories, License: GPL-3.0-or-later, Summary)." >&2
           exit 1
         fi
       else

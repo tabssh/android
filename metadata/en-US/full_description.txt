@@ -92,7 +92,7 @@ TabSSH is a comprehensive, open-source SSH client for Android that provides a tr
 • Background processing optimization
 
 🎯 OPEN SOURCE EXCELLENCE:
-• MIT licensed - completely free forever
+• GPL-3.0-or-later app, MIT source - completely free forever
 • No premium features, ads, or tracking
 • Community-driven development
 • Full source code transparency

@@ -12,7 +12,7 @@
 #
 # Usage: start-test-sshd.sh [stop]
 #   (no args)  build + (re)start the test sshd
-#   stop       tear down the container and the tabssh-test-net network
+#   stop       tear down the container and network the last start made
 
 set -euo pipefail
 
@@ -20,15 +20,23 @@ VERSION="202608142059-git"
 HERE="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 SHARED="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh/sshd"
-NAME="tabssh-test-sshd"
+STATE="$SHARED/run.env"
 IMAGE="tabssh/test-sshd:latest"
 # Isolated test-service network per AI.md PART 4 — torn down by `stop`
-NET="tabssh-test-net"
+# Names are random per run (AI.md PART 4) and recorded so that `stop` removes exactly what `start` made
+suffix() { head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8; }
+
+remove_previous() {
+    [ -f "$STATE" ] || return 0
+    read -r old_name old_net < "$STATE"
+    docker rm -f "$old_name" >/dev/null 2>&1 || true
+    docker network rm "$old_net" >/dev/null 2>&1 || true
+    rm -f "$STATE"
+}
 
 if [ "${1:-}" = "stop" ]; then
-    echo "==> Stopping $NAME"
-    docker rm -f "$NAME" >/dev/null 2>&1 || true
-    docker network rm "$NET" >/dev/null 2>&1 || true
+    echo "==> Stopping the test sshd"
+    remove_previous
     exit 0
 fi
 
@@ -37,14 +45,11 @@ mkdir -p "$SHARED"
 echo "==> Building $IMAGE"
 docker build -t "$IMAGE" "$ROOT/deps/tests/sshd"
 
-for stale in tabssh-mosh-test "$NAME"; do
-    if docker ps -a --format '{{.Names}}' | grep -qx -- "$stale"; then
-        echo "==> Removing existing container: $stale"
-        docker rm -f "$stale" >/dev/null
-    fi
-done
-
-docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
+remove_previous
+NAME="tabssh-$(suffix)"
+NET="tabssh-$(suffix)"
+docker network create "$NET" >/dev/null
+printf '%s %s\n' "$NAME" "$NET" > "$STATE"
 
 echo "==> Starting $NAME"
 # Ports stay published on 127.0.0.1 — the AVD reaches the host via 10.0.2.2;

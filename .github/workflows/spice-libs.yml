@@ -46,7 +46,7 @@ jobs:
 
       - name: Cross-compile SPICE stack for ${{ matrix.abi }}
         run: |
-          docker run --rm \
+          docker run --rm --name "tabssh-$(openssl rand -hex 4)" \
             -v "${{ github.workspace }}/deps/prereqs/spice:/work" \
             local/spice-build:latest \
             /work/build-android.sh ${{ matrix.abi }}
@@ -103,7 +103,7 @@ jobs:
 
           Each library statically links the SPICE client stack (spice-gtk spice-client-glib, glib, pixman, openssl, opus) plus the TabSSH JNI bridge from \`deps/prereqs/spice/cpp/\`. They are bundled into the TabSSH APK at \`app/src/main/jniLibs/<abi>/libtabssh_native.so\` and unpacked to the app's \`nativeLibraryDir\` on install.
 
-          **License:** spice-gtk and glib are LGPL-2.1+; they are dynamically aggregated with TabSSH (MIT) and statically linked into this standalone bridge library. See the respective upstream projects for full license terms.
+          **License:** spice-gtk and glib are LGPL-2.1+; they are statically linked into this standalone bridge library, and the APK that bundles it is GPL-3.0-or-later. See the respective upstream projects for full license terms.
 
           **Built from:** \`deps/prereqs/spice/Dockerfile\` + \`deps/prereqs/spice/build-android.sh\` in this repo (pinned dependency versions).
           EOF

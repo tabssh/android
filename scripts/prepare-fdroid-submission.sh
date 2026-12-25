@@ -53,7 +53,7 @@ themes, biometric unlock, zero telemetry.
 - No proprietary dependencies (JSch BSD, AndroidX/Material Apache-2.0)
 - No analytics, tracking, or ads
 - Reproducible Gradle build
-- MIT licensed
+- GPL-3.0-or-later app, MIT source
 - All data stored locally on device
 
 ## Submission

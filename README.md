@@ -9,7 +9,7 @@ QR pairing payload, and built-in theme catalogue byte-for-byte, so a connection 
 created, synced, or paired on any one of the three works unmodified on the other two.
 
 [![Platform](https://img.shields.io/badge/Platform-Android-green.svg)](https://developer.android.com)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/tabssh/android/blob/main/LICENSE.md)
+[![License](https://img.shields.io/badge/License-MIT%20source%20%7C%20GPL--3.0%20app-blue.svg)](https://github.com/tabssh/android/blob/main/LICENSE.md)
 [![Version](https://img.shields.io/github/v/release/tabssh/android?label=Version)](https://github.com/tabssh/android/releases/latest)
 [![Min SDK](https://img.shields.io/badge/Min%20SDK-24-brightgreen.svg)](https://developer.android.com/tools/releases/platforms)
 [![Build Status](https://github.com/tabssh/android/actions/workflows/ci.yml/badge.svg)](https://github.com/tabssh/android/actions/workflows/ci.yml)
@@ -397,7 +397,7 @@ theme catalogue must stay compatible with both siblings — see IDEA.md's
 
 ## 📄 License
 
-MIT — see [LICENSE.md](LICENSE.md).
+The source code is MIT. Every built APK and AAB is GPL-3.0-or-later. Both, with the third-party attributions, are in [LICENSE.md](LICENSE.md); the app shows the same file under About > License.
 
 ```
 Copyright (c) 2024 TabSSH Contributors

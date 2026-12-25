@@ -22,6 +22,7 @@ internal_org: tabssh
 app_id: io.github.tabssh
 min_sdk: 24
 license: MIT
+binary_license: GPL-3.0-or-later
 # views — existing app with XML layouts
 ui_toolkit: views
 di: manual
@@ -55,6 +56,22 @@ compile_sdk: 35
 target_sdk: 34
 # Sole HTTP client app-wide (PART 9), never mixed with Retrofit or Ktor
 http_client: OkHttp
+
+## Bundled assets
+
+Terminal fonts: Nerd Fonts v3.5.1 (https://github.com/ryanoasis/nerd-fonts), licenses checked 2026-12-24, fetched at build time by `scripts/fetch-fonts.sh`. Each is the Regular weight, unmodified apart from its file name. The notices are in `LICENSE.md`, section 3.
+
+- JetBrains Mono: OFL-1.1
+- Fira Code: OFL-1.1
+- Hack: MIT and Bitstream Vera
+- Cascadia Code: OFL-1.1
+- Source Code Pro: OFL-1.1
+- Meslo LG: Apache-2.0
+- Roboto Mono: Apache-2.0
+- Ubuntu Mono: Ubuntu Font Licence 1.0
+- DejaVu Sans Mono: Bitstream Vera; DejaVu changes public domain
+
+Terminal color themes: the built-in palettes follow published themes, checked against their sources on 2026-12-24. Each one's source, copyright and license (MIT or Apache-2.0) is in `LICENSE.md`, section 3, "Terminal color themes"; only colors are used, converted to the app's theme format.
 
 ## Business logic
 

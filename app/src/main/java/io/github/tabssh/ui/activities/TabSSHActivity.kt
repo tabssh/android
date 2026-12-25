@@ -489,7 +489,7 @@ abstract class TabSSHActivity : AppCompatActivity(), NavigationView.OnNavigation
             .setView(checkButton)
             .setPositiveButton(R.string.ok, null)
             .setNeutralButton(R.string.action_github) { _, _ -> openProjectUrl(PROJECT_URL) }
-            .setNegativeButton(R.string.action_license) { _, _ -> openProjectUrl(LICENSE_URL) }
+            .setNegativeButton(R.string.action_license) { _, _ -> startActivity(android.content.Intent(this, LicensesActivity::class.java)) }
             .show()
         checkButton.setOnClickListener {
             about.dismiss()
@@ -654,6 +654,5 @@ abstract class TabSSHActivity : AppCompatActivity(), NavigationView.OnNavigation
         const val EXTRA_QUICK_CONNECT = "quick_connect"
 
         private const val PROJECT_URL = "https://github.com/tabssh/android"
-        private const val LICENSE_URL = "https://github.com/tabssh/android/blob/main/LICENSE.md"
     }
 }

@@ -603,7 +603,7 @@ All contributions, no matter how small, are valued and appreciated!
 
 ## License
 
-By contributing to TabSSH, you agree that your contributions will be licensed under the **MIT License**.
+By contributing to TabSSH, you agree that your contributions will be licensed under the **MIT License**; the built app is GPL-3.0-or-later.
 
 See [LICENSE.md](../LICENSE.md) for details.
 

@@ -115,7 +115,7 @@ jobs:
 
       - name: Cross-compile tor for ${{ matrix.abi }}
         run: |
-          docker run --rm \
+          docker run --rm --name "tabssh-$(openssl rand -hex 4)" \
             -v "${{ github.workspace }}/deps/prereqs/tor:/work" \
             local/tor-build:latest \
             /work/build-android.sh ${{ matrix.abi }}
@@ -175,7 +175,7 @@ jobs:
 
           These binaries are bundled into the TabSSH APK at \`app/src/main/jniLibs/<abi>/libtor.so\` so they get unpacked to the app's \`nativeLibraryDir\` on install. tor runs client-only as a loopback SOCKS proxy; the built-in Tor route sends SSH traffic through it exactly like any external SOCKS5 proxy.
 
-          **License:** \`tor\` is BSD-3-Clause (see [Tor LICENSE](https://gitlab.torproject.org/tpo/core/tor/-/blob/main/LICENSE)). It is aggregated alongside TabSSH (MIT).
+          **License:** \`tor\` is BSD-3-Clause (see [Tor LICENSE](https://gitlab.torproject.org/tpo/core/tor/-/blob/main/LICENSE)). The APK that bundles it is GPL-3.0-or-later; TabSSH's own source is MIT.
 
           **Built from:** tor ${version} + libevent + openssl + zlib, via \`deps/prereqs/tor/Dockerfile\` + \`deps/prereqs/tor/build-android.sh\` in this repo.
           EOF

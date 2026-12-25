@@ -119,6 +119,9 @@ make logs
 
 ---
 
+### trim-build.sh
+**Purpose:** Empty the build outputs and Gradle build cache once together they reach the size cap; the `Makefile` runs it inside the container before Gradle.
+
 ### dev-shell.sh
 **Purpose:** Enter TabSSH Android development container shell
 **Run Time:** ~5 seconds

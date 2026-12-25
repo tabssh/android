@@ -81,6 +81,30 @@ def resolveVersionCode = {
     return Math.max(1, resolveBuildEpochSeconds().intdiv(60L).intValue())
 }
 
+// The Licenses screen shows the repository's LICENSE.md, so the APK carries the same file
+abstract class LicenseAssetTask extends DefaultTask {
+    @InputFile
+    abstract RegularFileProperty getSource()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void bundle() {
+        new File(outputDir.get().asFile, 'LICENSE.md').bytes = source.get().asFile.bytes
+    }
+}
+
+def licenseAsset = tasks.register('licenseAsset', LicenseAssetTask) {
+    source = rootProject.layout.projectDirectory.file('LICENSE.md')
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets.addGeneratedSourceDirectory(licenseAsset) { it.outputDir }
+    }
+}
+
 android {
     namespace 'io.github.tabssh'
     compileSdk 35

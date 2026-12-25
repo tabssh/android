@@ -1471,7 +1471,7 @@
     <string name="about_component_included">included</string>
     <string name="about_component_not_bundled">not bundled</string>
     <string name="about_native_components">Native components (%1$s):\n• Tor %2$s — %3$s\n• Mosh %4$s — %5$s\n• Tor crypto: OpenSSL %6$s, libevent %7$s, zlib %8$s\n• Terminal: Termux %9$s\n• Fonts: %10$s</string>
-    <string name="about_body">TabSSH\nVersion %1$s (Build %2$d)\nCommit: %3$s (%4$s)\n\nA modern, open-source SSH client for Android with browser-style tabs, Material Design 3, and comprehensive security features.\n\n© 2024-2026 TabSSH Project\nLicensed under the MIT License\n\n%5$s</string>
+    <string name="about_body">TabSSH\nVersion %1$s (Build %2$d)\nCommit: %3$s (%4$s)\n\nA modern, open-source SSH client for Android with browser-style tabs, Material Design 3, and comprehensive security features.\n\n© 2024-2026 TabSSH Project\nSource code: MIT License. App: GPL-3.0-or-later\n\n%5$s</string>
     <plurals name="about_fonts_count">
         <item quantity="one">%d Nerd Font included</item>
         <item quantity="other">%d Nerd Fonts included</item>

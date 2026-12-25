@@ -3,7 +3,7 @@ Categories:
   - Internet
   - Security
 
-License: MIT
+License: GPL-3.0-or-later
 
 AuthorName: TabSSH Team
 AuthorEmail: git-admin+dev@casjaysdev.pro
@@ -117,7 +117,7 @@ Description: |
     * Localized documentation
 
     🎯 OPEN SOURCE EXCELLENCE:
-    * MIT licensed - completely free forever
+    * GPL-3.0-or-later app, MIT source - completely free forever
     * No premium features, ads, or tracking
     * Community-driven development
     * Full source code transparency

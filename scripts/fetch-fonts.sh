@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-##@Version 202608150001-git
+##@Version 202612240001-git
 # scripts/fetch-fonts.sh — pull the 9 Nerd Fonts the dropdown advertises
 # (see app/src/main/res/values/arrays.xml `terminal_font_*`) and place
 # them as `app/src/main/assets/fonts/<NerdFontName>-Regular.ttf`.
@@ -17,7 +17,7 @@
 
 set -euo pipefail
 
-VERSION="202608150001-git"
+VERSION="202612240001-git"
 
 ASSETS="$(cd "${0%/*}/.." && pwd)/app/src/main/assets/fonts"
 
@@ -65,7 +65,7 @@ if ! command -v unzip >/dev/null 2>&1; then
     exit 69
 fi
 
-UPSTREAM="https://github.com/ryanoasis/nerd-fonts/releases/latest/download"
+UPSTREAM="https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 

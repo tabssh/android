@@ -172,7 +172,7 @@ jobs:
 
           # Check essential metadata fields
           if grep -q "Categories:" metadata/${APP_ID}.yml && \
-             grep -q "License: MIT" metadata/${APP_ID}.yml && \
+             grep -q "License: GPL-3.0-or-later" metadata/${APP_ID}.yml && \
              grep -q "Summary:" metadata/${APP_ID}.yml; then
             echo "✅ F-Droid metadata is valid"
           else

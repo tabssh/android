@@ -69,8 +69,11 @@ DOCKER_RUN = docker run --rm \
 	-e KEYSTORE_PATH -e KEYSTORE_PASSWORD -e KEY_PASSWORD -e KEYSTORE_ALIAS \
 	-e VERSION -e BUILD_EPOCH
 
-# Seed the Gradle wrapper distribution from the image's pre-warmed cache
-GRADLE_SEED = mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/
+# Size cap of the build outputs plus the Gradle build cache in MB (20 GB); a run at or over it empties both first
+BUILD_MAX_MB ?= 20480
+
+# Seed the Gradle wrapper distribution from the image's pre-warmed cache, after trimming an oversized build tree
+GRADLE_SEED = bash scripts/trim-build.sh $(BUILD_MAX_MB); mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/
 
 # Keeps the Kotlin plugin's session data out of the checkout as well
 GRADLE_ARGS = --no-daemon --build-cache -Pkotlin.project.persistent.dir=/project-tmp/android/kotlin

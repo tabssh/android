@@ -52,5 +52,4 @@ unzip Hack.zip -d temp && mv temp/HackNerdFont-Regular.ttf . && rm -rf temp Hack
 
 ## License
 
-Nerd Fonts are distributed under various open source licenses.
-See https://github.com/ryanoasis/nerd-fonts for details.
+The fonts come from Nerd Fonts v3.5.1. Each font keeps its own license; the notices are in `LICENSE.md`, section 3, and the per-font record is in `IDEA.md`.
