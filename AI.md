@@ -304,7 +304,7 @@ Update these when their subject changes:
 | Item | Value |
 |------|-------|
 | App ID | `{app_id}` — immutable after first release |
-| License | MIT (or as set in IDEA.md) |
+| License | Source MIT, APK and AAB GPL-3.0-or-later ("Licensing & Attribution") |
 | Language | Kotlin (official code style) |
 | UI toolkit | `{ui_toolkit}` — **compose** (default for new apps) or **views** (existing apps keep theirs); never mix per screen without an IDEA.md migration plan |
 | Min SDK | `{min_sdk}` — default **24** (documented community default); existing apps keep their shipped value; Wear/TV form factors may differ (PART 7) |
@@ -372,11 +372,11 @@ Update these when their subject changes:
 
 ## Licensing & Attribution
 
-- License: **MIT** by default, stored at `LICENSE.md`. IDEA.md may override.
+- `LICENSE.md` has three parts: `# 1. Source Code` (this repository's own files, MIT), `# 2. Built Binaries` (every APK and AAB, GPL-3.0-or-later, with the GPL-3.0 text and the release tag as the source) and `# 3. Attributions` (third-party code and content, each under its own license).
+- Dependency licenses: MIT, BSD-2/3-Clause, Apache-2.0, ISC, MPL-2.0, Zlib, LGPL, GPL-2.0-or-later and GPL-3.0 are allowed with attribution; AGPL-3.0 only when IDEA.md names it; GPL-2.0-only, source-available and unknown licenses are denied. A proprietary SDK cannot be part of a GPL APK.
 - Third-party licenses: list every bundled dependency and content license in the app's About/Licenses screen (Gradle license-report plugin or a maintained static `NOTICE` section). Attribution does not itself grant permission; check the exact license and integration. Separate independent works may retain their own licenses when redistribution is permitted and all conditions are met.
 - Bundled assets (fonts, icons, sounds) must have terms that permit the exact redistribution; they may remain separately licensed. Record source, version, license, required notices, and modifications per asset in IDEA.md and the user-visible notices.
 - Any third-party dataset or content the app bundles (word lists, quote collections, place data, images, fonts, icons, translations) needs documented provenance BEFORE it is embedded: exact source, version and retrieval date; the license and terms permitting the exact copying and redistribution; required notices and attribution; and item-level license metadata. Independent content may remain under its own license and be distributed alongside the app when it remains separate and all conditions are met; do not label it MIT merely because the app is MIT. Content with no stated license, a license that forbids redistribution or an unknown origin is not bundled; ask the user instead of guessing. Strings the project translates itself (AI or human, through the localization process) are its own work and need no source record; a translation copied from another project, a service or a third-party catalogue is third-party content and follows this rule.
-- GPL-family code dependencies are denied by default for an MIT app and require the documented license review and exception path. This does not automatically prohibit separate manuals, datasets, or assets distributed under their own licenses. LGPL use may leave application code under MIT when all LGPL conditions are met; GPL/AGPL integration may require broader copyleft obligations depending on the work and use.
 - Free & open source: no paid tiers, no feature gating, no activation gates, no telemetry-based licensing enforcement.
 
 ## Reading discipline
