@@ -134,6 +134,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A copied paste server token is treated as a secret.** It is hidden from clipboard previews and follows the clear-clipboard timeout.
 - **Command output with progress bars is readable.** Multi-host commands, compose actions and package commands keep only the final state of a line redrawn with carriage returns, drop escape sequences, and no longer break characters split between two network reads.
 - **No 1000-character limit warning.** The multi-host command field no longer shows a counter and error for longer commands, which always ran in full.
 - **Multi-host dashboard on wide screens.** Group headers take a full row instead of sharing one with host cards and being stretched; group numbers are spaced correctly; usage bars no longer end in a stray dot; the New Group button shrinks while scrolling down.

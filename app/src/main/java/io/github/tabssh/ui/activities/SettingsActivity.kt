@@ -1126,8 +1126,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
             dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 val t = tokenEdit.text.toString()
                 if (t.isNotEmpty()) {
-                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("token", t))
+                    io.github.tabssh.utils.ClipboardHelper.copy(ctx, "token", t, sensitive = true)
                     android.widget.Toast.makeText(ctx, R.string.paste_token_copied, android.widget.Toast.LENGTH_SHORT).show()
                 }
             }

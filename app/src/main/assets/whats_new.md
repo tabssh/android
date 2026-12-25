@@ -16,6 +16,7 @@
 - More messages are translated into German, Spanish and French: connection, backup, restore, key, file transfer, Mosh, paste and sync errors.
 - Multi-host command output shows progress bars as their final line, and long commands are no longer flagged by a 1000-character counter.
 - About > License now opens inside the app and covers every bundled library, font and color theme. The app is GPL-3.0-or-later; its source stays MIT.
+- A copied paste server token is hidden from clipboard previews and cleared like a copied password.
 - Debug logs are readable again and no longer show server addresses in line labels.
 
 ## Wave 80 — container updates, trackers, and polish
