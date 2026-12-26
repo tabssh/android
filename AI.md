@@ -76,6 +76,7 @@ and any exceptions.)
 - It MUST state which form factors and store targets apply
 - It MUST define user flows, stored data, trust boundaries, abuse cases, and platform constraints
 - If a security-sensitive choice is intentionally allowed, the reason MUST be documented there
+- `### Terminology` is REQUIRED when the project has words of its own, or gives a common word a narrower meaning; otherwise it is omitted. It is a table: `Term`, `Meaning` (one sentence), `Not` (words never used for it). One concept has one term, used exactly in code, commands, config keys, English UI text and docs. It never changes what a term of AI.md means and never renames what AI.md names; a project that shows users another word for one of those declares that label here.
 
 ## Migrating Existing `CLAUDE.md` Into `IDEA.md`
 
@@ -83,7 +84,7 @@ and any exceptions.)
 
 **What belongs in `IDEA.md`:**
 - project description / elevator pitch
-- project-specific terminology
+- project-specific terminology (under `### Terminology`)
 - project variables that can be expressed as `key: value`
 - business logic, roles, flows, constraints, trust boundaries, abuse cases, and security exceptions
 
