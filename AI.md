@@ -414,7 +414,7 @@ This file cannot be fully read in one pass and must not be. Navigate with the PA
 
 - **Change:** every reference the naming rules of this file say a rename changes, the remote repository's name or owner, the `origin` URL, and the repository description, website and topics
 - **Record:** add an item to `TODO.AI.md` with the old and new organization and name, the current directory, the directory expected by the path pattern, and the `mv` command for the user
-- **While the directory is still old:** the new names are current. Never derive a name, organization or path from the old directory, and never change a new name back to match it
+- **While the directory is still old:** the new names are current. Take them from `IDEA.md` and the `origin` URL, never from the directory name, and never change a new name back to match the directory
 - **After the user moves it:** when the directory matches the recorded path, remove the item; the old names are history
 
 ## Repository Metadata

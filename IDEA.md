@@ -47,12 +47,12 @@ dynamic_color: no
 # The maintained toolchain image (AI.md PART 4), shared by the GitHub
 # workflows and local Docker builds for reproducibility
 build_image: casjaysdev/android:latest
-kotlin: 2.4.21
+kotlin: 2.5.0
 agp: 8.13.2
-# First published patch meeting Android's R8 9.1.29 minimum for Kotlin 2.4 (SPEC.md section 6)
-r8: 9.1.31
+# Newest R8, needed for the Kotlin version above (SPEC.md section 6)
+r8: 9.6.3
 gradle: 8.14.5
-compile_sdk: 35
+compile_sdk: 36
 target_sdk: 34
 # Sole HTTP client app-wide (PART 9), never mixed with Retrofit or Ktor
 http_client: OkHttp

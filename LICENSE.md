@@ -748,7 +748,7 @@ SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES.
 
 ### Bouncy Castle Cryptography APIs
 
-**Version:** 1.79 (bcprov-jdk18on, bcpkix-jdk18on)  
+**Version:** 1.87 (bcprov-jdk18on, bcpkix-jdk18on)  
 **License:** MIT License  
 **Copyright:** (c) 2000-2025 The Legion of the Bouncy Castle Inc.  
 **Website:** https://www.bouncycastle.org/
@@ -780,21 +780,21 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 **Website:** https://developer.android.com/jetpack/androidx
 
 Used libraries:
-- `androidx.appcompat:appcompat:1.7.1`
-- `androidx.core:core-ktx:1.16.0`
-- `androidx.fragment:fragment-ktx:1.8.9`
-- `androidx.recyclerview:recyclerview:1.3.2`
-- `androidx.swiperefreshlayout:swiperefreshlayout:1.1.0`
-- `androidx.viewpager2:viewpager2:1.0.0`
+- `androidx.appcompat:appcompat:1.8.0`
+- `androidx.core:core-ktx:1.18.0`
+- `androidx.fragment:fragment-ktx:1.9.2`
+- `androidx.recyclerview:recyclerview:1.4.0`
+- `androidx.swiperefreshlayout:swiperefreshlayout:1.2.0`
+- `androidx.viewpager2:viewpager2:1.1.0`
 - `androidx.preference:preference-ktx:1.2.1`
-- `androidx.constraintlayout:constraintlayout:2.1.4`
-- `androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4`
-- `androidx.work:work-runtime-ktx:2.9.0`
-- `androidx.biometric:biometric:1.1.0`
-- `androidx.room:room-runtime:2.8.4`, `androidx.room:room-ktx:2.8.4`
-- `androidx.documentfile:documentfile:1.0.1`
-- `androidx.concurrent:concurrent-futures:1.2.0`
-- `androidx.window:window:1.3.0`
+- `androidx.constraintlayout:constraintlayout:2.2.2`
+- `androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1`
+- `androidx.work:work-runtime-ktx:2.12.0`
+- `androidx.biometric:biometric:1.4.0`
+- `androidx.room:room-runtime:2.8.5`, `androidx.room:room-ktx:2.8.5`
+- `androidx.documentfile:documentfile:1.1.0`
+- `androidx.concurrent:concurrent-futures:1.3.0`
+- `androidx.window:window:1.5.1`
 
 ```
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -814,7 +814,7 @@ limitations under the License.
 
 ### Material Design Components for Android
 
-**Version:** 1.12.0  
+**Version:** 1.14.0  
 **License:** Apache License 2.0  
 **Copyright:** The Android Open Source Project  
 **Website:** https://material.io/
@@ -834,7 +834,7 @@ Licensed under the Apache License, Version 2.0
 Used libraries:
 - `org.jetbrains.kotlin:kotlin-stdlib`
 - `org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0`
-- `org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0`
+- `org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0`
 
 ```
 Licensed under the Apache License, Version 2.0
@@ -872,7 +872,7 @@ Licensed under the Apache License, Version 2.0
 
 ### SnakeYAML
 
-**Version:** 2.4  
+**Version:** 2.7  
 **License:** Apache License 2.0  
 **Copyright:** SnakeYAML project contributors  
 **Website:** https://bitbucket.org/snakeyaml/snakeyaml
@@ -922,7 +922,7 @@ Licensed under the Apache License, Version 2.0
 **Website:** https://github.com/zxing/zxing
 
 Used libraries:
-- `com.google.zxing:core:3.5.2` — pure-Java QR decoding
+- `com.google.zxing:core:3.6.0` — pure-Java QR decoding
 - `com.journeyapps:zxing-android-embedded:4.3.0` — Android scan UI wrapper
 
 Chosen over ML Kit Barcode scanning so QR pairing needs no Google Play Services dependency, keeping de-Googled ROMs a first-class platform.

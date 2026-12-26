@@ -4,6 +4,7 @@
 
 - Pasting several lines keeps them as copied; where they would run as commands you see them first. Long links cut at the screen edge copy unbroken.
 - The application log and audit log screens open again instead of closing the app.
+- Updated the underlying libraries, including the cryptography library.
 - Login with an OpenSSH certificate now works, and the SSH library has a security update.
 - Messages from container hosts, cloud providers, hypervisors, VNC and connection files are now translated into German, Spanish and French.
 - Host keys now show 12 emoji under the SHA-256 fingerprint, so you can compare a server's key between devices at a glance.

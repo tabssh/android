@@ -110,7 +110,7 @@ explicitly promoted: `SecureRandom`, `TrustAllX509TrustManager`, `BadHostnameVer
 
 **Why the override holds:** detekt 1.23.x targets Kotlin 2.0 and the 2.0 line is alpha
 only (alpha.8 needs Gradle 9.9 and AGP 9.5; this build is on Gradle 8.14.5 and AGP
-8.13.2, Kotlin 2.4.21). It cannot run against this toolchain. The block is logged in
+8.13.2, Kotlin 2.5.0). It cannot run against this toolchain. The block is logged in
 `TODO.AI.md` and ends when a stable detekt release supports the toolchain.
 
 **Consequence to be aware of:** complexity, unused-code and magic-number findings, the
@@ -139,13 +139,12 @@ a failing or not-yet-run gate. Full text: `.claude/memory/gitcommit_gate_overrid
 **Overrides:** AI.md PART 4 → Versions — the Kotlin/AGP/Gradle toolchain follows the
 maintained image's compatible versions.
 
-**Project behaviour:** Kotlin remains 2.4.21, AGP 8.13.2, and Gradle 8.14.5 as
-declared in `IDEA.md`; `settings.gradle` supplies R8 9.1.31, the first published
-patch meeting the 9.1.29 minimum. AGP 8.13.2 bundles
-R8 8.13.19, which emits Kotlin metadata parsing errors against Kotlin 2.4 during
-release minification. Android's compatibility table requires R8 9.1.29 for
-Kotlin 2.4. The override is pinned and applies to provider and F-Droid release
-minification.
+**Project behaviour:** Kotlin is 2.5.0, AGP 8.13.2, and Gradle 8.14.5 as
+declared in `IDEA.md` (Kotlin 2.5.0 supports AGP 8.8.2 to 9.4.1 and Gradle 8.14
+and newer). `settings.gradle` supplies R8 9.6.3 because AGP 8.13.2 bundles
+R8 8.13.19, which predates the Kotlin 2.4 and 2.5 metadata formats and fails on
+them during release minification. The override is pinned and applies to
+provider and F-Droid release minification.
 
 **Why the override holds:** upgrading AGP would also require changing the pinned
 Gradle wrapper and validated build image; using the documented R8 override keeps
