@@ -6163,8 +6163,8 @@ class TabTerminalActivity : TabSSHActivity() {
         }
         if (activeGraphicalDisplayMode() != null) {
             when (val inputView = getActiveInputView()) {
-                is VncView -> inputView.onTextInput?.invoke(text)
-                is SpiceView -> inputView.onTextInput?.invoke(text)
+                is VncView -> inputView.pasteText(text)
+                is SpiceView -> inputView.pasteText(text)
                 else -> {
                     Logger.w("TabTerminalActivity", "pasteFromClipboard: no active console view")
                     Toast.makeText(this, getString(R.string.terminal_no_active_session), Toast.LENGTH_SHORT).show()

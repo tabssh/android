@@ -1,5 +1,6 @@
 package io.github.tabssh.terminal
 
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -7,15 +8,25 @@ import kotlin.test.assertFalse
 class PastePayloadTest {
 
     @Test
-    fun `without bracketed paste line breaks never reach the remote`() {
-        val out = PastePayload.build("https://a.example/x\nhttps://b.example/y\n", bracketed = false)
-        assertEquals("https://a.example/x https://b.example/y", out)
-        assertFalse(out.contains('\r') || out.contains('\n'))
+    fun `several lines without bracketed paste need the user's choice`() {
+        assertTrue(PastePayload.runsLines("one\ntwo", bracketed = false))
+        assertFalse(PastePayload.runsLines("one\ntwo", bracketed = true))
+        assertFalse(PastePayload.runsLines("one\n", bracketed = false))
     }
 
     @Test
-    fun `without bracketed paste CRLF and blank lines collapse to one space`() {
-        assertEquals("one two three", PastePayload.build("one\r\n\r\ntwo\rthree\r\n", bracketed = false))
+    fun `a confirmed paste keeps the lines as they were copied`() {
+        assertEquals("one\r\rtwo\rthree\r", PastePayload.build("one\r\n\r\ntwo\nthree\n", bracketed = false))
+    }
+
+    @Test
+    fun `a single line copied with its break does not press Enter`() {
+        assertEquals("ls -l", PastePayload.build("ls -l\n", bracketed = false))
+    }
+
+    @Test
+    fun `joining turns runs of line breaks into one space`() {
+        assertEquals("one two three", PastePayload.joinLines("one\r\n\r\ntwo\rthree\r\n"))
     }
 
     @Test

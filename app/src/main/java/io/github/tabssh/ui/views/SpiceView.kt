@@ -20,6 +20,8 @@ import io.github.tabssh.R
 import io.github.tabssh.hypervisor.spice.SpiceConstants
 import io.github.tabssh.hypervisor.spice.SpiceKeyMap
 import io.github.tabssh.hypervisor.spice.SpiceListener
+import io.github.tabssh.terminal.PastePayload
+import io.github.tabssh.ui.dialogs.PastePreviewDialog
 import io.github.tabssh.utils.logging.Logger
 import kotlin.math.abs
 import kotlin.math.max
@@ -124,6 +126,15 @@ class SpiceView @JvmOverloads constructor(
 
     /** Called when the Android soft keyboard (IME) commits text. */
     var onTextInput: ((String) -> Unit)? = null
+
+    /** A console cannot say whether it is at a shell, so lines that would be typed with Enter are confirmed first. */
+    fun pasteText(text: String) {
+        if (PastePayload.runsLines(text, bracketed = false)) {
+            PastePreviewDialog.show(context, text) { onTextInput?.invoke(it) }
+        } else {
+            onTextInput?.invoke(text)
+        }
+    }
 
     /**
      * Called when the Android soft keyboard (IME) deletes a character
@@ -725,7 +736,12 @@ class SpiceView @JvmOverloads constructor(
                               EditorInfo.IME_FLAG_NO_EXTRACT_UI
         return object : BaseInputConnection(this, false) {
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-                if (text.isNotEmpty()) sendTextWithPendingModifier(text.toString())
+                val raw = text.toString()
+                if (PastePayload.runsLines(raw, bracketed = false)) {
+                    pasteText(raw)
+                } else if (raw.isNotEmpty()) {
+                    sendTextWithPendingModifier(raw)
+                }
                 return true
             }
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {

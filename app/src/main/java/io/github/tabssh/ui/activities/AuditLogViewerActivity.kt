@@ -43,7 +43,7 @@ class AuditLogViewerActivity : TabSSHActivity() {
         emptyView = findViewById(R.id.text_empty_logs)
         
         filterSurface = io.github.tabssh.ui.filters.FilterSurface(this, filterModel, listOf(R.string.audit_log_filter_all_events, R.string.route_auth_type_hint, R.string.prefcat_main_connections, R.string.audit_log_filter_name_file_transfers, R.string.audit_log_filter_configuration_changes, R.string.log_viewer_filter_errors_only), emptyList()) { applyFilter(filterModel.filter) }
-        filterSurface.attach(findViewById(R.id.filter_row), findViewById(R.id.filter_chips), findViewById(R.id.filter_sort_button))
+        filterSurface.attach(findViewById(R.id.filter_row_include), findViewById(R.id.filter_chips), findViewById(R.id.filter_sort_button))
 
         // Setup RecyclerView
         adapter = AuditLogAdapter(emptyList())

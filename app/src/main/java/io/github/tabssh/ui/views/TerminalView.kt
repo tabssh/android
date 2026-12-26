@@ -22,6 +22,7 @@ import io.github.tabssh.terminal.renderer.TerminalRenderer
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.terminal.TermuxBridgeListener
 import io.github.tabssh.themes.definitions.Theme
+import io.github.tabssh.ui.dialogs.PastePreviewDialog
 import io.github.tabssh.utils.logging.Logger
 
 /**
@@ -1042,12 +1043,20 @@ class TerminalView @JvmOverloads constructor(
     }
 
     /**
-     * Send clipboard text to the remote, respecting bracketed paste mode and
-     * chunking large payloads so the write lock is never held for a full 2 MB
-     * write.  Always use this for paste — never sendText() — so that programs
-     * like vim that enable ?2004 receive properly wrapped paste data.
+     * Send clipboard text to the remote, respecting bracketed paste mode. Always use this for paste —
+     * never sendText() — so that programs like vim that enable ?2004 receive properly wrapped paste
+     * data, and so that a paste whose lines would run is confirmed first.
      */
     fun pasteText(text: String) {
+        val bridge = termuxBridge
+        if (bridge != null && bridge.pasteRunsLines(text)) {
+            PastePreviewDialog.show(context, text) { sendPaste(it) }
+            return
+        }
+        sendPaste(text)
+    }
+
+    private fun sendPaste(text: String) {
         if (!cursorBlinkPhase) {
             cursorBlinkPhase = true
             invalidate()
@@ -3822,11 +3831,33 @@ class TerminalView @JvmOverloads constructor(
             val genuineWrap = try { buffer.getLineWrap(row) } catch (e: Exception) { false }
             when {
                 genuineWrap -> Unit
+                tokenCutAtEdge(buffer, row, cols) -> Unit
                 joinFullLines && rowFillsWidth(buffer, row, cols) -> sb.append(' ')
                 else -> sb.append('\n')
             }
         }
         return sb.toString()
+    }
+
+    /**
+     * True when a long unbroken token (a link, a path, a hash) runs into the right edge of row [row] and
+     * carries on at the left of the next: a program that lays out its own screen cut it there, and copying
+     * it with a line break would break it when pasted. A ruler of one repeated character is not a token.
+     */
+    private fun tokenCutAtEdge(buffer: com.termux.terminal.TerminalBuffer, row: Int, cols: Int): Boolean {
+        val full = wholeRowText(buffer, row, cols)
+        if (full.length < cols || full.last().isWhitespace()) return false
+        val token = full.takeLastWhile { !it.isWhitespace() }
+        if (token.length < minOf(HARD_SPLIT_TOKEN_MIN, cols / 2) || token.toSet().size < TOKEN_MIN_DISTINCT) return false
+        return wholeRowText(buffer, row + 1, cols).firstOrNull()?.isWhitespace() == false
+    }
+
+    /** Every column of row [row], empty when the emulator no longer holds that row. */
+    private fun wholeRowText(buffer: com.termux.terminal.TerminalBuffer, row: Int, cols: Int): String = try {
+        buffer.getSelectedText(0, row, cols, row) ?: ""
+    } catch (e: Exception) {
+        Logger.w("TerminalView", "row $row is not readable: ${e.message}")
+        ""
     }
 
     /**
@@ -4602,6 +4633,7 @@ class TerminalView @JvmOverloads constructor(
 
         /** A token this long that runs to a pane edge was split by the wrap, not broken between words. */
         private const val HARD_SPLIT_TOKEN_MIN = 24
+        private const val TOKEN_MIN_DISTINCT = 4
 
         /** Milliseconds between scroll steps while a selection handle is held at an edge. */
         private const val SELECTION_SCROLL_TICK_MS = 50L

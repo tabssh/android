@@ -19,6 +19,8 @@ import android.view.inputmethod.InputMethodManager
 import io.github.tabssh.hypervisor.console.rfb.RfbConstants
 import io.github.tabssh.hypervisor.console.rfb.RfbListener
 import io.github.tabssh.hypervisor.vnc.console.VncConsoleChannel
+import io.github.tabssh.terminal.PastePayload
+import io.github.tabssh.ui.dialogs.PastePreviewDialog
 import io.github.tabssh.utils.logging.Logger
 import kotlin.math.max
 import kotlin.math.min
@@ -89,6 +91,15 @@ class VncView @JvmOverloads constructor(
     var onKeyEvent: ((Long, Boolean) -> Unit)? = null
     /** Called when the Android soft keyboard (IME) commits text. */
     var onTextInput: ((String) -> Unit)? = null
+
+    /** A console cannot say whether it is at a shell, so lines that would be typed with Enter are confirmed first. */
+    fun pasteText(text: String) {
+        if (PastePayload.runsLines(text, bracketed = false)) {
+            PastePreviewDialog.show(context, text) { onTextInput?.invoke(it) }
+        } else {
+            onTextInput?.invoke(text)
+        }
+    }
     /** Called when the Android soft keyboard (IME) deletes a character before the cursor. */
     var onBackspace: (() -> Unit)? = null
 
@@ -721,7 +732,12 @@ class VncView @JvmOverloads constructor(
                               EditorInfo.IME_FLAG_NO_EXTRACT_UI
         return object : BaseInputConnection(this, false) {
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-                if (text.isNotEmpty()) sendTextWithPendingModifier(text.toString())
+                val raw = text.toString()
+                if (PastePayload.runsLines(raw, bracketed = false)) {
+                    pasteText(raw)
+                } else if (raw.isNotEmpty()) {
+                    sendTextWithPendingModifier(raw)
+                }
                 return true
             }
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {

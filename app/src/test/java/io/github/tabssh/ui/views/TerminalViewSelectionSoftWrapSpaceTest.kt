@@ -183,4 +183,12 @@ class TerminalViewSelectionSoftWrapSpaceTest {
 
         assertEquals("hi", view.getSelectedText())
     }
+
+    @Test
+    fun `a long token a program cut at the screen edge copies unbroken`() {
+        val view = termuxViewFromAbsolutePositioning(3, "go https://ex.io/a1b", "2c3d4e5f6", moshAlive = false)
+        select(view, startRow = 0, startCol = 3, endRow = 1, endCol = 8)
+
+        assertEquals("https://ex.io/a1b2c3d4e5f6", view.getSelectedText())
+    }
 }

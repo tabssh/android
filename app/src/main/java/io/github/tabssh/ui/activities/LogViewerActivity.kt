@@ -54,7 +54,7 @@ class LogViewerActivity : TabSSHActivity() {
         emptyView = findViewById(R.id.text_empty_logs)
         
         filterSurface = io.github.tabssh.ui.filters.FilterSurface(this, filterModel, listOf(R.string.log_viewer_filter_all, R.string.log_viewer_filter_errors_only, R.string.log_viewer_filter_warnings, R.string.log_viewer_filter_info, R.string.log_viewer_filter_debug), emptyList()) { applyFilter(filterModel.filter) }
-        filterSurface.attach(findViewById(R.id.filter_row), findViewById(R.id.filter_chips), findViewById(R.id.filter_sort_button))
+        filterSurface.attach(findViewById(R.id.filter_row_include), findViewById(R.id.filter_chips), findViewById(R.id.filter_sort_button))
 
         // Setup RecyclerView
         adapter = LogEntryAdapter(logEntries)

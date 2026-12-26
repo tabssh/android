@@ -45,6 +45,9 @@ interface BroadcastSink {
      * broadcast topologies. No-op while the peer is disconnected.
      */
     fun writeToPeer(data: ByteArray)
+
+    /** Whether the peer's remote enabled bracketed paste. */
+    val bracketedPaste: Boolean
 }
 
 /**
@@ -390,6 +393,8 @@ class TermuxBridge(
      *  they can fan-out broadcast input. Write routes onto this bridge's
      *  own writeScope/writeLock pipeline; no-op until a connect succeeds. */
     val broadcastSink: BroadcastSink = object : BroadcastSink {
+        override val bracketedPaste: Boolean get() = bracketedPasteActive
+
         override fun writeToPeer(data: ByteArray) {
             val copy = data.copyOf()
             writeScope.launch {
@@ -1254,14 +1259,28 @@ class TermuxBridge(
     }
 
     /**
-     * Send clipboard text to the SSH server. A paste never presses Enter: see [PastePayload]. The
-     * markers and body go out as one write so they reach the remote in order, however large.
+     * Send clipboard text to the SSH server, see [PastePayload]. The markers and body go out as one
+     * write so they reach the remote in order, however large. Under Sync Input each pane gets the paste
+     * built for its own bracketed paste mode, never a copy of this one's bytes.
      */
     fun pasteText(text: String) {
         val bracketed = bracketedPasteActive
         val payload = PastePayload.build(text, bracketed)
-        writeString(payload)
+        val peers = broadcastTargets
+        if (peers.isEmpty()) {
+            writeString(payload)
+        } else {
+            macroRecording?.write(payload.toByteArray(Charsets.UTF_8))
+            broadcastSink.writeToPeer(payload.toByteArray(Charsets.UTF_8))
+            peers.forEach { it.writeToPeer(PastePayload.build(text, it.bracketedPaste).toByteArray(Charsets.UTF_8)) }
+        }
         Logger.d(TAG, "Pasted ${text.length} chars (bracketed=$bracketed)")
+    }
+
+    /** True when pasting [text] would run lines here or in any pane Sync Input mirrors it to. */
+    fun pasteRunsLines(text: String): Boolean {
+        if (PastePayload.runsLines(text, bracketedPasteActive)) return true
+        return broadcastTargets.any { PastePayload.runsLines(text, it.bracketedPaste) }
     }
 
     /**

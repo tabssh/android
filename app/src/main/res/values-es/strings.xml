@@ -4758,4 +4758,10 @@
     <string name="err_cloud_help_run_yml">run.yml: %1$s</string>
     <string name="err_cloud_help_run_yml_line">run.yml línea %1$s: %2$s</string>
     <string name="err_ct_yml_invalid_detail">YAML no válido: %1$s</string>
+
+    <!-- Paste confirmation -->
+    <string name="paste_preview_title">¿Pegar varias líneas?</string>
+    <string name="paste_preview_message">Aquí cada salto de línea ejecuta la línea anterior.</string>
+    <string name="paste_preview_send">Enviar</string>
+    <string name="paste_preview_join">Unir en una línea</string>
 </resources>

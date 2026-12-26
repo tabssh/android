@@ -4698,4 +4698,10 @@
     <string name="err_cloud_help_run_yml">run.yml: %1$s</string>
     <string name="err_cloud_help_run_yml_line">run.yml Zeile %1$s: %2$s</string>
     <string name="err_ct_yml_invalid_detail">ungültiges YAML – %1$s</string>
+
+    <!-- Paste confirmation -->
+    <string name="paste_preview_title">Mehrere Zeilen einfügen?</string>
+    <string name="paste_preview_message">Hier führt jeder Zeilenumbruch die Zeile davor aus.</string>
+    <string name="paste_preview_send">Senden</string>
+    <string name="paste_preview_join">Zu einer Zeile verbinden</string>
 </resources>
