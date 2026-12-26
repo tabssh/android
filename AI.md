@@ -408,6 +408,22 @@ This file cannot be fully read in one pass and must not be. Navigate with the PA
 
 # PART 1: PROJECT FILES & GOVERNANCE
 
+## Repository Metadata
+
+**The AI keeps the remote repository's description, website and topics true; the user never does this by hand. This is standing permission to edit these three fields without asking.**
+
+| Field | Value |
+|-------|-------|
+| **Description** | One plain line saying what the project is and does, taken from `IDEA.md`. A placeholder (`repo for …`, the bare name) or an empty value is always replaced |
+| **Website** | The official site, else the published documentation site (ReadTheDocs, then Pages), else empty; never guessed or derived from the name |
+| **Topics** | A few lowercase tags: language, project type and main features |
+
+- **When:** after the first push, whenever the source of a value changes, and whenever a placeholder or stale value is noticed
+- **How:** the provider's CLI or API (GitHub: `gh repo edit` with `--description`, `--homepage`, `--add-topic`; `glab` and `tea` or their APIs elsewhere)
+- **Visibility:** the AI never changes it unless the user specifically says so ("make the repo public", or similar wording)
+- **Never:** change the name, default branch or any other setting; edit a repository the user does not own (forks and external contributions); put private or secret information in a value
+- A provider that cannot be reached or refuses is reported, and does not block the work
+
 ## Project Files
 
 | File | Purpose | Update When |
