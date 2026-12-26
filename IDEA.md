@@ -273,7 +273,7 @@ compatibility note here (and a heads-up to the sibling repos) is incomplete:
   `manifest.json`, then one `{"v":4,"items":[...]}` file per entity (version 3
   single-JSON archives still restore); a backup made by any sibling must
   restore cleanly on the others
-- Room schema (currently v33) — Desktop's SQLite and Web's schema track
+- Room schema (currently v34) — Desktop's SQLite and Web's schema track
   Android's entity shapes and field set; schema version numbers are
   independent per platform but the fields must line up. Android v33 adds the
   device-local `paste_records` entity; paste records remain excluded from sync
