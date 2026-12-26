@@ -1,5 +1,7 @@
 package io.github.tabssh.containers.transport
 
+import io.github.tabssh.R
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 
@@ -283,7 +285,7 @@ interface ContainerTransport {
 
     /** Available bytes on the host filesystem used as the container-storage baseline. */
     suspend fun hostFreeBytes(): ContainerResult<Long> =
-        ContainerResult.Error("Could not verify available host storage")
+        ContainerResult.Error(uiText(R.string.err_ct_storage_verify))
 
     suspend fun engineVersion(): ContainerResult<ContainerEngineVersion>
 

@@ -1,7 +1,9 @@
 package io.github.tabssh.cloud
 
+import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -68,16 +70,16 @@ class GcpComputeClient : CloudProvider {
         val sa = try {
             JSONObject(bearerToken)
         } catch (_: Exception) {
-            throw IllegalStateException("GCP token must be the full service-account JSON")
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_need_json))
         }
         val clientEmail = sa.optString("client_email").ifBlank {
-            throw IllegalStateException("Missing client_email in service-account JSON")
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_email))
         }
         val privateKeyPem = sa.optString("private_key").ifBlank {
-            throw IllegalStateException("Missing private_key in service-account JSON")
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_key))
         }
         val projectId = sa.optString("project_id").ifBlank {
-            throw IllegalStateException("Missing project_id in service-account JSON")
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_project))
         }
 
         val accessToken = exchangeJwtForAccessToken(clientEmail, privateKeyPem,
@@ -103,9 +105,9 @@ class GcpComputeClient : CloudProvider {
                         JSONObject(raw).optJSONObject("error")?.optString("message") ?: resp.message
                     } catch (e: Exception) { Logger.w("GcpComputeClient", "fetchInventory failed: ${e.javaClass.simpleName}: ${e.message}"); resp.message }
                     if (resp.code == 401 || resp.code == 403) {
-                        throw CloudAuthException("GCP token rejected (HTTP ${resp.code}): $msg")
+                        throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected_detail, resp.code, msg))
                     }
-                    throw IllegalStateException("GCP API HTTP ${resp.code}: $msg")
+                    throw IllegalStateException(uiText(R.string.err_cloud_gcp_http, resp.code, msg))
                 }
                 raw
             }
@@ -120,16 +122,16 @@ class GcpComputeClient : CloudProvider {
     override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> =
         withContext(Dispatchers.IO) {
             val sa = try { JSONObject(bearerToken) } catch (_: Exception) {
-                throw IllegalStateException("GCP token must be the full service-account JSON")
+                throw IllegalStateException(uiText(R.string.err_cloud_gcp_need_json))
             }
             val clientEmail = sa.optString("client_email").ifBlank {
-                throw IllegalStateException("Missing client_email in service-account JSON")
+                throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_email))
             }
             val privateKeyPem = sa.optString("private_key").ifBlank {
-                throw IllegalStateException("Missing private_key in service-account JSON")
+                throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_key))
             }
             val projectId = sa.optString("project_id").ifBlank {
-                throw IllegalStateException("Missing project_id in service-account JSON")
+                throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_project))
             }
 
             val accessToken = exchangeJwtForAccessToken(clientEmail, privateKeyPem,
@@ -155,9 +157,9 @@ class GcpComputeClient : CloudProvider {
                             JSONObject(raw).optJSONObject("error")?.optString("message") ?: resp.message
                         } catch (e: Exception) { Logger.w("GcpComputeClient", "fetchLiveInstances failed: ${e.javaClass.simpleName}: ${e.message}"); resp.message }
                         if (resp.code == 401 || resp.code == 403) {
-                            throw CloudAuthException("GCP token rejected (HTTP ${resp.code}): $msg")
+                            throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected_detail, resp.code, msg))
                         }
-                        throw IllegalStateException("GCP API HTTP ${resp.code}: $msg")
+                        throw IllegalStateException(uiText(R.string.err_cloud_gcp_http, resp.code, msg))
                     }
                     raw
                 }
@@ -261,10 +263,10 @@ class GcpComputeClient : CloudProvider {
                     .build()
                 val status = http.newCall(req).execute().use { resp ->
                     if (resp.code == 401 || resp.code == 403) {
-                        throw CloudAuthException("GCP token rejected (HTTP ${resp.code})")
+                        throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected, resp.code))
                     }
                     if (!resp.isSuccessful) {
-                        throw IllegalStateException("GCP API HTTP ${resp.code}: ${resp.message}")
+                        throw IllegalStateException(uiText(R.string.err_cloud_gcp_http, resp.code, resp.message))
                     }
                     JSONObject(readCloudResponseBody(resp.body)).optString("status")
                 }
@@ -295,22 +297,22 @@ class GcpComputeClient : CloudProvider {
         val sa = try {
             JSONObject(bearerToken)
         } catch (_: Exception) {
-            throw IllegalStateException("GCP token must be the full service-account JSON")
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_need_json))
         }
         val clientEmail = sa.optString("client_email").ifBlank {
-            throw IllegalStateException("Missing client_email in service-account JSON")
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_email))
         }
         val privateKeyPem = sa.optString("private_key").ifBlank {
-            throw IllegalStateException("Missing private_key in service-account JSON")
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_key))
         }
         val projectId = sa.optString("project_id").ifBlank {
-            throw IllegalStateException("Missing project_id in service-account JSON")
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_project))
         }
 
         // instanceId is "zone/name" (see fetchLiveInstances); the URL needs both
         // parts separately. Prefer the cache, fall back to splitting the id.
         val zone = resolveZone(instanceId)
-            ?: throw IllegalStateException("GCP instance id must be \"zone/name\": $instanceId")
+            ?: throw IllegalStateException(uiText(R.string.err_cloud_gcp_instance_id, instanceId))
         val instanceName = instanceId.substringAfterLast('/')
 
         val accessToken = exchangeJwtForAccessToken(clientEmail, privateKeyPem,
@@ -325,7 +327,7 @@ class GcpComputeClient : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException("GCP power action rejected (HTTP ${resp.code})")
+                throw CloudAuthException(uiText(R.string.err_cloud_gcp_power, resp.code))
             }
             resp.isSuccessful
         }
@@ -365,19 +367,19 @@ class GcpComputeClient : CloudProvider {
             val r = readCloudResponseBody(resp.body)
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException("GCP OAuth2 rejected service-account credentials (HTTP ${resp.code})")
+                    throw CloudAuthException(uiText(R.string.err_cloud_gcp_oauth_rejected, resp.code))
                 }
                 // Log only the OAuth error field, never the raw body: a token-endpoint
                 // response could carry credential material.
                 Logger.d("GcpComputeClient", "GCP OAuth2 exchange HTTP ${resp.code}: ${oauthError(r)}")
-                throw IllegalStateException("GCP OAuth2 exchange HTTP ${resp.code}: ${resp.message}")
+                throw IllegalStateException(uiText(R.string.err_cloud_gcp_oauth_http, resp.code, resp.message))
             }
             r
         }
         val token = JSONObject(raw).optString("access_token")
         if (token.isBlank()) {
             Logger.d("GcpComputeClient", "GCP token exchange returned no access_token: ${oauthError(raw)}")
-            throw IllegalStateException("GCP token exchange returned no access_token")
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_token))
         }
         return token
     }

@@ -1,7 +1,9 @@
 package io.github.tabssh.cloud
 
+import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -177,9 +179,9 @@ class ScalewayClient : CloudProvider {
             if (resp.code == 404) return null
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException("Scaleway token rejected (HTTP ${resp.code})")
+                    throw CloudAuthException(uiText(R.string.err_cloud_scaleway_rejected, resp.code))
                 }
-                throw IllegalStateException("Scaleway API HTTP ${resp.code}: ${resp.message}")
+                throw IllegalStateException(uiText(R.string.err_cloud_scaleway_http, resp.code, resp.message))
             }
             readCloudResponseBody(resp.body)
         }
@@ -204,7 +206,7 @@ class ScalewayClient : CloudProvider {
                 .build()
             http.newCall(req).execute().use { resp ->
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException("Scaleway token rejected (HTTP ${resp.code})")
+                    throw CloudAuthException(uiText(R.string.err_cloud_scaleway_rejected, resp.code))
                 }
                 if (resp.code == 404) return@use
                 if (resp.isSuccessful) return@withContext true

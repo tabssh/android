@@ -1,5 +1,6 @@
 package io.github.tabssh.containers.registry
 
+import io.github.tabssh.R
 import io.github.tabssh.containers.transport.ComposeInvocation
 import io.github.tabssh.containers.transport.ComposeLsEntry
 import io.github.tabssh.containers.transport.ContainerAction
@@ -22,6 +23,7 @@ import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.storage.database.dao.RegistryCredentialDao
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.RegistryCredential
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -323,7 +325,7 @@ class UpdateCheckerTest {
 
         assertEquals(UpdateChecker.Status.UPDATE_AVAILABLE, results[0].status)
         assertEquals(UpdateChecker.Status.ERROR, results[1].status)
-        assertEquals("Container gone not found", results[1].message)
+        assertEquals(uiText(R.string.err_ct_container_missing, "gone"), results[1].message)
     }
 
     @Test

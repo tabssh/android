@@ -1,7 +1,9 @@
 package io.github.tabssh.cloud
 
+import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -63,10 +65,10 @@ class AwsEc2Client : CloudProvider {
     ): List<ImportCandidate> = withContext(Dispatchers.IO) {
         val parts = bearerToken.split(":", limit = 3)
         if (parts.size != 3) {
-            throw IllegalStateException("AWS account token must be 'AKID:SECRET:REGION'")
+            throw IllegalStateException(uiText(R.string.err_cloud_aws_token_account))
         }
         val (accessKey, secretKey, region) = parts
-        if (region.isBlank()) throw IllegalStateException("AWS region is required")
+        if (region.isBlank()) throw IllegalStateException(uiText(R.string.err_cloud_aws_region))
 
         val out = mutableListOf<ImportCandidate>()
         // Loop through all pages using NextToken until AWS returns no more results.
@@ -93,9 +95,9 @@ class AwsEc2Client : CloudProvider {
     override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> =
         withContext(Dispatchers.IO) {
             val parts = bearerToken.split(":", limit = 3)
-            if (parts.size != 3) throw IllegalStateException("AWS token must be 'AKID:SECRET:REGION'")
+            if (parts.size != 3) throw IllegalStateException(uiText(R.string.err_cloud_aws_token))
             val (accessKey, secretKey, region) = parts
-            if (region.isBlank()) throw IllegalStateException("AWS region is required")
+            if (region.isBlank()) throw IllegalStateException(uiText(R.string.err_cloud_aws_region))
 
             val out = mutableListOf<CloudInstanceState>()
             var nextToken: String? = null
@@ -168,7 +170,7 @@ class AwsEc2Client : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException("AWS credentials rejected (HTTP ${resp.code})")
+                throw CloudAuthException(uiText(R.string.err_cloud_aws_rejected, resp.code))
             }
             // EC2 reports errors with a non-2xx status (the AWS Query protocol
             // allows only 400, 500, or a custom awsQueryError code), so the
@@ -213,9 +215,9 @@ class AwsEc2Client : CloudProvider {
             val body = readCloudResponseBody(resp.body)
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException("AWS credentials rejected (HTTP ${resp.code}): ${extractAwsError(body) ?: resp.message}")
+                    throw CloudAuthException(uiText(R.string.err_cloud_aws_rejected_detail, resp.code, extractAwsError(body) ?: resp.message))
                 }
-                throw IllegalStateException("AWS EC2 HTTP ${resp.code}: ${extractAwsError(body) ?: resp.message}")
+                throw IllegalStateException(uiText(R.string.err_cloud_aws_http, resp.code, extractAwsError(body) ?: resp.message))
             }
             body
         }

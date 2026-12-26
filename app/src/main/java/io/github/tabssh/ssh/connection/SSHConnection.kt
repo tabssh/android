@@ -9,6 +9,8 @@ import io.github.tabssh.storage.database.entities.NetworkRouteType
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.ssh.forwarding.X11NoServerException
 import io.github.tabssh.ssh.forwarding.X11Proxy
+import io.github.tabssh.utils.isFalsey
+import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.*
@@ -2597,9 +2599,9 @@ data class ConnectionStats(
  * but the SFTP subsystem commands gets one unless `requestTTY` says otherwise; those speak a binary
  * protocol a terminal would corrupt.
  */
-internal fun wantsPty(requestTTY: String, command: String): Boolean = when (requestTTY.lowercase()) {
-    "yes", "force" -> true
-    "no" -> false
+internal fun wantsPty(requestTTY: String, command: String): Boolean = when {
+    requestTTY.isTruthy() || requestTTY.equals("force", ignoreCase = true) -> true
+    requestTTY.isFalsey() -> false
     else -> command != "sftp" && command.substringBefore(' ') != "internal-sftp"
 }
 

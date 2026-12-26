@@ -5,6 +5,7 @@ import com.jcraft.jsch.ChannelDirectTCPIP
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
+import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.HypervisorPasswordStore
 import io.github.tabssh.hypervisor.spice.SpiceConnectionParams
@@ -13,6 +14,7 @@ import io.github.tabssh.ssh.connection.HostKeyAction
 import io.github.tabssh.ssh.connection.HostKeyVerifier
 import io.github.tabssh.storage.database.entities.HypervisorProfile
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -203,9 +205,8 @@ class LibvirtApiClient(
         // Validate credentials before attempting the SSH handshake so the
         // user gets a clear message instead of an opaque "Auth fail" from JSch.
         if (password.isBlank() && keyId == null) {
-            throw LibvirtException(
-                "No credentials found for ${profile.host}. " +
-                "Re-open Hypervisor Settings and re-enter the password."
+            throw LibvirtNoCredentialsException(
+                uiText(R.string.err_hv_virt_no_credentials, profile.host)
             )
         }
 
@@ -308,10 +309,10 @@ class LibvirtApiClient(
      */
     private fun requireValidDomain(domain: String): String {
         if (domain.isBlank()) {
-            throw LibvirtException("Domain name is empty")
+            throw LibvirtException(uiText(R.string.err_hv_virt_domain_empty))
         }
         if (domain.any { it.isWhitespace() || it == '\u0000' }) {
-            throw LibvirtException("Domain name contains illegal whitespace or control characters")
+            throw LibvirtException(uiText(R.string.err_hv_virt_domain_chars))
         }
         return domain
     }
@@ -325,10 +326,10 @@ class LibvirtApiClient(
      */
     private fun requireValidSnapshotName(name: String): String {
         if (name.isBlank()) {
-            throw LibvirtException("Snapshot name is empty")
+            throw LibvirtException(uiText(R.string.err_hv_virt_snapshot_empty))
         }
         if (name.any { it.isWhitespace() || it == '\u0000' }) {
-            throw LibvirtException("Snapshot name contains illegal whitespace or control characters")
+            throw LibvirtException(uiText(R.string.err_hv_virt_snapshot_chars))
         }
         return name
     }
@@ -485,9 +486,9 @@ class LibvirtApiClient(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .firstNotNullOfOrNull { Regex("""^[A-Za-z0-9._\-\[\]:]*:(\d+)$""").find(it) }
-            ?: throw LibvirtException("VNC not configured for domain '$domain' — enable display in VM XML")
+            ?: throw LibvirtVncNotConfiguredException(uiText(R.string.err_hv_virt_no_vnc, domain))
         match.groupValues[1].toIntOrNull()
-            ?: throw LibvirtException("Could not parse VNC display number from: ${sanitizeVirshText(output)}")
+            ?: throw LibvirtException(uiText(R.string.err_hv_virt_vnc_number, sanitizeVirshText(output)))
     }
 
     /**
@@ -545,7 +546,7 @@ class LibvirtApiClient(
             val vncPassword = getVncPassword(domain)
             Logger.d(TAG, "Opening direct-tcpip channel to 127.0.0.1:$vncPort for domain '$domain'")
 
-            val sess = session ?: throw LibvirtException("SSH session not established; call connect() first")
+            val sess = session ?: throw LibvirtException(uiText(R.string.err_hv_virt_no_session))
             val ch = sess.openChannel("direct-tcpip") as ChannelDirectTCPIP
             try {
                 ch.setHost("127.0.0.1")
@@ -621,7 +622,7 @@ class LibvirtApiClient(
             Logger.i(TAG, "getSpiceDisplay($domain): unparsable domdisplay URI — VNC fallback")
             return@withContext null
         }
-        val sess = session ?: throw LibvirtException("SSH session not established; call connect() first")
+        val sess = session ?: throw LibvirtException(uiText(R.string.err_hv_virt_no_session))
         // Prefer the plaintext port: the SSH tunnel already encrypts and
         // authenticates the hop, so SPICE-level TLS adds only a certificate
         // that could never validate against the 127.0.0.1 tunnel endpoint.
@@ -787,7 +788,7 @@ class LibvirtApiClient(
      * if the channel cannot be opened.
      */
     private suspend fun runCommand(command: String): String {
-        val sess = session ?: throw LibvirtException("SSH session not established; call connect() first")
+        val sess = session ?: throw LibvirtException(uiText(R.string.err_hv_virt_no_session))
         var ch: ChannelExec? = null
         return try {
             ch = sess.openChannel("exec") as ChannelExec
@@ -846,7 +847,7 @@ class LibvirtApiClient(
             // string into domain/VM state, so returning the partial buffer would be
             // reported as a successful (but wrong) result instead of a failure.
             if (timedOut) {
-                throw LibvirtException("Command produced no output for ${EXEC_TIMEOUT_MS}ms: $command")
+                throw LibvirtException(uiText(R.string.err_hv_virt_silent, EXEC_TIMEOUT_MS, command))
             }
             Logger.d(TAG, "runCommand('$command') exit=${ch.exitStatus}")
             collected.toString(Charsets.UTF_8.name())
@@ -857,4 +858,10 @@ class LibvirtApiClient(
 }
 
 /** Thrown when a libvirt / virsh operation fails for a domain-level reason. */
-class LibvirtException(message: String) : Exception(message)
+open class LibvirtException(message: String) : Exception(message)
+
+/** The stored password or key for the host is gone; the user has to enter it again. */
+class LibvirtNoCredentialsException(message: String) : LibvirtException(message)
+
+/** The domain has no VNC display, so the console falls back to SSH. */
+class LibvirtVncNotConfiguredException(message: String) : LibvirtException(message)

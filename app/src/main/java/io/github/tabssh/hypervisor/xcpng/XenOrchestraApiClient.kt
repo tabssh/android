@@ -1,7 +1,9 @@
 package io.github.tabssh.hypervisor.xcpng
 
+import io.github.tabssh.R
 import io.github.tabssh.network.readBoundedText
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -359,7 +361,7 @@ class XenOrchestraApiClient(
                 // was just closed above, so every caller's response.body?.readBoundedText()
                 // threw IllegalStateException("closed") and the real cause — an
                 // authentication failure — was lost.
-                throw IOException("Xen Orchestra request failed: 401 (re-authentication failed)")
+                throw IOException(uiText(R.string.err_hv_xo_401))
             }
 
             response
@@ -377,7 +379,7 @@ class XenOrchestraApiClient(
         try {
             if (errorBody != null) {
                 val errorJson = JSONObject(errorBody)
-                val message = errorJson.optString("message", "Unknown error")
+                val message = errorJson.optString("message", uiText(R.string.err_hv_unknown_error))
                 val code = errorJson.optString("code", "UNKNOWN")
                 Logger.e(TAG, "API Error [$code]: $message")
             } else {

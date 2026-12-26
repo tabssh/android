@@ -1,7 +1,9 @@
 package io.github.tabssh.hypervisor.spice
 
+import io.github.tabssh.R
 import io.github.tabssh.hypervisor.console.ConsoleDisconnectReason
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantReadWriteLock
@@ -94,7 +96,7 @@ class SpiceClient(
     fun start(): Boolean {
         if (!SpiceLoader.isSpiceAvailable()) {
             Logger.w(TAG, "start(): SPICE unavailable in this build")
-            listener?.onError("SPICE is not available in this build of TabSSH")
+            listener?.onError(uiText(R.string.err_hv_spice_unavailable))
             return false
         }
         if (!running.compareAndSet(false, true)) {
@@ -128,7 +130,7 @@ class SpiceClient(
         }
         if (handle == 0L) {
             running.set(false)
-            listener?.onError("Failed to allocate SPICE session")
+            listener?.onError(uiText(R.string.err_hv_spice_alloc))
             return false
         }
         nativeHandle.set(handle)
@@ -147,7 +149,7 @@ class SpiceClient(
         if (!started) {
             destroyOwned(nativeHandle.getAndSet(0L))
             running.set(false)
-            listener?.onError("SPICE session refused to start")
+            listener?.onError(uiText(R.string.err_hv_spice_refused))
             return false
         }
         Logger.i(TAG, "SPICE session started (handle=0x${handle.toString(16)})")
@@ -295,7 +297,7 @@ class SpiceClient(
         if (!isValidSurface(width, height, framebuffer)) {
             Logger.w(TAG, "onNativeConnected: rejecting bad geometry ${width}x$height " +
                 "(framebuffer=${framebuffer.size})")
-            listener?.onError("SPICE server announced an invalid display size")
+            listener?.onError(uiText(R.string.err_hv_spice_size))
             return
         }
         listener?.onConnected(width, height, name, framebuffer)

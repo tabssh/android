@@ -1,5 +1,7 @@
 package io.github.tabssh.containers.runconfig
 
+import io.github.tabssh.utils.isFalsey
+import io.github.tabssh.utils.isTruthy
 import java.io.StringReader
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.error.MarkedYAMLException
@@ -280,11 +282,8 @@ object RunConfigParser {
 
     private fun boolean(node: Node, field: String): Boolean {
         if (node is ScalarNode && node.tag == Tag.BOOL) {
-            return when (node.value.lowercase()) {
-                "true", "yes", "on" -> true
-                "false", "no", "off" -> false
-                else -> fail("`$field` must be true or false", node, field)
-            }
+            if (node.value.isTruthy()) return true
+            if (node.value.isFalsey()) return false
         }
         fail("`$field` must be true or false", node, field)
     }

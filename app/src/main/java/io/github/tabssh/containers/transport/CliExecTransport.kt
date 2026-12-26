@@ -1,9 +1,11 @@
 package io.github.tabssh.containers.transport
 
+import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.containers.EngineCapability
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -109,26 +111,26 @@ class CliExecTransport(
     // ── Containers ───────────────────────────────────────────────────────────
 
     override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> =
-        cli("Failed to list containers", "ps${if (all) " -a" else ""} --format '{{json .}}'") { out ->
+        cli(uiText(R.string.err_ct_list_containers), "ps${if (all) " -a" else ""} --format '{{json .}}'") { out ->
             DockerCliParsers.parseNdjson(out, DockerCliParsers::parseContainerLine)
         }
 
     override suspend fun inspectContainer(id: String): ContainerResult<String> =
-        cli("Failed to inspect container", "inspect ${q(id)}") { it.trim() }
+        cli(uiText(R.string.err_ct_inspect_container), "inspect ${q(id)}") { it.trim() }
 
     override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> =
-        inspectMany("Failed to inspect containers", "inspect --type container", CONTAINER_INSPECT_FORMAT, ids) { item, obj ->
+        inspectMany(uiText(R.string.err_ct_inspect_containers), "inspect --type container", CONTAINER_INSPECT_FORMAT, ids) { item, obj ->
             obj.optString("Name").trimStart('/') == item || idMatches(obj.optString("Id"), item)
         }
 
     override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> =
-        cli("Failed to ${action.verb} container", "${action.verb} ${q(id)}", ACTION_TIMEOUT_MS) { }
+        cli(uiText(R.string.err_ct_action_container, action.verb), "${action.verb} ${q(id)}", ACTION_TIMEOUT_MS) { }
 
     override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> =
-        cli("Failed to rename container", "rename ${q(id)} ${q(newName)}") { }
+        cli(uiText(R.string.err_ct_rename_container), "rename ${q(id)} ${q(newName)}") { }
 
     override suspend fun removeContainer(id: String, force: Boolean): ContainerResult<Unit> =
-        cli("Failed to remove container", "rm${if (force) " -f" else ""} ${q(id)}", ACTION_TIMEOUT_MS) { }
+        cli(uiText(R.string.err_ct_remove_container), "rm${if (force) " -f" else ""} ${q(id)}", ACTION_TIMEOUT_MS) { }
 
     override suspend fun createAndStartContainer(
         name: String,
@@ -137,7 +139,7 @@ class CliExecTransport(
     ): ContainerResult<Unit> =
         // The CLI tier consumes the argv half of the recreate plan — the
         // "run"…"-d"…"--name" tokens already carry the container name.
-        cli("Failed to run container $name", runArgv.joinToString(" ") { q(it) }, ACTION_TIMEOUT_MS) { }
+        cli(uiText(R.string.err_ct_run_container, name), runArgv.joinToString(" ") { q(it) }, ACTION_TIMEOUT_MS) { }
 
     override fun streamLogs(id: String, tail: Int?): Flow<String> {
         val tailArg = tail?.let { " --tail $it" } ?: ""
@@ -176,15 +178,15 @@ class CliExecTransport(
     // ── Images ───────────────────────────────────────────────────────────────
 
     override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> =
-        cli("Failed to list images", "images --format '{{json .}}'") { out ->
+        cli(uiText(R.string.err_ct_list_images), "images --format '{{json .}}'") { out ->
             DockerCliParsers.parseNdjson(out, DockerCliParsers::parseImageLine)
         }
 
     override suspend fun inspectImage(ref: String): ContainerResult<String> =
-        cli("Failed to inspect image", "image inspect ${q(ref)}") { it.trim() }
+        cli(uiText(R.string.err_ct_inspect_image), "image inspect ${q(ref)}") { it.trim() }
 
     override suspend fun inspectImages(refs: List<String>): ContainerResult<Map<String, String>> =
-        inspectMany("Failed to inspect images", "image inspect", IMAGE_INSPECT_FORMAT, refs) { item, obj ->
+        inspectMany(uiText(R.string.err_ct_inspect_images), "image inspect", IMAGE_INSPECT_FORMAT, refs) { item, obj ->
             idMatches(obj.optString("Id"), item)
         }
 
@@ -253,52 +255,52 @@ class CliExecTransport(
     }
 
     override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> =
-        cli("Failed to remove image", "rmi${if (force) " -f" else ""} ${q(ref)}", ACTION_TIMEOUT_MS) { }
+        cli(uiText(R.string.err_ct_remove_image), "rmi${if (force) " -f" else ""} ${q(ref)}", ACTION_TIMEOUT_MS) { }
 
     override suspend fun pruneImages(): ContainerResult<Unit> =
-        cli("Failed to prune images", "image prune -f", ACTION_TIMEOUT_MS) { }
+        cli(uiText(R.string.err_ct_prune_images), "image prune -f", ACTION_TIMEOUT_MS) { }
 
     // ── Volumes ──────────────────────────────────────────────────────────────
 
     override suspend fun listVolumes(): ContainerResult<List<ContainerVolumeSummary>> =
-        cli("Failed to list volumes", "volume ls --format '{{json .}}'") { out ->
+        cli(uiText(R.string.err_ct_list_volumes), "volume ls --format '{{json .}}'") { out ->
             DockerCliParsers.parseNdjson(out, DockerCliParsers::parseVolumeLine)
         }
 
     override suspend fun inspectVolume(name: String): ContainerResult<String> =
-        cli("Failed to inspect volume", "volume inspect ${q(name)}") { it.trim() }
+        cli(uiText(R.string.err_ct_inspect_volume), "volume inspect ${q(name)}") { it.trim() }
 
     override suspend fun createVolume(name: String, driver: String?): ContainerResult<Unit> {
         val driverArg = driver?.takeIf { it.isNotBlank() }?.let { " -d ${q(it)}" } ?: ""
-        return cli("Failed to create volume", "volume create$driverArg ${q(name)}") { }
+        return cli(uiText(R.string.err_ct_create_volume), "volume create$driverArg ${q(name)}") { }
     }
 
     override suspend fun removeVolume(name: String, force: Boolean): ContainerResult<Unit> =
-        cli("Failed to remove volume", "volume rm${if (force) " -f" else ""} ${q(name)}") { }
+        cli(uiText(R.string.err_ct_remove_volume), "volume rm${if (force) " -f" else ""} ${q(name)}") { }
 
     override suspend fun pruneVolumes(): ContainerResult<Unit> =
-        cli("Failed to prune volumes", "volume prune -f", ACTION_TIMEOUT_MS) { }
+        cli(uiText(R.string.err_ct_prune_volumes), "volume prune -f", ACTION_TIMEOUT_MS) { }
 
     // ── Networks ─────────────────────────────────────────────────────────────
 
     override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> =
-        cli("Failed to list networks", "network ls --format '{{json .}}'") { out ->
+        cli(uiText(R.string.err_ct_list_networks), "network ls --format '{{json .}}'") { out ->
             DockerCliParsers.parseNdjson(out, DockerCliParsers::parseNetworkLine)
         }
 
     override suspend fun inspectNetwork(id: String): ContainerResult<String> =
-        cli("Failed to inspect network", "network inspect ${q(id)}") { it.trim() }
+        cli(uiText(R.string.err_ct_inspect_network), "network inspect ${q(id)}") { it.trim() }
 
     override suspend fun createNetwork(name: String, driver: String?): ContainerResult<Unit> {
         val driverArg = driver?.takeIf { it.isNotBlank() }?.let { " -d ${q(it)}" } ?: ""
-        return cli("Failed to create network", "network create$driverArg ${q(name)}") { }
+        return cli(uiText(R.string.err_ct_create_network), "network create$driverArg ${q(name)}") { }
     }
 
     override suspend fun removeNetwork(id: String): ContainerResult<Unit> =
-        cli("Failed to remove network", "network rm ${q(id)}") { }
+        cli(uiText(R.string.err_ct_remove_network), "network rm ${q(id)}") { }
 
     override suspend fun pruneNetworks(): ContainerResult<Unit> =
-        cli("Failed to prune networks", "network prune -f", ACTION_TIMEOUT_MS) { }
+        cli(uiText(R.string.err_ct_prune_networks), "network prune -f", ACTION_TIMEOUT_MS) { }
 
     // ── Snapshots / profiles / projects (not docker CLI concepts) ────────────
 
@@ -337,20 +339,20 @@ class CliExecTransport(
     // ── Engine ───────────────────────────────────────────────────────────────
 
     override suspend fun engineInfo(): ContainerResult<ContainerEngineInfo> =
-        cli("Failed to read engine info", "info --format '{{json .}}'") { out ->
+        cli(uiText(R.string.err_ct_engine_info), "info --format '{{json .}}'") { out ->
             DockerCliParsers.parseCliInfo(out)
-        }.flatMapNotNull("Engine info was unparsable")
+        }.flatMapNotNull(uiText(R.string.err_ct_engine_info_bad))
 
     override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
 
     override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> =
-        cli("Failed to read engine version", "version --format '{{json .}}'") { out ->
+        cli(uiText(R.string.err_ct_engine_version), "version --format '{{json .}}'") { out ->
             DockerCliParsers.parseCliVersion(out)
-        }.flatMapNotNull("Engine version was unparsable")
+        }.flatMapNotNull(uiText(R.string.err_ct_engine_version_bad))
 
     override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> =
         gate.reject(EngineCapability.DISK_USAGE)
-            ?: cli("Failed to read disk usage", "system df --format '{{json .}}'") { out ->
+            ?: cli(uiText(R.string.err_ct_disk_usage), "system df --format '{{json .}}'") { out ->
                 ContainerDiskUsage(DockerCliParsers.parseNdjson(out, DockerCliParsers::parseSystemDfLine))
             }
 

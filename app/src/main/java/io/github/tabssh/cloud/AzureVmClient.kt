@@ -1,7 +1,9 @@
 package io.github.tabssh.cloud
 
+import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
@@ -68,7 +70,7 @@ class AzureVmClient : CloudProvider {
     ): List<ImportCandidate> = withContext(Dispatchers.IO) {
         val parts = bearerToken.split(":", limit = 4)
         if (parts.size != 4) {
-            throw IllegalStateException("Azure token must be 'TENANT:CLIENT_ID:CLIENT_SECRET:SUBSCRIPTION_ID'")
+            throw IllegalStateException(uiText(R.string.err_cloud_azure_token_format))
         }
         val (tenant, clientId, clientSecret, subscriptionId) = parts
 
@@ -130,7 +132,7 @@ class AzureVmClient : CloudProvider {
     override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> =
         withContext(Dispatchers.IO) {
             val parts = bearerToken.split(":", limit = 4)
-            if (parts.size != 4) throw IllegalStateException("Azure token must be 'TENANT:CLIENT_ID:CLIENT_SECRET:SUBSCRIPTION_ID'")
+            if (parts.size != 4) throw IllegalStateException(uiText(R.string.err_cloud_azure_token_format))
             val (tenant, clientId, clientSecret, subscriptionId) = parts
 
             val accessToken = exchangeForAccessToken(tenant, clientId, clientSecret)
@@ -269,7 +271,7 @@ class AzureVmClient : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException("Azure power action rejected (HTTP ${resp.code})")
+                throw CloudAuthException(uiText(R.string.err_cloud_azure_power, resp.code))
             }
             resp.isSuccessful
         }
@@ -290,14 +292,14 @@ class AzureVmClient : CloudProvider {
             val r = readCloudResponseBody(resp.body)
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException("Azure OAuth2 rejected client credentials (HTTP ${resp.code})")
+                    throw CloudAuthException(uiText(R.string.err_cloud_azure_oauth_rejected, resp.code))
                 }
-                throw IllegalStateException("Azure OAuth2 HTTP ${resp.code}: $r")
+                throw IllegalStateException(uiText(R.string.err_cloud_azure_oauth_http, resp.code, r))
             }
             r
         }
         val token = JSONObject(raw).optString("access_token")
-        if (token.isBlank()) throw IllegalStateException("Azure token exchange returned no access_token")
+        if (token.isBlank()) throw IllegalStateException(uiText(R.string.err_cloud_azure_no_token))
         return token
     }
 
@@ -387,9 +389,9 @@ class AzureVmClient : CloudProvider {
             val r = readCloudResponseBody(resp.body)
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException("Azure token rejected (HTTP ${resp.code}): ${tryAzureError(r) ?: resp.message}")
+                    throw CloudAuthException(uiText(R.string.err_cloud_azure_rejected, resp.code, tryAzureError(r) ?: resp.message))
                 }
-                throw IllegalStateException("Azure HTTP ${resp.code}: ${tryAzureError(r) ?: resp.message}")
+                throw IllegalStateException(uiText(R.string.err_cloud_azure_http, resp.code, tryAzureError(r) ?: resp.message))
             }
             r
         }

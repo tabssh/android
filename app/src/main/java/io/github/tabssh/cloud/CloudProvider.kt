@@ -1,6 +1,8 @@
 package io.github.tabssh.cloud
 
+import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.uiText
 import okhttp3.ResponseBody
 import java.io.IOException
 
@@ -49,18 +51,21 @@ interface CloudProvider {
  * Tagged enum of supported providers. The string `tag` matches the
  * `cloud_accounts.provider` column.
  */
-enum class CloudProviderType(val tag: String, val displayName: String, val tokenHelp: String) {
-    DIGITALOCEAN("digitalocean", "DigitalOcean", "API token (Bearer)"),
-    HETZNER("hetzner", "Hetzner Cloud", "API token (Bearer)"),
-    LINODE("linode", "Linode (Akamai)", "Personal access token"),
-    VULTR("vultr", "Vultr", "API key"),
-    AWS("aws", "AWS EC2", "AKID:SECRET:REGION (e.g. AKIA…:wJal…:us-east-1)"),
-    GCP("gcp", "GCP Compute Engine", "Paste full service-account JSON"),
-    AZURE("azure", "Azure VMs", "TENANT:CLIENT_ID:CLIENT_SECRET:SUBSCRIPTION_ID"),
-    OCI("oci", "Oracle Cloud (OCI)", "Multi-field — tap 'Configure OCI…' after choosing this provider"),
-    SCALEWAY("scaleway", "Scaleway", "API secret key (X-Auth-Token)"),
-    UPCLOUD("upcloud", "UpCloud", "api_username:api_password"),
-    HOSTINGER("hostinger", "Hostinger", "API token (Bearer)");
+enum class CloudProviderType(val tag: String, val displayName: String, private val helpRes: Int?, private val helpFormat: String = "") {
+    DIGITALOCEAN("digitalocean", "DigitalOcean", R.string.err_cloud_help_bearer),
+    HETZNER("hetzner", "Hetzner Cloud", R.string.err_cloud_help_bearer),
+    LINODE("linode", "Linode (Akamai)", R.string.err_cloud_help_pat),
+    VULTR("vultr", "Vultr", R.string.err_cloud_help_api_key),
+    AWS("aws", "AWS EC2", R.string.err_cloud_help_aws),
+    GCP("gcp", "GCP Compute Engine", R.string.err_cloud_help_gcp),
+    AZURE("azure", "Azure VMs", null, "TENANT:CLIENT_ID:CLIENT_SECRET:SUBSCRIPTION_ID"),
+    OCI("oci", "Oracle Cloud (OCI)", R.string.err_cloud_help_oci),
+    SCALEWAY("scaleway", "Scaleway", R.string.err_cloud_help_scaleway),
+    UPCLOUD("upcloud", "UpCloud", null, "api_username:api_password"),
+    HOSTINGER("hostinger", "Hostinger", R.string.err_cloud_help_bearer);
+
+    /** The credential hint; a bare credential layout is shown as written in every language. */
+    val tokenHelp: String get() = helpRes?.let { uiText(it) } ?: helpFormat
 
     companion object {
         fun fromTag(tag: String): CloudProviderType? = entries.firstOrNull { it.tag == tag }
@@ -117,12 +122,12 @@ class CloudAuthException(message: String) : RuntimeException(message)
 internal fun readCloudResponseBody(body: ResponseBody?): String {
     body ?: return ""
     if (body.contentLength() > MAX_CLOUD_RESPONSE_BYTES) {
-        throw IOException("Cloud provider response exceeds the supported size limit")
+        throw IOException(uiText(R.string.err_cloud_too_large))
     }
     val source = body.source()
     source.request(MAX_CLOUD_RESPONSE_BYTES + 1L)
     if (source.buffer.size > MAX_CLOUD_RESPONSE_BYTES) {
-        throw IOException("Cloud provider response exceeds the supported size limit")
+        throw IOException(uiText(R.string.err_cloud_too_large))
     }
     return source.readByteString().utf8()
 }

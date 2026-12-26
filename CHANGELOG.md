@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **More translated messages.** Errors and results from container hosts, cloud providers and hypervisors now appear in German, Spanish and French.
+- **Yes/no words.** Imported SSH config files and other text settings accept any common yes or no word, such as `true`, `on` or `no`; an unknown word leaves the default.
 - **Emoji host key fingerprint.** The new and changed host key prompts and the Known hosts screen show 12 emoji under the SHA-256 fingerprint. The same key gives the same emoji on every device.
 - **Check for updates yourself.** Settings > About > Version and the drawer's About dialog check your channel on demand; a newer build offers Download, which opens the APK for your device in the browser. The app installs nothing itself. The F-Droid build opens its F-Droid page and contacts no release server.
 - **Update all on one host.** Each host on the Container Updates page with more than one pending unit has its own Update all button.

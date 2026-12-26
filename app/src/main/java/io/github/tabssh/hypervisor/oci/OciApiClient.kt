@@ -1,6 +1,8 @@
 package io.github.tabssh.hypervisor.oci
 
+import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,7 +65,7 @@ class OciApiClient(
         internal fun requireValidOcid(value: String): String {
             require(value.startsWith("ocid1.") && value.length <= 255 &&
                 value.all { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }) {
-                "Invalid OCID"
+                uiText(R.string.err_hv_oci_ocid)
             }
             return value
         }
@@ -125,7 +127,7 @@ class OciApiClient(
         source.request(MAX_RESPONSE_BYTES + 1L)
         if (source.buffer.size > MAX_RESPONSE_BYTES) {
             Logger.w("OciAPI", "Response exceeded $MAX_RESPONSE_BYTES bytes — rejecting")
-            throw java.io.IOException("OCI response too large")
+            throw java.io.IOException(uiText(R.string.err_hv_oci_too_large))
         }
         return source.readByteString().utf8()
     }
@@ -150,7 +152,7 @@ class OciApiClient(
         try {
             JSONArray(raw)
         } catch (e: org.json.JSONException) {
-            throw java.io.IOException("OCI $what: malformed JSON array response", e)
+            throw java.io.IOException(uiText(R.string.err_hv_oci_bad_array, what), e)
         }
 
     /** Parse [raw] as a JSON object, reporting a malformed reply as an [java.io.IOException]. */
@@ -158,7 +160,7 @@ class OciApiClient(
         try {
             JSONObject(raw)
         } catch (e: org.json.JSONException) {
-            throw java.io.IOException("OCI $what: malformed JSON object response", e)
+            throw java.io.IOException(uiText(R.string.err_hv_oci_bad_object, what), e)
         }
 
     /**

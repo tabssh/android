@@ -1,6 +1,9 @@
 package io.github.tabssh.hypervisor.xcpng
+import io.github.tabssh.R
+import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.logging.Logger
 
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -129,7 +132,7 @@ class XCPngApiClient(
             if (response.trim().startsWith("<!DOCTYPE") || response.trim().startsWith("<html")) {
                 Logger.e("XCPngAPI", "Received HTML instead of XML-RPC - this is likely a Xen Orchestra instance")
                 Logger.d("XCPngAPI", "Response: ${response.take(200)}")
-                throw IllegalStateException("Cannot connect to XCP-ng API - server returned HTML (Xen Orchestra web interface). Please either:\n1. Enable 'Is this Xen Orchestra?' toggle in hypervisor settings\n2. Connect directly to XCP-ng host (not Xen Orchestra) on default port")
+                throw IllegalStateException(uiText(R.string.err_hv_xcp_html))
             }
 
             // XAPI wraps every result in a {Status, Value|ErrorDescription} struct;
@@ -415,7 +418,7 @@ class XCPngApiClient(
                         "boolean" -> {
                             val raw = readElementText(parser).trim()
                             skipToValueEnd(parser)
-                            return raw == "1" || raw.equals("true", ignoreCase = true)
+                            return raw.isTruthy()
                         }
                         "array" -> {
                             val items = parseXmlRpcArray(parser)
@@ -517,7 +520,7 @@ class XCPngApiClient(
     private fun parseBooleanResponse(xml: String): Boolean {
         return when (val value = xapiValue(xml)) {
             is Boolean -> value
-            else -> value.toString() == "true" || value.toString() == "1"
+            else -> value.toString().isTruthy()
         }
     }
 

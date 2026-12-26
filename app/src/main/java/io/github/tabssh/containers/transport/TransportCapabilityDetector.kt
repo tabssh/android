@@ -1,9 +1,11 @@
 package io.github.tabssh.containers.transport
 
+import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.storage.database.dao.ContainerHostDao
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -233,7 +235,7 @@ class TransportCapabilityDetector(
         MODE_API_STREAMLOCAL, MODE_API_TCP, MODE_API_STDIO ->
             openApiTier(mode, host, runner, resolver)
         MODE_CLI_EXEC -> verifyCliTier(host, runner, resolver)
-        else -> ContainerResult.Error("Unknown transport mode", mode)
+        else -> ContainerResult.Error(uiText(R.string.err_ct_unknown_transport), mode)
     }
 
     /**
@@ -292,7 +294,7 @@ class TransportCapabilityDetector(
         } catch (e: Exception) {
             Logger.w("TransportCapabilityDetector", "openApiTier failed: ${e.javaClass.simpleName}: ${e.message}")
             relay.close()
-            ContainerResult.Error("Transport $mode failed", e.message)
+            ContainerResult.Error(uiText(R.string.err_ct_transport_failed, mode), e.message)
         }
     }
 

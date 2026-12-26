@@ -1,6 +1,8 @@
 package io.github.tabssh.cloud
 
+import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -94,7 +96,7 @@ class HostingerClient : CloudProvider {
         withContext(Dispatchers.IO) {
             val id = instanceId.toLongOrNull()
                 ?.takeIf { it > 0 }
-                ?: throw IllegalArgumentException("Hostinger virtual machine ID must be a positive integer")
+                ?: throw IllegalArgumentException(uiText(R.string.err_cloud_hostinger_id))
             val request = Request.Builder()
                 .url("$API_BASE_URL/api/vps/v1/virtual-machines/$id/$action")
                 .header("Authorization", "Bearer ${token.trim()}")
@@ -103,7 +105,7 @@ class HostingerClient : CloudProvider {
                 .build()
             http.newCall(request).execute().use { response ->
                 if (response.code == 401 || response.code == 403) {
-                    throw CloudAuthException("Hostinger credentials rejected (HTTP ${response.code})")
+                    throw CloudAuthException(uiText(R.string.err_cloud_hostinger_rejected, response.code))
                 }
                 response.isSuccessful
             }
@@ -111,9 +113,9 @@ class HostingerClient : CloudProvider {
 
     private fun throwApiError(code: Int, message: String): Nothing {
         if (code == 401 || code == 403) {
-            throw CloudAuthException("Hostinger credentials rejected (HTTP $code)")
+            throw CloudAuthException(uiText(R.string.err_cloud_hostinger_rejected, code))
         }
-        throw IllegalStateException("Hostinger API HTTP $code: $message")
+        throw IllegalStateException(uiText(R.string.err_cloud_hostinger_http, code, message))
     }
 
     private companion object {

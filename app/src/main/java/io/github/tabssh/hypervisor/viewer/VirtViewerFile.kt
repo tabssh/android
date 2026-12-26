@@ -1,5 +1,6 @@
 package io.github.tabssh.hypervisor.viewer
 
+import io.github.tabssh.utils.isTruthy
 import java.net.URI
 
 /**
@@ -205,16 +206,12 @@ object VirtViewerFile {
     }
 
     /**
-     * GKeyFile boolean. virt-viewer writes `1`/`0`; `true`/`false`/`yes`/`on`
-     * are accepted too because hypervisors are not consistent about it.
+     * GKeyFile boolean. virt-viewer writes `1`/`0`; any other truthy word is
+     * accepted too because hypervisors are not consistent about it.
      * Anything unrecognised is false rather than an error — an unusable
      * cosmetic flag must not sink an otherwise valid connection.
      */
-    private fun bool(value: String?): Boolean =
-        when (value?.trim()?.lowercase()) {
-            "1", "true", "yes", "on" -> true
-            else -> false
-        }
+    private fun bool(value: String?): Boolean = value?.isTruthy() == true
 
     /**
      * Turn the escape sequences virt-viewer writes into a single-line value

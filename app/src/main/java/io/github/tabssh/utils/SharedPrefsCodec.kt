@@ -64,7 +64,11 @@ object SharedPrefsCodec {
         val raw = obj[KEY_VALUE] ?: return false
         return try {
             when (type) {
-                T_BOOL -> editor.putBoolean(key, raw.jsonPrimitive.content.toBoolean())
+                T_BOOL -> {
+                    val text = raw.jsonPrimitive.content
+                    if (!text.isTruthy() && !text.isFalsey()) return false
+                    editor.putBoolean(key, text.isTruthy())
+                }
                 T_INT -> editor.putInt(key, raw.jsonPrimitive.content.toInt())
                 T_LONG -> editor.putLong(key, raw.jsonPrimitive.content.toLong())
                 T_FLOAT -> editor.putFloat(key, raw.jsonPrimitive.content.toFloat())

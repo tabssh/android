@@ -1,5 +1,6 @@
 package io.github.tabssh.hypervisor.console
 
+import io.github.tabssh.R
 import io.github.tabssh.hypervisor.console.rfb.RfbClient
 import io.github.tabssh.hypervisor.proxmox.ProxmoxApiClient
 import io.github.tabssh.hypervisor.spice.SpiceConnectionParams
@@ -9,6 +10,7 @@ import io.github.tabssh.hypervisor.xcpng.XCPngApiClient
 import io.github.tabssh.hypervisor.xcpng.XenOrchestraApiClient
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -43,10 +45,10 @@ class HypervisorConsoleManager {
          * Internal names stay in logs only; unknown names fall back to "console".
          */
         fun strategyLabel(strategyName: String): String = when (strategyName) {
-            "proxmox-termproxy", "xcpng-vt100" -> "text console"
-            "proxmox-spiceproxy" -> "SPICE display"
-            "proxmox-vncproxy", "xcpng-rfb", "xo-websocket" -> "VNC display"
-            else -> "console"
+            "proxmox-termproxy", "xcpng-vt100" -> uiText(R.string.err_cloud_help_text_console)
+            "proxmox-spiceproxy" -> uiText(R.string.err_hv_spice_display)
+            "proxmox-vncproxy", "xcpng-rfb", "xo-websocket" -> uiText(R.string.err_hv_vnc_display)
+            else -> uiText(R.string.err_cloud_help_console)
         }
     }
 
@@ -253,19 +255,15 @@ class HypervisorConsoleManager {
             val isVncFinal = msg.contains("vncproxy", ignoreCase = true) ||
                              msg.contains("serial", ignoreCase = true)
             listener?.onError(
-                if (client.usesApiToken)
-                    "The console could not be opened with this API token.\n\n" +
-                    "The token needs the VM.Console permission on this VM (with Privilege " +
-                    "Separation on, grant it to the token itself). Serial/text consoles " +
-                    "are not available with API tokens; only graphical consoles are."
-                else if (isVncFinal)
-                    "This VM has no serial console and the VNC fallback also failed.\n\n" +
-                    "To enable serial console: open the VM in Proxmox → Hardware → " +
-                    "Add → Serial Port → set to 'socket', then restart the VM."
-                else
+                if (client.usesApiToken) {
+                    uiText(R.string.err_hv_token_console)
+                } else if (isVncFinal) {
+                    uiText(R.string.err_hv_no_serial)
+                } else {
                     io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
                         io.github.tabssh.TabSSHApplication.get(), "Console", e
                     ).userMessage
+                }
             )
             return@withContext null
         }
@@ -310,7 +308,7 @@ class HypervisorConsoleManager {
             )
             val wsClient = webSocketClient ?: run {
                 Logger.e(TAG, "WebSocket client not initialized")
-                listener?.onError("WebSocket client initialization failed")
+                listener?.onError(uiText(R.string.err_hv_ws_init))
                 return@withContext null
             }
 
@@ -390,7 +388,7 @@ class HypervisorConsoleManager {
 
             if (!connected) {
                 Logger.e(TAG, "Failed to connect WebSocket")
-                listener?.onError("Failed to establish WebSocket connection")
+                listener?.onError(uiText(R.string.err_hv_ws_connect))
                 return@withContext null
             }
 
@@ -402,7 +400,7 @@ class HypervisorConsoleManager {
 
             if (inputStream == null || outputStream == null) {
                 Logger.e(TAG, "Failed to get streams")
-                listener?.onError("Failed to establish console streams")
+                listener?.onError(uiText(R.string.err_hv_streams))
                 return@withContext null
             }
 
@@ -514,7 +512,7 @@ class HypervisorConsoleManager {
             )
             val xcpClient = webSocketClient ?: run {
                 Logger.e(TAG, "WebSocket client not initialized")
-                listener?.onError("WebSocket client initialization failed")
+                listener?.onError(uiText(R.string.err_hv_ws_init))
                 return@withContext null
             }
 
@@ -532,13 +530,13 @@ class HypervisorConsoleManager {
 
                 override fun onError(error: Throwable) {
                     Logger.e(TAG, "XCP-ng console WebSocket error: ${error.message}")
-                    activeListener?.onError(error.message ?: "Unknown error")
+                    activeListener?.onError(error.message ?: uiText(R.string.err_hv_unknown_error))
                 }
             })
 
             if (!connected) {
                 Logger.e(TAG, "XCP-ng WebSocket connect returned false for $vmName")
-                listener?.onError("Failed to establish WebSocket connection")
+                listener?.onError(uiText(R.string.err_hv_ws_connect))
                 return@withContext null
             }
 
@@ -548,7 +546,7 @@ class HypervisorConsoleManager {
             val outputStream = xcpClient.getOutputStream()
 
             if (inputStream == null || outputStream == null) {
-                listener?.onError("Failed to establish console streams")
+                listener?.onError(uiText(R.string.err_hv_streams))
                 return@withContext null
             }
 
@@ -622,7 +620,7 @@ class HypervisorConsoleManager {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "All Xen Orchestra console strategies exhausted for $vmName", e)
-                listener?.onError("Failed to get console URL from Xen Orchestra")
+                listener?.onError(uiText(R.string.err_hv_xo_url))
                 return@withContext null
             }
 
@@ -642,7 +640,7 @@ class HypervisorConsoleManager {
             )
             val xoClient = webSocketClient ?: run {
                 Logger.e(TAG, "WebSocket client not initialized")
-                listener?.onError("WebSocket client initialization failed")
+                listener?.onError(uiText(R.string.err_hv_ws_init))
                 return@withContext null
             }
 
@@ -664,13 +662,13 @@ class HypervisorConsoleManager {
 
                 override fun onError(error: Throwable) {
                     Logger.e(TAG, "Xen Orchestra console WebSocket error: ${error.message}")
-                    activeListener?.onError(error.message ?: "Unknown error")
+                    activeListener?.onError(error.message ?: uiText(R.string.err_hv_unknown_error))
                 }
             })
 
             if (!connected) {
                 Logger.e(TAG, "Xen Orchestra WebSocket connect returned false for $vmName")
-                listener?.onError("Failed to establish WebSocket connection")
+                listener?.onError(uiText(R.string.err_hv_ws_connect))
                 return@withContext null
             }
 
@@ -680,7 +678,7 @@ class HypervisorConsoleManager {
             val outputStream = xoClient.getOutputStream()
 
             if (inputStream == null || outputStream == null) {
-                listener?.onError("Failed to establish console streams")
+                listener?.onError(uiText(R.string.err_hv_streams))
                 return@withContext null
             }
 
@@ -722,7 +720,7 @@ class HypervisorConsoleManager {
     private suspend fun retryProxmoxWithVnc() {
         val client = proxmoxVncFallbackClient ?: run {
             Logger.e(TAG, "VNC fallback: no stored Proxmox client — cannot retry")
-            activeListener?.onError("Serial console unavailable and VNC fallback state was lost. Please reconnect.")
+            activeListener?.onError(uiText(R.string.err_hv_serial_lost))
             return
         }
         val node = proxmoxVncFallbackNode
@@ -750,10 +748,8 @@ class HypervisorConsoleManager {
         if (vnc == null) {
             Logger.e(TAG, "VNC fallback: vncproxy returned null for $vmName")
             activeListener?.onError(
-                (vncFailure?.let { "VNC fallback failed: $it\n\n" } ?: "") +
-                "This VM has no serial console and the VNC fallback also failed.\n\n" +
-                "To enable serial console: open the VM in Proxmox → Hardware → " +
-                "Add → Serial Port → set to 'socket', then restart the VM."
+                (vncFailure?.let { uiText(R.string.err_hv_vnc_fallback_failed, it) } ?: "") +
+                    uiText(R.string.err_hv_no_serial)
             )
             return
         }
@@ -844,7 +840,7 @@ class HypervisorConsoleManager {
             val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
                 io.github.tabssh.TabSSHApplication.get(), "VNC", e
             ).userMessage
-            activeListener?.onError("VNC fallback failed to connect for $vmName: $friendly")
+            activeListener?.onError(uiText(R.string.err_hv_vnc_fallback_connect, vmName, friendly))
         }
     }
 
@@ -869,7 +865,7 @@ class HypervisorConsoleManager {
         activeListener = listener
         val client = proxmoxVncFallbackClient ?: run {
             Logger.e(TAG, "reconnectGraphicalWithoutResize: no stored Proxmox client")
-            activeListener?.onError("Cannot reconnect — session state was lost. Please reconnect manually.")
+            activeListener?.onError(uiText(R.string.err_hv_reconnect_lost))
             return
         }
         val node        = proxmoxVncFallbackNode
@@ -895,12 +891,12 @@ class HypervisorConsoleManager {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "reconnectGraphicalWithoutResize: getVNCProxy threw", e)
-            activeListener?.onError("Reconnect failed — could not obtain a new VNC ticket from Proxmox.")
+            activeListener?.onError(uiText(R.string.err_hv_reconnect_no_new_ticket))
             return
         }
         if (vnc == null) {
             Logger.e(TAG, "reconnectGraphicalWithoutResize: vncproxy returned null for $vmName")
-            activeListener?.onError("Reconnect failed — Proxmox did not return a VNC ticket.")
+            activeListener?.onError(uiText(R.string.err_hv_reconnect_no_ticket))
             return
         }
 

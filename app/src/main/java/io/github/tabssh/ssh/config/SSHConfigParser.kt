@@ -2,6 +2,8 @@ package io.github.tabssh.ssh.config
 
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.isFalsey
+import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.logging.Logger
 import java.io.BufferedReader
 import java.io.File
@@ -182,21 +184,21 @@ class SSHConfigParser {
                     "identityfile" -> currentHost?.identityFileStr = expandPath(value)
                     "proxyjump" -> currentHost?.proxyJump = value
                     "proxycommand" -> currentHost?.proxyCommand = value
-                    "compression" -> currentHost?.compression = value.equals("yes", ignoreCase = true)
+                    "compression" -> configBoolean(directive, value)?.let { currentHost?.compression = it }
                     "serveraliveinterval" ->
                         currentHost?.serverAliveInterval =
                             parseSeconds(value, 0, MAX_SERVER_ALIVE_INTERVAL_SEC)
                     "connecttimeout" ->
                         currentHost?.connectTimeout =
                             parseSeconds(value, 15, MAX_CONNECT_TIMEOUT_SEC)
-                    "passwordauthentication" -> currentHost?.passwordAuthentication = value.equals("yes", ignoreCase = true)
-                    "pubkeyauthentication" -> currentHost?.pubkeyAuthentication = value.equals("yes", ignoreCase = true)
+                    "passwordauthentication" -> configBoolean(directive, value)?.let { currentHost?.passwordAuthentication = it }
+                    "pubkeyauthentication" -> configBoolean(directive, value)?.let { currentHost?.pubkeyAuthentication = it }
                     "stricthostkeychecking" -> currentHost?.strictHostKeyChecking = value.lowercase()
                     "localforward" -> currentHost?.localForwards?.add(value)
                     "remoteforward" -> currentHost?.remoteForwards?.add(value)
                     "dynamicforward" -> currentHost?.dynamicForwards?.add(value)
-                    "forwardagent" -> currentHost?.forwardAgent = value.equals("yes", ignoreCase = true)
-                    "forwardx11" -> currentHost?.forwardX11 = value.equals("yes", ignoreCase = true)
+                    "forwardagent" -> configBoolean(directive, value)?.let { currentHost?.forwardAgent = it }
+                    "forwardx11" -> configBoolean(directive, value)?.let { currentHost?.forwardX11 = it }
                     "requesttty" -> currentHost?.requestTTY = value
 
                     // Issue #37 — RemoteCommand: the command to run instead of
@@ -258,6 +260,14 @@ class SSHConfigParser {
         if (host.sendEnv.isEmpty() && defaults.sendEnv.isNotEmpty()) {
             host.sendEnv.addAll(defaults.sendEnv)
         }
+    }
+
+    /** Null, with a warning, for a value that is neither truthy nor falsey: the default then stands. */
+    private fun configBoolean(directive: String, value: String): Boolean? {
+        if (value.isTruthy()) return true
+        if (value.isFalsey()) return false
+        Logger.w("SSHConfigParser", "Ignoring unrecognized $directive value: $value")
+        return null
     }
 
     /**

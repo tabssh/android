@@ -1,6 +1,8 @@
 package io.github.tabssh.hypervisor.vmware
+import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
 
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -103,9 +105,9 @@ class VMwareApiClient(
         internal fun requireValidMoRef(value: String): String {
             require(value.isNotEmpty() && value.length <= 128 &&
                 value.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }) {
-                "Invalid managed object reference"
+                uiText(R.string.err_hv_vmware_ref)
             }
-            require(!value.contains("..")) { "Invalid managed object reference" }
+            require(!value.contains("..")) { uiText(R.string.err_hv_vmware_ref) }
             return value
         }
 
@@ -290,11 +292,11 @@ class VMwareApiClient(
             if (response.code == 401 && !isRetry && sessionId != null) {
                 Logger.d("VMwareAPI", "Session expired on GET $endpoint — re-authenticating")
                 if (authenticate()) return apiGet(endpoint, isRetry = true)
-                throw IOException("API request failed: 401 (re-authentication failed)")
+                throw IOException(uiText(R.string.err_hv_api_401))
             }
             val responseBody = readBounded(response)
             if (response.isSuccessful && responseBody != null) return responseBody
-            throw IOException("API request failed: ${response.code}")
+            throw IOException(uiText(R.string.err_hv_api_failed, response.code))
         }
     }
 
@@ -311,11 +313,11 @@ class VMwareApiClient(
             if (response.code == 401 && !isRetry && sessionId != null) {
                 Logger.d("VMwareAPI", "Session expired on POST $endpoint — re-authenticating")
                 if (authenticate()) return apiPost(endpoint, body, isRetry = true)
-                throw IOException("API request failed: 401 (re-authentication failed)")
+                throw IOException(uiText(R.string.err_hv_api_401))
             }
             val responseBody = readBounded(response)
             if (response.isSuccessful) return responseBody ?: ""
-            throw IOException("API request failed: ${response.code}")
+            throw IOException(uiText(R.string.err_hv_api_failed, response.code))
         }
     }
 
@@ -416,9 +418,7 @@ class VMwareApiClient(
             val port = extraConfig["RemoteDisplay.vnc.port"]?.trim()?.toIntOrNull()
             if (!"TRUE".equals(enabled, ignoreCase = true) || port == null || port !in 1..65535) {
                 throw IOException(
-                    "VNC is not enabled on this VM. Set RemoteDisplay.vnc.enabled = TRUE and " +
-                        "RemoteDisplay.vnc.port in the VM's advanced settings (Edit Settings → " +
-                        "Advanced → Configuration Parameters), then power-cycle the VM."
+                    uiText(R.string.err_hv_vmware_vnc_off)
                 )
             }
             val vncPassword = extraConfig["RemoteDisplay.vnc.password"]?.takeIf { it.isNotEmpty() }
@@ -639,7 +639,7 @@ class VMwareApiClient(
             }
             Logger.i("VMwareAPI", "Guest shutdown requested for $vmId")
         } catch (e: IOException) {
-            throw IOException("Guest shutdown failed${guestOpHint(e)} (${e.message})")
+            throw IOException(uiText(R.string.err_hv_vmware_shutdown, guestOpHint(e), e.message))
         }
     }
 
@@ -662,7 +662,7 @@ class VMwareApiClient(
             }
             Logger.i("VMwareAPI", "Guest reboot requested for $vmId")
         } catch (e: IOException) {
-            throw IOException("Guest restart failed${guestOpHint(e)} (${e.message})")
+            throw IOException(uiText(R.string.err_hv_vmware_restart, guestOpHint(e), e.message))
         }
     }
 
@@ -677,7 +677,7 @@ class VMwareApiClient(
         val toolsFault = fault.contains("ToolsUnavailable", ignoreCase = true) ||
             fault.contains("InvalidPowerState", ignoreCase = true) ||
             fault.contains("InvalidState", ignoreCase = true)
-        return if (toolsFault) " — the VM must be powered on with VMware Tools running" else ""
+        return if (toolsFault) " — " + uiText(R.string.err_cloud_help_vmtools) else ""
     }
 
     /**
@@ -766,7 +766,7 @@ class VMwareApiClient(
      */
     private suspend fun <T> withSoapSession(block: (propertyCollector: String, cookie: String) -> T): T = withContext(Dispatchers.IO) {
         if (!supportsSoapPasswordLogin) {
-            throw IOException("This OAuth session supports vCenter REST operations; SOAP console, guest operations, and snapshots require password authentication.")
+            throw IOException(uiText(R.string.err_hv_vmware_oauth_only))
         }
         val content = soapCall(
             soapEnvelope(

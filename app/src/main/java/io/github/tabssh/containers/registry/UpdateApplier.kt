@@ -1,5 +1,6 @@
 package io.github.tabssh.containers.registry
 
+import io.github.tabssh.R
 import io.github.tabssh.containers.runconfig.RecreateContainer
 import io.github.tabssh.containers.runconfig.RecreateContainer.RecreateStep
 import io.github.tabssh.containers.runconfig.RunConfigException
@@ -9,6 +10,7 @@ import io.github.tabssh.containers.transport.ContainerTransport
 import io.github.tabssh.containers.transport.PullProgressEvent
 import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -175,14 +177,14 @@ class UpdateApplier(
     private fun applyPlan(policyId: Long, transport: ContainerTransport): Flow<ApplyEvent> = flow {
         val freeBytes = when (val result = transport.hostFreeBytes()) {
             is ContainerResult.Success -> result.value
-            else -> return@flow emit(failNoRollback("Could not verify available host storage; update skipped"))
+            else -> return@flow emit(failNoRollback(uiText(R.string.err_ct_upd_storage_unverified)))
         }
         if (freeBytes < MINIMUM_UPDATE_FREE_BYTES) {
-            return@flow emit(failNoRollback("At least 1 GiB of free host storage is required; update skipped"))
+            return@flow emit(failNoRollback(uiText(R.string.err_ct_upd_storage_low)))
         }
         val policy = policyDao.getById(policyId)
         if (policy == null) {
-            emit(ApplyEvent.Failed(RecreateStep.PULL_IMAGE, "Policy $policyId no longer exists", false))
+            emit(ApplyEvent.Failed(RecreateStep.PULL_IMAGE, uiText(R.string.err_ct_upd_policy_gone, policyId), false))
             return@flow
         }
         val name = policy.containerNameOrStackName
@@ -192,13 +194,13 @@ class UpdateApplier(
         // Snapshot the running container before touching anything.
         val inspect = when (val r = transport.inspectContainer(name)) {
             is ContainerResult.Success -> UpdateChecker.normalizeInspect(r.value)
-                ?: return@flow emit(failNoRollback("Unparseable inspect output"))
+                ?: return@flow emit(failNoRollback(uiText(R.string.err_ct_inspect_bad)))
             is ContainerResult.NotFound -> {
                 failureMessage(r)
                 logContainersOnHost(policy.id, name, transport)
                 policyDao.clearPendingForContainer(policy.containerHostId, name)
                 return@flow emit(
-                    failNoRollback("Container $name no longer exists on this host; its pending update was cleared")
+                    failNoRollback(uiText(R.string.err_ct_upd_gone_cleared, name))
                 )
             }
             else -> return@flow emit(failNoRollback(failureMessage(r), failureDetail(r)))
@@ -215,7 +217,7 @@ class UpdateApplier(
         }
         val image = inspect.optJSONObject("Config")?.optString("Image").orEmpty()
         if (image.isEmpty()) {
-            return@flow emit(failNoRollback("Container $name has no Config.Image"))
+            return@flow emit(failNoRollback(uiText(R.string.err_ct_upd_no_image_named, name)))
         }
         val createBody: JSONObject
         val runArgv: List<String>
@@ -223,7 +225,7 @@ class UpdateApplier(
             createBody = RecreateContainer.createBodyFromInspect(inspect, image)
             runArgv = RecreateContainer.runArgvFromInspect(inspect, image)
         } catch (e: RunConfigException) {
-            return@flow emit(failNoRollback(e.message ?: "Recreate plan failed"))
+            return@flow emit(failNoRollback(e.message ?: uiText(R.string.err_ct_upd_plan_failed)))
         }
 
         var currentStep = RecreateStep.STOP_OLD
@@ -330,7 +332,11 @@ class UpdateApplier(
                     try {
                         if (renameAttempted) {
                             rollback(
-                                transport, currentStep, "Update cancelled", name, oldName,
+                                transport,
+                                currentStep,
+                                uiText(R.string.err_ct_upd_cancelled),
+                                name,
+                                oldName,
                                 removeNew = createAttempted
                             )
                         } else {
@@ -349,7 +355,11 @@ class UpdateApplier(
                     try {
                         if (renameAttempted) {
                             rollback(
-                                transport, currentStep, e.message ?: "Update failed", name, oldName,
+                                transport,
+                                currentStep,
+                                e.message ?: uiText(R.string.err_ct_upd_failed),
+                                name,
+                                oldName,
                                 removeNew = createAttempted
                             ).rolledBack
                         } else {
@@ -363,7 +373,7 @@ class UpdateApplier(
             } else {
                 false
             }
-            emit(ApplyEvent.Failed(currentStep, e.message ?: "Update failed", rolledBack))
+            emit(ApplyEvent.Failed(currentStep, e.message ?: uiText(R.string.err_ct_upd_failed), rolledBack))
             return@flow
         }
 
@@ -434,9 +444,10 @@ class UpdateApplier(
             delay(VERIFY_POLL_MS)
             val inspect = when (val r = transport.inspectContainer(name)) {
                 is ContainerResult.Success -> UpdateChecker.normalizeInspect(r.value)
-                    ?: return VerifyFailure("Unparseable inspect output during verify")
+                    ?: return VerifyFailure(uiText(R.string.err_ct_inspect_bad_verify))
                 else -> return VerifyFailure(
-                    "Replacement container disappeared: ${failureMessage(r)}", failureDetail(r)
+                    uiText(R.string.err_ct_upd_replacement_gone, failureMessage(r)),
+                    failureDetail(r)
                 )
             }
             val state = inspect.optJSONObject("State")
@@ -457,15 +468,15 @@ class UpdateApplier(
                     return null
                 }
                 Judgement.FAIL_NOT_RUNNING -> return VerifyFailure(
-                    "Replacement container is not running",
+                    uiText(R.string.err_ct_upd_replacement_stopped),
                     stateEvidence(state) + recentLogs(transport, name)
                 )
                 Judgement.FAIL_RESTARTING -> return VerifyFailure(
-                    "Replacement container keeps restarting",
+                    uiText(R.string.err_ct_upd_replacement_restarting),
                     stateEvidence(state) + recentLogs(transport, name)
                 )
                 Judgement.FAIL_UNHEALTHY -> return VerifyFailure(
-                    "Replacement container reported unhealthy",
+                    uiText(R.string.err_ct_upd_replacement_unhealthy),
                     state?.let { healthEvidence(it) }.orEmpty() + recentLogs(transport, name)
                 )
             }
@@ -476,10 +487,10 @@ class UpdateApplier(
     private fun stateEvidence(state: JSONObject?): String {
         if (state == null) return ""
         return buildString {
-            append("Status: ").append(state.optString("Status").ifEmpty { "unknown" })
-            append(", exit code ").append(state.optInt("ExitCode", -1)).append('\n')
-            state.optString("Error").takeIf { it.isNotBlank() }?.let { append("Error: ").append(it.trim()).append('\n') }
-            if (state.optBoolean("OOMKilled", false)) append("The container was killed for running out of memory\n")
+            val status = state.optString("Status").ifEmpty { uiText(R.string.err_ct_state_unknown) }
+            append(uiText(R.string.err_ct_state_status, status, state.optInt("ExitCode", -1))).append('\n')
+            state.optString("Error").takeIf { it.isNotBlank() }?.let { append(uiText(R.string.err_ct_state_error, it.trim())).append('\n') }
+            if (state.optBoolean("OOMKilled", false)) append(uiText(R.string.err_ct_state_oom)).append('\n')
         }
     }
 
@@ -489,8 +500,8 @@ class UpdateApplier(
         return buildString {
             for (i in maxOf(0, log.length() - HEALTH_LOG_ENTRIES) until log.length()) {
                 val entry = log.optJSONObject(i) ?: continue
-                append("Healthcheck exit ").append(entry.optInt("ExitCode", -1)).append(": ")
-                append(entry.optString("Output").trim().take(HEALTH_OUTPUT_CHARS)).append('\n')
+                val output = entry.optString("Output").trim().take(HEALTH_OUTPUT_CHARS)
+                append(uiText(R.string.err_ct_health_exit, entry.optInt("ExitCode", -1), output)).append('\n')
             }
         }
     }
@@ -508,7 +519,7 @@ class UpdateApplier(
             Logger.w(TAG, "could not read logs of $name: ${e.message}")
         }
         if (lines.isEmpty()) return ""
-        return "Last log lines:\n" + lines.takeLast(LOG_TAIL_LINES).joinToString("\n")
+        return uiText(R.string.err_ct_last_log_lines) + "\n" + lines.takeLast(LOG_TAIL_LINES).joinToString("\n")
     }
 
     /**

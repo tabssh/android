@@ -1,5 +1,7 @@
 package io.github.tabssh.hypervisor.oci
 
+import io.github.tabssh.R
+import io.github.tabssh.utils.uiText
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
 import org.bouncycastle.openssl.PEMEncryptedKeyPair
 import org.bouncycastle.openssl.PEMKeyPair
@@ -62,13 +64,13 @@ class OciKeyMaterial private constructor(
         fun fromPem(pem: String, passphrase: CharArray? = null): OciKeyMaterial {
             val parser = PEMParser(StringReader(pem))
             val obj = parser.readObject()
-                ?: throw IllegalArgumentException("Not a PEM file (no objects parsed)")
+                ?: throw IllegalArgumentException(uiText(R.string.err_hv_oci_not_pem))
             val converter = JcaPEMKeyConverter().setProvider("BC")
 
             val keyPair: KeyPair = when (obj) {
                 is PEMEncryptedKeyPair -> {
                     val pp = passphrase ?: throw IllegalArgumentException(
-                        "Key is passphrase-protected"
+                        uiText(R.string.err_hv_oci_passphrase)
                     )
                     val decryptor = JcePEMDecryptorProviderBuilder()
                         .setProvider("BC").build(pp)
@@ -78,11 +80,11 @@ class OciKeyMaterial private constructor(
                     converter.getKeyPair(obj)
                 } catch (e: Exception) {
                     Logger.w("OciKeyMaterial", "Failed to convert PEM keypair: ${e.message}")
-                    throw IllegalArgumentException("Failed to load key: ${e.message}", e)
+                    throw IllegalArgumentException(uiText(R.string.err_hv_oci_load_failed, e.message), e)
                 }
                 is PKCS8EncryptedPrivateKeyInfo -> {
                     val pp = passphrase ?: throw IllegalArgumentException(
-                        "Key is passphrase-protected"
+                        uiText(R.string.err_hv_oci_passphrase)
                     )
                     val decryptor = JceOpenSSLPKCS8DecryptorProviderBuilder()
                         .setProvider("BC").build(pp)
@@ -96,20 +98,20 @@ class OciKeyMaterial private constructor(
                     throw e
                 } catch (e: Exception) {
                     Logger.w("OciKeyMaterial", "Failed to load private key info: ${e.message}")
-                    throw IllegalArgumentException("Failed to load key: ${e.message}", e)
+                    throw IllegalArgumentException(uiText(R.string.err_hv_oci_load_failed, e.message), e)
                 }
                 else -> throw IllegalArgumentException(
-                    "Unsupported PEM object: ${obj::class.java.simpleName}"
+                    uiText(R.string.err_hv_oci_pem_object, obj::class.java.simpleName)
                 )
             }
 
             val rsaPrivate = keyPair.private as? RSAPrivateKey
                 ?: throw IllegalArgumentException(
-                    "OCI requires an RSA private key, got ${keyPair.private::class.java.simpleName}"
+                    uiText(R.string.err_hv_oci_private_rsa, keyPair.private::class.java.simpleName)
                 )
             val rsaPublic = keyPair.public as? RSAPublicKey
                 ?: throw IllegalArgumentException(
-                    "OCI requires an RSA public key, got ${keyPair.public::class.java.simpleName}"
+                    uiText(R.string.err_hv_oci_public_rsa, keyPair.public::class.java.simpleName)
                 )
             val fingerprint = computeFingerprint(rsaPublic)
             return OciKeyMaterial(rsaPrivate, rsaPublic, fingerprint)
@@ -121,7 +123,7 @@ class OciKeyMaterial private constructor(
         ): KeyPair {
             val priv = converter.getPrivateKey(info)
             require(priv is RSAPrivateKey) {
-                "OCI requires RSA, got ${priv::class.java.simpleName}"
+                uiText(R.string.err_hv_oci_rsa, priv::class.java.simpleName)
             }
             // Derive the matching public key from the modulus + public exponent
             // we'd otherwise lose: PKCS#8 unencrypted PrivateKeyInfo carries them
@@ -132,7 +134,7 @@ class OciKeyMaterial private constructor(
                 ?: java.math.BigInteger.valueOf(65537L)
             val publicSpec = RSAPublicKeySpec(priv.modulus, pubExp)
             val pub = KeyFactory.getInstance("RSA").generatePublic(publicSpec) as? RSAPublicKey
-                ?: throw IllegalArgumentException("RSA KeyFactory did not return RSAPublicKey")
+                ?: throw IllegalArgumentException(uiText(R.string.err_hv_oci_keyfactory))
             return KeyPair(pub, priv)
         }
 

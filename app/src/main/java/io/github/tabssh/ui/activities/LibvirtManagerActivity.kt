@@ -21,7 +21,9 @@ import io.github.tabssh.crypto.storage.HypervisorPasswordStore
 import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.hypervisor.libvirt.LibvirtApiClient
 import io.github.tabssh.hypervisor.libvirt.LibvirtException
+import io.github.tabssh.hypervisor.libvirt.LibvirtNoCredentialsException
 import io.github.tabssh.hypervisor.libvirt.LibvirtVm
+import io.github.tabssh.hypervisor.libvirt.LibvirtVncNotConfiguredException
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.ssh.config.BulkImportParser
 import io.github.tabssh.storage.database.SystemGroupHelper
@@ -183,8 +185,8 @@ class LibvirtManagerActivity : TabSSHActivity() {
             } catch (e: Exception) {
                 Logger.e(TAG, "Failed to connect to libvirt host", e)
                 val msg = safeText(e.message)
-                // "No credentials found" → Keystore entry is gone; offer shortcut to settings.
-                if (msg.startsWith("No credentials found")) {
+                // Keystore entry is gone; offer shortcut to settings.
+                if (e is LibvirtNoCredentialsException) {
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         progressBar.visibility = View.GONE
@@ -385,7 +387,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
             } catch (e: LibvirtException) {
                 Logger.w(TAG, "VNC unavailable for $vmLabel: ${safeText(e.message)}")
                 hideProgress()
-                if (e.message?.contains("VNC not configured") == true) {
+                if (e is LibvirtVncNotConfiguredException) {
                     // VNC not configured on this VM — try SSH instead.
                     offerSshFallback(vm, client)
                 } else {

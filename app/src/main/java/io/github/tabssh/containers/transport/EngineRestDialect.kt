@@ -1,7 +1,9 @@
 package io.github.tabssh.containers.transport
 
+import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.utils.uiText
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import io.github.tabssh.utils.logging.Logger
@@ -71,18 +73,18 @@ class DockerRestDialect(override val engine: ContainerEngine) : EngineRestDialec
         val request = Request.Builder().url("$baseUrl/version").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                ContainerResult.Error("GET /version failed", "HTTP ${response.code}")
+                ContainerResult.Error(uiText(R.string.err_ct_get_version), "HTTP ${response.code}")
             } else {
                 // Bounded: whatever answers on the relay port decides this
                 // body's size, and /version is a small object.
                 DockerApiParsers.parseVersion(response.peekBody(MAX_VERSION_BODY_BYTES).string())
                     ?.let { ContainerResult.Success(it) }
-                    ?: ContainerResult.Error("GET /version returned an unparsable body")
+                    ?: ContainerResult.Error(uiText(R.string.err_ct_get_version_bad))
             }
         }
     } catch (e: java.io.IOException) {
         Logger.w("EngineRestDialect", "probeVersion failed: ${e.javaClass.simpleName}: ${e.message}")
-        ContainerResult.TransportUnavailable("GET /version failed", e.message)
+        ContainerResult.TransportUnavailable(uiText(R.string.err_ct_get_version), e.message)
     }
 
     // The relay's resolver already probed this host's socket; reusing it keeps
@@ -120,18 +122,18 @@ class IncusRestDialect(override val engine: ContainerEngine) : EngineRestDialect
         val request = Request.Builder().url("$baseUrl/1.0").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                ContainerResult.Error("GET /1.0 failed", "HTTP ${response.code}")
+                ContainerResult.Error(uiText(R.string.err_ct_get_10), "HTTP ${response.code}")
             } else {
                 // Bounded: whatever answers on the relay port decides this
                 // body's size, and /1.0 is a small object.
                 IncusApiParsers.parseServerVersion(response.peekBody(MAX_VERSION_BODY_BYTES).string())
                     ?.let { ContainerResult.Success(it) }
-                    ?: ContainerResult.Error("GET /1.0 returned an unparsable body")
+                    ?: ContainerResult.Error(uiText(R.string.err_ct_get_10_bad))
             }
         }
     } catch (e: java.io.IOException) {
         Logger.w("EngineRestDialect", "probeVersion failed: ${e.javaClass.simpleName}: ${e.message}")
-        ContainerResult.TransportUnavailable("GET /1.0 failed", e.message)
+        ContainerResult.TransportUnavailable(uiText(R.string.err_ct_get_10), e.message)
     }
 
     // The relay's resolver already probed this host's socket; reusing it keeps

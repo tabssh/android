@@ -1,7 +1,9 @@
 package io.github.tabssh.hypervisor.proxmox
+import io.github.tabssh.R
 import io.github.tabssh.hypervisor.spice.SpiceConnectionParams
 import io.github.tabssh.utils.logging.Logger
 
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -934,7 +936,7 @@ class ProxmoxApiClient(
             source.request(MAX_RESPONSE_BYTES + 1L)
             if (source.buffer.size > MAX_RESPONSE_BYTES) {
                 Logger.w("ProxmoxAPI", "Response exceeded $MAX_RESPONSE_BYTES bytes — rejecting")
-                throw IOException("Proxmox response too large")
+                throw IOException(uiText(R.string.err_hv_pve_too_large))
             }
             source.readByteString().utf8()
         }
@@ -949,7 +951,7 @@ class ProxmoxApiClient(
             if (response.isSuccessful && responseBody != null) {
                 JSONObject(responseBody)
             } else {
-                throw IOException("API request failed: ${response.code}")
+                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
             }
         }
     }
@@ -990,7 +992,7 @@ class ProxmoxApiClient(
                 JSONObject(responseBody)
             } else {
                 val errorDetail = proxmoxErrorDetail(responseBody)
-                throw IOException(if (errorDetail.isBlank()) "API request failed: ${response.code}" else errorDetail)
+                throw IOException(if (errorDetail.isBlank()) uiText(R.string.err_hv_api_failed, response.code) else errorDetail)
             }
         }
     }
@@ -1038,11 +1040,11 @@ class ProxmoxApiClient(
                 JSONObject(responseBody)
             } else {
                 val errorDetail = proxmoxErrorDetail(responseBody)
-                throw IOException(if (errorDetail.isBlank()) "API request failed: ${response.code}" else errorDetail)
+                throw IOException(if (errorDetail.isBlank()) uiText(R.string.err_hv_api_failed, response.code) else errorDetail)
             }
         }
     }
 }
 
 /** Thrown by [ProxmoxApiClient.authenticate] when the account's only second factor is a passkey. */
-class PasskeyNotSupportedException : Exception("Passkey (WebAuthn) second factor is not supported")
+class PasskeyNotSupportedException : Exception(uiText(R.string.err_hv_pve_passkey))

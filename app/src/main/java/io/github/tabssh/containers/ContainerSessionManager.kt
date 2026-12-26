@@ -1,5 +1,6 @@
 package io.github.tabssh.containers
 
+import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.ContainerTransport
@@ -13,6 +14,7 @@ import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.storage.registry.ConnectableHostResolver
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,7 +134,7 @@ object ContainerSessionManager {
             val host = dao.getById(hostId)
                 ?: run {
                     Logger.w(TAG, "acquire failed: docker host $hostId not in database")
-                    return@withContext ContainerResult.NotFound("Container host not found", "id=$hostId")
+                    return@withContext ContainerResult.NotFound(uiText(R.string.err_ct_host_not_found), "id=$hostId")
                 }
             val linkedId = host.linkedConnectionId
             val profile = if (linkedId != null) {
@@ -140,7 +142,8 @@ object ContainerSessionManager {
                     ?: run {
                         Logger.w(TAG, "acquire failed: linked connection missing for host $hostId")
                         return@withContext ContainerResult.NotFound(
-                            "The linked SSH connection no longer exists", linkedId
+                            uiText(R.string.err_ct_link_gone),
+                            linkedId
                         )
                     }
             } else {
@@ -148,7 +151,7 @@ object ContainerSessionManager {
                     ?: run {
                         Logger.w(TAG, "acquire failed: host $hostId has no linked connection or custom endpoint")
                         return@withContext ContainerResult.Error(
-                            "No SSH connection is linked to this container host"
+                            uiText(R.string.err_ct_no_link)
                         )
                     }
             }
@@ -165,7 +168,7 @@ object ContainerSessionManager {
                 ?: run {
                     Logger.w(TAG, "acquire failed: SSH connection could not be opened for host $hostId")
                     return@withContext ContainerResult.TransportUnavailable(
-                        "Could not open the SSH connection for this container host",
+                        uiText(R.string.err_ct_ssh_open_failed),
                         profile.name
                     )
                 }

@@ -1,7 +1,9 @@
 package io.github.tabssh.cloud
 
+import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
@@ -132,7 +134,7 @@ class UpCloudClient : CloudProvider {
     private fun basicAuth(bearerToken: String): String {
         val parts = bearerToken.split(':', limit = 2)
         require(parts.size == 2 && parts[0].isNotBlank()) {
-            "UpCloud credential must be api_username:api_password"
+            uiText(R.string.err_cloud_upcloud_format)
         }
         return Credentials.basic(parts[0].trim(), parts[1].trim())
     }
@@ -147,9 +149,9 @@ class UpCloudClient : CloudProvider {
         val body = http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException("UpCloud credentials rejected (HTTP ${resp.code})")
+                    throw CloudAuthException(uiText(R.string.err_cloud_upcloud_rejected, resp.code))
                 }
-                throw IllegalStateException("UpCloud API HTTP ${resp.code}: ${resp.message}")
+                throw IllegalStateException(uiText(R.string.err_cloud_upcloud_http, resp.code, resp.message))
             }
             readCloudResponseBody(resp.body)
         }
@@ -171,7 +173,7 @@ class UpCloudClient : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException("UpCloud credentials rejected (HTTP ${resp.code})")
+                throw CloudAuthException(uiText(R.string.err_cloud_upcloud_rejected, resp.code))
             }
             resp.isSuccessful
         }

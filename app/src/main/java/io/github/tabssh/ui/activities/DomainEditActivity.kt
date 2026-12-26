@@ -19,6 +19,7 @@ import io.github.tabssh.storage.database.entities.Domain
 import io.github.tabssh.storage.database.entities.VpsHost
 import io.github.tabssh.tracker.HostLinkResolver
 import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.showError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -218,13 +219,9 @@ class DomainEditActivity : TabSSHActivity() {
             }
             editingExisting = domain
             editName.setText(domain.domainName)
-            switchPrivacy.isChecked = domain.privacyProtection.equals("enabled", ignoreCase = true) ||
-                domain.privacyProtection.equals("true", ignoreCase = true) ||
-                domain.privacyProtection.equals("yes", ignoreCase = true)
+            switchPrivacy.isChecked = domain.privacyProtection.isTruthy()
             editStatus.setText(domain.statusAtRegistrar)
-            switchAutoRenew.isChecked = domain.autoRenew.equals("enabled", ignoreCase = true) ||
-                domain.autoRenew.equals("true", ignoreCase = true) ||
-                domain.autoRenew.equals("yes", ignoreCase = true)
+            switchAutoRenew.isChecked = domain.autoRenew.isTruthy()
             selectedExpirationMillis = domain.expirationDate
             editExpiration.setText(
                 domain.expirationDate?.let { android.text.format.DateFormat.getMediumDateFormat(this@DomainEditActivity).format(it) }

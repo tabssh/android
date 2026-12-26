@@ -1,7 +1,9 @@
 package io.github.tabssh.cloud
 
+import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -141,9 +143,9 @@ class LinodeClient : CloudProvider {
         val body = http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException("Linode token rejected (HTTP ${resp.code})")
+                    throw CloudAuthException(uiText(R.string.err_cloud_linode_rejected, resp.code))
                 }
-                throw IllegalStateException("Linode API HTTP ${resp.code}: ${resp.message}")
+                throw IllegalStateException(uiText(R.string.err_cloud_linode_http, resp.code, resp.message))
             }
             readCloudResponseBody(resp.body)
         }
@@ -161,7 +163,7 @@ class LinodeClient : CloudProvider {
                 .build()
             http.newCall(req).execute().use { resp ->
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException("Linode token rejected (HTTP ${resp.code})")
+                    throw CloudAuthException(uiText(R.string.err_cloud_linode_rejected, resp.code))
                 }
                 resp.code == 200 || resp.isSuccessful
             }
