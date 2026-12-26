@@ -842,6 +842,7 @@ The Room/database sections apply only if the IDEA.md `### Applicability` matrix 
 
 - App-private storage by default; SAF (`ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT`) for anything user-visible — never request broad storage permissions, except the file-manager-class exception in "Runtime permissions" (PART 2) when unrestricted filesystem access is the app's core declared feature.
 - Exported files use documented, versioned formats (JSON with a `version` field, or ZIP with a manifest).
+- Any directory under app-private storage (files, cache, no-backup) is created by whatever needs it, when it is missing; the app never fails merely because one is missing, and being unable to create one with free space available is a bug in the app
 
 ---
 
