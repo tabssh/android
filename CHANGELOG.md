@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Emoji host key fingerprint.** The new and changed host key prompts and the Known hosts screen show 12 emoji under the SHA-256 fingerprint. The same key gives the same emoji on every device.
 - **Check for updates yourself.** Settings > About > Version and the drawer's About dialog check your channel on demand; a newer build offers Download, which opens the APK for your device in the browser. The app installs nothing itself. The F-Droid build opens its F-Droid page and contacts no release server.
 - **Update all on one host.** Each host on the Container Updates page with more than one pending unit has its own Update all button.
 - **Update notification.** Once a day the app checks whether a newer build exists on the channel you installed from (devel follows devel, beta follows beta, stable follows the version tags) and shows one notification per new version that opens its release page. It never downloads or installs anything, can be switched off in Settings > General, and is not part of the F-Droid build.

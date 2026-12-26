@@ -2842,6 +2842,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Host key emoji table
+
+The 64 emoji used for the visual host key fingerprint are the SAS verification table of the Matrix specification (https://github.com/matrix-org/matrix-spec, `data-definitions/sas-emoji.json`), Copyright The Matrix.org Foundation C.I.C., under the Apache License 2.0 (text below). Only the emoji and their order are used.
+
 ## Shared license texts
 
 ### Apache License 2.0

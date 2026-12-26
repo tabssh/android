@@ -2,6 +2,7 @@
 
 ## Wave 81 — updates, dashboard and reliability
 
+- Host keys now show 12 emoji under the SHA-256 fingerprint, so you can compare a server's key between devices at a glance.
 - You can check for a new version yourself: Settings > About > Version, or About in the drawer. If there is one, Download opens it in your browser. The F-Droid build opens its F-Droid page instead.
 - Container Updates groups a compose stack under its name, updated as one unit, and each host has its own Update all button. Stacks group after the next update check.
 - On wide screens the Multi-Host Dashboard gives every group header a full row, the group numbers are spaced properly, usage bars lost their stray end dot, and New Group shrinks while you scroll down.

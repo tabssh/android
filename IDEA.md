@@ -73,6 +73,8 @@ Terminal fonts: Nerd Fonts v3.5.1 (https://github.com/ryanoasis/nerd-fonts), lic
 
 Terminal color themes: the built-in palettes follow published themes, checked against their sources on 2026-12-24. Each one's source, copyright and license (MIT or Apache-2.0) is in `LICENSE.md`, section 3, "Terminal color themes"; only colors are used, converted to the app's theme format.
 
+Host key emoji table: the Matrix specification's SAS verification emoji (Apache-2.0), attributed in `LICENSE.md`, section 3.
+
 ## Business logic
 
 ### Core SSH features the app must have
@@ -124,7 +126,7 @@ Terminal color themes: the built-in palettes follow published themes, checked ag
 - Biometric unlock for stored passwords — re-authentication gates every read; encrypted credentials persist until the user removes them, never expiring on a timer (no TTL)
 - App-lock PIN with a failed-attempt lockout — the PIN must never be stored in plaintext or in any recoverable form
 - Screenshot capture prevention at three levels in Settings > App Security: Disabled (every screen blocked), Limited (the default: screens and dialogs that show secrets such as container environment values and logs, the Compose and run-config editors and the registry and sync password dialogs are blocked), and Allow (everything may be captured). The PIN screen and Settings > App Security are blocked at every level. An older "prevent screenshots" setting becomes Disabled
-- SSH host key verification on first connect (TOFU) with fingerprint display; Settings > App Security lists every trusted host key with its details and lets individual hosts be deleted, as well as cleared all at once
+- SSH host key verification on first connect (TOFU) with SHA-256 and emoji fingerprint display; Settings > App Security lists every trusted host key with its details and lets individual hosts be deleted, as well as cleared all at once
 - Clipboard auto-clear after copying sensitive values (off by default; 30 s, 1 min, or 5 min) — never wipes clipboard content that another app put there
 - Three logs with different jobs. The debug log defaults to on in debug and devel builds and off in production builds, and the user can turn it on or off at any time in any build (Settings > Logging); whenever it is on it records everything the app does (debug through error, including exceptions that code deliberately ignores) and is sanitized before it is written. The application log is always on in every build, sanitized, and records every warning and error without debug detail. The audit log is unsanitized because masking would defeat its purpose, and stays on the device
 - Audit log of SSH commands and session events — stays on-device, with user-configurable size (MB) and age (days) retention caps and separate command/output capture toggles
@@ -282,7 +284,10 @@ compatibility note here (and a heads-up to the sibling repos) is incomplete:
   definitions and exported theme JSON across all three
 - SSH host key fingerprints — SHA-256 + emoji visual fingerprint format must
   render identically so a fingerprint verified on one platform is recognizable
-  on another
+  on another. Emoji form: the first 72 bits of the SHA-256 digest of the public
+  key blob, 6 bits per emoji, most significant bit first, indexing the Matrix
+  specification's 64-emoji SAS verification table; 12 emoji in two rows of six,
+  each separated by a space
 - Session recording/transcript format — interchangeable so a transcript
   captured on one platform is readable on the others
 
