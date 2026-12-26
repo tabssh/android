@@ -15,6 +15,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import io.github.tabssh.R
+import io.github.tabssh.ssh.connection.EmojiFingerprint
 import io.github.tabssh.storage.database.entities.HostKeyEntry
 import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.ClipboardHelper
@@ -75,7 +76,10 @@ class KnownHostsActivity : TabSSHActivity() {
             val row = inflater.inflate(R.layout.item_known_host, listHosts, false)
             row.findViewById<TextView>(R.id.text_title).text = "${key.hostname}:${key.port}"
             row.findViewById<TextView>(R.id.text_subtitle).text = getString(
-                R.string.known_hosts_subtitle_fmt, key.keyType, key.fingerprint, format.format(Date(key.firstSeen))
+                R.string.known_hosts_subtitle_fmt,
+                key.keyType,
+                EmojiFingerprint.append(key.fingerprint),
+                format.format(Date(key.firstSeen))
             )
             row.findViewById<MaterialButton>(R.id.button_details).setOnClickListener { showDetails(key, format) }
             row.findViewById<MaterialButton>(R.id.button_delete).setOnClickListener { confirmDelete(key) }
@@ -88,8 +92,12 @@ class KnownHostsActivity : TabSSHActivity() {
             .setTitle("${key.hostname}:${key.port}")
             .setMessage(
                 getString(
-                    R.string.known_hosts_details_fmt, key.keyType, key.fingerprint,
-                    format.format(Date(key.firstSeen)), format.format(Date(key.lastVerified)), key.trustLevel
+                    R.string.known_hosts_details_fmt,
+                    key.keyType,
+                    EmojiFingerprint.append(key.fingerprint),
+                    format.format(Date(key.firstSeen)),
+                    format.format(Date(key.lastVerified)),
+                    key.trustLevel
                 )
             )
             .setPositiveButton(R.string.known_hosts_copy_fingerprint) { _, _ ->

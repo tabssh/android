@@ -752,9 +752,9 @@ data class HostKeyChangedInfo(
         hostname,
         port,
         oldKeyType,
-        oldFingerprint,
+        EmojiFingerprint.append(oldFingerprint, "   "),
         newKeyType,
-        newFingerprint,
+        EmojiFingerprint.append(newFingerprint, "   "),
         formatTimestamp(firstSeen),
         formatTimestamp(lastVerified)
     )
@@ -785,5 +785,11 @@ data class NewHostKeyInfo(
     val fingerprint: String,
     val publicKey: String
 ) {
-    fun getDisplayMessage(context: Context): String = context.getString(R.string.host_key_new_message, hostname, port, keyType, fingerprint)
+    fun getDisplayMessage(context: Context): String = context.getString(
+        R.string.host_key_new_message,
+        hostname,
+        port,
+        keyType,
+        EmojiFingerprint.append(fingerprint, "   ")
+    )
 }

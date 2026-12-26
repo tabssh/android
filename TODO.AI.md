@@ -9,3 +9,4 @@
 - No shared fixtures exist for the sync file, backup archive or QR pairing payload, so desktop and web cannot prove compatibility. Commit Android-generated fixtures with known passwords and contents, plus a test that keeps them decodable.
 - The TabSSH Web server sync contract (`../web/SPEC.md`) is not implemented in the app: no API token, server URL or `server_url`/`sync_token` pairing keys.
 - `dialog_new_host_key.xml` and `dialog_host_key_changed.xml` are not inflated anywhere (the prompts build their text in `HostKeyVerifier`). Delete the layouts and the strings only they use, in all four locales.
+- AI.md "Boolean Handling" (added 2026-12-26) requires every boolean to be read through `String.isTruthy()` / `String.isFalsey()`. Neither helper exists; `DomainEditActivity` and `SharedPrefsCodec` compare or parse booleans directly. Add the helpers with tests and route every boolean read through them.
