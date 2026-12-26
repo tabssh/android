@@ -408,6 +408,15 @@ This file cannot be fully read in one pass and must not be. Navigate with the PA
 
 # PART 1: PROJECT FILES & GOVERNANCE
 
+## Repository Rename
+
+**When the user says to rename the project or repository, or to move it to another organization, the AI changes everything in the files and on the remote, and never moves or renames the local directory.** Moving a directory out from under a running session or process breaks it, so only the user does that.
+
+- **Change:** every reference the naming rules of this file say a rename changes, the remote repository's name or owner, the `origin` URL, and the repository description, website and topics
+- **Record:** add an item to `TODO.AI.md` with the old and new organization and name, the current directory, the directory expected by the path pattern, and the `mv` command for the user
+- **While the directory is still old:** the new names are current. Never derive a name, organization or path from the old directory, and never change a new name back to match it
+- **After the user moves it:** when the directory matches the recorded path, remove the item; the old names are history
+
 ## Repository Metadata
 
 **The AI keeps the remote repository's description, website and topics true; the user never does this by hand. This is standing permission to edit these three fields without asking.**
@@ -421,7 +430,7 @@ This file cannot be fully read in one pass and must not be. Navigate with the PA
 - **When:** after the first push, whenever the source of a value changes, and whenever a placeholder or stale value is noticed
 - **How:** the provider's CLI or API (GitHub: `gh repo edit` with `--description`, `--homepage`, `--add-topic`; `glab` and `tea` or their APIs elsewhere)
 - **Visibility:** the AI never changes it unless the user specifically says so ("make the repo public", or similar wording)
-- **Never:** change the name, default branch or any other setting; edit a repository the user does not own (forks and external contributions); put private or secret information in a value
+- **Never:** change the name (except on a rename the user asks for, "Repository Rename"), default branch or any other setting; edit a repository the user does not own (forks and external contributions); put private or secret information in a value
 - A provider that cannot be reached or refuses is reported, and does not block the work
 
 ## Project Files
