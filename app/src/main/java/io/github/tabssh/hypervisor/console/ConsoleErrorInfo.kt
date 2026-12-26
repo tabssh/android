@@ -33,6 +33,16 @@ enum class ConsoleErrorType {
     GENERIC
 }
 
+/*
+ * A failure whose kind is known where it is thrown. Its message is translated, so the classifier cannot
+ * rely on finding English words in it.
+ */
+class ConsoleAuthException(message: String) : Exception(message)
+
+class ConsoleTlsException(message: String) : Exception(message)
+
+class ConsoleProtocolException(message: String) : java.io.IOException(message)
+
 /**
  * Classifies a [Throwable] raised while connecting/streaming a VNC, SPICE, or
  * hypervisor-console session into a [ConsoleErrorInfo]. Mirrors
@@ -84,12 +94,14 @@ object ConsoleErrorClassifier {
                     context.getString(R.string.console_error_solution_check_host_reachable)
                 )
             )
+
             candidate is UnknownHostException -> ConsoleErrorInfo(
                 protocol, ConsoleErrorType.HOST_UNREACHABLE,
                 context.getString(R.string.console_error_unknown_host_fmt, protocol),
                 technicalDetails,
                 listOf(context.getString(R.string.console_error_solution_check_hostname))
             )
+
             candidate is ConnectException || msg.contains("connection refused", ignoreCase = true) -> ConsoleErrorInfo(
                 protocol, ConsoleErrorType.CONNECTION_REFUSED,
                 context.getString(R.string.console_error_connection_refused_fmt, protocol),
@@ -99,26 +111,32 @@ object ConsoleErrorClassifier {
                     context.getString(R.string.console_error_solution_check_port)
                 )
             )
-            candidate is SSLException || msg.contains("ssl", ignoreCase = true) || msg.contains("certificate", ignoreCase = true) -> ConsoleErrorInfo(
+
+            candidate is SSLException || candidate is ConsoleTlsException || msg.contains("ssl", ignoreCase = true) || msg.contains("certificate", ignoreCase = true) -> ConsoleErrorInfo(
                 protocol, ConsoleErrorType.TLS_ERROR,
                 context.getString(R.string.console_error_tls_fmt, protocol),
                 technicalDetails,
                 listOf(context.getString(R.string.console_error_solution_tls))
             )
-            msg.contains("auth", ignoreCase = true) || msg.contains("unauthorized", ignoreCase = true) ||
+
+            candidate is ConsoleAuthException || msg.contains("auth", ignoreCase = true) ||
+                msg.contains("unauthorized", ignoreCase = true) ||
                 msg.contains("401", ignoreCase = false) || msg.contains("403", ignoreCase = false) -> ConsoleErrorInfo(
                 protocol, ConsoleErrorType.AUTH_FAILED,
                 context.getString(R.string.console_error_auth_failed_fmt, protocol),
                 technicalDetails,
                 listOf(context.getString(R.string.console_error_solution_check_credentials))
             )
-            msg.contains("handshake", ignoreCase = true) || msg.contains("protocol", ignoreCase = true) ||
-                candidate is IOException && msg.contains("unexpected", ignoreCase = true) -> ConsoleErrorInfo(
+
+            candidate is ConsoleProtocolException || msg.contains("handshake", ignoreCase = true) ||
+                msg.contains("protocol", ignoreCase = true) ||
+                (candidate is IOException && msg.contains("unexpected", ignoreCase = true)) -> ConsoleErrorInfo(
                 protocol, ConsoleErrorType.PROTOCOL_ERROR,
                 context.getString(R.string.console_error_protocol_fmt, protocol),
                 technicalDetails,
                 listOf(context.getString(R.string.console_error_solution_protocol))
             )
+
             else -> null
         }
     }

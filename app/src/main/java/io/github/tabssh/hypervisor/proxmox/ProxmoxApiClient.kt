@@ -666,7 +666,7 @@ class ProxmoxApiClient(
                 ).takeIf { it.isNotBlank() }
                     // Null data with no error text still means no serial device —
                     // use a message that triggers the friendly hint downstream.
-                    ?: "termproxy: serial interface not defined"
+                    ?: uiText(R.string.err_hv_termproxy_no_serial)
                 throw IOException(errMsg)
             }
         } catch (e: CancellationException) {

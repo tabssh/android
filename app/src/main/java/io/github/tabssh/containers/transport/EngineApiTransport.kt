@@ -106,8 +106,10 @@ class EngineApiTransport(
 
     private fun baseUrl(): String {
         val port = relay.localPort
-            ?: throw TransportUnavailableException(ContainerTransportMessages.allTiersFailed(engine),
-                detail = "socket relay is not open")
+            ?: throw TransportUnavailableException(
+                ContainerTransportMessages.allTiersFailed(engine),
+                detail = uiText(R.string.err_ct_relay_closed)
+            )
         return "http://127.0.0.1:$port"
     }
 
@@ -322,7 +324,7 @@ class EngineApiTransport(
             is ContainerResult.Error -> return created
         }
         if (id.isEmpty()) {
-            return ContainerResult.Error(uiText(R.string.err_ct_create_container, name), "no Id in create response")
+            return ContainerResult.Error(uiText(R.string.err_ct_create_container, name), uiText(R.string.err_ct_no_create_id))
         }
         return post(uiText(R.string.err_ct_start_container, name), "/containers/${urlEncode(id)}/start")
     }

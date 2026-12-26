@@ -6,6 +6,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * Covers the strict run.yml → [RunConfig] parser: full-schema documents,
@@ -14,6 +16,7 @@ import kotlin.test.assertTrue
  * shapes, invalid YAML) including line numbers in messages. Also proves the
  * canonical writer round-trips: `parse(write(config)) == config`.
  */
+@RunWith(RobolectricTestRunner::class)
 class RunConfigParserTest {
 
     // A run.yml exercising every schema key.

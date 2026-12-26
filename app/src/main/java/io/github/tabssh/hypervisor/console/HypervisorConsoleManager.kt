@@ -216,7 +216,7 @@ class HypervisorConsoleManager {
                 override val name = "proxmox-spiceproxy"
                 override suspend fun resolve(): ProxmoxTicket {
                     val spice = client.getSPICEProxy(node, vmid)
-                        ?: throw java.io.IOException("spiceproxy returned no data")
+                        ?: throw java.io.IOException(uiText(R.string.err_hv_spiceproxy_empty))
                     return ProxmoxTicket.Spice(spice)
                 }
             })
@@ -225,7 +225,7 @@ class HypervisorConsoleManager {
             override val name = "proxmox-vncproxy"
             override suspend fun resolve(): ProxmoxTicket {
                 val vnc = client.getVNCProxy(node, vmid, type)
-                    ?: throw java.io.IOException("vncproxy returned no data")
+                    ?: throw java.io.IOException(uiText(R.string.err_hv_vncproxy_empty))
                 return ProxmoxTicket.Ws(vnc, ConsoleWebSocketClient.ConsoleProtocol.PROXMOX_VNC)
             }
         })
@@ -468,7 +468,7 @@ class HypervisorConsoleManager {
                     override val name = "xcpng-rfb"
                     override suspend fun resolve() =
                         client.getConsoleByProtocol(vmRef, "rfb")
-                            ?: throw java.io.IOException("no rfb console on VM")
+                            ?: throw java.io.IOException(uiText(R.string.err_hv_no_rfb_console))
                 },
                 object : ConsoleStrategy<XCPngApiClient.ConsoleInfo> {
                     override val name = "xcpng-vt100"
@@ -477,7 +477,7 @@ class HypervisorConsoleManager {
                         // Last-ditch: pre-existing helper picks the first console
                         // regardless of protocol — preserves the legacy code path.
                         val url = client.getConsoleUrl(vmRef)
-                            ?: throw java.io.IOException("no console on VM")
+                            ?: throw java.io.IOException(uiText(R.string.err_hv_no_vm_console))
                         return XCPngApiClient.ConsoleInfo(url, "vt100")
                     }
                 },
@@ -611,7 +611,7 @@ class HypervisorConsoleManager {
                     override val name = "xo-websocket"
                     override suspend fun resolve(): String =
                         client.getConsoleWebSocketUrl(vmId)
-                            ?: throw java.io.IOException("no console WebSocket URL for VM")
+                            ?: throw java.io.IOException(uiText(R.string.err_hv_no_console_url))
                 },
             ), onAttempt = { listener?.onStrategyAttempt(it) })
             val consoleUrl = try {

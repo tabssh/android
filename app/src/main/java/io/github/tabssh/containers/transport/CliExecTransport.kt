@@ -220,7 +220,7 @@ class CliExecTransport(
                 is ContainerResult.Success -> result.value
                 else -> return result.map { emptyMap() }
             }
-            if (objects.isEmpty()) return ContainerResult.Error(context, "no inspect output")
+            if (objects.isEmpty()) return ContainerResult.Error(context, uiText(R.string.err_ct_no_inspect_output))
             val parsed = objects.mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull()?.let { line to it } }
             for (item in chunk) {
                 parsed.firstOrNull { (_, obj) -> matches(item, obj) }?.let { found[item] = it.first }

@@ -1,5 +1,8 @@
 package io.github.tabssh.hypervisor.viewer
 
+import io.github.tabssh.R
+import io.github.tabssh.utils.uiText
+
 /**
  * Parser for `spice://` and `spice+tls://` URIs.
  *
@@ -70,7 +73,7 @@ object SpiceUri {
     fun parse(uri: String): VirtViewerConnection {
         val (scheme, authority, rawQuery) = UriParsing.splitUri(uri, SCHEMES)
         if (authority.contains('@')) {
-            throw VirtViewerParseException("userinfo is not supported in a spice URI")
+            throw VirtViewerParseException(uiText(R.string.err_viewer_userinfo))
         }
 
         val (rawHost, authorityPort) = UriParsing.splitHostPort(authority)
@@ -84,7 +87,7 @@ object SpiceUri {
         params["port"]?.let { port = UriParsing.port("port", it) }
         params["tls-port"]?.let { tlsPort = UriParsing.port("tls-port", it) }
 
-        if (port == 0 && tlsPort == 0) throw VirtViewerParseException("no port given")
+        if (port == 0 && tlsPort == 0) throw VirtViewerParseException(uiText(R.string.err_viewer_no_port))
 
         return VirtViewerConnection(
             type = VirtViewerType.SPICE,

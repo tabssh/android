@@ -507,7 +507,7 @@ dependencies {
     
     // SSH Implementation - Using maintained fork with security fixes
     // https://github.com/mwiede/jsch - Actively maintained, OpenSSH 8.8+ compatible
-    implementation 'com.github.mwiede:jsch:2.27.7'
+    implementation 'com.github.mwiede:jsch:2.28.10'
     
     // Security
     // Credential encryption uses AndroidKeyStore + AES/GCM directly

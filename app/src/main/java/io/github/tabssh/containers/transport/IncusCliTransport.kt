@@ -218,7 +218,7 @@ class IncusCliTransport(
         if (image.isEmpty()) {
             return ContainerResult.Error(
                 uiText(R.string.err_ct_create_instance, name),
-                "the container config names no image"
+                uiText(R.string.err_ct_config_no_image)
             )
         }
         return verb(
@@ -359,7 +359,7 @@ class IncusCliTransport(
             ?: defaultPool()
             ?: return ContainerResult.Error(
                 uiText(R.string.err_ct_create_storage_volume),
-                "this host has no storage pool to create the volume in"
+                uiText(R.string.err_ct_no_storage_pool)
             )
         val volume = explicit?.second ?: name
         return verb(

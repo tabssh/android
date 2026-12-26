@@ -6,6 +6,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * Covers both translator directions: golden `docker run` argv output for a
@@ -13,6 +15,7 @@ import kotlin.test.assertTrue
  * staying single tokens), and best-effort reverse translation of the shared
  * `docker inspect` fixture back into a [RunConfig].
  */
+@RunWith(RobolectricTestRunner::class)
 class RunConfigTranslatorTest {
 
     @Test

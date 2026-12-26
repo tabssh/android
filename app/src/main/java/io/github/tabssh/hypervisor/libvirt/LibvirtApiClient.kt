@@ -386,7 +386,7 @@ class LibvirtApiClient(
             // virsh exit code is not surfaced via JSch exec channel exit status
             // reliably on all distros; check stdout instead.
             if (isVirshError(output)) {
-                throw LibvirtException("virsh start failed: ${sanitizeVirshText(output)}")
+                throw LibvirtException(uiText(R.string.err_hv_virsh_start, sanitizeVirshText(output)))
             }
         }
         Logger.i(TAG, "startDomain($domain): ${sanitizeVirshText(output)}")
@@ -401,7 +401,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh destroy ${shQuote(domain)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException("virsh destroy failed: ${sanitizeVirshText(output)}")
+            throw LibvirtException(uiText(R.string.err_hv_virsh_destroy, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "destroyDomain($domain): ${sanitizeVirshText(output)}")
     }
@@ -415,7 +415,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh shutdown ${shQuote(domain)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException("virsh shutdown failed: ${sanitizeVirshText(output)}")
+            throw LibvirtException(uiText(R.string.err_hv_virsh_shutdown, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "shutdownDomain($domain): ${sanitizeVirshText(output)}")
     }
@@ -427,7 +427,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh reboot ${shQuote(domain)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException("virsh reboot failed: ${sanitizeVirshText(output)}")
+            throw LibvirtException(uiText(R.string.err_hv_virsh_reboot, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "rebootDomain($domain): ${sanitizeVirshText(output)}")
     }
@@ -440,7 +440,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh reset ${shQuote(domain)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException("virsh reset failed: ${sanitizeVirshText(output)}")
+            throw LibvirtException(uiText(R.string.err_hv_virsh_reset, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "resetDomain($domain): ${sanitizeVirshText(output)}")
     }
@@ -477,7 +477,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh vncdisplay ${shQuote(domain)} 2>/dev/null").trim()
         if (isVirshError(output)) {
-            throw LibvirtException("virsh vncdisplay failed for domain '$domain': ${sanitizeVirshText(output)}")
+            throw LibvirtException(uiText(R.string.err_hv_virsh_vncdisplay, domain, sanitizeVirshText(output)))
         }
         // Expected formats: ":1", "localhost:1", "127.0.0.1:1". Anchored so a
         // stray banner or warning line cannot be mined for a bogus number: the
@@ -696,7 +696,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh snapshot-list ${shQuote(domain)} 2>&1")
         if (isVirshError(output)) {
-            throw LibvirtException("virsh snapshot-list failed: ${sanitizeVirshText(output)}")
+            throw LibvirtException(uiText(R.string.err_hv_virsh_snap_list, sanitizeVirshText(output)))
         }
         val result = mutableListOf<LibvirtSnapshot>()
         // Skip header lines (dashes separator and column header)
@@ -732,7 +732,7 @@ class LibvirtApiClient(
         requireValidSnapshotName(name)
         val output = runCommand("virsh snapshot-create-as ${shQuote(domain)} --name ${shQuote(name)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException("virsh snapshot-create-as failed: ${sanitizeVirshText(output)}")
+            throw LibvirtException(uiText(R.string.err_hv_virsh_snap_create, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "createSnapshot($domain, $name): ${sanitizeVirshText(output)}")
     }
@@ -747,7 +747,7 @@ class LibvirtApiClient(
         requireValidSnapshotName(name)
         val output = runCommand("virsh snapshot-revert ${shQuote(domain)} --snapshotname ${shQuote(name)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException("virsh snapshot-revert failed: ${sanitizeVirshText(output)}")
+            throw LibvirtException(uiText(R.string.err_hv_virsh_snap_revert, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "revertSnapshot($domain, $name): ${sanitizeVirshText(output)}")
     }
@@ -762,7 +762,7 @@ class LibvirtApiClient(
         requireValidSnapshotName(name)
         val output = runCommand("virsh snapshot-delete ${shQuote(domain)} --snapshotname ${shQuote(name)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException("virsh snapshot-delete failed: ${sanitizeVirshText(output)}")
+            throw LibvirtException(uiText(R.string.err_hv_virsh_snap_delete, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "deleteSnapshot($domain, $name): ${sanitizeVirshText(output)}")
     }

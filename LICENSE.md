@@ -715,7 +715,7 @@ Public License instead of this License.  But first, please read
 
 ### JSch - Java Secure Channel (Maintained Fork)
 
-**Version:** 2.27.7  
+**Version:** 2.28.10  
 **License:** BSD 3-Clause License  
 **Copyright:** (c) 2002-2015 Atsuhiko Yamanaka, JCraft, Inc. / (c) 2018-2025 Matthias Wiedemann  
 **Website:** https://github.com/mwiede/jsch  

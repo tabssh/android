@@ -1,5 +1,7 @@
 package io.github.tabssh.containers.runconfig
 
+import io.github.tabssh.R
+import io.github.tabssh.utils.uiText
 import org.json.JSONObject
 
 /**
@@ -90,7 +92,7 @@ object RecreateContainer {
     fun createBodyFromInspect(inspect: JSONObject, newImage: String): JSONObject {
         val config = inspect.optJSONObject("Config")
             ?: throw RunConfigException(
-                "inspect JSON has no Config object — not a container inspect object?"
+                uiText(R.string.err_ct_inspect_no_config)
             )
         // Deep copy via JSON round trip so mutating the body never bleeds
         // into the caller's inspect object.

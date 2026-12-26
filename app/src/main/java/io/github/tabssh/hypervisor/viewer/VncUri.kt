@@ -1,5 +1,8 @@
 package io.github.tabssh.hypervisor.viewer
 
+import io.github.tabssh.R
+import io.github.tabssh.utils.uiText
+
 /**
  * Parser for `vnc://` URIs.
  *
@@ -73,7 +76,7 @@ object VncUri {
         val at = authority.lastIndexOf('@')
         val userinfo = if (at >= 0) authority.substring(0, at) else ""
         val hostPort = if (at >= 0) authority.substring(at + 1) else authority
-        if (hostPort.isEmpty()) throw VirtViewerParseException("missing host")
+        if (hostPort.isEmpty()) throw VirtViewerParseException(uiText(R.string.err_viewer_no_host))
 
         val (rawHost, authorityPort) = UriParsing.splitHostPort(hostPort)
         val host = UriParsing.host(rawHost)
@@ -81,7 +84,7 @@ object VncUri {
 
         var port = if (authorityPort != 0) authorityPort else DEFAULT_PORT
         params["port"]?.let { port = UriParsing.port("port", it) }
-        if (port == 0) throw VirtViewerParseException("'port' out of range")
+        if (port == 0) throw VirtViewerParseException(uiText(R.string.err_viewer_port_range))
 
         val userSeparator = userinfo.indexOf(':')
         val rawUser = if (userSeparator >= 0) userinfo.substring(0, userSeparator) else userinfo
@@ -93,10 +96,10 @@ object VncUri {
             ?: params["password"]?.takeIf { it.isNotEmpty() }
 
         if (username != null && username.length > UriParsing.MAX_HOST_LEN) {
-            throw VirtViewerParseException("'username' too long")
+            throw VirtViewerParseException(uiText(R.string.err_viewer_user_long))
         }
         if (password != null && password.length > MAX_PASSWORD_LEN) {
-            throw VirtViewerParseException("password too long")
+            throw VirtViewerParseException(uiText(R.string.err_viewer_password_long))
         }
 
         return VirtViewerConnection(

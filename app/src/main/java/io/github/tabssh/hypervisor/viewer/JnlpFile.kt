@@ -1,6 +1,8 @@
 package io.github.tabssh.hypervisor.viewer
 
+import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import org.w3c.dom.Element
 import java.io.StringReader
 import javax.xml.parsers.DocumentBuilderFactory
@@ -84,10 +86,10 @@ object JnlpFile {
     @JvmStatic
     fun parse(content: String): JnlpConnection {
         if (content.length > MAX_CONTENT_LEN) {
-            throw JnlpParseException("connection file too large")
+            throw JnlpParseException(uiText(R.string.err_viewer_too_large))
         }
         if (!content.contains("<jnlp", ignoreCase = true)) {
-            throw JnlpParseException("not a JNLP file")
+            throw JnlpParseException(uiText(R.string.err_viewer_not_jnlp))
         }
 
         val root = parseDocument(content)
@@ -102,9 +104,9 @@ object JnlpFile {
 
         val host = codebaseHost
             ?: arguments.firstOrNull { isPlausibleHost(it) && !it.all { c -> c.isDigit() } }
-            ?: throw JnlpParseException("no usable host found")
-        if (host.length > MAX_HOST_LEN) throw JnlpParseException("host too long")
-        if (!isPlausibleHost(host)) throw JnlpParseException("invalid host")
+            ?: throw JnlpParseException(uiText(R.string.err_viewer_no_usable_host))
+        if (host.length > MAX_HOST_LEN) throw JnlpParseException(uiText(R.string.err_viewer_host_long))
+        if (!isPlausibleHost(host)) throw JnlpParseException(uiText(R.string.err_viewer_host_invalid))
 
         val port = arguments
             .mapNotNull { it.toIntOrNull() }
@@ -170,7 +172,7 @@ object JnlpFile {
             false
         }
         if (!doctypeDeclDisallowed && content.contains("<!DOCTYPE", ignoreCase = true)) {
-            throw JnlpParseException("DOCTYPE declarations are not allowed")
+            throw JnlpParseException(uiText(R.string.err_viewer_doctype))
         }
         factory.isExpandEntityReferences = false
         factory.isXIncludeAware = false
@@ -181,13 +183,13 @@ object JnlpFile {
                 org.xml.sax.InputSource(StringReader(content))
             )
         } catch (e: Exception) {
-            throw JnlpParseException("malformed XML: ${e.message?.take(120)}", e)
+            throw JnlpParseException(uiText(R.string.err_viewer_bad_xml, e.message?.take(120)), e)
         }
 
         val root = document.documentElement
-            ?: throw JnlpParseException("empty document")
+            ?: throw JnlpParseException(uiText(R.string.err_viewer_empty_doc))
         if (!root.tagName.equals("jnlp", ignoreCase = true)) {
-            throw JnlpParseException("root element is not <jnlp>")
+            throw JnlpParseException(uiText(R.string.err_viewer_root_not_jnlp))
         }
         return root
     }
@@ -211,7 +213,7 @@ object JnlpFile {
                     val text = argNodes.item(j).textContent?.trim().orEmpty()
                     if (text.isEmpty()) continue
                     if (text.length > MAX_ARG_LEN) {
-                        throw JnlpParseException("argument value too long")
+                        throw JnlpParseException(uiText(R.string.err_viewer_arg_long))
                     }
                     out.add(text)
                 }

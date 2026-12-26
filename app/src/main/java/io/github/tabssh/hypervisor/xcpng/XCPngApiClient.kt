@@ -1,5 +1,6 @@
 package io.github.tabssh.hypervisor.xcpng
 import io.github.tabssh.R
+import io.github.tabssh.hypervisor.console.ConsoleProtocolException
 import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.logging.Logger
 
@@ -330,14 +331,14 @@ class XCPngApiClient(
                     val truncated = source.buffer.size > MAX_RESPONSE_BYTES
                     if (truncated) {
                         Logger.w("XCPngAPI", "XML-RPC response exceeded ${MAX_RESPONSE_BYTES} bytes — rejecting")
-                        throw IOException("XML-RPC response too large")
+                        throw IOException(uiText(R.string.err_xml_too_large))
                     }
                     source.readByteString().utf8()
                 }
                 if (response.isSuccessful && responseBody != null) {
                     responseBody
                 } else {
-                    val errorMsg = "XML-RPC call failed: ${response.code} ${response.message}"
+                    val errorMsg = uiText(R.string.err_xml_call_failed, response.code, response.message)
                     Logger.e("XCPngAPI", "$errorMsg - Body: ${responseBody?.take(200)}")
                     throw IOException(errorMsg)
                 }
@@ -361,14 +362,14 @@ class XCPngApiClient(
     private fun xapiValue(xml: String): Any {
         val root = parseMethodResponse(xml)
         if (root !is Map<*, *>) {
-            throw IOException("Unexpected XML-RPC response shape: ${root.javaClass.simpleName}")
+            throw ConsoleProtocolException(uiText(R.string.err_xml_bad_shape, root.javaClass.simpleName))
         }
         val status = root["Status"]
         if (status != "Success") {
             val error = (root["ErrorDescription"] as? List<*>)
                 ?.joinToString(" ") { it.toString() }
-                ?: "unknown error"
-            throw IOException("XAPI failure: $error")
+                ?: uiText(R.string.err_hv_unknown_error_low)
+            throw IOException(uiText(R.string.err_xml_xapi_failure, error))
         }
         return root["Value"] ?: ""
     }
@@ -389,7 +390,7 @@ class XCPngApiClient(
                         val value = parseXmlRpcValue(parser)
                         if (inFault) {
                             val fault = value as? Map<*, *>
-                            throw IOException("XML-RPC fault: ${fault?.get("faultString") ?: value}")
+                            throw IOException(uiText(R.string.err_xml_fault, fault?.get("faultString") ?: value))
                         }
                         return value
                     }
@@ -397,7 +398,7 @@ class XCPngApiClient(
             }
             event = parser.next()
         }
-        throw IOException("XML-RPC response contains no value")
+        throw IOException(uiText(R.string.err_xml_no_value))
     }
 
     // Parses the content of a <value> element the parser is currently on.
@@ -430,13 +431,13 @@ class XCPngApiClient(
                             skipToValueEnd(parser)
                             return members
                         }
-                        else -> throw IOException("Unsupported XML-RPC type: ${parser.name}")
+                        else -> throw IOException(uiText(R.string.err_xml_bad_type, parser.name))
                     }
                 }
                 XmlPullParser.END_TAG -> {
                     if (parser.name == "value") return text.toString()
                 }
-                XmlPullParser.END_DOCUMENT -> throw IOException("Truncated XML-RPC value")
+                XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_value))
             }
         }
     }
@@ -452,7 +453,7 @@ class XCPngApiClient(
                     if (depth == 0 && parser.name == "value") return
                     depth--
                 }
-                XmlPullParser.END_DOCUMENT -> throw IOException("Truncated XML-RPC value")
+                XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_value))
             }
         }
     }
@@ -467,7 +468,7 @@ class XCPngApiClient(
                 XmlPullParser.END_TAG -> {
                     if (parser.name == "array") return items
                 }
-                XmlPullParser.END_DOCUMENT -> throw IOException("Truncated XML-RPC array")
+                XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_array))
             }
         }
     }
@@ -490,7 +491,7 @@ class XCPngApiClient(
                 XmlPullParser.END_TAG -> {
                     if (parser.name == "struct") return members
                 }
-                XmlPullParser.END_DOCUMENT -> throw IOException("Truncated XML-RPC struct")
+                XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_struct))
             }
         }
     }
@@ -503,8 +504,8 @@ class XCPngApiClient(
             when (parser.next()) {
                 XmlPullParser.TEXT -> text.append(parser.text)
                 XmlPullParser.END_TAG -> return text.toString()
-                XmlPullParser.START_TAG -> throw IOException("Unexpected element in scalar: ${parser.name}")
-                XmlPullParser.END_DOCUMENT -> throw IOException("Truncated XML-RPC element")
+                XmlPullParser.START_TAG -> throw ConsoleProtocolException(uiText(R.string.err_xml_bad_element, parser.name))
+                XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_element))
             }
         }
     }

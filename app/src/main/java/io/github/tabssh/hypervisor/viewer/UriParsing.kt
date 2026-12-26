@@ -1,5 +1,7 @@
 package io.github.tabssh.hypervisor.viewer
 
+import io.github.tabssh.R
+import io.github.tabssh.utils.uiText
 import java.io.UnsupportedEncodingException
 import java.net.URLDecoder
 import io.github.tabssh.utils.logging.Logger
@@ -40,20 +42,20 @@ internal object UriParsing {
      *   scheme separator, or has an empty authority.
      */
     fun splitUri(uri: String, expectedSchemes: Set<String>): Triple<String, String, String> {
-        if (uri.length > MAX_URI_LEN) throw VirtViewerParseException("URI too long")
+        if (uri.length > MAX_URI_LEN) throw VirtViewerParseException(uiText(R.string.err_viewer_uri_long))
 
         val schemeEnd = uri.indexOf("://")
-        if (schemeEnd <= 0) throw VirtViewerParseException("not a display URI")
+        if (schemeEnd <= 0) throw VirtViewerParseException(uiText(R.string.err_viewer_not_display_uri))
 
         val scheme = uri.substring(0, schemeEnd).lowercase()
         if (scheme !in expectedSchemes) {
-            throw VirtViewerParseException("unsupported scheme '${sanitize(scheme)}'")
+            throw VirtViewerParseException(uiText(R.string.err_viewer_scheme, sanitize(scheme)))
         }
 
         val rest = uri.substring(schemeEnd + 3)
         val withoutFragment = rest.substringBefore('#')
         val authority = withoutFragment.substringBefore('?').substringBefore('/')
-        if (authority.isEmpty()) throw VirtViewerParseException("missing host")
+        if (authority.isEmpty()) throw VirtViewerParseException(uiText(R.string.err_viewer_no_host))
 
         val query = withoutFragment.substringAfter('?', missingDelimiterValue = "")
         return Triple(scheme, authority, query)
@@ -68,11 +70,11 @@ internal object UriParsing {
     fun splitHostPort(authority: String): Pair<String, Int> {
         if (authority.startsWith("[")) {
             val close = authority.indexOf(']')
-            if (close < 0) throw VirtViewerParseException("malformed IPv6 host")
+            if (close < 0) throw VirtViewerParseException(uiText(R.string.err_viewer_ipv6))
             val host = authority.substring(1, close)
             val tail = authority.substring(close + 1)
             if (tail.isEmpty()) return host to 0
-            if (!tail.startsWith(":")) throw VirtViewerParseException("malformed IPv6 host")
+            if (!tail.startsWith(":")) throw VirtViewerParseException(uiText(R.string.err_viewer_ipv6))
             return host to port("port", tail.substring(1))
         }
 
@@ -88,13 +90,13 @@ internal object UriParsing {
      */
     fun host(raw: String): String {
         val host = decode(raw)
-        if (host.isEmpty()) throw VirtViewerParseException("missing host")
-        if (host.length > MAX_HOST_LEN) throw VirtViewerParseException("host too long")
+        if (host.isEmpty()) throw VirtViewerParseException(uiText(R.string.err_viewer_no_host))
+        if (host.length > MAX_HOST_LEN) throw VirtViewerParseException(uiText(R.string.err_viewer_host_long))
         val plausible = host.none {
             it.isWhitespace() || it.isISOControl() ||
                 it == '/' || it == '\\' || it == '@' || it == '"'
         }
-        if (!plausible) throw VirtViewerParseException("invalid host")
+        if (!plausible) throw VirtViewerParseException(uiText(R.string.err_viewer_host_invalid))
         return host
     }
 
@@ -114,7 +116,7 @@ internal object UriParsing {
             if (name.isEmpty()) continue
             val value = decode(pair.substring(eq + 1))
             if (value.length > MAX_PARAM_LEN) {
-                throw VirtViewerParseException("value for '$name' too long")
+                throw VirtViewerParseException(uiText(R.string.err_viewer_value_long, name))
             }
             out[name] = value
         }
@@ -128,8 +130,8 @@ internal object UriParsing {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return 0
         val value = trimmed.toIntOrNull()
-            ?: throw VirtViewerParseException("'$name' is not a number")
-        if (value !in 1..65535) throw VirtViewerParseException("'$name' out of range")
+            ?: throw VirtViewerParseException(uiText(R.string.err_viewer_not_number, name))
+        if (value !in 1..65535) throw VirtViewerParseException(uiText(R.string.err_viewer_out_of_range, name))
         return value
     }
 

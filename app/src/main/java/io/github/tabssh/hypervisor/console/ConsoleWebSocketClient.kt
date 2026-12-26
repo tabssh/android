@@ -1,6 +1,8 @@
 package io.github.tabssh.hypervisor.console
 
+import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import okhttp3.*
 import okio.ByteString
 import java.io.InputStream
@@ -211,7 +213,7 @@ class ConsoleWebSocketClient(
         isConnected = false
         try {
             connectionListener?.onError(
-                java.io.IOException("WebSocket rejected $label send — connection lost")
+                java.io.IOException(uiText(R.string.err_ws_rejected_send, label))
             )
         } catch (e: Exception) {
             Logger.w(TAG, "Listener.onError threw", e)
@@ -236,7 +238,7 @@ class ConsoleWebSocketClient(
         isConnected = false
         try {
             connectionListener?.onError(
-                java.io.IOException("Console stream overflowed and lost data — connection closed", cause)
+                java.io.IOException(uiText(R.string.err_ws_overflow), cause)
             )
         } catch (e: Exception) {
             Logger.w(TAG, "Listener.onError threw", e)
@@ -461,7 +463,7 @@ class ConsoleWebSocketClient(
                         return
                     }
                     // Notify with detailed reason
-                    val detailedReason = if (reason.isBlank()) "Connection closed (code $code)" else reason
+                    val detailedReason = if (reason.isBlank()) uiText(R.string.err_ws_closed_code, code) else reason
                     connectionListener?.onDisconnected(detailedReason)
                     cleanup()
                 }
@@ -475,7 +477,7 @@ class ConsoleWebSocketClient(
                         cleanup()
                         return
                     }
-                    val errorMsg = "WebSocket failure: ${t.message}" +
+                    val errorMsg = uiText(R.string.err_ws_failure, t.message) +
                         if (response != null) " (HTTP ${response.code})" else ""
                     Logger.e(TAG, errorMsg, t)
                     connectionListener?.onError(t)

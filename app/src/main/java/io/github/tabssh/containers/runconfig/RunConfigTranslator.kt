@@ -1,5 +1,7 @@
 package io.github.tabssh.containers.runconfig
 
+import io.github.tabssh.R
+import io.github.tabssh.utils.uiText
 import org.json.JSONObject
 
 /**
@@ -89,7 +91,7 @@ object RunConfigTranslator {
         val image = config.optString("Image")
         if (image.isBlank()) {
             throw RunConfigException(
-                "inspect JSON has no Config.Image — not a container inspect object?",
+                uiText(R.string.err_ct_inspect_no_image),
                 field = "image"
             )
         }

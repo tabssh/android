@@ -1,7 +1,9 @@
 package io.github.tabssh.containers.runconfig
 
+import io.github.tabssh.R
 import io.github.tabssh.utils.isFalsey
 import io.github.tabssh.utils.isTruthy
+import io.github.tabssh.utils.uiText
 import java.io.StringReader
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.error.MarkedYAMLException
@@ -70,11 +72,11 @@ object RunConfigParser {
         for (tuple in root.value) {
             val keyNode = tuple.keyNode
             if (keyNode !is ScalarNode) {
-                fail("mapping keys must be plain strings", keyNode)
+                fail(uiText(R.string.err_ct_yml_plain_keys), keyNode)
             }
             val key = keyNode.value
             if (!seen.add(key)) {
-                fail("duplicate key `$key`", keyNode, key)
+                fail(uiText(R.string.err_ct_yml_duplicate_key, key), keyNode, key)
             }
             val value = tuple.valueNode
             // A key present with an explicit null value (`ports:` with
@@ -100,9 +102,7 @@ object RunConfigParser {
                 "tmpfs" -> tmpfs = stringList(value, key)
                 "extra_args" -> extraArgs = stringList(value, key)
                 else -> fail(
-                    "unknown key `$key` — not part of the run.yml schema " +
-                        "(known keys: ${SCHEMA_KEYS.joinToString(", ")}); " +
-                        "to pass a raw `docker run` flag use the `extra_args` list instead",
+                    uiText(R.string.err_ct_yml_unknown_key, key, SCHEMA_KEYS.joinToString(", ")),
                     keyNode,
                     key
                 )
@@ -111,12 +111,12 @@ object RunConfigParser {
 
         val img = image
             ?: throw RunConfigException(
-                "run.yml: required key `image` is missing",
+                uiText(R.string.err_ct_yml_no_image),
                 field = "image"
             )
         if (img.isBlank()) {
             throw RunConfigException(
-                "run.yml: `image` must not be empty",
+                uiText(R.string.err_ct_yml_empty_image),
                 field = "image"
             )
         }
@@ -162,7 +162,7 @@ object RunConfigParser {
                     val end = raw.indexOf('\'', i + 1)
                     if (end < 0) {
                         throw RunConfigException(
-                            "run.yml: `command` string has an unterminated single quote",
+                            uiText(R.string.err_ct_yml_single_quote),
                             field = "command"
                         )
                     }
@@ -188,7 +188,7 @@ object RunConfigParser {
                     }
                     if (!closed) {
                         throw RunConfigException(
-                            "run.yml: `command` string has an unterminated double quote",
+                            uiText(R.string.err_ct_yml_double_quote),
                             field = "command"
                         )
                     }
@@ -224,36 +224,36 @@ object RunConfigParser {
         } catch (e: MarkedYAMLException) {
             val line = e.problemMark?.line?.plus(1)
             throw RunConfigException(
-                "run.yml${line?.let { " line $it" } ?: ""}: invalid YAML — ${e.problem}",
+                located(line, uiText(R.string.err_ct_yml_invalid_detail, e.problem)),
                 line = line,
                 cause = e
             )
         } catch (e: YAMLException) {
-            throw RunConfigException("run.yml: invalid YAML — ${e.message}", cause = e)
+            throw RunConfigException(uiText(R.string.err_ct_yml_invalid, e.message), cause = e)
         }
         if (root == null) {
-            throw RunConfigException("run.yml is empty — at minimum `image:` is required")
+            throw RunConfigException(uiText(R.string.err_ct_yml_empty))
         }
         if (root !is MappingNode) {
-            fail("top level must be a mapping of run.yml keys", root)
+            fail(uiText(R.string.err_ct_yml_top_mapping), root)
         }
         return root
     }
 
     private fun scalar(node: Node, field: String): String {
         if (node !is ScalarNode || node.tag == Tag.NULL) {
-            fail("`$field` must be a single string value", node, field)
+            fail(uiText(R.string.err_ct_yml_single_string, field), node, field)
         }
         return node.value
     }
 
     private fun stringList(node: Node, field: String): List<String> {
         if (node !is SequenceNode) {
-            fail("`$field` must be a list of strings (one `- item` per line)", node, field)
+            fail(uiText(R.string.err_ct_yml_string_list, field), node, field)
         }
         return node.value.map { item ->
             if (item !is ScalarNode || item.tag == Tag.NULL) {
-                fail("`$field` entries must be plain strings", item, field)
+                fail(uiText(R.string.err_ct_yml_plain_entries, field), item, field)
             }
             item.value
         }
@@ -261,17 +261,17 @@ object RunConfigParser {
 
     private fun stringMap(node: Node, field: String): Map<String, String> {
         if (node !is MappingNode) {
-            fail("`$field` must be a mapping of `KEY: value` pairs", node, field)
+            fail(uiText(R.string.err_ct_yml_key_value, field), node, field)
         }
         val out = LinkedHashMap<String, String>()
         for (tuple in node.value) {
             val k = tuple.keyNode
             if (k !is ScalarNode) {
-                fail("`$field` keys must be plain strings", k, field)
+                fail(uiText(R.string.err_ct_yml_plain_map_keys, field), k, field)
             }
             val v = tuple.valueNode
             if (v !is ScalarNode) {
-                fail("`$field`.${k.value} must be a single string value", v, field)
+                fail(uiText(R.string.err_ct_yml_member_string, field, k.value), v, field)
             }
             // An explicit null value ("KEY:") becomes the empty string, which
             // `docker run -e KEY=` also treats as set-but-empty.
@@ -285,13 +285,18 @@ object RunConfigParser {
             if (node.value.isTruthy()) return true
             if (node.value.isFalsey()) return false
         }
-        fail("`$field` must be true or false", node, field)
+        fail(uiText(R.string.err_ct_yml_boolean, field), node, field)
     }
 
     private fun commandValue(node: Node): List<String> = when (node) {
         is SequenceNode -> stringList(node, "command")
         is ScalarNode -> splitCommandString(node.value)
-        else -> fail("`command` must be a string or a list of strings", node, "command")
+        else -> fail(uiText(R.string.err_ct_yml_command), node, "command")
+    }
+
+    private fun located(line: Int?, message: String): String {
+        if (line == null) return uiText(R.string.err_cloud_help_run_yml, message)
+        return uiText(R.string.err_cloud_help_run_yml_line, line, message)
     }
 
     // Throws a RunConfigException citing the node's 1-based source line.
@@ -299,7 +304,7 @@ object RunConfigParser {
     private fun fail(message: String, node: Node, field: String? = null): Nothing {
         val line = node.startMark?.line?.plus(1)
         throw RunConfigException(
-            "run.yml${line?.let { " line $it" } ?: ""}: $message",
+            located(line, message),
             line = line,
             field = field
         )

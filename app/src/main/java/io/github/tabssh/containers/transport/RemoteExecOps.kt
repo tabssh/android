@@ -352,7 +352,7 @@ class RemoteExecOps(
             if (result.isSuccess) {
                 ContainerResult.Success(commandOutput(cmd, result))
             } else {
-                failureWithOutput("composemgr $mgrVerb failed", result, cmd)
+                failureWithOutput(uiText(R.string.err_ct_composemgr_failed, mgrVerb), result, cmd)
             }
         }
     }
@@ -473,7 +473,10 @@ class RemoteExecOps(
             val result = runner.run("$prefix ls --all --format json", COMPOSE_TIMEOUT_MS)
             if (!result.isSuccess) {
                 return DockerCliParsers.classifyFailure(
-                    "compose ls failed", result.stderr, result.stdout, engine
+                    uiText(R.string.err_ct_compose_ls_failed),
+                    result.stderr,
+                    result.stdout,
+                    engine
                 )
             }
             val listed = DockerCliParsers.parseComposeLs(result.stdout)
@@ -484,7 +487,7 @@ class RemoteExecOps(
             throw e
         } catch (e: Exception) {
             Logger.w("RemoteExecOps", "composeLs failed: ${e.javaClass.simpleName}: ${e.message}")
-            ContainerResult.Error("compose ls failed", e.message)
+            ContainerResult.Error(uiText(R.string.err_ct_compose_ls_failed), e.message)
         }
     }
 
@@ -603,7 +606,7 @@ class RemoteExecOps(
             }
             if (!result.isSuccess) {
                 return@withExpanded failureWithOutput(
-                    "compose $args failed",
+                    uiText(R.string.err_ct_compose_failed, args),
                     result,
                     cmd.takeIf { showCommand }
                 )
@@ -639,10 +642,10 @@ class RemoteExecOps(
             val result = runner.run(cmd, COMPOSE_TIMEOUT_MS)
             if (!result.isSuccess) {
                 if (showCommand) {
-                    return@withExpanded failureWithOutput("compose $args failed", result, cmd)
+                    return@withExpanded failureWithOutput(uiText(R.string.err_ct_compose_failed, args), result, cmd)
                 }
                 return@withExpanded DockerCliParsers.classifyFailure(
-                    "compose $args failed",
+                    uiText(R.string.err_ct_compose_failed, args),
                     result.stderr,
                     result.stdout,
                     engine

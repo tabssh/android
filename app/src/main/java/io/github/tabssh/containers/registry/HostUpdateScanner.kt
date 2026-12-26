@@ -1,5 +1,6 @@
 package io.github.tabssh.containers.registry
 
+import io.github.tabssh.R
 import io.github.tabssh.containers.runconfig.RecreateContainer
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.ContainerTransport
@@ -8,6 +9,7 @@ import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.containers.transport.failureSummary
+import io.github.tabssh.utils.uiText
 
 /**
  * One update pass over a single container host: enumerate the running containers,
@@ -222,7 +224,7 @@ class HostUpdateScanner(
         if (policy.pendingUpdateDigest != null) {
             policyDao.clearPendingForContainer(policy.containerHostId, policy.containerNameOrStackName)
         }
-        val reason = message ?: "check failed"
+        val reason = message ?: uiText(R.string.err_ct_check_failed)
         val suffix = if (policy.pendingUpdateDigest != null) " (update removed: could not be confirmed)" else ""
         failures?.add("${policy.containerNameOrStackName}: $reason$suffix")
     }

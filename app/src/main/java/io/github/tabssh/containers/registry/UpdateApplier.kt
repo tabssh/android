@@ -210,7 +210,7 @@ class UpdateApplier(
         if (isComposeManaged(inspect)) {
             val composeDir = composeWorkingDir(inspect)
                 ?: return@flow emit(failNoRollback(
-                    "$name belongs to a compose project with no known working directory — update it manually"
+                    uiText(R.string.err_ct_compose_no_dir, name)
                 ))
             applyCompose(policyId, name, composeDir, transport)
             return@flow

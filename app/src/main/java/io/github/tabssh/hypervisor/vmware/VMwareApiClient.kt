@@ -340,7 +340,7 @@ class VMwareApiClient(
             source.request(MAX_RESPONSE_BYTES + 1L)
             if (source.buffer.size > MAX_RESPONSE_BYTES) {
                 Logger.w("VMwareAPI", "Response exceeded $MAX_RESPONSE_BYTES bytes — rejecting")
-                throw IOException("vSphere response too large")
+                throw IOException(uiText(R.string.err_vmw_too_large))
             }
             source.readByteString().utf8()
         }
@@ -375,9 +375,9 @@ class VMwareApiClient(
         )
         // Resolve the SessionManager MoRef instead of hardcoding ha-sessionmgr (fails on vCenter)
         val sessionManager = parseTagText(content.body, "sessionManager")
-            ?: throw IOException("vim25: ServiceContent has no sessionManager")
+            ?: throw IOException(uiText(R.string.err_vmw_no_session_manager))
         val propertyCollector = parseTagText(content.body, "propertyCollector")
-            ?: throw IOException("vim25: ServiceContent has no propertyCollector")
+            ?: throw IOException(uiText(R.string.err_vmw_no_collector))
 
         val login = soapCall(
             soapEnvelope(
@@ -390,7 +390,7 @@ class VMwareApiClient(
             cookie = null
         )
         val cookie = login.sessionCookie
-            ?: throw IOException("vim25: Login returned no vmware_soap_session cookie")
+            ?: throw IOException(uiText(R.string.err_vmw_no_cookie))
 
         try {
             val props = soapCall(
@@ -495,7 +495,7 @@ class VMwareApiClient(
                 // the log, so it is bounded and stripped of control characters.
                 val fault = sanitizeServerText(parseTagText(body, "faultstring"))
                 val detail = if (fault.isNotEmpty()) ": $fault" else ""
-                throw IOException("vim25 SOAP call failed: ${response.code}$detail")
+                throw IOException(uiText(R.string.err_vmw_soap_failed, response.code, detail))
             }
             val sessionCookie = response.headers("Set-Cookie")
                 .firstOrNull { it.startsWith("vmware_soap_session") }
@@ -586,7 +586,7 @@ class VMwareApiClient(
                 event = parser.next()
             }
         } catch (e: org.xmlpull.v1.XmlPullParserException) {
-            throw IOException("vim25: malformed VirtualMachine property response: ${sanitizeServerText(e.message)}")
+            throw IOException(uiText(R.string.err_vmw_bad_vm, sanitizeServerText(e.message)))
         }
         return Pair(extraConfig, hostRef)
     }
@@ -607,7 +607,7 @@ class VMwareApiClient(
                 event = parser.next()
             }
         } catch (e: org.xmlpull.v1.XmlPullParserException) {
-            throw IOException("vim25: malformed HostSystem property response: ${sanitizeServerText(e.message)}")
+            throw IOException(uiText(R.string.err_vmw_bad_host, sanitizeServerText(e.message)))
         }
         return null
     }
@@ -777,9 +777,9 @@ class VMwareApiClient(
             cookie = null
         )
         val sessionManager = parseTagText(content.body, "sessionManager")
-            ?: throw IOException("vim25: ServiceContent has no sessionManager")
+            ?: throw IOException(uiText(R.string.err_vmw_no_session_manager))
         val propertyCollector = parseTagText(content.body, "propertyCollector")
-            ?: throw IOException("vim25: ServiceContent has no propertyCollector")
+            ?: throw IOException(uiText(R.string.err_vmw_no_collector))
         val login = soapCall(
             soapEnvelope(
                 "<vim25:Login>" +
@@ -791,7 +791,7 @@ class VMwareApiClient(
             cookie = null
         )
         val cookie = login.sessionCookie
-            ?: throw IOException("vim25: Login returned no vmware_soap_session cookie")
+            ?: throw IOException(uiText(R.string.err_vmw_no_cookie))
         try {
             block(propertyCollector, cookie)
         } finally {
@@ -846,7 +846,7 @@ class VMwareApiClient(
                 event = parser.next()
             }
         } catch (e: org.xmlpull.v1.XmlPullParserException) {
-            throw IOException("vim25: malformed snapshot tree response: ${sanitizeServerText(e.message)}")
+            throw IOException(uiText(R.string.err_vmw_bad_snapshot, sanitizeServerText(e.message)))
         }
         return snapshots
     }

@@ -1,10 +1,12 @@
 package io.github.tabssh.hypervisor.vnc
 
 import android.content.Context
+import io.github.tabssh.R
 import io.github.tabssh.hypervisor.console.ConsoleWebSocketClient
 import io.github.tabssh.hypervisor.console.rfb.RfbClient
 import io.github.tabssh.storage.database.entities.VncHost
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
@@ -133,16 +135,22 @@ object VncDirectConnector {
         val ok = ws.connect(url = url, headers = headers, listener = listener)
         if (!ok) {
             ws.disconnect()
-            throw IllegalStateException("ConsoleWebSocketClient.connect returned false for $displayHost:$displayPort")
+            throw IllegalStateException(uiText(R.string.err_ws_connect_false, displayHost, displayPort))
         }
         // ConsoleWebSocketClient creates the piped streams synchronously inside
         // connect() (before returning), so getInputStream / getOutputStream are
         // already non-null here — the RFB handshake will block on the input
         // side until the server sends bytes, which is exactly what we want.
         val input = ws.getInputStream()
-            ?: run { ws.disconnect(); throw IllegalStateException("WSS input stream unavailable") }
+            ?: run {
+                ws.disconnect()
+                throw IllegalStateException(uiText(R.string.err_ws_no_input))
+            }
         val output = ws.getOutputStream()
-            ?: run { ws.disconnect(); throw IllegalStateException("WSS output stream unavailable") }
+            ?: run {
+                ws.disconnect()
+                throw IllegalStateException(uiText(R.string.err_ws_no_output))
+            }
         val rfb = RfbClient(
             inputStream = input,
             outputStream = output,
