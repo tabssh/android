@@ -12,7 +12,7 @@ buildscript {
 }
 
 plugins {
-    id 'org.owasp.dependencycheck' version '12.2.2'
+    id 'org.owasp.dependencycheck' version '13.1.0'
     // KSP — replaces Kapt for Room codegen. Since KSP 2.3.x the
     // version is decoupled from the Kotlin version (KSP2-only) and
     // supports a range of recent Kotlin releases; when bumping
