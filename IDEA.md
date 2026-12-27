@@ -57,7 +57,9 @@ target_sdk: 34
 # Sole HTTP client app-wide (PART 9), never mixed with Retrofit or Ktor
 http_client: OkHttp
 
-## Bundled assets
+## Business logic
+
+### Bundled assets
 
 Terminal fonts: Nerd Fonts v3.5.1 (https://github.com/ryanoasis/nerd-fonts), licenses checked 2026-12-24, fetched at build time by `scripts/fetch-fonts.sh`. Each is the Regular weight, unmodified apart from its file name. The notices are in `LICENSE.md`, section 3.
 
@@ -75,8 +77,6 @@ Terminal color themes: the built-in palettes follow published themes, checked ag
 
 Host key emoji table: the Matrix specification's SAS verification emoji (Apache-2.0), attributed in `LICENSE.md`, section 3.
 
-## Business logic
-
 ### Core SSH features the app must have
 - Multi-tab SSH sessions modeled on browser tabs — swipe and keyboard navigation between live sessions
 - Panes — tile up to 6 SSH/Telnet/Mosh sessions inside one terminal tab, arranged as an automatic grid, side by side, stacked, one large pane on the left, or one large pane on top (chosen when editing the group or from the terminal menu while it is open, and saved on the group); the panes always fill the space, so closing one makes the rest grow; tap a pane to focus it; Sync Input mirrors typing from the focused pane to every other pane and highlights all pane tiles while on; close individually or as a group (Disconnect All / Keep Running in Background); the tab closes when its last pane is closed or every pane session ends; the automatic grid stacks to a single scrolling column on narrow screens (a layout picked on purpose applies as chosen)
@@ -89,7 +89,7 @@ Host key emoji table: the Matrix specification's SAS verification emoji (Apache-
 - Link detection reads each pane on its own in a full-screen program: a link the program wraps at its pane edge (the row reaches the pane's right edge and the next row resumes at its left edge) is one link, underlined on every row and tappable from any, and a pane border beside it is never part of it
 - SSH authentication: password, SSH key (RSA, ECDSA, Ed25519, legacy DSA; OpenSSH, PEM, and PuTTY .ppk formats), keyboard-interactive
 - SSH key management: import (file / paste), generate (RSA, ECDSA, Ed25519), fingerprint display, passphrase protection, OpenSSH certificate attachment
-- Reusable credential identities (username + auth method) that can be attached to multiple connections; when a connection links an identity, the identity's username is the one the server logs in as and the connection's own User field is not used, which that field says whenever the two differ
+- Reusable credential identities (username + auth method) that can be attached to multiple connections; passwords live only in the Android Keystore under the identity alias, while the Room password column remains an empty string for schema compatibility; legacy database, backup, and sync values are migrated into the Keystore before use. When a connection links an identity, the identity's username is the one the server logs in as and the connection's own User field is not used, which that field says whenever the two differ
 - Jump host (ProxyJump) support
 - Port forwarding: local, remote, dynamic (SOCKS5)
 - Port knocking before connect
@@ -309,10 +309,10 @@ All channels are created in one `NotificationHelper`; ids are versioned and neve
 
 | Channel id | Importance | Purpose |
 |---|---|---|
-| `ssh_service_v2` | low | Transient foreground-service anchor while a session starts |
+| `ssh_service_v2` | low | Foreground-service anchors while SSH/VNC sessions start or remain active; transient SSH and VNC keep-alive anchors have confirmed Stop actions |
 | `file_transfer_v2` | low | Ongoing SFTP/SCP transfer progress |
 | `errors_v2` | high | Connection errors |
-| `ssh_silent_v3` | low | Ongoing per-tab session status, never beeps |
+| `ssh_silent_v3` | low | Ongoing per-tab session status with per-tab disconnect/cancel actions and a confirmed Disconnect All summary, never beeps |
 | `ssh_alerts_v3` | high | Per-host connect/disconnect alert, only when the profile allows sound or vibration |
 | `host_monitoring_v1` | high | Monitored host down and recovery |
 | `host_metrics_v1` | default | CPU, memory, disk and load threshold alerts |
@@ -321,6 +321,10 @@ All channels are created in one `NotificationHelper`; ids are versioned and neve
 | `app_updates_v1` | default | A newer build exists on the installed build's own release channel |
 | `session_recording_v1` | low | Foreground anchor while a session recording runs |
 
+### Foreground service lifetime
+- SSH and graphical-session foreground work is counted by live or connecting tabs. Once the last tab completes, `SSHConnectionService` waits 31 seconds before stopping so the disconnected per-tab notification can finish its 30-second timeout. A new or connecting tab cancels that pending stop.
+- The VNC keep-alive service stops immediately when its last opted-in session is removed; its periodic sweep also stops it when no eligible sessions remain. Session recording stops immediately when recording ends or setup fails.
+
 ### Trust boundaries
 - Remote SSH/telnet hosts, hypervisor and cloud APIs, clipboard contents, QR payloads, imported config/bulk files, and user-supplied sync storage are all untrusted input
 - The device keystore and the app's own encrypted storage are the only trusted secret stores
@@ -328,8 +332,8 @@ All channels are created in one `NotificationHelper`; ids are versioned and neve
 - Cleartext HTTP stays permitted in network_security_config.xml — an accepted, documented deviation from the AI.md PART 9 cleartext ban: hypervisor/cloud endpoints are user-configured and may be plain-http consoles on private LANs; blocking cleartext would break those setups
 
 ### Permission justifications
-- Camera: QR pairing import only; declared optional (app fully works without it)
-- Notifications: per-session status entries and connection events
+- Camera: QR pairing import only; declared optional (app fully works without it). Explain the use before requesting it, offer app settings after Android blocks another request, and leave pairing cancelled on denial.
+- Notifications: per-session status entries and connection events. Request permission only when the user enables notifications in Settings > General; never prompt at startup, and keep notification features disabled with a clear message after denial.
 - USE_BIOMETRIC / USE_FINGERPRINT: unlocking the app PIN lock and container
   secrets with the device's fingerprint/face/biometric enrollment
   (`SecurePasswordManager`, `SettingsActivity`), as an alternative to typing
@@ -338,7 +342,8 @@ All channels are created in one `NotificationHelper`; ids are versioned and neve
   MANAGE_EXTERNAL_STORAGE: the local SFTP file browser needs unrestricted
   filesystem access to transfer files outside the app's sandbox; a
   file-manager-class exception under AI.md PART 2/5. Requested lazily only
-  when SFTP browsing is opened, with an in-app rationale first
+  when SFTP browsing is opened, with an in-app rationale first; after
+  permanent denial, link to app settings and keep the SAF folder picker usable
 - WAKE_LOCK / ACCESS_WIFI_STATE: keep the CPU/WiFi radio awake for the
   duration of a persistent SSH/mosh/telnet session's foreground service so
   the connection does not drop under Doze/WiFi-sleep
@@ -369,13 +374,61 @@ All channels are created in one `NotificationHelper`; ids are versioned and neve
   the system's own screen-capture consent dialog is always shown before
   recording starts — the permission only lets an already-consented capture
   keep running as a foreground service
-- Network: the app's core purpose; no network use on first launch is still required
+- INTERNET / ACCESS_NETWORK_STATE: connect to user-configured SSH, telnet,
+  mosh, hypervisor and cloud endpoints, and observe connectivity changes for
+  network-aware UI; the app makes no network request on first launch
+- FOREGROUND_SERVICE: required by Android to run the individually justified
+  special-use session and media-projection foreground services above
 
 ### What the app must never do
 - Store raw passwords or PEM keys in the Room database
 - Embed cloud provider SDKs or require a cloud account for sync
 - Include analytics, crash reporting SDKs, or tracking pixels without explicit user opt-in
 - Require network access on first launch
+
+### Canonical user flows
+
+#### First launch and connect to an SSH host
+
+1. Launch TabSSH. The app does not require network access, a setup wizard, or a notification permission prompt; it opens the configured startup destination, which defaults to Connections.
+2. In Connections, tap Add, enter the host and the required connection details, and save the profile.
+3. Tap the saved profile to connect. On a first connection, review the SSH host key and accept it to continue.
+4. TabSSH opens the live session in a terminal tab. The user can return to the host list and open additional profiles in separate tabs.
+
+#### Manage terminal tabs and pane sessions
+
+1. Open saved SSH, Telnet or Mosh hosts to create independent terminal tabs; switching tabs changes the visible session while other sessions remain connected.
+2. Open a pane group to connect its members into one tiled tab. Tap a tile to focus it, or close a tile to disconnect and remove only that member; remaining tiles expand to fill the grid.
+3. Close a regular terminal tab to disconnect its session and finish its transcript or cast recording. Close a pane group and choose Disconnect All to close every member, or Keep Running in Background to park the group while its sessions remain connected.
+4. Reopen a parked pane group from its saved pane-group entry; TabSSH reattaches to the existing sessions instead of dialing them again. If the terminal activity is recreated while sessions remain open, the application-scoped tab manager retains those sessions and their terminal state.
+
+#### Add an Oracle Cloud account
+
+1. Open Infra → Cloud, add an account, and select Oracle Cloud (OCI).
+2. Enter the account name, tenancy OCID, user OCID, API-key fingerprint, and region. The user may import tenancy, user, fingerprint, and region from an OCI config file, and import the RSA private key from a separate file; compartment and key passphrase are optional.
+3. Save the account. The account appears in Cloud Accounts and can be selected to load its instances.
+
+#### Export a backup
+
+1. Open Settings → Import / Export and choose Export Backup.
+2. Choose the destination and filename in the Android document picker.
+3. Choose an unencrypted export or a password-protected export. The unencrypted warning explains that credentials are excluded; a password-protected export requires entering and confirming a backup password.
+4. TabSSH writes the backup and reports whether the export succeeded.
+
+#### Restore a backup
+
+1. Open Settings → Import / Export and choose Import Backup.
+2. Choose a backup file in the Android document picker.
+3. Choose Merge or Replace. Merge is selected by default; Replace clears the included data domains before restoring them.
+4. TabSSH validates the backup before restoring its data. For a password-protected backup, enter its password when prompted.
+5. TabSSH reports the restored item counts or the validation, password, or per-domain errors.
+
+#### Pair from desktop
+
+1. Choose Pair from desktop. TabSSH explains that camera access is used to scan the pairing QR code before requesting it.
+2. Scan the QR code and enter the six-digit pairing code shown on the desktop.
+3. Review the connections, groups, and identities in the import preview, then confirm to import them.
+4. If camera access is denied, pairing ends without importing data. After Android blocks another request, TabSSH offers app settings; the user can cancel pairing instead.
 
 ### UI components
 
@@ -457,9 +510,11 @@ One row per preference key. The wrapper keeps each key's type and default once, 
 | `net.default_route` | String | `` | - | id of the default network route |
 | `notif.connection` | Boolean | `true` | `showConnectionNotifications` | Connection Notifications |
 | `notif.enabled` | Boolean | `true` | `areNotificationsEnabled` | are notifications enabled |
+| `notif.permission_requested` | Boolean | `false` | `wasNotificationPermissionRequested` | local runtime state used to offer system settings after notification permission denial; not synced or backed up |
 | `notif.error` | Boolean | `true` | `showErrorNotifications` | Error Notifications |
 | `notif.file_transfer` | Boolean | `true` | `showFileTransferNotifications` | File Transfer Notifications |
 | `notif.vibrate` | Boolean | `true` | `isNotificationVibrateEnabled` | Vibrate |
+| `pairing.camera_permission_requested` | Boolean | `false` | `wasPairingCameraPermissionRequested` | local runtime state for permanent camera denial handling; not synced or backed up |
 | `paste.auto_url` | String | `https://pste.us` | `getPasteAutoUrl` | Autodetect Server |
 | `paste.cairnbin_url` | String | `https://cb.pste.us` | `getPasteCairnbinUrl` | Cairnbin Server |
 | `paste.dpaste_url` | String | `https://dpaste.org` | `getPasteDpasteUrl` | dpaste Server |
@@ -487,6 +542,7 @@ One row per preference key. The wrapper keeps each key's type and default once, 
 | `security.screenshots` | String | `limited (disabled when the old Prevent screenshots switch was on)` | - | Screenshots |
 | `security.strict_host_key` | Boolean | `true` | `isStrictHostKeyChecking` | strict host key checking |
 | `sftp.local_tree_uri` | String | `` | - | SAF tree of the local SFTP pane |
+| `sftp.legacy_permission_requested` | Boolean | `false` | `wasSftpLegacyPermissionRequested` | local runtime state for legacy storage permission denial handling; not synced or backed up |
 | `sftp.open_size_limit_mb` | Int | `20` | `getFileOpenSizeLimitMb` | file open size limit mb |
 | `ssh.agent_forwarding` | Boolean | `false` | `isAgentForwardingDefault` | agent forwarding default |
 | `ssh.auto_reconnect` | Boolean | `true` | `isAutoReconnect` | auto reconnect |

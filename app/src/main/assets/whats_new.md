@@ -1,5 +1,18 @@
 # What's New
 
+- Notification permission is requested when you enable notifications in Settings > General, not when TabSSH starts.
+- If Android permanently blocks local file access, TabSSH offers a link to app settings and keeps the folder picker available.
+- QR pairing explains its camera request and offers app settings after Android blocks it.
+- Background SSH and VNC session services can be stopped from their notifications after confirmation.
+- Session notifications can cancel a connection attempt or disconnect all sessions after confirmation.
+- Proxmox running guests now have a separate graceful shutdown action; Stop remains a confirmed hard power-off.
+- OCI instance refresh failures now show an error and retry path instead of an empty list.
+- Proxmox and Xen Orchestra snapshot failures now show an error and retry path instead of an empty list.
+- Cloud providers with a malformed inventory response now show an error and retry action instead of an empty account.
+- Cloud power and restart failures now offer Retry, and provider resource IDs cannot alter request URL paths.
+- VNC connect and host-delete errors now offer Retry without showing raw technical details.
+- Performance monitoring and virt-viewer connection errors also offer Retry without exposing exception details.
+- Identity creation and password edits now report when secure password storage fails instead of showing a success message.
 ## Wave 81 — updates, dashboard and reliability
 
 - Pasting several lines keeps them as copied; where they would run as commands you see them first. Long links cut at the screen edge copy unbroken.

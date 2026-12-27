@@ -73,6 +73,41 @@ Restores the offline Android jars the JVM tests run on, into
 (`make fetch-robolectric` on its own). Jars already present with the right
 checksum are kept.
 
+### Generated app inputs
+
+`make build` stages Mosh, Tor and SPICE native libraries under
+`$PROJECT_TMP_DIR/android/build/generated/nativeLibs/<abi>/` and Nerd Font
+assets under `$PROJECT_TMP_DIR/android/build/generated/assets/fonts/`.
+Gradle packages these generated source directories into the APK. They stay
+outside the checkout and `make clean` removes them with the other Android
+build outputs. The fetch scripts skip complete existing sets; pass `--force`
+to refresh a set.
+
+The dependency cross-compile scripts in `deps/prereqs/{mosh,tor,spice}/`
+require `OUT_DIR` and write each ABI result under `$OUT_DIR/<abi>/`. CI mounts
+that output from the project temp tree, while keeping dependency sources
+read-only.
+
+### gradle-bootstrap.sh
+
+`gradle-bootstrap.sh [build-cache-cap-mb]` checks that
+`GRADLE_USER_HOME` is `$PROJECT_TMP_DIR/android/gradle`, creates the project
+build directories, seeds the toolchain image's wrapper distribution when
+needed, and applies the configured build-cache size cap. It runs inside the
+Android toolchain container before Gradle.
+
+### Release changelog helpers
+
+`append-release-changelog.sh NOTES_FILE SECTION VERSION TAG CHANGELOG_URL`
+appends the selected changelog section to a generated release-notes file. A
+section over 100000 characters is trimmed at a whole-entry boundary and ends
+with a link to the tag's full changelog. Set `CHANGELOG_FILE` to select a
+different changelog path; otherwise it reads `CHANGELOG.md`.
+
+`test-release-notes.sh` exercises the whole-entry boundary, size cap, and
+tag-specific link. CI runs it from the project checkout; its temporary data
+is created and removed under `$PROJECT_TMP_DIR/runs/`.
+
 ### clean-build.sh
 **Purpose:** Full clean and rebuild from scratch  
 **Run Time:** ~10-12 minutes  

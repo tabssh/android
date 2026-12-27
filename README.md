@@ -188,7 +188,7 @@ Download from [Releases](https://github.com/tabssh/android/releases):
 1. Download `tabssh-android-universal.apk`
 2. Enable **Install from Unknown Sources** in Android Settings → Security
 3. Open the APK and tap **Install**
-4. Launch TabSSH, grant Storage + Notification permissions
+4. Launch TabSSH. Grant file access only when using a feature that requests it; enable notifications in Settings → General when you want alerts.
 5. Add a connection and connect
 
 ### F-Droid
@@ -327,6 +327,14 @@ make logs       # Tail logcat through the toolchain container
 make test       # check + instrumented/UI tests when a device is reachable
 make clean      # Remove build artifacts
 ```
+
+### Build Environment
+
+`make` sets `PROJECT_TMP_DIR` to `${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh`; Gradle requires this path for build outputs and caches. Override it when you need a different project-scoped temp location. `VERSION` defaults to the non-empty `release.txt` value, then the short Git commit id, then `devel`. `BUILD_EPOCH` is captured once by `make` and drives the version code; direct Gradle builds use the current time, except reproducible F-Droid builds, which require it explicitly.
+
+Signed builds read `KEYSTORE_PATH` (optional; defaults to the project-root `keystore.jks`), `KEYSTORE_PASSWORD` (required), `KEYSTORE_ALIAS` (defaults to `tabssh`), and `KEY_PASSWORD` (optional; falls back to `KEYSTORE_PASSWORD`). `make` supplies the documented local-only defaults for its ignored development keystore; CI release workflows receive signing values from protected provider secrets. Do not put production signing secrets in project files.
+
+`NVD_API_KEY` is optional and enables the OWASP Dependency-Check feed in local or CI scans. Without it, that scan is skipped. Device commands use `ADB_SERVER_SOCKET` when set; otherwise they connect through the host ADB server at `127.0.0.1:5037`.
 
 Production releases are built by the `release.yml` workflow when a stable tag is pushed (`MAJOR.MINOR.PATCH` with an optional leading `v` or `V`). Beta releases are built by `beta.yml` when a `-beta` tag is pushed (`YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta`); there is no beta branch.
 

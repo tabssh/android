@@ -9,6 +9,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Notifications are requested when enabled.** Opening TabSSH no longer prompts for notification permission; enable notifications in Settings > General when you want alerts.
+- **Storage access stops asking after a permanent denial.** The local SFTP browser offers a link to TabSSH's app settings and keeps the folder picker available.
+- **QR pairing explains camera access.** Pairing shows why it needs the camera and links to app settings after Android blocks another request.
+- **Background session services can be stopped from their notifications.** SSH and VNC actions explain the effect and ask for confirmation first.
+- **Session notifications can stop pending or active sessions.** Connecting tabs can be cancelled, and the grouped session summary can disconnect all tabs after confirmation.
+- **Proxmox offers graceful shutdown separately from power-off.** Running guests can be asked to shut down normally, while Stop remains a confirmed hard power-off.
+- **OCI instance refresh errors stay visible.** Failed pages no longer appear as an empty instance list; the manager shows its retryable error state.
+- **Hypervisor snapshot failures stay visible.** Proxmox and Xen Orchestra errors no longer look like VMs with no snapshots; every snapshot dialog offers a tap-to-retry error state.
+- **Cloud inventory errors stay visible.** A provider response missing its instance collection now reports an error with a retry action instead of appearing as an empty account; action failures no longer display raw exception text.
+- **Cloud action failures can be retried.** Power and restart errors now offer a Retry action, and provider resource IDs are kept inside their intended URL path segments.
+- **Host actions keep error details private.** VNC connect and host-delete failures no longer show raw exception text, and their messages provide a Retry action.
+- **Connection monitoring errors offer Retry.** Performance monitoring and virt-viewer VNC connection failures no longer expose exception details; retrying a saved VNC host reuses its existing profile.
+- **Identity password saves are checked.** Create and edit now report a secure-store failure instead of claiming success when Keystore persistence returns false.
 - **Multi-line paste keeps your lines.** Where each line break would run a command, the text is shown first: send it as copied (Ctrl+Enter), join it into one line, or cancel.
 - **The log screens open again.** Opening the application log or the audit log closed the app.
 - **Libraries updated.** Kotlin 2.5.0, newer AndroidX, Material and BouncyCastle releases, built against Android SDK 36.
