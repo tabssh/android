@@ -1,6 +1,6 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 buildscript {
-    ext.kotlin_version = "2.4.21"
+    ext.kotlin_version = "2.5.0"
     repositories {
         google()
         mavenCentral()
@@ -18,7 +18,7 @@ plugins {
     // supports a range of recent Kotlin releases; when bumping
     // Kotlin, check https://github.com/google/ksp/releases for the
     // newest KSP and bump it too.
-    id 'com.google.devtools.ksp' version '2.3.10' apply false
+    id 'com.google.devtools.ksp' version '2.3.16' apply false
     // ktlint (AI.md PART 0 Kotlin Style & Idioms); the app module applies it with a baseline of existing violations
     id 'org.jlleitschuh.gradle.ktlint' version '15.0.1' apply false
 }

@@ -145,7 +145,7 @@ class ContainerHostsFragment : Fragment() {
         // Pull-to-refresh mirrors the toolbar refresh action; the centered
         // progress indicator is the loading feedback, so stop the spinner.
         swipeRefresh.setColorSchemeColors(
-            MaterialColors.getColor(swipeRefresh, com.google.android.material.R.attr.colorPrimary)
+            MaterialColors.getColor(swipeRefresh, androidx.appcompat.R.attr.colorPrimary)
         )
         swipeRefresh.setProgressBackgroundColorSchemeColor(
             MaterialColors.getColor(swipeRefresh, com.google.android.material.R.attr.colorSurface)

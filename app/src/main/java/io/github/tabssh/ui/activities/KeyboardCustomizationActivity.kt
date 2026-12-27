@@ -65,7 +65,7 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
     /** Subtle row-selection tint resolved from the active theme's primary color. */
     private val rowActiveTint: Int by lazy {
         val tv = TypedValue()
-        theme.resolveAttribute(com.google.android.material.R.attr.colorPrimary, tv, true)
+        theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, tv, true)
         Color.argb(35, Color.red(tv.data), Color.green(tv.data), Color.blue(tv.data))
     }
 

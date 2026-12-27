@@ -4070,39 +4070,39 @@
         <error line="166" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="180" column="1" source="standard:blank-line-between-when-conditions" />
         <error line="192" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="248" column="24" source="standard:argument-list-wrapping" />
-        <error line="248" column="32" source="standard:argument-list-wrapping" />
-        <error line="250" column="35" source="standard:argument-list-wrapping" />
-        <error line="250" column="41" source="standard:argument-list-wrapping" />
-        <error line="276" column="45" source="standard:function-expression-body" />
-        <error line="364" column="15" source="standard:statement-wrapping" />
-        <error line="364" column="37" source="standard:statement-wrapping" />
-        <error line="364" column="62" source="standard:statement-wrapping" />
-        <error line="364" column="103" source="standard:statement-wrapping" />
-        <error line="365" column="15" source="standard:statement-wrapping" />
-        <error line="365" column="40" source="standard:statement-wrapping" />
-        <error line="365" column="65" source="standard:statement-wrapping" />
-        <error line="365" column="109" source="standard:statement-wrapping" />
+        <error line="250" column="24" source="standard:argument-list-wrapping" />
+        <error line="250" column="32" source="standard:argument-list-wrapping" />
+        <error line="252" column="35" source="standard:argument-list-wrapping" />
+        <error line="252" column="41" source="standard:argument-list-wrapping" />
+        <error line="278" column="45" source="standard:function-expression-body" />
+        <error line="366" column="15" source="standard:statement-wrapping" />
+        <error line="366" column="37" source="standard:statement-wrapping" />
+        <error line="366" column="62" source="standard:statement-wrapping" />
+        <error line="366" column="103" source="standard:statement-wrapping" />
         <error line="367" column="15" source="standard:statement-wrapping" />
-        <error line="367" column="41" source="standard:statement-wrapping" />
-        <error line="367" column="66" source="standard:statement-wrapping" />
-        <error line="367" column="116" source="standard:statement-wrapping" />
+        <error line="367" column="40" source="standard:statement-wrapping" />
+        <error line="367" column="65" source="standard:statement-wrapping" />
+        <error line="367" column="109" source="standard:statement-wrapping" />
         <error line="369" column="15" source="standard:statement-wrapping" />
-        <error line="369" column="71" source="standard:statement-wrapping" />
-        <error line="369" column="104" source="standard:statement-wrapping" />
-        <error line="369" column="249" source="standard:statement-wrapping" />
-        <error line="370" column="15" source="standard:statement-wrapping" />
-        <error line="370" column="39" source="standard:statement-wrapping" />
-        <error line="370" column="64" source="standard:statement-wrapping" />
-        <error line="370" column="107" source="standard:statement-wrapping" />
+        <error line="369" column="41" source="standard:statement-wrapping" />
+        <error line="369" column="66" source="standard:statement-wrapping" />
+        <error line="369" column="116" source="standard:statement-wrapping" />
+        <error line="371" column="15" source="standard:statement-wrapping" />
+        <error line="371" column="71" source="standard:statement-wrapping" />
+        <error line="371" column="104" source="standard:statement-wrapping" />
+        <error line="371" column="249" source="standard:statement-wrapping" />
         <error line="372" column="15" source="standard:statement-wrapping" />
-        <error line="372" column="33" source="standard:statement-wrapping" />
-        <error line="372" column="58" source="standard:statement-wrapping" />
-        <error line="372" column="101" source="standard:statement-wrapping" />
-        <error line="385" column="19" source="standard:argument-list-wrapping" />
-        <error line="385" column="22" source="standard:argument-list-wrapping" />
-        <error line="392" column="19" source="standard:argument-list-wrapping" />
-        <error line="392" column="22" source="standard:argument-list-wrapping" />
+        <error line="372" column="39" source="standard:statement-wrapping" />
+        <error line="372" column="64" source="standard:statement-wrapping" />
+        <error line="372" column="107" source="standard:statement-wrapping" />
+        <error line="374" column="15" source="standard:statement-wrapping" />
+        <error line="374" column="33" source="standard:statement-wrapping" />
+        <error line="374" column="58" source="standard:statement-wrapping" />
+        <error line="374" column="101" source="standard:statement-wrapping" />
+        <error line="387" column="19" source="standard:argument-list-wrapping" />
+        <error line="387" column="22" source="standard:argument-list-wrapping" />
+        <error line="394" column="19" source="standard:argument-list-wrapping" />
+        <error line="394" column="22" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/java/io/github/tabssh/services/VncKeepAliveService.kt">
         <error line="172" column="19" source="standard:argument-list-wrapping" />
@@ -8227,22 +8227,22 @@
         <error line="2" column="1" source="standard:import-ordering" />
         <error line="11" column="1" source="standard:no-wildcard-imports" />
         <error line="36" column="1" source="standard:no-trailing-spaces" />
-        <error line="73" column="1" source="standard:no-trailing-spaces" />
-        <error line="247" column="1" source="standard:indent" />
-        <error line="248" column="1" source="standard:indent" />
-        <error line="307" column="48" source="standard:argument-list-wrapping" />
-        <error line="307" column="65" source="standard:argument-list-wrapping" />
-        <error line="308" column="50" source="standard:argument-list-wrapping" />
-        <error line="319" column="1" source="standard:no-trailing-spaces" />
-        <error line="327" column="1" source="standard:no-trailing-spaces" />
-        <error line="339" column="1" source="standard:no-trailing-spaces" />
-        <error line="349" column="1" source="standard:no-trailing-spaces" />
-        <error line="361" column="1" source="standard:no-trailing-spaces" />
-        <error line="368" column="1" source="standard:no-trailing-spaces" />
+        <error line="74" column="1" source="standard:no-trailing-spaces" />
+        <error line="249" column="1" source="standard:indent" />
+        <error line="250" column="1" source="standard:indent" />
+        <error line="309" column="48" source="standard:argument-list-wrapping" />
+        <error line="309" column="65" source="standard:argument-list-wrapping" />
+        <error line="310" column="50" source="standard:argument-list-wrapping" />
+        <error line="321" column="1" source="standard:no-trailing-spaces" />
+        <error line="329" column="1" source="standard:no-trailing-spaces" />
+        <error line="341" column="1" source="standard:no-trailing-spaces" />
+        <error line="351" column="1" source="standard:no-trailing-spaces" />
+        <error line="363" column="1" source="standard:no-trailing-spaces" />
         <error line="370" column="1" source="standard:no-trailing-spaces" />
-        <error line="376" column="1" source="standard:no-blank-line-before-rbrace" />
-        <error line="499" column="104" source="standard:function-signature" />
-        <error line="501" column="107" source="standard:function-signature" />
+        <error line="372" column="1" source="standard:no-trailing-spaces" />
+        <error line="378" column="1" source="standard:no-blank-line-before-rbrace" />
+        <error line="501" column="104" source="standard:function-signature" />
+        <error line="503" column="107" source="standard:function-signature" />
     </file>
     <file name="src/main/java/io/github/tabssh/ui/activities/ComposeEditorActivity.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -12256,7 +12256,6 @@
         <error line="29" column="9" source="standard:spacing-between-declarations-with-comments" />
     </file>
     <file name="src/main/java/io/github/tabssh/ui/views/SparklineView.kt">
-        <error line="43" column="61" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/java/io/github/tabssh/ui/views/SpiceView.kt">
         <error line="63" column="32" source="standard:trailing-comma-on-declaration-site" />

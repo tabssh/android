@@ -18,7 +18,7 @@ import io.github.tabssh.utils.logging.Logger
  *  - 128-bit AES-GCM authentication tag — standard.
  *  - 32-byte symmetric key (AES-256).
  *
- * BouncyCastle is already a TabSSH dependency (`bcprov-jdk18on:1.79`) — no new
+ * BouncyCastle is already a TabSSH dependency (`bcprov-jdk18on:1.87`) — no new
  * crypto deps needed.
  */
 object PairingDecryptor {

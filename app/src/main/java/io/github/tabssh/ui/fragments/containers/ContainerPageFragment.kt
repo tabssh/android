@@ -61,7 +61,7 @@ abstract class ContainerPageFragment : Fragment() {
         // their own progress indicator, so the spinner stops immediately.
         view.findViewById<SwipeRefreshLayout>(R.id.swipe_refresh)?.let { swipe ->
             swipe.setColorSchemeColors(
-                MaterialColors.getColor(swipe, com.google.android.material.R.attr.colorPrimary)
+                MaterialColors.getColor(swipe, androidx.appcompat.R.attr.colorPrimary)
             )
             swipe.setProgressBackgroundColorSchemeColor(
                 MaterialColors.getColor(swipe, com.google.android.material.R.attr.colorSurface)

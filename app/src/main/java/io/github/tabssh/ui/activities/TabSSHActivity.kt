@@ -481,7 +481,7 @@ abstract class TabSSHActivity : AppCompatActivity(), NavigationView.OnNavigation
             nativeComponents
         )
 
-        val checkButton = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle)
+        val checkButton = MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle)
         checkButton.setText(R.string.update_check_action)
         val about = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.about_title)

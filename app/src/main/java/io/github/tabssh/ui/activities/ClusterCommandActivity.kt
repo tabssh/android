@@ -42,6 +42,7 @@ class ClusterCommandActivity : TabSSHActivity() {
     private lateinit var progressText: TextView
     private lateinit var resultsView: RecyclerView
     private lateinit var emptyStateLayout: View
+    private lateinit var contentLayout: View
     private lateinit var addConnectionButton: Button
     private lateinit var searchConnections: EditText
     private lateinit var selectAllButton: Button
@@ -98,6 +99,7 @@ class ClusterCommandActivity : TabSSHActivity() {
         progressText = findViewById(R.id.progress_text)
         resultsView = findViewById(R.id.results_view)
         emptyStateLayout = findViewById(R.id.layout_empty_state)
+        contentLayout = findViewById(R.id.cluster_content)
         addConnectionButton = findViewById(R.id.button_add_connection)
         searchConnections = findViewById(R.id.search_connections)
         selectAllButton = findViewById(R.id.button_select_all)
@@ -269,10 +271,10 @@ class ClusterCommandActivity : TabSSHActivity() {
                     allGroupNames = groups.associate { it.id to it.name }
                     if (connections.isEmpty()) {
                         emptyStateLayout.visibility = View.VISIBLE
-                        connectionList.visibility = View.GONE
+                        contentLayout.visibility = View.GONE
                     } else {
                         emptyStateLayout.visibility = View.GONE
-                        connectionList.visibility = View.VISIBLE
+                        contentLayout.visibility = View.VISIBLE
                         connectionAdapter = ConnectionSelectionAdapter(
                             connections,
                             selectedConnections,

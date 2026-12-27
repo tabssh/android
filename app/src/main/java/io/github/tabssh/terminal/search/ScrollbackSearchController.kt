@@ -187,7 +187,7 @@ class ScrollbackSearchController(
     private fun updateCaseButtonAppearance() {
         val color = if (caseSensitive) {
             com.google.android.material.color.MaterialColors.getColor(
-                caseButton, com.google.android.material.R.attr.colorPrimary
+                caseButton, androidx.appcompat.R.attr.colorPrimary
             )
         } else {
             // Resolved from theme attribute colorOnSurfaceVariant

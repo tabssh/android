@@ -103,9 +103,9 @@ class PortForwardAdapter(
             val context = itemView.context
             val (labelRes, colorAttr) = when {
                 !pf.enabled -> R.string.port_forward_status_disabled to
-                    com.google.android.material.R.attr.colorError
+                    androidx.appcompat.R.attr.colorError
                 running -> R.string.port_forward_status_running to
-                    com.google.android.material.R.attr.colorPrimary
+                    androidx.appcompat.R.attr.colorPrimary
                 else -> R.string.port_forward_status_stopped to
                     android.R.attr.textColorSecondary
             }

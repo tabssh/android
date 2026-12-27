@@ -4342,7 +4342,7 @@ class TabTerminalActivity : TabSSHActivity() {
             .setNegativeButton(R.string.cancel, null)
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            ?.setTextColor(MaterialColors.getColor(dialog.context, com.google.android.material.R.attr.colorError, Color.RED))
+            ?.setTextColor(MaterialColors.getColor(dialog.context, androidx.appcompat.R.attr.colorError, Color.RED))
     }
 
     /**
@@ -6574,7 +6574,7 @@ class TabTerminalActivity : TabSSHActivity() {
             .setNegativeButton(R.string.cancel, null)
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            ?.setTextColor(MaterialColors.getColor(dialog.context, com.google.android.material.R.attr.colorError, Color.RED))
+            ?.setTextColor(MaterialColors.getColor(dialog.context, androidx.appcompat.R.attr.colorError, Color.RED))
     }
 
     /**
@@ -6630,7 +6630,7 @@ class TabTerminalActivity : TabSSHActivity() {
             .setNegativeButton(R.string.cancel, null)
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            ?.setTextColor(MaterialColors.getColor(dialog.context, com.google.android.material.R.attr.colorError, Color.RED))
+            ?.setTextColor(MaterialColors.getColor(dialog.context, androidx.appcompat.R.attr.colorError, Color.RED))
     }
     
     private fun showToast(message: String) {

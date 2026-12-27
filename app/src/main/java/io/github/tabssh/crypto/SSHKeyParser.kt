@@ -726,7 +726,7 @@ object SSHKeyParser {
 
     // OpenSSH's bcrypt_pbkdf (the only KDF openssh-key-v1 uses for encrypted keys) is a
     // custom construction — bcrypt-hash core with "OxychromaticBlowfishSwatDynamite"
-    // magic, little-endian output — that BouncyCastle 1.79 does not expose. Rather than
+    // magic, little-endian output — that BouncyCastle does not expose. Rather than
     // hand-rolling Blowfish + EksBlowfishSetup, delegate to the implementation already
     // bundled in the JSch dependency (com.jcraft.jsch.jbcrypt.BCrypt#pbkdf), the exact
     // code JSch itself uses to load these keys.

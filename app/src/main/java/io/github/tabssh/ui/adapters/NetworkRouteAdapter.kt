@@ -56,7 +56,7 @@ class NetworkRouteAdapter(
             val torAlwaysEnabled = route.builtInTor && TorNativeClient.isAvailable(context)
             val routeEnabled = route.enabled || torAlwaysEnabled
             val (labelRes, colorAttr) = if (routeEnabled) {
-                R.string.route_status_enabled to com.google.android.material.R.attr.colorPrimary
+                R.string.route_status_enabled to androidx.appcompat.R.attr.colorPrimary
             } else {
                 R.string.route_status_disabled to android.R.attr.textColorSecondary
             }

@@ -575,7 +575,7 @@ class SFTPActivity : TabSSHActivity() {
     private fun renderBreadcrumb(container: LinearLayout, segments: List<Pair<String, () -> Unit>>) {
         container.removeAllViews()
         val inflater = layoutInflater
-        val currentColor = resolveThemeColor(com.google.android.material.R.attr.colorPrimary)
+        val currentColor = resolveThemeColor(androidx.appcompat.R.attr.colorPrimary)
         val ancestorColor = resolveThemeColor(com.google.android.material.R.attr.colorOnSurfaceVariant)
 
         segments.forEachIndexed { index, (label, onClick) ->

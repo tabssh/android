@@ -224,7 +224,9 @@ class SessionRecordingService : Service() {
         outputFd = fd
         return try {
             val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            val projection = projectionManager.getMediaProjection(resultCode, resultData)
+            val projection = checkNotNull(projectionManager.getMediaProjection(resultCode, resultData)) {
+                "System returned no MediaProjection"
+            }
             mediaProjection = projection
             projection.registerCallback(projectionCallback, null)
 

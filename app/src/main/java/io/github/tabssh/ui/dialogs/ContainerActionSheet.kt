@@ -53,7 +53,7 @@ object ContainerActionSheet {
 
         val container = root.findViewById<LinearLayout>(R.id.container_actions)
         val errorColor = MaterialColors.getColor(
-            root, com.google.android.material.R.attr.colorError
+            root, androidx.appcompat.R.attr.colorError
         )
         var dividerAdded = false
         actions.forEach { action ->

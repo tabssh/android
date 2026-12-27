@@ -8,7 +8,6 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.View
 import androidx.core.graphics.ColorUtils
-import com.google.android.material.R as MaterialR
 
 /**
  * Minimal sparkline for live container stats. Keeps a
@@ -32,7 +31,7 @@ class SparklineView @JvmOverloads constructor(
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 4f
-        color = resolveThemeColor(MaterialR.attr.colorPrimary)
+        color = resolveThemeColor(androidx.appcompat.R.attr.colorPrimary)
     }
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -40,7 +39,8 @@ class SparklineView @JvmOverloads constructor(
         // 48/255 ≈ 19% alpha baked into the color — lint's Range check
         // misresolves the Kotlin `alpha = 48` Paint setter as a 0..1 float
         color = ColorUtils.setAlphaComponent(
-            resolveThemeColor(MaterialR.attr.colorPrimary), 48
+            resolveThemeColor(androidx.appcompat.R.attr.colorPrimary),
+            48
         )
     }
 

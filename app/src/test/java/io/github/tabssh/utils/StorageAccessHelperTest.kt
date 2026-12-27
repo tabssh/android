@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
  *    runtime-permission check.
  *
  * The API ≥ 30 [android.os.Environment.isExternalStorageManager] branch is
- * NOT covered here — Robolectric 4.14.1's `ShadowEnvironment` has no shadow
+ * NOT covered here — Robolectric's `ShadowEnvironment` has no shadow
  * method for it, so it falls through to the real (unshadowed) framework
  * implementation under test, which is not a reliable signal. That path
  * needs the manual on-device verification called out in the Workstream 3

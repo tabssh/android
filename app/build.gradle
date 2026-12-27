@@ -7,7 +7,7 @@ plugins {
     // X is not found." Sync upload was the only path exercising reified
     // serializers so the breakage was latent until the SAF upload ran.
     // The version MUST match `kotlin_version` in the root build.gradle.
-    id 'org.jetbrains.kotlin.plugin.serialization' version '2.4.21'
+    id 'org.jetbrains.kotlin.plugin.serialization' version '2.5.0'
     id 'com.google.devtools.ksp'
     id 'jacoco'
     id 'org.jlleitschuh.gradle.ktlint'
@@ -107,7 +107,7 @@ androidComponents {
 
 android {
     namespace 'io.github.tabssh'
-    compileSdk 35
+    compileSdk 36
 
     // Pinned to a version baked into the toolchain image (AI.md PART 4):
     // leaving it to the AGP default lets a Gradle/AGP bump silently trigger a
@@ -307,6 +307,8 @@ android {
             }
         }
         resources {
+            // The three BouncyCastle jars ship the same licence file; keep one copy.
+            pickFirsts += 'META-INF/LICENSE.md'
             excludes += [
                 'META-INF/DEPENDENCIES',
                 'META-INF/LICENSE',
@@ -491,19 +493,19 @@ ksp {
 
 dependencies {
     // Android Support
-    implementation 'androidx.appcompat:appcompat:1.7.1'
-    implementation 'androidx.core:core-ktx:1.16.0'
-    implementation 'androidx.fragment:fragment-ktx:1.8.9'
-    implementation 'androidx.recyclerview:recyclerview:1.3.2'
-    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
-    implementation 'androidx.viewpager2:viewpager2:1.0.0'
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'androidx.core:core-ktx:1.18.0'
+    implementation 'androidx.fragment:fragment-ktx:1.9.2'
+    implementation 'androidx.recyclerview:recyclerview:1.4.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.2.0'
+    implementation 'androidx.viewpager2:viewpager2:1.1.0'
     implementation 'androidx.preference:preference-ktx:1.2.1'
-    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4'
-    implementation 'androidx.work:work-runtime-ktx:2.9.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1'
+    implementation 'androidx.work:work-runtime-ktx:2.12.0'
 
     // Material Design
-    implementation 'com.google.android.material:material:1.12.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'com.google.android.material:material:1.14.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.2'
     
     // SSH Implementation - Using maintained fork with security fixes
     // https://github.com/mwiede/jsch - Actively maintained, OpenSSH 8.8+ compatible
@@ -514,7 +516,7 @@ dependencies {
     // (SecurePasswordManager); androidx.security:security-crypto was declared
     // but never referenced, so it is intentionally omitted — removing its
     // alpha Tink dependency off the credential path.
-    implementation 'androidx.biometric:biometric:1.1.0'
+    implementation 'androidx.biometric:biometric:1.4.0'
     // OAuth authorization-code flow with PKCE for externally MFA-protected vCenter accounts.
     implementation 'net.openid:appauth:0.11.1'
 
@@ -526,20 +528,20 @@ dependencies {
     // BouncyCastle 1.78 fixes CVE-2024-29857 (ECDSA timing), CVE-2024-30171
     // (RSA PKCS#1 padding oracle), CVE-2024-30172 (Ed25519 signature
     // verification), all of which we exercise via SSHKeyParser when
-    // parsing user-supplied private keys. Pinned to 1.79 (latest stable).
-    implementation 'org.bouncycastle:bcpkix-jdk18on:1.79'
-    implementation 'org.bouncycastle:bcprov-jdk18on:1.79'
+    // parsing user-supplied private keys. Pinned to 1.87 (latest stable).
+    implementation 'org.bouncycastle:bcpkix-jdk18on:1.87'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
     
     // Database
-    implementation 'androidx.room:room-runtime:2.8.4'
-    implementation 'androidx.room:room-ktx:2.8.4'
-    ksp 'androidx.room:room-compiler:2.8.4'
+    implementation 'androidx.room:room-runtime:2.8.5'
+    implementation 'androidx.room:room-ktx:2.8.5'
+    ksp 'androidx.room:room-compiler:2.8.5'
     
     // File operations
-    implementation 'androidx.documentfile:documentfile:1.0.1'
+    implementation 'androidx.documentfile:documentfile:1.1.0'
     
     // JSON handling
-    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0'
 
     // YAML handling — Docker run.yml single-container configs
     // (docker/runconfig). SnakeYAML's compose API exposes per-node source
@@ -548,7 +550,7 @@ dependencies {
     // node layer and cannot produce field-level line diagnostics or custom
     // unknown-key hints. Only the safe compose/dump paths are used — no
     // JavaBean reflection, so no java.beans dependency on Android.
-    implementation 'org.yaml:snakeyaml:2.4'
+    implementation 'org.yaml:snakeyaml:2.7'
     
     // Charts - MPAndroidChart for performance graphs
     implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
@@ -566,12 +568,12 @@ dependencies {
     // Provides ListenableFuture + AbstractResolvableFuture required by profileinstaller and WorkManager.
     // The empty guava stub (9999.0-empty-to-avoid-conflict-with-guava) has no implementation and
     // causes NoClassDefFoundError at runtime.
-    implementation 'androidx.concurrent:concurrent-futures:1.2.0'
+    implementation 'androidx.concurrent:concurrent-futures:1.3.0'
 
     // Wave 4.b — Jetpack WindowManager: observe FoldingFeature so foldables
     // in book mode (Galaxy Fold, Pixel Fold) can lock the drawer open as a
     // sidebar even though `is_tablet` is false on the unfolded display.
-    implementation 'androidx.window:window:1.3.0'
+    implementation 'androidx.window:window:1.5.1'
 
     // Sync uses Android Storage Access Framework (SAF) - no external dependencies needed
     // Works with Google Drive app, Dropbox, OneDrive, Nextcloud, or any DocumentsProvider
@@ -586,7 +588,7 @@ dependencies {
     //  - zxing core: pure-Java QR decoding
     //  - zxing-android-embedded: thin Android wrapper exposing
     //    `ScanContract` + `ScanOptions` (Activity Result API integration)
-    implementation 'com.google.zxing:core:3.5.2'
+    implementation 'com.google.zxing:core:3.6.0'
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
 
     // Testing
@@ -599,14 +601,14 @@ dependencies {
     // Real org.json for local JVM unit tests — the mockable android.jar stubs
     // JSONObject/JSONArray (returnDefaultValues), which would silently break
     // the Docker transport parser tests. The real jar wins on the classpath.
-    testImplementation 'org.json:json:20240303'
-    testImplementation 'org.mockito:mockito-core:5.7.0'
+    testImplementation 'org.json:json:20261213'
+    testImplementation 'org.mockito:mockito-core:5.25.0'
     testImplementation 'org.mockito:mockito-inline:5.2.0'
     // Null-safe matchers and captors: plain Mockito's any()/capture() return
     // Java null, which Kotlin rejects for a non-null parameter before the mock
     // is ever reached ("capture(...) must not be null")
-    testImplementation 'org.mockito.kotlin:mockito-kotlin:5.4.0'
-    testImplementation 'androidx.room:room-testing:2.8.4'
+    testImplementation 'org.mockito.kotlin:mockito-kotlin:6.4.0'
+    testImplementation 'androidx.room:room-testing:2.8.5'
     testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0'
     // Robolectric + androidx.test provide an Android runtime for local JVM unit
     // tests of classes that need a real Context / Android Keystore. Example:
@@ -615,17 +617,17 @@ dependencies {
     // cannot be mocked, so the test needs Robolectric's shadowed keystore and
     // SharedPreferences. testOptions.unitTests.includeAndroidResources (above)
     // was already set for exactly this Robolectric-style unit testing.
-    testImplementation 'org.robolectric:robolectric:4.14.1'
-    testImplementation 'androidx.test:core:1.6.1'
-    testImplementation 'androidx.test.ext:junit:1.2.1'
+    testImplementation 'org.robolectric:robolectric:4.18.1'
+    testImplementation 'androidx.test:core:1.7.0'
+    testImplementation 'androidx.test.ext:junit:1.3.0'
 
-    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
-    androidTestImplementation 'androidx.test:runner:1.5.2'
-    androidTestImplementation 'androidx.test:rules:1.5.0'
-    androidTestImplementation 'androidx.test.espresso:espresso-contrib:3.5.1'
-    androidTestImplementation 'androidx.test.espresso:espresso-accessibility:3.5.1'
-    androidTestImplementation 'androidx.room:room-testing:2.8.4'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test:rules:1.7.0'
+    androidTestImplementation 'androidx.test.espresso:espresso-contrib:3.7.0'
+    androidTestImplementation 'androidx.test.espresso:espresso-accessibility:3.7.0'
+    androidTestImplementation 'androidx.room:room-testing:2.8.5'
 }
 
 // Note: Git commit ID and build date are now set directly in buildConfigField

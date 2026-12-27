@@ -11,6 +11,7 @@
         android:layout_height="wrap_content" />
 
     <io.github.tabssh.ui.views.ContentWidthNestedScrollView
+        android:id="@+id/cluster_content"
         app:contentWidth="@dimen/content_xl"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

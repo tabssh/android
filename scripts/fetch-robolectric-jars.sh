@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-##@Version 202612231300-git
+##@Version 202612261400-git
 # scripts/fetch-robolectric-jars.sh - restore the offline Android jars Robolectric tests run on
 # (read by app/build.gradle from $PROJECT_TMP_DIR/android/robolectric-cache).
 #
 # All of them are installed or none: a single jar in the directory switches Robolectric to
 # offline mode, where every other SDK level then fails. Versions belong to robolectric
-# 4.14.1 (app/build.gradle); change both together.
+# 4.18.1 (app/build.gradle); change both together.
 
 set -euo pipefail
 
@@ -23,7 +23,7 @@ JARS=(
     "9-robolectric-4913185-2-i7:dbb1c88987b54cef3132695a1b4d2f4851ba06286a6fa7d15772f98fd1f0cdf7"
     "10-robolectric-5803371-i7:700fb3bb88ff346969b955241b86d2f55d395488bf5df1e8eddfbd003980c78a"
     "14-robolectric-10818077-i7:3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701"
-    "15-robolectric-12650502-i7:33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f"
+    "15-robolectric-14663667-2-i7:725bfeef52877008fda3ee2ab764577f50d4195ac8954ee54b937f1266bf48bb"
 )
 
 mkdir -p "$CACHE"
