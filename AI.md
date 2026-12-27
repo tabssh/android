@@ -867,7 +867,31 @@ The Room/database sections apply only if the IDEA.md `### Applicability` matrix 
 
 - App-private storage by default; SAF (`ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT`) for anything user-visible — never request broad storage permissions, except the file-manager-class exception in "Runtime permissions" (PART 2) when unrestricted filesystem access is the app's core declared feature.
 - Exported files use documented, versioned formats (JSON with a `version` field, or ZIP with a manifest).
-- Any directory under app-private storage (files, cache, no-backup) is created by whatever needs it, when it is missing; the app never fails merely because one is missing, and being unable to create one with free space available is a bug in the app
+- Creating and checking paths: "Path Checks" below
+
+### Path Checks
+
+**Check the type, not just the name. This is the one place for the rules about what a path must be before it is used; other rules point here.**
+
+| Expected | Test |
+|----------|------|
+| Directory, or a link to one | `test -d` |
+| Regular file, or a link to one | `test -f` |
+| Program to run | `test -f` and `test -x` |
+| Socket, named pipe | `test -S`, `test -p` |
+| Anything | `test -e` |
+| Nothing | `! -e` and `! -L`: a broken link fails `-e` but still occupies the name |
+
+In code: `File.isDirectory`, `File.isFile` and `File.exists`, which follow links; for "nothing", `!File.exists()` and no link of that name (`Files.isSymbolicLink`).
+
+- **Missing:** a directory or file that may be created is created, with its parent directories; anything required that cannot be created is an error naming the path
+- **Wrong type:** an error that names the path, what was expected and what was found. It is never deleted, renamed or replaced to make it fit
+- **Not expected:** where nothing should be there, something there is an error or is left alone, never overwritten
+- **A check that fails for another reason** (permission denied, I/O error) is an error, not "missing"
+- **Links** count as what they point to, except where another rule of this document says a link is not followed or not accepted; a link is never replaced by a real file or directory
+- **Where another user or process could swap the path,** check what was actually opened (the handle), not only the name
+- **App-private storage** (files, cache, no-backup): anything missing below it is created by whatever needs it; the app never fails merely because a directory is missing, and being unable to create one with free space available is a bug in the app
+- A `content://` URI is not a path: these tests do not apply to it
 
 ---
 
