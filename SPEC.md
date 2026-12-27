@@ -109,9 +109,10 @@ explicitly promoted: `SecureRandom`, `TrustAllX509TrustManager`, `BadHostnameVer
 `SSLCertificateSocketFactoryCreateSocket`.
 
 **Why the override holds:** detekt 1.23.x targets Kotlin 2.0 and the 2.0 line is alpha
-only (alpha.8 needs Gradle 9.9 and AGP 9.5; this build is on Gradle 8.14.5 and AGP
-8.13.2, Kotlin 2.5.0). It cannot run against this toolchain. The block is logged in
-`TODO.AI.md` and ends when a stable detekt release supports the toolchain.
+only. Alpha.8 is tested with Kotlin 2.5.0, Gradle 9.9.4 and AGP 9.5.3; this project
+follows the maintained image's Gradle 8.14.9 and AGP 8.13.2. The project keeps the
+gate on stable tooling and revisits the override when a stable detekt 2.x release
+supports the maintained image.
 
 **Consequence to be aware of:** complexity, unused-code and magic-number findings, the
 categories AI.md assigns to `detekt`, are not gated. Android Lint covers part of the
@@ -139,7 +140,7 @@ a failing or not-yet-run gate. Full text: `.claude/memory/gitcommit_gate_overrid
 **Overrides:** AI.md PART 4 → Versions — the Kotlin/AGP/Gradle toolchain follows the
 maintained image's compatible versions.
 
-**Project behaviour:** Kotlin is 2.5.0, AGP 8.13.2, and Gradle 8.14.5 as
+**Project behaviour:** Kotlin is 2.5.0, AGP 8.13.2, and Gradle 8.14.9 as
 declared in `IDEA.md` (Kotlin 2.5.0 supports AGP 8.8.2 to 9.4.1 and Gradle 8.14
 and newer). `settings.gradle` supplies R8 9.6.3 because AGP 8.13.2 bundles
 R8 8.13.19, which predates the Kotlin 2.4 and 2.5 metadata formats and fails on

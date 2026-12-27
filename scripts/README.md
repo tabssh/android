@@ -6,9 +6,12 @@ Essential scripts for building, testing, and releasing TabSSH Android.
 
 ### Before Every Commit
 ```bash
-./scripts/pre-commit-check.sh
+make check
 ```
-**Always run this before committing!** Catches compilation errors and build failures.
+This required Docker gate runs compilation, ktlint, Android Lint, JVM unit
+tests, and project-temp and release-changelog helper regression tests. Commit
+and push through `gitcommit --dir /absolute/path/to/project all` after it
+passes.
 
 ### Build & Install
 ```bash
@@ -21,7 +24,7 @@ Essential scripts for building, testing, and releasing TabSSH Android.
 
 ### Development
 ```bash
-# Quick error count (use `make check`)
+# Required Docker compile, lint, JVM and helper regression tests
 make check
 
 # Enter Docker dev shell
@@ -41,28 +44,23 @@ make check
 
 ## 📖 Detailed Documentation
 
-### pre-commit-check.sh
-**Purpose:** Comprehensive pre-commit validation  
-**Run Time:** ~6-8 minutes  
-**When to use:** Before every `git commit`
+### Project temp helpers
 
-Performs 3 checks:
-1. ✅ Compilation errors (must be 0)
-2. ✅ Debug build (must succeed)
-3. ✅ APK generation (must create 5 APKs)
+`project-temp-root.sh` reads `project_org` and `internal_name` from `IDEA.md`
+and prints the stable project temp root. `fetch-fonts.sh`,
+`fetch-mosh-binaries.sh`, `fetch-spice-libs.sh`, `fetch-tor-binaries.sh`,
+and `clean-build.sh` use it when `PROJECT_TMP_DIR` is not already set. This
+keeps downloaded/generated assets, native libraries, Gradle cache, and build
+outputs under the same project-scoped temp root outside the checkout.
 
-**Exit codes:**
-- `0` - All checks passed, safe to commit
-- `1` - Checks failed, DO NOT commit
-
-**Example:**
-```bash
-./scripts/pre-commit-check.sh
-# If passed:
-git add -A
-git commit -m "Your message"
-git push origin main
-```
+`resolve-project-temp.sh PROJECT_ORG RUN_SUFFIX [ENV_FILE]` reads
+`internal_name` from `IDEA.md`, creates the stable project temp root and the
+run-scoped release directories, and exports `PROJECT_TMP_DIR`,
+`GRADLE_USER_HOME`, `RUN_DIR`, `RELEASE_DIR`, `NOTES_FILE`, and `TMPDIR`.
+CI providers write those values to their environment file; Jenkins evaluates
+the emitted exports. `test-project-temp.sh` checks path resolution and
+rejects a path traversal organization value; CI and Jenkins run it as part of
+their workflow checks.
 
 ---
 
@@ -70,8 +68,9 @@ git push origin main
 
 Restores the offline Android jars the JVM tests run on, into
 `$PROJECT_TMP_DIR/android/robolectric-cache`. `make check` runs it first
-(`make fetch-robolectric` on its own). Jars already present with the right
-checksum are kept.
+(`make fetch-robolectric` on its own). It downloads into a temporary
+`$PROJECT_TMP_DIR/runs/tabssh-XXXXXX/` directory and removes that staging
+directory after use. Jars already present with the right checksum are kept.
 
 ### Generated app inputs
 
@@ -80,8 +79,10 @@ checksum are kept.
 assets under `$PROJECT_TMP_DIR/android/build/generated/assets/fonts/`.
 Gradle packages these generated source directories into the APK. They stay
 outside the checkout and `make clean` removes them with the other Android
-build outputs. The fetch scripts skip complete existing sets; pass `--force`
-to refresh a set.
+build outputs. Font fetching stages downloads in a temporary
+`$PROJECT_TMP_DIR/runs/tabssh-XXXXXX/` directory and removes it afterward.
+The fetch scripts skip complete existing sets; pass `--force` to refresh a
+set.
 
 The dependency cross-compile scripts in `deps/prereqs/{mosh,tor,spice}/`
 require `OUT_DIR` and write each ABI result under `$OUT_DIR/<abi>/`. CI mounts
@@ -108,6 +109,24 @@ different changelog path; otherwise it reads `CHANGELOG.md`.
 tag-specific link. CI runs it from the project checkout; its temporary data
 is created and removed under `$PROJECT_TMP_DIR/runs/`.
 
+`ui-test.sh --screenshot [label]` stores captured screenshots in a unique
+`$PROJECT_TMP_DIR/runs/tabssh-XXXXXX/` directory. `start-test-sshd.sh` creates
+each test server's state and credentials in an owner-only run directory under
+the same `runs/` root. Stop the server with `scripts/start-test-sshd.sh stop`
+to remove that server and its exact run directory.
+
+`android-emulator.sh` stores AVD data under
+`$PROJECT_TMP_DIR/android/avd/` with owner-only directory permissions. Emulator
+logs and state files live in run-scoped `runs/tabssh-XXXXXX/` directories;
+stopping an emulator removes its corresponding run directory.
+
+`prepare-fdroid-submission.sh` and `notify-release.sh` resolve the project
+temp root from `IDEA.md` when `PROJECT_TMP_DIR` is unset. Both write outputs
+into unique `$PROJECT_TMP_DIR/runs/tabssh-XXXXXX/` directories, outside the
+checkout. Set `APP_VERSION` to override the version used in the generated
+F-Droid request; otherwise the script uses the latest Git tag, falling back
+to `devel`.
+
 ### clean-build.sh
 **Purpose:** Full clean and rebuild from scratch  
 **Run Time:** ~10-12 minutes  
@@ -127,10 +146,8 @@ Removes all build artifacts and Gradle cache, then runs fresh build.
 
 **Auto-detects APKs in this order:**
 1. Specified path: `./scripts/install-to-device.sh /path/to/apk`
-2. `binaries/tabssh-android-universal.apk` (debug build)
-3. `app/build/outputs/apk/debug/tabssh-android-universal.apk`
-4. `releases/tabssh-android-universal.apk` (release build)
-5. Legacy fallbacks for partially-rebuilt trees: `binaries/tabssh-universal.apk` and `app-universal-debug.apk`
+2. `$PROJECT_TMP_DIR/android/build/app/outputs/apk/debug/tabssh-android-universal.apk`
+3. `$PROJECT_TMP_DIR/android/build/app/outputs/apk/release/tabssh-android-universal.apk`
 
 **Prerequisites:**
 - ADB installed (Android SDK Platform Tools)
@@ -146,7 +163,7 @@ make build
 
 # Install release build
 make release
-./scripts/install-to-device.sh releases/tabssh-android-universal.apk
+./scripts/install-to-device.sh "$PROJECT_TMP_DIR/android/build/app/outputs/apk/release/tabssh-android-universal.apk"
 
 # View logs after install
 make logs
@@ -236,13 +253,11 @@ These scripts integrate with Makefile commands:
 # 1. Make changes
 vim app/src/main/java/...
 
-# 2. Test locally
-./scripts/pre-commit-check.sh
+# 2. Run required local checks
+make check
 
-# 3. If passed, commit
-git add -A
-git commit -m "Fix: description"
-git push origin main
+# 3. If passed, commit and push using the required wrapper
+gitcommit --dir /absolute/path/to/project all
 ```
 
 ---

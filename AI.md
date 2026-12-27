@@ -18,15 +18,15 @@
 
 **See `IDEA.md` for features, data models, and business rules.**
 
-IDEA.md is the project PLAN. AI.md (this file) is authoritative for every rule, except where a project SPEC.md overrides it.
+IDEA.md is the project PLAN. AI.md (this file) is the authoritative baseline; an explicit project-specific rule in SPEC.md overrides that baseline within its stated scope.
 
 | File | Role | Update When |
 |------|------|-------------|
-| **AI.md** | Authoritative implementation rules (readonly), except where SPEC.md overrides | No — use SPEC.md for project-specific rule overrides |
-| **SPEC.md** | Project-specific rule overrides and the technical contracts of IDEA.md features that this specification does not define (such a feature is built under the full baseline and never loosens it) — created only when a rule must contradict this specification or global, or such a feature needs its contract. May be empty. SPEC.md wins over AI.md. | When a project rule must differ from this specification or global, or an IDEA.md feature needs a technical contract |
+| **AI.md** | Authoritative implementation baseline (read-only) | No — use SPEC.md for an explicit project-specific rule override |
+| **SPEC.md** | Explicit project-specific rule overrides and technical contracts for IDEA.md features this specification does not define — created only when a rule must differ from this baseline or a feature needs its contract. May be empty. An explicit override wins only within its stated scope. | When a project rule must differ from this specification or an IDEA.md feature needs a technical contract |
 | **IDEA.md** | PROJECT PLAN - must follow AI.md | Features change, project variables change |
 
-**Rule hierarchy:** SPEC.md > AI.md > any global tool configuration (`~/.claude/`, `~/.codex/`, `~/.agents/` and the like). If SPEC.md and AI.md conflict, SPEC.md wins — that is its purpose.
+**Rule hierarchy:** explicit project-specific rules in SPEC.md > the AI.md baseline within that stated scope > any global tool configuration (`~/.claude/`, `~/.codex/`, `~/.agents/` and the like). Where SPEC.md says nothing, AI.md is authoritative.
 **Rule:** If AI.md and IDEA.md conflict, AI.md wins. Fix IDEA.md.
 
 ## IDEA.md Required Layout
@@ -202,7 +202,7 @@ Load PARTs on demand with `grep -n "^# PART N" AI.md` — never read this file e
 - This is not a suggestion document
 - There are no silent exceptions
 - If the spec says X, do X - not "improved X"
-- If something seems wrong, follow it and flag it; do not silently rewrite intent
+- If a requirement is clear but seems suboptimal, follow it and flag the concern for review. If it remains ambiguous or contradictory after reading its owning PART and applicable IDEA.md/SPEC.md sections, stop the affected work, tell the user what conflicts and ask how to proceed. Never invent an interpretation or silently deviate.
 
 ## ⚠️ CRITICAL: Align the Form, Keep the Function ⚠️
 
@@ -246,11 +246,11 @@ Load PARTs on demand with `grep -n "^# PART N" AI.md` — never read this file e
 
 ## ⚠️ CRITICAL: Specification Outranks Global Configuration ⚠️
 
-**The project's spec files outrank every global, user-level or machine-level instruction.** The global files of an AI tool (`~/.claude/` with its `CLAUDE.md`, memory, settings, agents, skills and hooks, `~/.codex/`, `~/.agents/`, `~/.gemini/`, and any other user-level or machine-level instruction, memory, rule or agent definition a tool loads) are defaults for work that has no project specification. In a project that has `AI.md`, they never override it. `AI.md` is the source of truth; the global files are the fallback.
+**The project's spec files outrank every global, user-level or machine-level instruction.** The global files of an AI tool (`~/.claude/` with its `CLAUDE.md`, memory, settings, agents, skills and hooks, `~/.codex/`, `~/.agents/`, `~/.gemini/`, and any other user-level or machine-level instruction, memory, rule or agent definition a tool loads) are defaults for work that has no project specification. In a project with `AI.md`, global files never override the AI.md baseline or an explicit project-specific SPEC.md override. The SPEC.md override applies only within its stated scope; AI.md remains authoritative wherever SPEC.md is silent.
 
 | Rule | Detail |
 |------|--------|
-| **Order of authority** | The project's `SPEC.md`, then `AI.md`, then any global configuration. `IDEA.md` never overrides any of them |
+| **Order of authority** | An explicit project-specific override in `SPEC.md`, then the `AI.md` baseline wherever that override is silent, then any global configuration. `IDEA.md` never overrides any of them |
 | **Conflict** | When a global rule and the specification differ (commit format, comment style, directory naming, build method, tool choice, output style, anything), the specification wins, with no question to the user and no blending of the two |
 | **Silence** | A global rule applies only where the specification says nothing about the subject. Once `AI.md` or `SPEC.md` defines it, the specification's answer is the whole answer |
 | **Never loosens** | A global file never relaxes a requirement of the specification, never permits what the specification forbids and never turns a required step into an optional one. A global "ask first" or "never do X" does not cancel work the specification requires |
@@ -437,7 +437,7 @@ This file cannot be fully read in one pass and must not be. Navigate with the PA
 
 | File | Purpose | Update When |
 |------|---------|-------------|
-| **AI.md** | Implementation spec (HOW) - authoritative except where SPEC.md overrides, readonly | No — use SPEC.md for project-specific rule overrides |
+| **AI.md** | Implementation spec (HOW) - authoritative baseline, read-only | No — use SPEC.md for explicit project-specific rule overrides |
 | **SPEC.md** | Project-specific rule overrides (optional, may be empty) | When a project rule must contradict this specification or global |
 | **IDEA.md** | Project plan (WHAT) | Features or variables change |
 | **TODO.AI.md** | Task tracking (AI-owned) | Tasks added/completed |
@@ -709,7 +709,7 @@ Resolve **current stable versions at bootstrap** (fetch, never guess) and record
 | Component | Baseline |
 |---|---|
 | Kotlin | 2.x current stable |
-| Android Gradle Plugin | 8.x current stable |
+| Android Gradle Plugin | 9.x current stable |
 | Gradle | wrapper pinned to the toolchain image's `GRADLE_VERSION` (compatible with the AGP version) |
 | JDK | 17 (temurin — `JAVA_HOME=/opt/jdk-17` in the toolchain image) |
 | compileSdk / targetSdk | current stable platform (a platform the toolchain image ships) |
@@ -1429,7 +1429,7 @@ Every project targets all five CI/CD providers — same gates, different syntax,
 | GitLab | `.gitlab-ci.yml` (stages: build, test, security, release; the `devel`, `beta` and `release` channel jobs sit in the `release` stage, each with rules for its own trigger) | GitLab CI |
 | Gitea | `.gitea/workflows/*.yml` | GitHub Actions (act runner) |
 | Forgejo | `.forgejo/workflows/*.yml` | GitHub Actions (act runner) |
-| Jenkins | `Jenkinsfile` (Build / Test / Security stages run in parallel, then the channel stage Devel / Beta / Release, chosen by `when`) | Declarative Pipeline |
+| Jenkins | `Jenkinsfile` (Build / Test / Security stages run sequentially because they share project-scoped build and Gradle cache paths, then the channel stage Devel / Beta / Release, chosen by `when`) | Declarative Pipeline |
 
 | Gate | GitHub | GitLab | Gitea / Forgejo | Jenkins | Trigger | Job |
 |---|---|---|---|---|---|---|

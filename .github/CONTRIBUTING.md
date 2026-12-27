@@ -61,12 +61,8 @@ Before you start contributing, make sure you have:
    git remote add upstream https://github.com/tabssh/android.git
    ```
 
-4. **Keep your fork updated:**
-   ```bash
-   git fetch upstream
-   git checkout main
-   git merge upstream/main
-   ```
+4. Keep your fork updated through your normal GitHub fork workflow. Do not
+   rewrite shared branch history.
 
 ---
 
@@ -127,6 +123,10 @@ make check
 
 # Build debug APKs
 make build
+
+# Run instrumented tests when a device or emulator is available and the change
+# touches security-critical code; always do so before tagging a release
+make test
 
 # Install to a connected device
 make install
@@ -408,16 +408,16 @@ of concerns.
    make build
    ```
 
-4. **Test on device:**
-   - Install the APK on a physical device or emulator
-   - Test your changes thoroughly
-   - Verify no regressions
+4. **Test on device when required:** run `make test` when a device or emulator
+   is reachable and the change touches crypto, storage, transport, or exported
+   components, and always before tagging a release.
 
 ### Creating a Pull Request
 
-1. **Push your changes:**
+1. **Commit and push your changes** with the repository's `gitcommit` wrapper
+   after the required checks pass:
    ```bash
-   git push origin feature/your-feature-name
+   gitcommit --dir /absolute/path/to/project all
    ```
 
 2. **Open a pull request:**
@@ -445,17 +445,10 @@ of concerns.
 
 ### After Approval
 
-1. **Squash commits if requested:**
-   ```bash
-   git rebase -i HEAD~N  # N = number of commits
-   ```
+1. Address requested changes with new commits through `gitcommit`; do not
+   force-push or rewrite published history.
 
-2. **Update if needed:**
-   ```bash
-   git push --force-with-lease
-   ```
-
-3. **Celebrate!** Your contribution is now part of TabSSH! 🎉
+2. Your contribution is complete after approval and merge.
 
 ---
 

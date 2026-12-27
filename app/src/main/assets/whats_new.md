@@ -11,6 +11,7 @@
 - Cloud providers with a malformed inventory response now show an error and retry action instead of an empty account.
 - Cloud power and restart failures now offer Retry, and provider resource IDs cannot alter request URL paths.
 - VNC connect and host-delete errors now offer Retry without showing raw technical details.
+- Import, export, sync, and log failures now use localized inline, dialog, or Snackbar messages without exposing exception details.
 - Performance monitoring and virt-viewer connection errors also offer Retry without exposing exception details.
 - Identity creation and password edits now report when secure password storage fails instead of showing a success message.
 ## Wave 81 — updates, dashboard and reliability

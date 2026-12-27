@@ -7,6 +7,7 @@ Started: 2026-12-27
 - [x] SSH identity credentials: authentication fell back to the legacy Room password column — removed the runtime fallback, added an idempotent Keystore migration, sanitized backup/sync row paths, and added regression coverage for the migration and database-only credential rejection.
 - [x] Hypervisor request paths: Xen Orchestra resource IDs and XCP-ng console refs/session IDs were interpolated into URLs — IDs now use encoded path/query segments, with console-injection regression coverage.
 - [x] SSH identity storage: create/update ignored the secure-store Boolean result and could report success after a rejected Keystore write — writes are checked, failed create is rolled back, update remains unsaved, and policy regression coverage was added.
+- [x] User-facing error surfaces: identity, tracker, VNC host, link, sync, log, cluster, and report screens interpolated exception text or used Toast-only failure feedback — sensitive details are logged only, with localized Snackbar/dialog/inline feedback and source-contract coverage.
 
 ## Pass 2: Code Quality
 - [x] Preference state: permission-attempt flags were being introduced through raw SharedPreferences instead of the typed wrapper — moved to PreferenceManager and PreferenceRegistry.

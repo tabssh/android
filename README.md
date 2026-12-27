@@ -284,7 +284,7 @@ See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for guidelines.
 ```bash
 git checkout -b feature/my-feature
 # make changes
-make check          # must pass (runs compile + lint + JVM unit tests in Docker)
+make check          # Docker compile, ktlint/Android Lint, JVM and helper regression tests
 # open pull request
 ```
 
@@ -320,8 +320,8 @@ make check          # must pass (runs compile + lint + JVM unit tests in Docker)
 ### Build Commands
 
 ```bash
-make build      # Debug APKs → ./binaries/   (~5 min, Docker-cached)
-make check      # Compile + lint + JVM unit tests (Docker)
+make build      # Debug APKs → $PROJECT_TMP_DIR/android/build/   (~5 min, Docker-cached)
+make check      # Docker: compile, ktlint/Android Lint, JVM, temp and release-note tests
 make install    # Install to a connected device through the toolchain container
 make logs       # Tail logcat through the toolchain container
 make test       # check + instrumented/UI tests when a device is reachable
@@ -330,7 +330,7 @@ make clean      # Remove build artifacts
 
 ### Build Environment
 
-`make` sets `PROJECT_TMP_DIR` to `${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh`; Gradle requires this path for build outputs and caches. Override it when you need a different project-scoped temp location. `VERSION` defaults to the non-empty `release.txt` value, then the short Git commit id, then `devel`. `BUILD_EPOCH` is captured once by `make` and drives the version code; direct Gradle builds use the current time, except reproducible F-Droid builds, which require it explicitly.
+`make` sets `PROJECT_TMP_DIR` to `${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh`, matching `project_org` and `internal_name` in `IDEA.md`; Gradle requires this path for build outputs and caches. Override it when you need a different project-scoped temp location. UI test screenshots, test-SSH server credentials/state, and emulator logs use unique run directories under `$PROJECT_TMP_DIR/runs/`. Test-SSH artifacts are owner-only and are removed with their server by `scripts/start-test-sshd.sh stop`. AVD data is cached under `$PROJECT_TMP_DIR/android/avd/`. `VERSION` defaults to the non-empty `release.txt` value, then the short Git commit id, then `devel`. `BUILD_EPOCH` is captured once by `make` and drives the version code; direct Gradle builds use the current time, except reproducible F-Droid builds, which require it explicitly.
 
 Signed builds read `KEYSTORE_PATH` (optional; defaults to the project-root `keystore.jks`), `KEYSTORE_PASSWORD` (required), `KEYSTORE_ALIAS` (defaults to `tabssh`), and `KEY_PASSWORD` (optional; falls back to `KEYSTORE_PASSWORD`). `make` supplies the documented local-only defaults for its ignored development keystore; CI release workflows receive signing values from protected provider secrets. Do not put production signing secrets in project files.
 

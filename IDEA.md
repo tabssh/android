@@ -51,7 +51,7 @@ kotlin: 2.5.0
 agp: 8.13.2
 # Newest R8, needed for the Kotlin version above (SPEC.md section 6)
 r8: 9.6.3
-gradle: 8.14.5
+gradle: 8.14.9
 compile_sdk: 36
 target_sdk: 34
 # Sole HTTP client app-wide (PART 9), never mixed with Retrofit or Ktor
@@ -135,9 +135,9 @@ Host key emoji table: the Matrix specification's SAS verification emoji (Apache-
 ### Sync and backup
 - Cross-device sync via SAF — user supplies any DocumentsProvider (Google Drive, Dropbox, OneDrive, Nextcloud, local); app embeds no cloud SDKs
 - Sync can run manually, periodically, or after database edits when sync-on-change is enabled; edit-triggered runs are debounced.
-- Cross-device merge with per-entity conflict handling: identical content on both devices is never a conflict, and when both sides changed the newest edit wins automatically (recorded as "auto-merged" in the Sync Log) in foreground and background syncs alike. Only what cannot be decided is put to the user (keep local / keep remote / keep both): an exact timestamp tie, an edit on one side against a delete on the other, or a host-key mismatch. A background sync that cannot decide a conflict stores it, posts a notification, and the app offers it for resolution when opened, without requiring a visit to the Sync screen
+- Cross-device merge uses a base/local/remote three-way comparison. Every per-item conflict is shown for an explicit user choice (keep local / keep remote / keep both where supported); timestamps never choose a side silently. A background sync preserves both sides, stores each conflict, posts a notification, and offers it for resolution when the app opens, without requiring a visit to the Sync screen
 - Every conflict and its resolution is recorded in a dedicated Sync Log, viewable in the app; conflicts never go to the application or debug log, which stay reserved for genuine app faults
-- Reusable network routes (proxies and SSH jump hosts) sync device-to-device like port-forward rules — full row, last-write-wins, and no secrets to keep Keystore-bound
+- Reusable network routes (proxies and SSH jump hosts) sync device-to-device like port-forward rules — full row, with conflicts surfaced for explicit resolution and no secrets to keep Keystore-bound
 - Bundled Tor is shown only on devices whose build includes its native binary, as a fixed, pinned "Tor (built-in)" entry in Routing & Forwarding with no toggle, edit or delete; it is not a route the user creates, and the Add route screen offers only custom SOCKS, HTTP and SSH jump routes. It stays pickable as a connection's route and as the default route. Tor starts when a connection uses it, stays up five minutes after the last one closes so short sessions reuse one process, goes dormant after ten idle minutes, and runs with reduced connection padding to save battery. A connection through Tor is given at least 60 seconds to connect, because building a circuit to the destination takes longer than the 15 second default, and Tor accepts a destination given as an IP address. Tapping the entry shows its status and a check that reports whether bootstrap and the SOCKS5 listener both work.
 - Dashboard configuration (Multi-Host Dashboard groups and their hosts) carries an edit time, so a sync keeps the newer copy and a local edit starts a sync
 - Remote commands run over SSH (cluster commands, compose actions, libvirt) and image pulls are limited by silence, not by total time: the limit counts from the last output, a command that keeps printing is never cut off, and only a stream that goes quiet for the whole limit ends. A hard ceiling stops a stream that never ends
@@ -553,7 +553,6 @@ One row per preference key. The wrapper keeps each key's type and default once, 
 | `ssh.port_knock` | Boolean | `false` | `isPortKnockEnabledDefault` | Enable Port Knocking by Default |
 | `ssh.server_alive_interval` | Int | `60` | `getServerAliveIntervalSec` | server alive interval sec |
 | `ssh.x11_forwarding` | Boolean | `false` | `isX11ForwardingDefault` | x11 forwarding default |
-| `sync.auto_resolve` | Boolean | `true` | `isAutoResolveConflictsEnabled` | resolve sync conflicts automatically |
 | `sync.enabled` | Boolean | `false` | `isSyncEnabled` | sync enabled |
 | `sync.frequency` | String | `1h` | `getSyncFrequency` | sync frequency |
 | `sync.items.certificates` | Boolean | `true` | `isSyncCertificatesEnabled` | sync certificates |
