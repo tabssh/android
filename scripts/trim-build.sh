@@ -13,8 +13,10 @@ MAX_MB="${1:?usage: trim-build.sh <cap in MB>}"
 BUILD="${PROJECT_TMP_DIR:?}/android/build"
 CACHES="$PROJECT_TMP_DIR/android/gradle/caches"
 PROJECT_TMP_ROOT="$(realpath -m -- "$PROJECT_TMP_DIR")"
+EXPECTED_PROJECT_TMP_DIR="$(bash scripts/project-temp-root.sh)"
+EXPECTED_PROJECT_TMP_ROOT="$(realpath -m -- "$EXPECTED_PROJECT_TMP_DIR")"
 
-if [[ "$PROJECT_TMP_ROOT" != /project-tmp || -L "$PROJECT_TMP_DIR" ]]; then
+if [[ ( "$PROJECT_TMP_ROOT" != /project-tmp && "$PROJECT_TMP_ROOT" != "$EXPECTED_PROJECT_TMP_ROOT" ) || -L "$PROJECT_TMP_DIR" ]]; then
     echo "Refusing unexpected project temp root: $PROJECT_TMP_DIR" >&2
     exit 65
 fi

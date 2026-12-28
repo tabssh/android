@@ -21,7 +21,11 @@ if [[ ! "$internal_name" =~ ^[A-Za-z0-9._-]+$ || "$internal_name" == "." || "$in
     exit 65
 fi
 
-temp_root="$(realpath -m -- "${TMPDIR:-$HOME/.local/tmp}")"
+temp_dir="${TMPDIR:-$HOME/.local/tmp}"
+if [[ "$temp_dir" =~ ^(.+)/$project_org/$internal_name/runs/[^/]+/?$ ]]; then
+    temp_dir="${BASH_REMATCH[1]}"
+fi
+temp_root="$(realpath -m -- "$temp_dir")"
 org_dir="$temp_root/$project_org"
 project_tmp_dir="$org_dir/$internal_name"
 if [[ -L "$org_dir" || -L "$project_tmp_dir" ]]; then

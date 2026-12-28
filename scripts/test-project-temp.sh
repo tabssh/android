@@ -33,6 +33,12 @@ output_file="$test_root/environment"
 matrix_run_suffix='test-run-arm64-v8a'
 TMPDIR="$test_root/base" scripts/resolve-project-temp.sh test-org "$matrix_run_suffix" "$output_file"
 expected_root="$test_root/base/test-org/$internal_name"
+idea_root="$test_root/base/$project_org/$internal_name"
+resolved_root_from_run_tmp="$(TMPDIR="$idea_root/runs/$matrix_run_suffix" bash scripts/project-temp-root.sh)"
+if [ "$resolved_root_from_run_tmp" != "$idea_root" ]; then
+  echo "Project temp root changed when TMPDIR was set to the current run directory" >&2
+  exit 1
+fi
 if ! grep -Fxq -- "PROJECT_TMP_DIR=$expected_root" "$output_file"; then
   echo "Resolver did not use IDEA.md internal_name and the supplied organization" >&2
   exit 1
