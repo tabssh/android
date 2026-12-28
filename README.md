@@ -321,7 +321,7 @@ make check          # Docker compile, ktlint/Android Lint, JVM and helper regres
 
 ```bash
 make build      # Debug APKs → $PROJECT_TMP_DIR/android/build/   (~5 min, Docker-cached)
-make check      # Docker: compile, ktlint/Android Lint, JVM, temp and release-note tests
+make check      # Docker: compile, ktlint/Android Lint, JVM, temp, release-note and workflow-policy checks
 make install    # Install to a connected device through the toolchain container
 make logs       # Tail logcat through the toolchain container
 make test       # check + instrumented/UI tests when a device is reachable
