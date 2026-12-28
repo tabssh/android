@@ -351,6 +351,7 @@ Update these when their subject changes:
 - **ALWAYS use `Flow`/`StateFlow` for new reactive code** — never introduce LiveData, RxJava, or callback chains
 - **ALWAYS run `make check` before every commit** — compile + `ktlint`/`detekt` lint + JVM unit tests; never commit with errors, violations, or failing unit tests
 - **ALWAYS follow the commit workflow** in PART 1 — `gitcommit --dir {dir} all` is the only commit path
+- **ALWAYS use available internet access to research uncertain or changing external and technical facts** in current authoritative documentation, project sites, standards/RFCs, release notes, security advisories/CVEs, and other sources needed to verify them; ask only when a project-specific behavior choice remains undefined after checking AI.md, IDEA.md, and authoritative sources
 - **ALWAYS update `CHANGELOG.md` in the same commit** as any user-visible behavior change
 
 ## NEVER DO
@@ -368,7 +369,7 @@ Update these when their subject changes:
 ## Non-negotiables
 
 1. **`applicationId` never changes** after first release (see ⚠️ CRITICAL above).
-2. **Room schema changes always ship a numbered migration** (PART 5). SQLite < 3.35 has no `DROP COLUMN` — rename by adding a column, migrating data, and leaving the old column.
+2. **Room schema changes always ship a numbered migration** (PART 5). SQLite < 3.35 has no `DROP COLUMN`; when Room's target schema removes a column, rebuild the table in the migration by creating the target table, copying retained columns and data, dropping the old table, then renaming the replacement. Do not retain a column absent from the committed Room schema.
 3. **Credentials never touch the database.** DB password columns, where they exist for schema-compat reasons, are always empty strings. Storage: Android Keystore AES-GCM (PART 6).
 4. **All builds run in Docker** (PART 4). The host has no SDK, no Gradle, no JDK. Never `sdkmanager`/`gradle` on the host.
 5. **First run works with zero config.** No mandatory sign-in, no required server, no feature gating. Telemetry is opt-in only — default OFF.
@@ -852,7 +853,7 @@ The Room/database sections apply only if the IDEA.md `### Applicability` matrix 
 4. `make check` to trigger schema export.
 5. Commit the updated `app/schemas/` JSON in the same commit.
 
-**Never destructive-migrate.** No `fallbackToDestructiveMigration()` in any variant. SQLite < 3.35: no `DROP COLUMN` — add the new column, copy data, leave the old column in place.
+**Never destructive-migrate.** No `fallbackToDestructiveMigration()` in any variant. SQLite < 3.35 has no `DROP COLUMN`; a migration that removes a column must rebuild the table transactionally: create a replacement with the exact target schema, copy every retained column and its data, drop the old table, then rename the replacement. Room's post-migration schema must match the committed schema JSON exactly, so leaving the removed column in place is not allowed. Add or rename columns with ordinary `ALTER TABLE` only when the target schema permits that operation.
 
 ## Preferences
 
@@ -1379,6 +1380,7 @@ Include only if the IDEA.md `### Applicability` matrix declares `backup_sync: ye
 | Migration tests | `app/src/test/` (JVM, Robolectric) + committed schemas | every `make check`, so every Room version bump is proven by the gate; an instrumented copy in `app/src/androidTest/` is optional |
 
 - New behavior ships with a test that fails before and passes after.
+- Timestamp and Unix-time conversion tests use 64-bit values and cover epoch seconds `2147483647`, `2147483648`, `2208988800`, and `253402300799`; parsing, formatting, and serialization must preserve each value. These JVM unit tests run in the normal `make check` gate.
 - Room migrations are tested with `MigrationTestHelper` against the committed schema JSON, on the JVM under Robolectric in `app/src/test/` (the committed schema directory is a test asset source), so the device-free `make check` gate runs them; they need no emulator.
 - Instrumented tests are **required** — not best-effort — before tagging a release and for changes touching crypto, storage, transport, or exported components whenever an emulator/device is reachable (PART 1 commit workflow).
 
@@ -1444,6 +1446,8 @@ Every project targets all five CI/CD providers — same gates, different syntax,
 Creation order: security-only workflows first, `ci.yml` and the channel workflows (`release.yml`, `beta.yml`, `devel.yml`) last; every staged workflow passes `act --list -W {file}` before commit (GitHub Actions-syntax providers only — GitLab and Jenkins have no `act` equivalent, validate those with their own native lint: `gitlab-ci-lint` / Jenkins `Pipeline Linter`).
 
 ## Rules
+
+In GitHub Actions, Gitea Actions and Forgejo Actions, pass every `github.*` value used by a `run:` script through that step's `env:` map and use the shell variable. Never interpolate a context expression directly into shell text. Provider expressions in YAML fields such as `if:`, `with:` and `env:` remain valid.
 
 - All build, test, lint and release jobs run in `casjaysdev/android:latest` (or the project-declared image) — **no inline tool install** (`sdkmanager`, `apt-get`, `curl | sh` in steps). The secret-scan job is the one host-runner job (it needs the host Docker daemon).
 - Third-party actions pinned to full commit SHAs, never tags.

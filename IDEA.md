@@ -615,7 +615,7 @@ One row per preference key. The wrapper keeps each key's type and default once, 
 | `ui.bottom_nav` | Boolean | `false` | `isShowBottomNav` | Show bottom nav bar |
 | `ui.confirm_exit` | Boolean | `false` | `isConfirmExit` | Confirm on exit |
 | `ui.confirm_tab_close` | Boolean | `true` | `isConfirmTabClose` | confirm tab close |
-| `ui.dynamic_colors` | Boolean | `true` | `isDynamicColors` | dynamic colors |
+| `ui.dynamic_colors` | Boolean | `false` | `isDynamicColors` | dynamic colors (disabled; `dynamic_color: no`) |
 | `ui.fullscreen_mode` | Boolean | `false` | `isFullscreenMode` | fullscreen mode |
 | `ui.keep_screen_on` | Boolean | `false` | `isKeepScreenOn` | keep screen on |
 | `ui.language` | String | `en` | `getLanguage` | language |
