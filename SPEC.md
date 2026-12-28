@@ -109,10 +109,9 @@ explicitly promoted: `SecureRandom`, `TrustAllX509TrustManager`, `BadHostnameVer
 `SSLCertificateSocketFactoryCreateSocket`.
 
 **Why the override holds:** detekt 1.23.x targets Kotlin 2.0 and the 2.0 line is alpha
-only. Alpha.8 is tested with Kotlin 2.5.0, Gradle 9.9.4 and AGP 9.5.3; this project
-follows the maintained image's Gradle 8.14.9 and AGP 8.13.2. The project keeps the
-gate on stable tooling and revisits the override when a stable detekt 2.x release
-supports the maintained image.
+only. Alpha.8 is tested with Kotlin 2.5.0, Gradle 9.9.4 and AGP 9.5.3, matching this
+project's maintained toolchain. The project keeps the gate on stable tooling and
+revisits the override when a stable detekt 2.x release supports the maintained image.
 
 **Consequence to be aware of:** complexity, unused-code and magic-number findings, the
 categories AI.md assigns to `detekt`, are not gated. Android Lint covers part of the
@@ -133,20 +132,3 @@ happens and the run exited 0 in the current session, use
 `TEST_LINT_GATE_OVERRIDE=1 gitcommit --dir … all` without asking. It never skips
 a failing or not-yet-run gate. Full text: `.claude/memory/gitcommit_gate_override.md`.
 
----
-
-## 6. R8 is pinned separately to match Kotlin metadata
-
-**Overrides:** AI.md PART 4 → Versions — the Kotlin/AGP/Gradle toolchain follows the
-maintained image's compatible versions.
-
-**Project behaviour:** Kotlin is 2.5.0, AGP 8.13.2, and Gradle 8.14.9 as
-declared in `IDEA.md` (Kotlin 2.5.0 supports AGP 8.8.2 to 9.4.1 and Gradle 8.14
-and newer). `settings.gradle` supplies R8 9.6.3 because AGP 8.13.2 bundles
-R8 8.13.19, which predates the Kotlin 2.4 and 2.5 metadata formats and fails on
-them during release minification. The override is pinned and applies to
-provider and F-Droid release minification.
-
-**Why the override holds:** upgrading AGP would also require changing the pinned
-Gradle wrapper and validated build image; using the documented R8 override keeps
-the current toolchain while matching Kotlin's metadata format.

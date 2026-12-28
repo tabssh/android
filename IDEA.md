@@ -48,10 +48,8 @@ dynamic_color: no
 # workflows and local Docker builds for reproducibility
 build_image: casjaysdev/android:latest
 kotlin: 2.5.0
-agp: 8.13.2
-# Newest R8, needed for the Kotlin version above (SPEC.md section 6)
-r8: 9.6.3
-gradle: 8.14.9
+agp: 9.5.3
+gradle: 9.9.4
 compile_sdk: 37
 compile_sdk_minor: 2
 target_sdk: 37

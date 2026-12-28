@@ -283,7 +283,7 @@ Load PARTs on demand with `grep -n "^# PART N" AI.md` — never read this file e
 The Android SDK, Gradle, and JDK MUST NOT run on the host machine.
 
 - Never invoke `sdkmanager`, `gradle`, `./gradlew`, `javac`, or lint tooling directly on the host
-- Every build, test, and lint executes inside Docker using `casjaysdev/android:latest` (PART 4)
+- Every build, test, and lint executes inside Docker using the selected project toolchain image (PART 4; the maintained `casjaysdev/android:latest` image by default)
 - The host's role is limited to editing source files, version control, and orchestrating Docker
 - If a contributor's environment cannot run Docker, they cannot build this project — that is intentional, not a bug
 
@@ -343,7 +343,7 @@ Update these when their subject changes:
 - **ALWAYS load PARTs by slice** — `grep -n "^# PART N" AI.md`, read only that slice; cross-refs inside a slice: finish the slice first, then follow
 - **ALWAYS check the IDEA.md `### Applicability` matrix before applying a conditional PART** (5 database, 8 notifications/services/background/media, 9 network, 10 backup/sync) — an app that doesn't use the capability skips the conditional part of the PART (for PART 5 only the Room/database sections: its Preferences and Files sections apply to every app)
 - **ALWAYS treat `{app_id}` as immutable** — never change `applicationId` in an app that has shipped (a fork is a different app: it resets `{app_id}` at first setup)
-- **ALWAYS build inside Docker** using `casjaysdev/android:latest` (PART 4) — never install the Android SDK, Gradle, or a JDK on the host
+- **ALWAYS build inside Docker** using the selected project toolchain image (PART 4; `casjaysdev/android:latest` by default) — never install the Android SDK, Gradle, or a JDK on the host
 - **ALWAYS ship a Room migration with any schema change** (PART 5) — never destructive-migrate
 - **ALWAYS keep credentials out of the database** — Android Keystore–backed storage only (PART 6)
 - **ALWAYS keep `minSdk` working** — new dependencies must respect the project's `minSdk` or be guarded by `Build.VERSION.SDK_INT` checks
@@ -548,7 +548,9 @@ Getting code correct on the first try is much harder than iterating with feedbac
 
 **Definition of done:** a unit of work is done only when it is committed and pushed, never when files are merely edited. In a project directory with no Git metadata (no `.git`), nothing can be committed or pushed: the work is done when the same review, gates and `TODO.AI.md` update pass, and the report says nothing was committed because the directory is not a Git checkout. No git command, `git init` included, is run there. The main instance (an instance started as an agent included) reviews the full diff, runs all project-defined local test and lint/quality gates for every unit of work before any commit, regardless of task type or files changed (CI filters and `[skip ci]` only affect provider workflows and never waive local gates), makes `TODO.AI.md` true, writes and re-reads `COMMIT_MESS`, runs `gitcommit` after the branch gate passes, and checks that the push succeeded and, if CI ran, that it is green (a filtered or skipped workflow never replaces the local gates). A subagent's report is a hand-back: the main instance runs these steps right after it, without waiting for the user. It stops earlier ONLY for a failed branch gate, a gate or hook it cannot fix (reported with the check, its output and what was tried; a hook block is never bypassed automatically), a decision only the user can make (one specific question), an explicit wait or approval rule, or a destructive action needing confirmation, and it names the reason. It never ends at "edits finished" or with a message telling the user to commit.
 
-**Who commits:** only the main session runs `gitcommit` or writes `COMMIT_MESS`. Agents and subagents never commit or push, never write `COMMIT_MESS`, and never run `make`, tests, lint or any gate — they edit their scoped files and report back; the main session reviews the full diff, runs the gates once and commits.
+**Who commits:**A project built from this template is incomplete until every applicable requirement in this AI.md is implemented, every specified test and validation gate passes, and every applicable final checklist item is complete. A failed test or gate blocks commit. Never delete, skip, weaken, or bypass a test or gate just to make it pass; fix the implementation or a demonstrated defect in the test/spec while preserving the intended coverage. Commit only after all required checks and checklist items pass.
+
+ only the main session runs `gitcommit` or writes `COMMIT_MESS`. Agents and subagents never commit or push, never write `COMMIT_MESS`, and never run `make`, tests, lint or any gate — they edit their scoped files and report back; the main session reviews the full diff, runs the gates once and commits.
 
 **Push behavior:** push is immediate and irreversible, and `gitcommit` creates the remote repository when it does not exist yet. To skip pushing, `touch .no_push` (confirm with the user first). If the push fails offline, run `gitcommit --dir {dir} push` later — do not recreate `COMMIT_MESS`.
 
@@ -710,8 +712,8 @@ Resolve **current stable versions at bootstrap** (fetch, never guess) and record
 | Component | Baseline |
 |---|---|
 | Kotlin | 2.x current stable |
-| Android Gradle Plugin | 9.x current stable |
-| Gradle | wrapper pinned to the toolchain image's `GRADLE_VERSION` (compatible with the AGP version) |
+| Android Gradle Plugin | Latest stable version compatible with the selected toolchain image's Gradle version |
+| Gradle | wrapper pinned to the selected toolchain image's `GRADLE_VERSION`; verify that the AGP compatibility table accepts this pairing |
 | JDK | 17 (temurin — `JAVA_HOME=/opt/jdk-17` in the toolchain image) |
 | compileSdk / targetSdk | current stable platform (a platform the toolchain image ships) |
 | minSdk | `{min_sdk}` (default 24) |
@@ -721,13 +723,13 @@ Version bumps are their own commits, verified with `make check` before anything 
 
 ## Toolchain image — `casjaysdev/android:latest`
 
-All Android CI jobs and containerized builds use this maintained image by default. Built from `dockersrc/android` on the CasjaysDev debian base, it ships: Temurin JDK 17 (`JAVA_HOME=/opt/jdk-17`), the Android SDK at `/opt/android-sdk` (`ANDROID_HOME`/`ANDROID_SDK_ROOT`) with cmdline-tools, platform-tools, and pinned platforms, build-tools, `cmake`, and NDK baked in, a pre-warmed Gradle wrapper distribution (unpacked under `/root/.gradle`), the GitHub CLI (`gh`) and the Gitea CLI (`tea`) for release-managing jobs, the Kotlin compiler (`kotlinc`), `shellcheck`, `shfmt`, and `git`/`curl`/`wget`/`unzip`/`gnupg` — `gradle`, build-tools, `cmake`, and the NDK LLVM toolchain are all on `PATH`, and CI jobs run inside the container and must never inline-install tools (PART 12). Tool versions are pinned in the image and exported as env vars — discover them at runtime (`$GRADLE_VERSION`, `$ANDROID_BUILD_TOOLS_VERSION`, `$ANDROID_CMAKE_VERSION`, `$ANDROID_NDK_VERSION`; installed platforms via `sdkmanager --list_installed`) instead of hardcoding, and align the project's Gradle wrapper, `compileSdk`, and NDK/CMake pins to what the image ships. Selection precedence (first match):
+All Android CI jobs and containerized builds use this maintained image by default. Built from `dockersrc/android` on the CasjaysDev debian base, it ships: Temurin JDK 17 (`JAVA_HOME=/opt/jdk-17`), the Android SDK at `/opt/android-sdk` (`ANDROID_HOME`/`ANDROID_SDK_ROOT`) with cmdline-tools, platform-tools, and pinned platforms, build-tools, `cmake`, and NDK baked in, a pre-warmed Gradle wrapper distribution (unpacked under `/root/.gradle`), the GitHub CLI (`gh`) and the Gitea CLI (`tea`) for release-managing jobs, the Kotlin compiler (`kotlinc`), `shellcheck`, `shfmt`, and `git`/`curl`/`wget`/`unzip`/`gnupg` — `gradle`, build-tools, `cmake`, and the NDK LLVM toolchain are all on `PATH`, and CI jobs run inside the container and must never inline-install tools (PART 12). Tool versions are pinned in the image and exported as env vars — discover them at runtime (`$GRADLE_VERSION`, `$ANDROID_BUILD_TOOLS_VERSION`, `$ANDROID_CMAKE_VERSION`, `$ANDROID_NDK_VERSION`; installed platforms via `sdkmanager --list_installed`) instead of hardcoding, and align the project's Gradle wrapper, `compileSdk`, and NDK/CMake pins to what the selected image ships. Verify the AGP/Gradle pair against Google's current AGP compatibility table. Selection precedence (first match):
 
 1. Image declared by the project in IDEA.md/SPEC.md/AI.md
 2. Project `docker/Dockerfile.build` if it exists (escape hatch below)
 3. `casjaysdev/android:latest`
 
-**Android defaults to NO `docker/Dockerfile.build` or `build-toolchain.yml`.** A `Dockerfile.build` is allowed only for a genuine custom need the maintained image cannot satisfy — NDK-heavy native builds pinned to an exotic NDK, a proprietary vendor SDK — and then it MUST be `FROM casjaysdev/android:latest` (extend, never replace). Document the reason in a comment at the top of `Dockerfile.build`.
+**Android defaults to NO `docker/Dockerfile.build` or `build-toolchain.yml`.** A `Dockerfile.build` is allowed only for a genuine custom need the maintained image cannot satisfy — an NDK-heavy native build pinned to an exotic NDK, a proprietary vendor SDK, or an AGP version whose required Gradle version is unavailable in the maintained image. It MUST be `FROM casjaysdev/android:latest` (extend, never replace). For a custom Gradle version, install it in this image, set `GRADLE_VERSION` to that exact installed version, and pre-warm the wrapper distribution used by `gradle-wrapper.properties`; the project wrapper must match it. Set IDEA.md `build_image` to the resulting image so local builds and CI use the same toolchain. Document the reason in a comment at the top of `Dockerfile.build`.
 
 This picks the toolchain image only; any runtime/service image the project ships is a separate decision.
 
@@ -1482,7 +1484,7 @@ In GitHub Actions, Gitea Actions and Forgejo Actions, pass every `github.*` valu
 
 ## Post-Push CI Verification
 
-`act --list -W {file}` and a local `make check`-equivalent pass only prove the workflow's syntax/job graph is valid and the code works in the local environment — they are not the real CI build. Every push to `main` triggers a real CI run on the provider's infrastructure with real secrets, real matrix jobs, and the real `casjaysdev/android:latest` toolchain image; any of those can fail even when every local check passed. Treating "local checks passed" as equivalent to "the build is green" is itself a bug.
+`act --list -W {file}` and a local `make check`-equivalent pass only prove the workflow's syntax/job graph is valid and the code works in the local environment — they are not the real CI build. Every push to `main` triggers a real CI run on the provider's infrastructure with real secrets, real matrix jobs, and the selected project toolchain image (the maintained `casjaysdev/android:latest` image by default); any of those can fail even when every local check passed. Treating "local checks passed" as equivalent to "the build is green" is itself a bug.
 
 After every push, check the triggered run's status:
 - **GitHub**: `gh run list --branch {branch} --commit {sha} --limit 1` then `gh run watch {run-id} --interval 60 --exit-status` (or one `gh run view {run-id} --json status,conclusion`)
@@ -1524,7 +1526,7 @@ build (`VERSION` per the channel rule and `BUILD_EPOCH` captured once, both pass
 | devel | `devel.yml` | daily schedule + push to main | rolling `devel` — release and tag deleted + recreated on every run | short commit id | `devel` | yes |
 
 - Release names: stable and beta the tag as pushed (`v1.2.3`, `1.2.3`, `20251205143022-beta`, `0.0.9-beta`), devel `Devel Build {commit id}`; beta and devel are marked prerelease, stable is marked latest. Only one devel release exists at any time.
-- **No docker-image publishing in any channel** — this is an Android app; there is no runtime image to release. Builds still execute inside `casjaysdev/android:latest` (PART 4): that is the toolchain, not a release artifact.
+- **No docker-image publishing in any channel** — this is an Android app; there is no runtime image to release. Builds execute inside the selected project toolchain image (PART 4): that is the toolchain, not a release artifact.
 - The `devel` variant (PART 4) enables devel/debug features and the Debug Log; Logger sanitation (PART 6) applies in every variant.
 - Asset names are identical across channels — channel identity lives in the tag, the release object, and `version.txt`, never in mutated filenames.
 
