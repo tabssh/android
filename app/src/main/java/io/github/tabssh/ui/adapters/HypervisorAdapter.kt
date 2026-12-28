@@ -31,10 +31,8 @@ class HypervisorAdapter(
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = old.size
             override fun getNewListSize(): Int = newList.size
-            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition].id == newList[newItemPosition].id
-            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition] == newList[newItemPosition]
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition].id == newList[newItemPosition].id
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition] == newList[newItemPosition]
         })
         hypervisors = newList
         diff.dispatchUpdatesTo(this)
@@ -104,7 +102,9 @@ class HypervisorAdapter(
             )
 
             textHost.text = context.getString(
-                R.string.hypervisor_endpoint_fmt, hypervisor.host, hypervisor.port
+                R.string.hypervisor_endpoint_fmt,
+                hypervisor.host,
+                hypervisor.port
             )
 
             textLastConnected.visibility = View.VISIBLE

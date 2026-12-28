@@ -16,7 +16,7 @@
 #   PACKAGE    gitlab only: generic package name for the uploaded assets
 set -euo pipefail
 
-usage() {
+__usage() {
   echo "usage: $0 delete <tag> | create <tag> <title> <notes-file> <prerelease> <target-sha> <file>..." >&2
   exit 2
 }
@@ -29,7 +29,7 @@ for var in PROVIDER API_URL REPO TOKEN; do
 done
 
 action="${1:-}"
-[ -n "$action" ] || usage
+[ -n "$action" ] || __usage
 shift
 
 case "$PROVIDER" in
@@ -47,7 +47,7 @@ case "$PROVIDER" in
     ;;
 esac
 
-delete_release() {
+__delete_release() {
   local tag="$1" rid
   case "$PROVIDER" in
     gitea | forgejo)
@@ -64,29 +64,29 @@ delete_release() {
   esac
 }
 
-create_release() {
-  local tag="$1" title="$2" notes_file="$3" prerelease="$4" target="$5" body rid file links='[]'
+__create_release() {
+  local tag="$1" title="$2" notes_file="$3" prerelease="$4" target="$5" body rid file url links='[]'
   shift 5
   [ "$#" -gt 0 ] || { echo "::error::No release assets given." >&2; exit 1; }
   case "$PROVIDER" in
     gitea | forgejo)
-      body="$(jq -n --arg t "$tag" --arg n "$title" --arg b "$(cat "$notes_file")" --arg c "$target" \
+      body="$(jq -n --arg t "$tag" --arg n "$title" --arg b "$(<"$notes_file")" --arg c "$target" \
         --argjson p "$prerelease" \
         '{tag_name: $t, name: $n, body: $b, target_commitish: $c, prerelease: $p, draft: false}')"
       rid="$(curl -fsS -X POST "${auth[@]}" -H 'Content-Type: application/json' -d "$body" \
         "$API_URL/repos/$REPO/releases" | jq -r '.id')"
       for file in "$@"; do
         curl -fsS -X POST "${auth[@]}" -F "attachment=@$file" \
-          "$API_URL/repos/$REPO/releases/$rid/assets?name=$(basename "$file")" > /dev/null
+          "$API_URL/repos/$REPO/releases/$rid/assets?name=${file##*/}" > /dev/null
       done
       ;;
     gitlab)
       for file in "$@"; do
-        url="$API_URL/projects/$REPO/packages/generic/${PACKAGE:-release}/$tag/$(basename "$file")"
+        url="$API_URL/projects/$REPO/packages/generic/${PACKAGE:-release}/$tag/${file##*/}"
         curl -fsS "${auth[@]}" --upload-file "$file" "$url" > /dev/null
-        links="$(jq -c --arg n "$(basename "$file")" --arg u "$url" '. + [{name: $n, url: $u, link_type: "package"}]' <<< "$links")"
+        links="$(jq -c --arg n "${file##*/}" --arg u "$url" '. + [{name: $n, url: $u, link_type: "package"}]' <<< "$links")"
       done
-      body="$(jq -n --arg t "$tag" --arg n "$title" --arg d "$(cat "$notes_file")" --arg r "$target" \
+      body="$(jq -n --arg t "$tag" --arg n "$title" --arg d "$(<"$notes_file")" --arg r "$target" \
         --argjson l "$links" \
         '{tag_name: $t, name: $n, description: $d, ref: $r, assets: {links: $l}}')"
       curl -fsS -X POST "${auth[@]}" -H 'Content-Type: application/json' -d "$body" \
@@ -98,12 +98,12 @@ create_release() {
 
 case "$action" in
   delete)
-    [ "$#" -eq 1 ] || usage
-    delete_release "$1"
+    [ "$#" -eq 1 ] || __usage
+    __delete_release "$1"
     ;;
   create)
-    [ "$#" -ge 6 ] || usage
-    create_release "$@"
+    [ "$#" -ge 6 ] || __usage
+    __create_release "$@"
     ;;
-  *) usage ;;
+  *) __usage ;;
 esac

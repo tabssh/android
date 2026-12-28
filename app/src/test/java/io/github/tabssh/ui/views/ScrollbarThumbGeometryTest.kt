@@ -1,10 +1,10 @@
 package io.github.tabssh.ui.views
 
 import io.github.tabssh.ui.views.ScrollbarThumbGeometry.DragClaim
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Tests for the pure scrollback-thumb geometry used by TerminalView's
@@ -112,8 +112,13 @@ class ScrollbarThumbGeometryTest {
     fun `touch inside the strip and on the thumb hits`() {
         assertTrue(
             ScrollbarThumbGeometry.isInThumbTouchTarget(
-                xPx = 1070f, yPx = 500f, viewWidthPx = 1080f, stripWidthPx = 72f,
-                thumbTopPx = 400f, thumbLenPx = 200f, padPx = 36f
+                xPx = 1070f,
+                yPx = 500f,
+                viewWidthPx = 1080f,
+                stripWidthPx = 72f,
+                thumbTopPx = 400f,
+                thumbLenPx = 200f,
+                padPx = 36f
             )
         )
     }
@@ -123,8 +128,13 @@ class ScrollbarThumbGeometryTest {
         // 30px above the thumb top, pad is 36px — still a grab.
         assertTrue(
             ScrollbarThumbGeometry.isInThumbTouchTarget(
-                xPx = 1070f, yPx = 370f, viewWidthPx = 1080f, stripWidthPx = 72f,
-                thumbTopPx = 400f, thumbLenPx = 200f, padPx = 36f
+                xPx = 1070f,
+                yPx = 370f,
+                viewWidthPx = 1080f,
+                stripWidthPx = 72f,
+                thumbTopPx = 400f,
+                thumbLenPx = 200f,
+                padPx = 36f
             )
         )
     }
@@ -133,8 +143,13 @@ class ScrollbarThumbGeometryTest {
     fun `touch left of the strip misses even at thumb height`() {
         assertFalse(
             ScrollbarThumbGeometry.isInThumbTouchTarget(
-                xPx = 900f, yPx = 500f, viewWidthPx = 1080f, stripWidthPx = 72f,
-                thumbTopPx = 400f, thumbLenPx = 200f, padPx = 36f
+                xPx = 900f,
+                yPx = 500f,
+                viewWidthPx = 1080f,
+                stripWidthPx = 72f,
+                thumbTopPx = 400f,
+                thumbLenPx = 200f,
+                padPx = 36f
             )
         )
     }
@@ -143,8 +158,13 @@ class ScrollbarThumbGeometryTest {
     fun `touch inside the strip but far from the thumb misses`() {
         assertFalse(
             ScrollbarThumbGeometry.isInThumbTouchTarget(
-                xPx = 1070f, yPx = 100f, viewWidthPx = 1080f, stripWidthPx = 72f,
-                thumbTopPx = 400f, thumbLenPx = 200f, padPx = 36f
+                xPx = 1070f,
+                yPx = 100f,
+                viewWidthPx = 1080f,
+                stripWidthPx = 72f,
+                thumbTopPx = 400f,
+                thumbLenPx = 200f,
+                padPx = 36f
             )
         )
     }

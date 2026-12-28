@@ -1,10 +1,10 @@
 package io.github.tabssh.tracker
 
-import org.junit.Test
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Regression coverage for [VpsMarkdownImportExport], using a real-shaped

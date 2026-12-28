@@ -24,8 +24,7 @@ object FileOpenPolicy {
      * caller should prompt before downloading rather than downloading
      * silently.
      */
-    fun exceedsSizeGate(sizeBytes: Long, limitMb: Int): Boolean =
-        sizeBytes > limitMb.toLong() * 1024 * 1024
+    fun exceedsSizeGate(sizeBytes: Long, limitMb: Int): Boolean = sizeBytes > limitMb.toLong() * 1024 * 1024
 
     /**
      * Builds a stable, path-traversal-safe cache file name for [remotePath].

@@ -7,12 +7,6 @@ import com.jcraft.jsch.ChannelExec
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -24,6 +18,12 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Collections
 import javax.net.SocketFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Bridges TCP on 127.0.0.1 (for OkHttp) to the remote container engine's API.
@@ -140,14 +140,19 @@ class SocketRelay(
         endpoint?.let { return it }
         val resolved = when (val result = resolver.resolve()) {
             is ContainerResult.Success -> result.value
+
             is ContainerResult.PermissionDenied ->
                 throw TransportUnavailableException(result.message, result.detail)
+
             is ContainerResult.NotFound ->
                 throw TransportUnavailableException(result.message, result.detail)
+
             is ContainerResult.EngineNotInstalled ->
                 throw TransportUnavailableException(result.message, result.detail)
+
             is ContainerResult.TransportUnavailable ->
                 throw TransportUnavailableException(result.message, result.detail)
+
             is ContainerResult.Error ->
                 throw TransportUnavailableException(result.message, result.detail)
         }
@@ -194,9 +199,8 @@ class SocketRelay(
     }
 
     /** The resolved endpoint as a unix socket, for the streamlocal openers. */
-    private fun requireUnixEndpoint(): ContainerEndpoint.UnixSocket =
-        requireEndpoint() as? ContainerEndpoint.UnixSocket
-            ?: throw TransportUnavailableException(ContainerTransportMessages.ENDPOINT_MALFORMED)
+    private fun requireUnixEndpoint(): ContainerEndpoint.UnixSocket = requireEndpoint() as? ContainerEndpoint.UnixSocket
+        ?: throw TransportUnavailableException(ContainerTransportMessages.ENDPOINT_MALFORMED)
 
     /** Open and immediately close one streamlocal channel to verify support. */
     private fun probeStreamLocal(target: ContainerEndpoint.UnixSocket) {
@@ -224,7 +228,9 @@ class SocketRelay(
         } catch (e: Exception) {
             try {
                 ch.disconnect()
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             // "channel is not opened." is JSch's only signal for a server-side
             // denial (AllowTcpForwarding no / AllowStreamLocalForwarding no).
             throw TransportUnavailableException(
@@ -259,9 +265,8 @@ class SocketRelay(
     }
 
     /** The resolved endpoint as a TCP address, for the forward openers. */
-    private fun requireTcpEndpoint(): ContainerEndpoint.TcpForward =
-        requireEndpoint() as? ContainerEndpoint.TcpForward
-            ?: throw TransportUnavailableException(ContainerTransportMessages.ENDPOINT_MALFORMED)
+    private fun requireTcpEndpoint(): ContainerEndpoint.TcpForward = requireEndpoint() as? ContainerEndpoint.TcpForward
+        ?: throw TransportUnavailableException(ContainerTransportMessages.ENDPOINT_MALFORMED)
 
     /** Open one connected direct-tcpip channel to the engine's API address. */
     private fun openTcpChannel(target: ContainerEndpoint.TcpForward): OpenedChannel {
@@ -285,7 +290,9 @@ class SocketRelay(
         } catch (e: Exception) {
             try {
                 ch.disconnect()
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             throw TransportUnavailableException(
                 ContainerTransportMessages.TCP_FORWARD_DENIED_REMEDIATION,
                 detail = e.message
@@ -353,7 +360,9 @@ class SocketRelay(
         } catch (e: Exception) {
             try {
                 ch.disconnect()
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             throw TransportUnavailableException(
                 ContainerTransportMessages.dialStdioUnsupported(engine),
                 detail = e.message
@@ -382,10 +391,14 @@ class SocketRelay(
         fun forceClose() {
             try {
                 channel?.disconnect()
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             try {
                 client.close()
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 
@@ -454,7 +467,9 @@ class SocketRelay(
             Logger.w(TAG, "relay connection dropped: token preamble missing or invalid")
             try {
                 client.close()
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             return
         }
         val handle = RelayHandle(client)
@@ -481,10 +496,14 @@ class SocketRelay(
             activeRelays.remove(handle)
             try {
                 conn?.channel?.disconnect()
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             try {
                 client.close()
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 
@@ -514,7 +533,9 @@ class SocketRelay(
     suspend fun close() = withContext(Dispatchers.IO) {
         try {
             serverSocket?.close()
-        } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("SocketRelay", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
         serverSocket = null
         // Blocking pipe reads don't observe scope cancellation — force-close
         // every in-flight relay (streamlocal channels and dial-stdio exec
@@ -546,23 +567,19 @@ class RelayTokenSocketFactory(private val token: ByteArray) : SocketFactory() {
 
     override fun createSocket(): Socket = TokenPrefixingSocket(token)
 
-    override fun createSocket(host: String, port: Int): Socket =
-        TokenPrefixingSocket(token).apply { connect(InetSocketAddress(host, port)) }
+    override fun createSocket(host: String, port: Int): Socket = TokenPrefixingSocket(token).apply { connect(InetSocketAddress(host, port)) }
 
-    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
-        TokenPrefixingSocket(token).apply {
-            bind(InetSocketAddress(localHost, localPort))
-            connect(InetSocketAddress(host, port))
-        }
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = TokenPrefixingSocket(token).apply {
+        bind(InetSocketAddress(localHost, localPort))
+        connect(InetSocketAddress(host, port))
+    }
 
-    override fun createSocket(host: InetAddress, port: Int): Socket =
-        TokenPrefixingSocket(token).apply { connect(InetSocketAddress(host, port)) }
+    override fun createSocket(host: InetAddress, port: Int): Socket = TokenPrefixingSocket(token).apply { connect(InetSocketAddress(host, port)) }
 
-    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
-        TokenPrefixingSocket(token).apply {
-            bind(InetSocketAddress(localAddress, localPort))
-            connect(InetSocketAddress(address, port))
-        }
+    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = TokenPrefixingSocket(token).apply {
+        bind(InetSocketAddress(localAddress, localPort))
+        connect(InetSocketAddress(address, port))
+    }
 
     /** A [Socket] that writes [token] immediately after [connect] succeeds. */
     private class TokenPrefixingSocket(private val token: ByteArray) : Socket() {

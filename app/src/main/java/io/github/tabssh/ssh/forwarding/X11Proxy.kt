@@ -6,8 +6,8 @@ import io.github.tabssh.utils.logging.Logger
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.ServerSocket
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -58,13 +58,15 @@ class X11Proxy(
 ) {
     companion object {
         private const val TAG = "X11Proxy"
+
         // Termux:X11 installs to this fixed socket path; not our app's files dir.
-    // Lint SdCardPath false positive: we must connect to Termux:X11's specific socket.
-    private const val TERMUX_X11_SOCKET = "/data/data/com.termux.x11/files/tmp/.X11-unix/X0"
+        // Lint SdCardPath false positive: we must connect to Termux:X11's specific socket.
+        private const val TERMUX_X11_SOCKET = "/data/data/com.termux.x11/files/tmp/.X11-unix/X0"
         private const val XSDL_HOST = "127.0.0.1"
         private const val XSDL_PORT = 6000
         private const val XSERVER_CONNECT_TIMEOUT_MS = 500
         private const val RELAY_BUFFER_SIZE = 8192
+
         // After XSDL refuses a connection, suppress further TCP probes for this
         // long. A remote app that opens many X clients in quick succession would
         // otherwise burn N × 500 ms of ECONNREFUSED serially. Termux:X11 (Unix
@@ -171,7 +173,11 @@ class X11Proxy(
         val xServer = connectToXServer()
         if (xServer == null) {
             Logger.w(TAG, "No X server reachable — dropping X11 channel")
-            try { client.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                client.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             if (noServerNotified.compareAndSet(false, true)) {
                 onNoServer()
             }
@@ -185,8 +191,16 @@ class X11Proxy(
             // keeps the connection open — closing here without the await tore
             // every X11 channel down the instant it was set up.
             val closeBoth = {
-                try { client.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-                try { xServer.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    client.close()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
+                try {
+                    xServer.close()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
             }
             val clientToServer = relay(client.inputStream, xServer.outputStream, closeBoth)
             val serverToClient = relay(xServer.inputStream, client.outputStream, closeBoth)
@@ -197,8 +211,16 @@ class X11Proxy(
         } catch (e: Exception) {
             Logger.d(TAG, "X11 relay ended: ${e.message}")
         } finally {
-            try { client.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { xServer.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                client.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                xServer.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 
@@ -222,7 +244,11 @@ class X11Proxy(
                 Logger.i(TAG, "Connected to Termux:X11 Unix socket")
                 return LocalSocketConnection(localSocket)
             } catch (e: Exception) {
-                try { localSocket.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    localSocket.close()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 Logger.w(TAG, "Termux:X11 socket exists but connect failed: ${e.message}")
             }
         }
@@ -243,7 +269,11 @@ class X11Proxy(
             xsdlUnreachableUntil = 0L
             return TcpSocketConnection(tcp)
         } catch (e: Exception) {
-            try { tcp.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                tcp.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("X11Proxy", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             xsdlUnreachableUntil = (System.nanoTime() / 1_000_000L) + XSDL_UNREACHABLE_BACKOFF_MS
             Logger.d(TAG, "XServer XSDL not reachable: ${e.message} — suppressing probes for ${XSDL_UNREACHABLE_BACKOFF_MS}ms")
         }
@@ -257,22 +287,20 @@ class X11Proxy(
      * Spawn a daemon thread that copies [input] → [output] until EOF or error.
      * The returned future completes when that pump stops.
      */
-    private fun relay(input: InputStream, output: OutputStream, onClosed: () -> Unit): Future<*> {
-        return executor.submit {
-            try {
-                val buf = ByteArray(RELAY_BUFFER_SIZE)
-                var n = input.read(buf)
-                while (n >= 0) {
-                    output.write(buf, 0, n)
-                    output.flush()
-                    n = input.read(buf)
-                }
-            } catch (_: Exception) {
-                // EOF or stream closed — normal relay termination
-            } finally {
-                // Interrupting a worker does not unblock Socket.read(); closing does.
-                onClosed()
+    private fun relay(input: InputStream, output: OutputStream, onClosed: () -> Unit): Future<*> = executor.submit {
+        try {
+            val buf = ByteArray(RELAY_BUFFER_SIZE)
+            var n = input.read(buf)
+            while (n >= 0) {
+                output.write(buf, 0, n)
+                output.flush()
+                n = input.read(buf)
             }
+        } catch (_: Exception) {
+            // EOF or stream closed — normal relay termination
+        } finally {
+            // Interrupting a worker does not unblock Socket.read(); closing does.
+            onClosed()
         }
     }
 
@@ -300,7 +328,8 @@ class X11Proxy(
  * Thrown via [SSHConnection]'s error listener when X11 forwarding is enabled
  * but no X display server is found on the device. The message is user-facing.
  */
-class X11NoServerException : Exception(
-    "No X server found on this device. Install Termux:X11 or XServer XSDL, " +
-    "start it before connecting, and re-connect with X11 forwarding enabled."
-)
+class X11NoServerException :
+    Exception(
+        "No X server found on this device. Install Termux:X11 or XServer XSDL, " +
+            "start it before connecting, and re-connect with X11 forwarding enabled."
+    )

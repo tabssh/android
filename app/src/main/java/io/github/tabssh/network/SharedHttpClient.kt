@@ -1,12 +1,12 @@
 package io.github.tabssh.network
 
-import io.github.tabssh.BuildConfig
 import android.content.Context
+import io.github.tabssh.BuildConfig
+import java.io.File
+import java.util.concurrent.TimeUnit
 import okhttp3.Cache
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
-import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * PART 9 — one shared OkHttpClient for the whole app.

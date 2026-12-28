@@ -38,7 +38,9 @@ class TaskerActionReceiver : BroadcastReceiver() {
                 waitForResult = intent.getBooleanExtra(TaskerWorker.KEY_WAIT_FOR_RESULT, false),
                 timeoutMs = if (intent.hasExtra(TaskerWorker.KEY_TIMEOUT_MS)) {
                     intent.getLongExtra(TaskerWorker.KEY_TIMEOUT_MS, TaskerWorker.DEFAULT_TIMEOUT_MS)
-                } else null
+                } else {
+                    null
+                }
             )
         } catch (e: RuntimeException) {
             Logger.w("TaskerActionReceiver", "onReceive failed: ${e.javaClass.simpleName}: ${e.message}")

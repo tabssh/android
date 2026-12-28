@@ -9,7 +9,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -22,8 +21,8 @@ import io.github.tabssh.containers.ContainerSessionManager
 import io.github.tabssh.containers.EngineCapability
 import io.github.tabssh.containers.registry.UpdateApplier
 import io.github.tabssh.containers.transport.ContainerAction
-import io.github.tabssh.containers.transport.ContainerSummary
 import io.github.tabssh.containers.transport.ContainerResult
+import io.github.tabssh.containers.transport.ContainerSummary
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.ui.activities.ContainerDetailActivity
 import io.github.tabssh.ui.activities.SingleContainerConfigEditorActivity
@@ -34,6 +33,8 @@ import io.github.tabssh.ui.dialogs.ContainerErrorPresenter
 import io.github.tabssh.ui.dialogs.UpdateApplyDialog
 import io.github.tabssh.ui.utils.ContainerExecLauncher
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.showErrorSnackbar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -73,9 +74,7 @@ class ContainerListFragment : ContainerPageFragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_container_list, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_container_list, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         recyclerView = view.findViewById(R.id.recycler_list)
@@ -241,12 +240,10 @@ class ContainerListFragment : ContainerPageFragment() {
     }
 
     /** Stop when running, unpause when paused, start otherwise. */
-    private fun primaryActionFor(container: ContainerSummary): ContainerAction {
-        return when (container.state) {
-            "running" -> ContainerAction.STOP
-            "paused" -> ContainerAction.UNPAUSE
-            else -> ContainerAction.START
-        }
+    private fun primaryActionFor(container: ContainerSummary): ContainerAction = when (container.state) {
+        "running" -> ContainerAction.STOP
+        "paused" -> ContainerAction.UNPAUSE
+        else -> ContainerAction.START
     }
 
     /**
@@ -275,6 +272,7 @@ class ContainerListFragment : ContainerPageFragment() {
                     runAction(container, ContainerAction.PAUSE)
                 }
             }
+
             "paused" -> {
                 actions += ContainerActionSheet.Action(R.drawable.ic_play, getString(R.string.container_action_unpause)) {
                     runAction(container, ContainerAction.UNPAUSE)
@@ -286,6 +284,7 @@ class ContainerListFragment : ContainerPageFragment() {
                     runAction(container, ContainerAction.STOP)
                 }
             }
+
             else -> {
                 actions += ContainerActionSheet.Action(R.drawable.ic_play, getString(R.string.container_action_start)) {
                     runAction(container, ContainerAction.START)
@@ -300,14 +299,18 @@ class ContainerListFragment : ContainerPageFragment() {
         }
         if (pendingPolicy != null) {
             actions += ContainerActionSheet.Action(
-                R.drawable.ic_download, getString(R.string.container_action_update_now)
+                R.drawable.ic_download,
+                getString(R.string.container_action_update_now)
             ) {
                 applyPendingUpdate(pendingPolicy, name)
             }
         }
         actions += ContainerActionSheet.Action(R.drawable.ic_download, getString(R.string.container_action_auto_update)) {
             AutoUpdatePolicyDialog.show(
-                requireContext(), app, manager.hostId, name,
+                requireContext(),
+                app,
+                manager.hostId,
+                name,
                 container.labels[UpdateApplier.COMPOSE_PROJECT_LABEL]?.takeIf { it.isNotEmpty() }
             )
         }
@@ -316,13 +319,17 @@ class ContainerListFragment : ContainerPageFragment() {
         }
         if (container.state == "running" || container.state == "paused") {
             actions += ContainerActionSheet.Action(
-                R.drawable.ic_flash, getString(R.string.container_action_kill), destructive = true
+                R.drawable.ic_flash,
+                getString(R.string.container_action_kill),
+                destructive = true
             ) {
                 confirmKill(container, name)
             }
         }
         actions += ContainerActionSheet.Action(
-            R.drawable.ic_clear, getString(R.string.container_action_remove), destructive = true
+            R.drawable.ic_clear,
+            getString(R.string.container_action_remove),
+            destructive = true
         ) {
             confirmRemove(container, name)
         }
@@ -356,11 +363,14 @@ class ContainerListFragment : ContainerPageFragment() {
         actionInFlight = true
         val name = container.names.firstOrNull()?.removePrefix("/") ?: container.id.take(12)
         progressBar.visibility = View.VISIBLE
-        Toast.makeText(requireContext(), R.string.container_terminal_probing, Toast.LENGTH_SHORT).show()
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val intent = ContainerExecLauncher.buildExecIntent(
-                    requireContext(), current, manager.hostId, container.id, name
+                    requireContext(),
+                    current,
+                    manager.hostId,
+                    container.id,
+                    name
                 )
                 if (!isAdded) return@launch
                 startActivity(intent)
@@ -371,11 +381,13 @@ class ContainerListFragment : ContainerPageFragment() {
                 // which throws outright when the transport has gone away —
                 // unlike the ContainerResult-returning transport calls.
                 if (!isAdded) return@launch
-                Toast.makeText(
+                val mapped = ThrowableMapper.map(
                     requireContext(),
-                    getString(R.string.container_error_detail_fmt, ContainerText.display(e.message)),
-                    Toast.LENGTH_SHORT
-                ).show()
+                    "ContainerListFragment",
+                    e,
+                    "Container terminal launch failed"
+                )
+                showErrorSnackbar(message = getString(R.string.container_error_detail_fmt, mapped.message))
             } finally {
                 actionInFlight = false
                 if (isAdded) progressBar.visibility = View.GONE
@@ -444,11 +456,10 @@ class ContainerListFragment : ContainerPageFragment() {
                 if (!isAdded) return@launch
                 when (result) {
                     is ContainerResult.Success -> {
-                        Toast.makeText(
-                            requireContext(), R.string.container_action_success, Toast.LENGTH_SHORT
-                        ).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.container_action_success, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         onSessionReady(current)
                     }
+
                     else -> ContainerErrorPresenter.present(requireContext(), result)
                 }
             } finally {

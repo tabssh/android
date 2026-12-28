@@ -4,12 +4,6 @@ import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
 import java.io.StringReader
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -20,6 +14,12 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 
 /**
  * Wave 8.1 — AWS EC2 inventory via the Query API + SigV4 signing.
@@ -92,44 +92,39 @@ class AwsEc2Client : CloudProvider {
         out
     }
 
-    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> =
-        withContext(Dispatchers.IO) {
-            val parts = bearerToken.split(":", limit = 3)
-            if (parts.size != 3) throw IllegalStateException(uiText(R.string.err_cloud_aws_token))
-            val (accessKey, secretKey, region) = parts
-            if (region.isBlank()) throw IllegalStateException(uiText(R.string.err_cloud_aws_region))
+    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> = withContext(Dispatchers.IO) {
+        val parts = bearerToken.split(":", limit = 3)
+        if (parts.size != 3) throw IllegalStateException(uiText(R.string.err_cloud_aws_token))
+        val (accessKey, secretKey, region) = parts
+        if (region.isBlank()) throw IllegalStateException(uiText(R.string.err_cloud_aws_region))
 
-            val out = mutableListOf<CloudInstanceState>()
-            var nextToken: String? = null
-            do {
-                val query = buildString {
-                    append("Action=DescribeInstances&Version=2016-11-15")
-                    if (nextToken != null) {
-                        // Append the raw cursor; canonicalQueryString applies
-                        // the single RFC-3986 encoding for signing and URL.
-                        append("&NextToken=")
-                        append(nextToken)
-                    }
+        val out = mutableListOf<CloudInstanceState>()
+        var nextToken: String? = null
+        do {
+            val query = buildString {
+                append("Action=DescribeInstances&Version=2016-11-15")
+                if (nextToken != null) {
+                    // Append the raw cursor; canonicalQueryString applies
+                    // the single RFC-3986 encoding for signing and URL.
+                    append("&NextToken=")
+                    append(nextToken)
                 }
-                val xml = awsGetXml(accessKey, secretKey, region, query)
-                out += parseLiveInstancesPage(xml, region)
-                nextToken = tagValue(xml, "nextToken")
-            } while (nextToken != null)
-            out
-        }
+            }
+            val xml = awsGetXml(accessKey, secretKey, region, query)
+            out += parseLiveInstancesPage(xml, region)
+            nextToken = tagValue(xml, "nextToken")
+        } while (nextToken != null)
+        out
+    }
 
-    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean =
-        awsInstanceAction(bearerToken, instanceId, "StartInstances")
+    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean = awsInstanceAction(bearerToken, instanceId, "StartInstances")
 
-    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean =
-        awsInstanceAction(bearerToken, instanceId, "StopInstances")
+    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean = awsInstanceAction(bearerToken, instanceId, "StopInstances")
 
-    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean =
-        awsInstanceAction(bearerToken, instanceId, "RebootInstances")
+    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean = awsInstanceAction(bearerToken, instanceId, "RebootInstances")
 
     /** EC2 has no separate force restart — same as graceful reboot. */
-    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean =
-        awsInstanceAction(bearerToken, instanceId, "RebootInstances")
+    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean = awsInstanceAction(bearerToken, instanceId, "RebootInstances")
 
     private suspend fun awsInstanceAction(
         bearerToken: String,
@@ -339,6 +334,7 @@ class AwsEc2Client : CloudProvider {
                         tagVal = ""
                     }
                 }
+
                 XmlPullParser.TEXT -> if (instanceDepth > 0) {
                     val text = parser.text
                     when {
@@ -348,9 +344,11 @@ class AwsEc2Client : CloudProvider {
                             "ipAddress" -> publicIp += text
                             "privateIpAddress" -> privateIp += text
                         }
+
                         path.size == instanceDepth + 2 &&
                             path[instanceDepth] == "instanceState" && path.last() == "name" ->
                             state += text
+
                         path.size == instanceDepth + 3 &&
                             path[instanceDepth] == "tagSet" && path[instanceDepth + 1] == "item" ->
                             when (path.last()) {
@@ -359,6 +357,7 @@ class AwsEc2Client : CloudProvider {
                             }
                     }
                 }
+
                 XmlPullParser.END_TAG -> {
                     if (instanceDepth > 0 && path.size == instanceDepth + 2 &&
                         path[instanceDepth] == "tagSet" && path.last() == "item" && tagKey == "Name"
@@ -399,9 +398,11 @@ class AwsEc2Client : CloudProvider {
      * `amazonaws.com.cn` suffix, so a China account on the default suffix
      * would fail to resolve.
      */
-    private fun ec2Host(region: String): String =
-        if (region.startsWith("cn-")) "ec2.$region.amazonaws.com.cn"
-        else "ec2.$region.amazonaws.com"
+    private fun ec2Host(region: String): String = if (region.startsWith("cn-")) {
+        "ec2.$region.amazonaws.com.cn"
+    } else {
+        "ec2.$region.amazonaws.com"
+    }
 
     private fun extractAwsError(body: String): String? {
         val msg = Regex("<Message>([^<]+)</Message>").find(body)?.groupValues?.get(1)
@@ -473,8 +474,7 @@ class AwsEc2Client : CloudProvider {
         return mac.doFinal(data.toByteArray(Charsets.UTF_8))
     }
 
-    private fun hexHmacSha256(key: ByteArray, data: String): String =
-        hmacSha256(key, data).joinToString("") { "%02x".format(it) }
+    private fun hexHmacSha256(key: ByteArray, data: String): String = hmacSha256(key, data).joinToString("") { "%02x".format(it) }
 
     private fun sha256Hex(text: String): String {
         val md = MessageDigest.getInstance("SHA-256")
@@ -486,17 +486,14 @@ class AwsEc2Client : CloudProvider {
     // ThreadLocal.withInitial is API 26; the anonymous-subclass form works on
     // all API levels and is behaviourally identical.
     private val AMZ_DATE_FMT = object : ThreadLocal<SimpleDateFormat>() {
-        override fun initialValue(): SimpleDateFormat =
-            SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
     }
     private val DATE_FMT = object : ThreadLocal<SimpleDateFormat>() {
-        override fun initialValue(): SimpleDateFormat =
-            SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
     }
 
     // initialValue() above never returns null, so get() cannot be null either.
     // checkNotNull states that invariant without a force-unwrap, which AI.md
     // PART 0 bans outside test code.
-    private fun ThreadLocal<SimpleDateFormat>.formatter(): SimpleDateFormat =
-        checkNotNull(get()) { "ThreadLocal SimpleDateFormat initialValue() returned null" }
+    private fun ThreadLocal<SimpleDateFormat>.formatter(): SimpleDateFormat = checkNotNull(get()) { "ThreadLocal SimpleDateFormat initialValue() returned null" }
 }

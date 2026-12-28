@@ -4,14 +4,14 @@ import android.content.Context
 import io.github.tabssh.R
 import io.github.tabssh.utils.Format
 import io.github.tabssh.utils.logging.Logger
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Represents a file transfer operation with progress tracking
@@ -37,13 +37,13 @@ class TransferTask(
      */
     val allowResume: Boolean = false
 ) {
-    
+
     private val _state = MutableStateFlow(TransferState.PENDING)
     val state: StateFlow<TransferState> = _state.asStateFlow()
-    
+
     private val _bytesTransferred = AtomicLong(0)
     val bytesTransferred: Long get() = _bytesTransferred.get()
-    
+
     // bytes per second
     private val _speed = MutableStateFlow(0L)
     val speed: StateFlow<Long> = _speed.asStateFlow()
@@ -51,32 +51,33 @@ class TransferTask(
     // estimated time remaining in milliseconds
     private val _eta = MutableStateFlow(0L)
     val eta: StateFlow<Long> = _eta.asStateFlow()
-    
+
     private val cancelled = AtomicBoolean(false)
     private val paused = AtomicBoolean(false)
 
     // Guards complete() so the first terminal result wins; see complete().
     private val completed = AtomicBoolean(false)
-    
+
     private var startTime = System.currentTimeMillis()
     private var lastProgressTime = startTime
     private var lastBytesTransferred = 0L
-    
+
     // Transfer result
     private val _result = MutableStateFlow<TransferResult?>(null)
     val result: StateFlow<TransferResult?> = _result.asStateFlow()
-    
+
     init {
+        TransferTaskRegistry.register(this)
         Logger.d("TransferTask", "Created transfer task: $type $sourceName -> $destinationName")
     }
-    
+
     /**
      * Update transfer state
      */
     fun updateState(newState: TransferState) {
         val oldState = _state.value
         _state.value = newState
-        
+
         if (newState == TransferState.ACTIVE && oldState != TransferState.ACTIVE) {
             startTime = System.currentTimeMillis()
             lastProgressTime = startTime
@@ -88,11 +89,11 @@ class TransferTask(
             _speed.value = 0
             _eta.value = 0
         }
-        
+
         Logger.d("TransferTask", "Transfer $id state changed: $oldState -> $newState")
         listener?.onStateChanged(this, newState)
     }
-    
+
     /**
      * Add bytes transferred and update progress
      */
@@ -100,7 +101,7 @@ class TransferTask(
         _bytesTransferred.addAndGet(bytes)
         updateProgress()
     }
-    
+
     /**
      * Set bytes transferred (for resume operations)
      */
@@ -111,11 +112,11 @@ class TransferTask(
         lastProgressTime = System.currentTimeMillis()
         updateProgress()
     }
-    
+
     private fun updateProgress() {
         val currentTime = System.currentTimeMillis()
         val currentBytes = _bytesTransferred.get()
-        
+
         // Calculate transfer speed
         val timeDiff = currentTime - lastProgressTime
         // Update speed every second
@@ -123,7 +124,7 @@ class TransferTask(
             val bytesDiff = currentBytes - lastBytesTransferred
             val speedBps = if (timeDiff > 0) (bytesDiff * 1000) / timeDiff else 0
             _speed.value = speedBps
-            
+
             // Calculate ETA
             if (speedBps > 0 && totalBytes > 0) {
                 val remainingBytes = totalBytes - currentBytes
@@ -132,28 +133,28 @@ class TransferTask(
             } else {
                 _eta.value = 0
             }
-            
+
             lastProgressTime = currentTime
             lastBytesTransferred = currentBytes
         }
     }
-    
+
     /**
      * Notify progress to listener
      */
     fun notifyProgress() {
         listener?.onProgress(this, _bytesTransferred.get(), totalBytes)
     }
-    
+
     /**
      * Get progress percentage (0-100)
      */
-    fun getProgressPercentage(): Int {
-        return if (totalBytes > 0) {
-            ((bytesTransferred * 100) / totalBytes).toInt().coerceIn(0, 100)
-        } else 0
+    fun getProgressPercentage(): Int = if (totalBytes > 0) {
+        ((bytesTransferred * 100) / totalBytes).toInt().coerceIn(0, 100)
+    } else {
+        0
     }
-    
+
     /**
      * Get formatted progress string
      */
@@ -180,7 +181,7 @@ class TransferTask(
             context.getString(R.string.transfer_eta_unknown)
         }
     }
-    
+
     /**
      * Name of the file the bytes are read from — the raw value, for logs and
      * for callers that compose their own display text.
@@ -205,9 +206,8 @@ class TransferTask(
      * Get display name for the transfer; the source/destination separator is
      * a string resource so translations control its form and direction.
      */
-    fun getDisplayName(context: Context): String =
-        context.getString(R.string.transfer_display_name_fmt, sourceName, destinationName)
-    
+    fun getDisplayName(context: Context): String = context.getString(R.string.transfer_display_name_fmt, sourceName, destinationName)
+
     /**
      * Pause the transfer
      */
@@ -219,7 +219,7 @@ class TransferTask(
             listener?.onPaused(this)
         }
     }
-    
+
     /**
      * Resume the transfer
      */
@@ -231,7 +231,7 @@ class TransferTask(
             listener?.onResumed(this)
         }
     }
-    
+
     /**
      * Cancel the transfer
      */
@@ -259,12 +259,15 @@ class TransferTask(
             Logger.d("TransferTask", "Ignoring duplicate completion for $id: $result")
             return
         }
+        TransferTaskRegistry.unregister(this)
         _result.value = result
-        updateState(when (result) {
-            is TransferResult.Success -> TransferState.COMPLETED
-            is TransferResult.Error -> TransferState.ERROR
-            is TransferResult.Cancelled -> TransferState.CANCELLED
-        })
+        updateState(
+            when (result) {
+                is TransferResult.Success -> TransferState.COMPLETED
+                is TransferResult.Error -> TransferState.ERROR
+                is TransferResult.Cancelled -> TransferState.CANCELLED
+            }
+        )
 
         Logger.d("TransferTask", "Transfer completed: $id with result $result")
         listener?.onCompleted(this, result)
@@ -305,14 +308,19 @@ enum class TransferType {
 enum class TransferState {
     // Queued but not started
     PENDING,
+
     // Currently transferring
     ACTIVE,
+
     // Paused by user
     PAUSED,
+
     // Finished successfully
     COMPLETED,
+
     // Failed with error
     ERROR,
+
     // Cancelled by user
     CANCELLED
 }

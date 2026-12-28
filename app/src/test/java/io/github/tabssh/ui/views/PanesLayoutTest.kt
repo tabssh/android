@@ -1,11 +1,11 @@
 package io.github.tabssh.ui.views
 
 import io.github.tabssh.storage.database.entities.PaneGroup
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class PanesLayoutTest {
 

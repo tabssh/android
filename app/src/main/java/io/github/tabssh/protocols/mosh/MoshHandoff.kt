@@ -54,13 +54,11 @@ object MoshHandoff {
         val serverPid: Int? = null
     ) {
         /** Build the canonical client invocation for the Mosh client. */
-        fun toClientCommand(): String =
-            "MOSH_KEY=$keyBase64 mosh -p $port $username@$host"
+        fun toClientCommand(): String = "MOSH_KEY=$keyBase64 mosh -p $port $username@$host"
 
         // Hand-written toString so the generated data-class one can never spill
         // the Mosh session key into a log line, crash report, or debugger dump.
-        override fun toString(): String =
-            "MoshHandoffInfo(host=$host, username=$username, port=$port, serverPid=$serverPid, keyBase64=xxxxx)"
+        override fun toString(): String = "MoshHandoffInfo(host=$host, username=$username, port=$port, serverPid=$serverPid, keyBase64=xxxxx)"
     }
 
     sealed class Result {
@@ -182,11 +180,18 @@ object MoshHandoff {
             // error-message mapping. ThrowableMapper.map() logs the throwable
             // itself, so no separate Logger.e call.
             val friendly = io.github.tabssh.utils.ThrowableMapper.map(
-                io.github.tabssh.TabSSHApplication.get(), TAG, e, "Mosh handoff failed"
+                io.github.tabssh.TabSSHApplication.get(),
+                TAG,
+                e,
+                "Mosh handoff failed"
             ).message
             return@withContext Result.Error(uiText(R.string.mosh_error_bootstrap, friendly))
         } finally {
-            try { ch?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("MoshHandoff", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                ch?.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("MoshHandoff", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 
@@ -231,16 +236,17 @@ object MoshHandoff {
      * timeout is disabled (<= 0). The prefix is valid `VAR=val cmd` shell for
      * both the default command and custom paths like `/usr/local/bin/mosh-server`.
      */
-    internal fun withNetworkTimeout(command: String, seconds: Int): String =
-        if (seconds <= 0 || command.contains("MOSH_SERVER_NETWORK_TMOUT")) command
-        else "MOSH_SERVER_NETWORK_TMOUT=$seconds $command"
+    internal fun withNetworkTimeout(command: String, seconds: Int): String = if (seconds <= 0 || command.contains("MOSH_SERVER_NETWORK_TMOUT")) {
+        command
+    } else {
+        "MOSH_SERVER_NETWORK_TMOUT=$seconds $command"
+    }
 
     /**
      * Pull the PID out of mosh-server's "[mosh-server detached, pid = N]" line.
      * Returns null when the line is absent (older mosh builds) or unparseable.
      */
-    internal fun parseDetachedPid(raw: String): Int? =
-        MOSH_PID_REGEX.find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    internal fun parseDetachedPid(raw: String): Int? = MOSH_PID_REGEX.find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
     /**
      * Best-effort reap of an orphaned mosh-server we bootstrapped but never
@@ -285,7 +291,11 @@ object MoshHandoff {
         } catch (e: Exception) {
             Logger.d(TAG, "mosh-server reap best-effort failed: ${e.message}")
         } finally {
-            try { ch?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("MoshHandoff", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                ch?.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("MoshHandoff", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 
@@ -298,8 +308,7 @@ object MoshHandoff {
      * still passes — but reject anything containing shell or argument
      * metacharacters.
      */
-    internal fun isValidMoshKey(key: String): Boolean =
-        key.length in 16..64 && MOSH_KEY_REGEX.matches(key)
+    internal fun isValidMoshKey(key: String): Boolean = key.length in 16..64 && MOSH_KEY_REGEX.matches(key)
 
     private val MOSH_KEY_REGEX = Regex("^[A-Za-z0-9+/]+={0,2}$")
 

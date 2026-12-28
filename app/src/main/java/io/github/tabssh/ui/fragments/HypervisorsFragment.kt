@@ -1,39 +1,38 @@
 package io.github.tabssh.ui.fragments
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import android.content.Intent
 import android.os.Bundle
 import android.view.*
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.Toast
 import androidx.core.view.MenuProvider
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.room.withTransaction
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.HypervisorProfile
+import io.github.tabssh.storage.database.entities.HypervisorType
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.ui.activities.HypervisorEditActivity
 import io.github.tabssh.ui.activities.LibvirtManagerActivity
 import io.github.tabssh.ui.activities.ProxmoxManagerActivity
 import io.github.tabssh.ui.activities.VMwareManagerActivity
 import io.github.tabssh.ui.activities.XCPngManagerActivity
 import io.github.tabssh.ui.adapters.HypervisorAdapter
-import io.github.tabssh.storage.database.entities.HypervisorType
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /** Reachability probe budget for a single hypervisor endpoint. */
 private const val PROBE_TIMEOUT_MS = 5_000
@@ -53,7 +52,7 @@ class HypervisorsFragment : Fragment() {
     private lateinit var progressBar: ProgressBar
     private lateinit var fabAdd: FloatingActionButton
     private lateinit var buttonAddFirst: Button
-    
+
     private lateinit var adapter: HypervisorAdapter
     private val hypervisors = mutableListOf<HypervisorProfile>()
     private var probeInFlight = false
@@ -62,15 +61,13 @@ class HypervisorsFragment : Fragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_hypervisors, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_hypervisors, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        
+
         app = tabSSHApp
-        
+
         setupViews(view)
         setupToolbar()
         setupRecyclerView()
@@ -92,32 +89,35 @@ class HypervisorsFragment : Fragment() {
     }
 
     private fun setupToolbar() {
-        toolbar.addMenuProvider(object : MenuProvider {
-            override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
-                menuInflater.inflate(R.menu.menu_hypervisors, menu)
-            }
+        toolbar.addMenuProvider(
+            object : MenuProvider {
+                override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+                    menuInflater.inflate(R.menu.menu_hypervisors, menu)
+                }
 
-            override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-                return when (menuItem.itemId) {
+                override fun onMenuItemSelected(menuItem: MenuItem): Boolean = when (menuItem.itemId) {
                     R.id.action_refresh -> {
                         loadHypervisors()
                         true
                     }
+
                     else -> false
                 }
-            }
-        }, viewLifecycleOwner, Lifecycle.State.RESUMED)
+            },
+            viewLifecycleOwner,
+            Lifecycle.State.RESUMED
+        )
     }
 
     private fun setupRecyclerView() {
         adapter = HypervisorAdapter(hypervisors)
         recyclerView.layoutManager = LinearLayoutManager(requireContext())
         recyclerView.adapter = adapter
-        
+
         adapter.setOnItemClickListener { hypervisor ->
             openHypervisorManager(hypervisor)
         }
-        
+
         adapter.setOnItemLongClickListener { hypervisor ->
             showHypervisorMenu(hypervisor)
         }
@@ -127,7 +127,7 @@ class HypervisorsFragment : Fragment() {
         fabAdd.setOnClickListener {
             openHypervisorEdit(null)
         }
-        
+
         buttonAddFirst.setOnClickListener {
             openHypervisorEdit(null)
         }
@@ -180,14 +180,15 @@ class HypervisorsFragment : Fragment() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Check if fragment is still attached before showing toast
+                // Check if fragment is still attached before showing feedback
                 if (!isAdded) return@launch
 
                 progressBar.visibility = View.GONE
                 val message = getString(
-                    R.string.hypervisor_load_failed_fmt, ContainerText.display(e.message)
+                    R.string.hypervisor_load_failed_fmt,
+                    getString(R.string.error_mapper_generic)
                 )
-                Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
 
                 // Distinct from the empty state — a failed load is not the
                 // same thing as "no hypervisors configured".
@@ -215,8 +216,8 @@ class HypervisorsFragment : Fragment() {
         }
         val intent = when (hypervisor.type) {
             HypervisorType.PROXMOX -> Intent(requireContext(), ProxmoxManagerActivity::class.java)
-            HypervisorType.VMWARE  -> Intent(requireContext(), VMwareManagerActivity::class.java)
-            HypervisorType.XCPNG   -> Intent(requireContext(), XCPngManagerActivity::class.java)
+            HypervisorType.VMWARE -> Intent(requireContext(), VMwareManagerActivity::class.java)
+            HypervisorType.XCPNG -> Intent(requireContext(), XCPngManagerActivity::class.java)
             HypervisorType.LIBVIRT -> Intent(requireContext(), LibvirtManagerActivity::class.java)
         }
         intent.putExtra("hypervisor_id", hypervisor.id)
@@ -287,28 +288,30 @@ class HypervisorsFragment : Fragment() {
                         io.github.tabssh.crypto.storage.HypervisorPasswordStore
                             .clear(appContext, hypervisor.id)
                         withContext(Dispatchers.Main) {
-                            if (!isAdded) return@withContext
-                            Toast.makeText(
-                                requireContext(),
-                                getString(R.string.sftp_deleted_fmt, hypervisor.name),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            view?.let { root ->
+                                com.google.android.material.snackbar.Snackbar.make(
+                                    root,
+                                    getString(R.string.sftp_deleted_fmt, hypervisor.name),
+                                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                                ).show()
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
-                            if (!isAdded) return@withContext
                             // A Keystore/cipher failure message can echo the value
                             // it was handed — sanitize and cap before display.
-                            Toast.makeText(
-                                requireContext(),
-                                getString(
-                                    R.string.hypervisor_delete_failed_fmt,
-                                    ContainerText.display(e.message)
-                                ),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            view?.let { root ->
+                                com.google.android.material.snackbar.Snackbar.make(
+                                    root,
+                                    getString(
+                                        R.string.hypervisor_delete_failed_fmt,
+                                        getString(R.string.error_mapper_generic)
+                                    ),
+                                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                                ).show()
+                            }
                         }
                     }
                 }
@@ -327,7 +330,7 @@ class HypervisorsFragment : Fragment() {
         // is unsafe to call from a background dispatcher once the fragment has
         // been detached, and the LibvirtApiClient ctor takes a Context.
         val ctx = requireContext()
-        // viewLifecycleOwner: scope ends at onDestroyView so the toast below
+        // viewLifecycleOwner: scope ends at onDestroyView so the Snackbar below
         // cannot fire against a dead view tree.
         viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -338,7 +341,9 @@ class HypervisorsFragment : Fragment() {
                 } else {
                     getString(R.string.hypervisor_unreachable_fmt, hypervisor.name)
                 }
-                Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                view?.let { root ->
+                    com.google.android.material.snackbar.Snackbar.make(root, msg, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                }
             } finally {
                 probeInFlight = false
             }
@@ -354,7 +359,8 @@ class HypervisorsFragment : Fragment() {
             if (hypervisor.type == HypervisorType.LIBVIRT) {
                 // SSH-based — attempt connect/disconnect using LibvirtApiClient
                 val client = io.github.tabssh.hypervisor.libvirt.LibvirtApiClient(
-                    ctx, hypervisor
+                    ctx,
+                    hypervisor
                 )
                 client.connect()
                 client.disconnect()
@@ -370,7 +376,11 @@ class HypervisorsFragment : Fragment() {
                         PROBE_TIMEOUT_MS
                     )
                 } finally {
-                    try { socket.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("HypervisorsFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                    try {
+                        socket.close()
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("HypervisorsFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
                 }
             }
             true

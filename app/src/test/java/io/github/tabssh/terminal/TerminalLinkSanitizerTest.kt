@@ -1,8 +1,8 @@
 package io.github.tabssh.terminal
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.junit.Test
 
 /**
  * Tests for [TerminalLinkSanitizer], the single allowlist applied to every

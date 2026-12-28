@@ -126,9 +126,13 @@ class UpdateAllRunner(
             applier.apply(lead.id, transport).collect { event ->
                 when (event) {
                     is UpdateApplier.ApplyEvent.StepStarted -> line("-> ${event.step.name.lowercase().replace('_', ' ')}")
+
                     is UpdateApplier.ApplyEvent.Output -> line(event.line)
+
                     is UpdateApplier.ApplyEvent.PullProgress -> pullLine(event.event)?.let { line(it) }
+
                     is UpdateApplier.ApplyEvent.Completed -> completed = true
+
                     is UpdateApplier.ApplyEvent.Failed -> {
                         failure = event
                         if (event.output.isNotBlank()) event.output.lines().takeLast(MAX_FAILURE_LINES).forEach { line(it) }
@@ -159,9 +163,12 @@ class UpdateAllRunner(
         val status = e.status
         return when {
             e.error != null -> "pull error: ${e.error}"
+
             status.startsWith("Pull complete") || status.startsWith("Already exists") ->
                 (e.layerId?.let { "$it: " } ?: "") + status
+
             status.startsWith("Digest:") || status.startsWith("Status:") -> status
+
             else -> null
         }
     }

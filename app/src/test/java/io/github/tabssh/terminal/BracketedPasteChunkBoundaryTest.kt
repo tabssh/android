@@ -1,7 +1,7 @@
 package io.github.tabssh.terminal
 
-import org.junit.Test
 import kotlin.test.assertEquals
+import org.junit.Test
 
 /**
  * Regression tests for the ESC[?2004h/l chunk-boundary hold-back in
@@ -14,8 +14,7 @@ import kotlin.test.assertEquals
  */
 class BracketedPasteChunkBoundaryTest {
 
-    private fun holdback(bytes: ByteArray): Int =
-        TermuxBridge.escIncompleteTrailingBytes(bytes, bytes.size)
+    private fun holdback(bytes: ByteArray): Int = TermuxBridge.escIncompleteTrailingBytes(bytes, bytes.size)
 
     private val enable = byteArrayOf(0x1B) + "[?2004h".toByteArray(Charsets.US_ASCII)
     private val disable = byteArrayOf(0x1B) + "[?2004l".toByteArray(Charsets.US_ASCII)

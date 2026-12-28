@@ -1,39 +1,39 @@
 package io.github.tabssh.ui.activities
-import io.github.tabssh.utils.logging.Logger
-
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.content.Context
-import android.content.SharedPreferences
 import android.view.View
 import android.widget.*
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.cluster.ClusterCommandExecutor
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 class ClusterCommandActivity : TabSSHActivity() {
 
     private lateinit var app: TabSSHApplication
     private lateinit var executor: ClusterCommandExecutor
-    
+
     private lateinit var connectionList: RecyclerView
     private lateinit var commandInput: EditText
     private lateinit var executeButton: Button
@@ -71,7 +71,7 @@ class ClusterCommandActivity : TabSSHActivity() {
         super.onCreate(savedInstanceState)
         restoredCollapsed = savedInstanceState?.getIntArray(STATE_COLLAPSED)
         setContentView(R.layout.activity_cluster_command)
-        
+
         app = tabSSHApp
         executor = ClusterCommandExecutor(app)
         prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, "cluster_commands")
@@ -221,7 +221,7 @@ class ClusterCommandActivity : TabSSHActivity() {
             }
 
             if (snippets.isEmpty()) {
-                Toast.makeText(this@ClusterCommandActivity, getString(R.string.cluster_toast_no_snippets), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.cluster_toast_no_snippets), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@launch
             }
 
@@ -246,8 +246,8 @@ class ClusterCommandActivity : TabSSHActivity() {
         } else {
             allConnections.filter { connection ->
                 connection.name.contains(query, ignoreCase = true) ||
-                connection.host.contains(query, ignoreCase = true) ||
-                connection.username.contains(query, ignoreCase = true)
+                    connection.host.contains(query, ignoreCase = true) ||
+                    connection.username.contains(query, ignoreCase = true)
             }
         }
         connectionAdapter?.updateConnections(filtered, allGroupNames)
@@ -306,8 +306,11 @@ class ClusterCommandActivity : TabSSHActivity() {
                     val done = progress.results.map { it.profile.id }.toSet()
                     val running = selectedConnections.filter { it.id !in done }.map { profile ->
                         ClusterCommandExecutor.ExecutionResult(
-                            profile = profile, success = false, output = live[profile.id].orEmpty(),
-                            executionTimeMs = 0, running = true
+                            profile = profile,
+                            success = false,
+                            output = live[profile.id].orEmpty(),
+                            executionTimeMs = 0,
+                            running = true
                         )
                     }
                     showResults(progress.results + running)
@@ -318,7 +321,7 @@ class ClusterCommandActivity : TabSSHActivity() {
                 runOnUiThread {
                     progressBar.max = progress.total
                     progressBar.progress = progress.completed
-                    
+
                     progressText.text = getString(
                         R.string.cluster_progress,
                         progress.completed,
@@ -326,7 +329,7 @@ class ClusterCommandActivity : TabSSHActivity() {
                         progress.succeeded,
                         progress.failed
                     )
-                    
+
                     if (progress.completed == progress.total && progress.total > 0) {
                         executeButton.visibility = View.VISIBLE
                         cancelButton.visibility = View.GONE
@@ -338,17 +341,17 @@ class ClusterCommandActivity : TabSSHActivity() {
 
     private fun executeCommand() {
         val command = commandInput.text.toString().trim()
-        
+
         if (command.isEmpty()) {
-            Toast.makeText(this, getString(R.string.cluster_toast_enter_command), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.cluster_toast_enter_command), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
 
         if (selectedConnections.isEmpty()) {
-            Toast.makeText(this, getString(R.string.connections_selection_none), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.connections_selection_none), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
-        
+
         executeButton.visibility = View.GONE
         cancelButton.visibility = View.VISIBLE
         results.clear()
@@ -360,29 +363,20 @@ class ClusterCommandActivity : TabSSHActivity() {
             try {
                 val timeoutMs = app.preferencesManager.getClusterTimeoutMs()
                 val maxConcurrent = app.preferencesManager.getClusterMaxConcurrent()
-                
+
                 val executionResults = executor.executeOnCluster(
                     selectedConnections,
                     command,
                     timeoutMs,
                     maxConcurrent
                 )
-                
-                results.addAll(executionResults)
-                
-                Toast.makeText(
-                    this@ClusterCommandActivity,
-                    getString(R.string.cluster_toast_execution_complete),
-                    Toast.LENGTH_SHORT
-                ).show()
 
+                results.addAll(executionResults)
+
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.cluster_toast_execution_complete), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Logger.e("ClusterCommandActivity", "Execution failed", e)
-                Toast.makeText(
-                    this@ClusterCommandActivity,
-                    getString(R.string.cluster_toast_execution_failed, e.message),
-                    Toast.LENGTH_LONG
-                ).show()
+                showErrorSnackbar(retry = { executeCommand() })
             }
         }
     }
@@ -391,7 +385,7 @@ class ClusterCommandActivity : TabSSHActivity() {
         executor.cancelAll()
         executeButton.visibility = View.VISIBLE
         cancelButton.visibility = View.GONE
-        Toast.makeText(this, getString(R.string.cluster_toast_execution_cancelled), Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.cluster_toast_execution_cancelled), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
     }
 
     private var resultsAdapter: ClusterResultsAdapter? = null
@@ -434,7 +428,7 @@ class ClusterCommandActivity : TabSSHActivity() {
 
     private fun copyToClipboard(text: String) {
         io.github.tabssh.utils.ClipboardHelper.copy(this, getString(R.string.cluster_clipboard_label), text, sensitive = false)
-        Toast.makeText(this, getString(R.string.cluster_toast_output_copied), Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.cluster_toast_output_copied), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
     }
 
     private fun updateExecuteButton() {
@@ -498,11 +492,9 @@ class ClusterCommandActivity : TabSSHActivity() {
                 object : androidx.recyclerview.widget.DiffUtil.Callback() {
                     override fun getOldListSize(): Int = old.size
                     override fun getNewListSize(): Int = newConnections.size
-                    override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                        old[oldItemPosition].id == newConnections[newItemPosition].id
-                    override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                        old[oldItemPosition] == newConnections[newItemPosition] &&
-                            groupNames == newGroupNames
+                    override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition].id == newConnections[newItemPosition].id
+                    override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition] == newConnections[newItemPosition] &&
+                        groupNames == newGroupNames
                 }
             )
             connections = newConnections

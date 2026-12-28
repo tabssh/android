@@ -1,8 +1,8 @@
 package io.github.tabssh.ui.dialogs
 
-import org.junit.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Tests for the two free-text Docker dialog inputs that reach the transport:

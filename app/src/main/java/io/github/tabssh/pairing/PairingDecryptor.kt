@@ -1,12 +1,12 @@
 package io.github.tabssh.pairing
 
-import org.bouncycastle.crypto.generators.Argon2BytesGenerator
-import org.bouncycastle.crypto.params.Argon2Parameters
+import io.github.tabssh.utils.logging.Logger
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
-import io.github.tabssh.utils.logging.Logger
+import org.bouncycastle.crypto.generators.Argon2BytesGenerator
+import org.bouncycastle.crypto.params.Argon2Parameters
 
 /**
  * Argon2id KDF + AES-256-GCM decryption for QR pairing payloads.
@@ -26,6 +26,7 @@ object PairingDecryptor {
     // AES-256
     private const val KEY_SIZE_BYTES = 32
     private const val GCM_TAG_BITS = 128
+
     // 64 MiB
     private const val ARGON2_MEMORY_KIB = 64 * 1024
     private const val ARGON2_ITERATIONS = 3
@@ -122,7 +123,7 @@ object PairingDecryptor {
         } catch (e: QrPayloadCodec.UnsupportedVersionException) {
             return PairingResult.Failure(
                 FailureReason.UNSUPPORTED_PAYLOAD_VERSION,
-                e.message ?: "unsupported payload version",
+                e.message ?: "unsupported payload version"
             )
         } catch (e: Exception) {
             Logger.w("PairingDecryptor", "decryptAndDecode failed: ${e.javaClass.simpleName}: ${e.message}")

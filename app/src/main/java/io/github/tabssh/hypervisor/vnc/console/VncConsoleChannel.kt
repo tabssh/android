@@ -88,7 +88,7 @@ class VncConsoleChannel internal constructor(
 
     enum class VncModifier(val keysym: Long, internal val bit: Int) {
         CTRL(RfbConstants.KEY_CTRL_L, 1),
-        ALT(RfbConstants.KEY_ALT_L,  2),
+        ALT(RfbConstants.KEY_ALT_L, 2),
         WIN(RfbConstants.KEY_SUPER_L, 4)
     }
 
@@ -110,7 +110,9 @@ class VncConsoleChannel internal constructor(
     fun isModifierArmed(mod: VncModifier): Boolean = (armedModMask.get() and mod.bit) != 0
 
     /** Disarm all modifiers (e.g. when the VNC session ends). */
-    fun clearArmedModifiers() { armedModMask.set(0) }
+    fun clearArmedModifiers() {
+        armedModMask.set(0)
+    }
 
     /**
      * Atomically read and clear the armed modifier mask.
@@ -122,8 +124,8 @@ class VncConsoleChannel internal constructor(
         if (mask == 0) return emptyList()
         val mods = buildList {
             if (mask and VncModifier.CTRL.bit != 0) add(RfbConstants.KEY_CTRL_L)
-            if (mask and VncModifier.ALT.bit  != 0) add(RfbConstants.KEY_ALT_L)
-            if (mask and VncModifier.WIN.bit  != 0) add(RfbConstants.KEY_SUPER_L)
+            if (mask and VncModifier.ALT.bit != 0) add(RfbConstants.KEY_ALT_L)
+            if (mask and VncModifier.WIN.bit != 0) add(RfbConstants.KEY_SUPER_L)
         }
         onArmedModsConsumed?.invoke()
         return mods
@@ -146,6 +148,7 @@ class VncConsoleChannel internal constructor(
      * Zero means "not yet known — wait for VncView to measure itself".
      */
     @Volatile private var pendingViewW: Int = 0
+
     @Volatile private var pendingViewH: Int = 0
 
     /**
@@ -448,12 +451,12 @@ class VncConsoleChannel internal constructor(
 
     private fun sendSequenceDirect(seq: String) {
         when {
-            seq.isEmpty()               -> sendKeyDirect(RfbConstants.KEY_ESCAPE)
-            seq == "\t"                 -> sendKeyDirect(RfbConstants.KEY_TAB)
-            seq == "\r" || seq == "\n"  -> sendKeyDirect(RfbConstants.KEY_RETURN)
-            seq.startsWith("\u001b")    -> parseEscapeSequenceDirect(seq.removePrefix("\u001b"))
-            seq.length == 1             -> sendCharDirect(seq[0])
-            else                        -> seq.forEach { sendCharDirect(it) }
+            seq.isEmpty() -> sendKeyDirect(RfbConstants.KEY_ESCAPE)
+            seq == "\t" -> sendKeyDirect(RfbConstants.KEY_TAB)
+            seq == "\r" || seq == "\n" -> sendKeyDirect(RfbConstants.KEY_RETURN)
+            seq.startsWith("\u001b") -> parseEscapeSequenceDirect(seq.removePrefix("\u001b"))
+            seq.length == 1 -> sendCharDirect(seq[0])
+            else -> seq.forEach { sendCharDirect(it) }
         }
     }
 
@@ -461,14 +464,17 @@ class VncConsoleChannel internal constructor(
         when {
             // CSI (ESC [)
             seq.startsWith("[") -> parseCsiSequenceDirect(seq.removePrefix("["))
+
             // SS3 (ESC O)
             seq.startsWith("O") -> parseSs3SequenceDirect(seq.removePrefix("O"))
+
             // Alt+key: one char remains after ESC was stripped (ESC + single char => length 1)
             seq.length == 1 -> {
                 rfbClient.sendKeyEvent(RfbConstants.KEY_ALT_L, true)
                 sendCharDirect(seq[0])
                 rfbClient.sendKeyEvent(RfbConstants.KEY_ALT_L, false)
             }
+
             // Bare ESC: nothing remains after the leading ESC byte was stripped
             seq.isEmpty() -> sendKeyDirect(RfbConstants.KEY_ESCAPE)
         }
@@ -490,31 +496,52 @@ class VncConsoleChannel internal constructor(
             // Cursor keys — bare or with VT220 modifier (e.g. "A", "1;5A")
             body == "A" || (hasModifier && body.endsWith("A")) ->
                 sendWithCsiModifierDirect(body, RfbConstants.KEY_UP)
+
             body == "B" || (hasModifier && body.endsWith("B")) ->
                 sendWithCsiModifierDirect(body, RfbConstants.KEY_DOWN)
+
             body == "C" || (hasModifier && body.endsWith("C")) ->
                 sendWithCsiModifierDirect(body, RfbConstants.KEY_RIGHT)
+
             body == "D" || (hasModifier && body.endsWith("D")) ->
                 sendWithCsiModifierDirect(body, RfbConstants.KEY_LEFT)
+
             // Navigation
             body == "1~" || body == "H" -> sendKeyDirect(RfbConstants.KEY_HOME)
+
             body == "4~" || body == "F" -> sendKeyDirect(RfbConstants.KEY_END)
-            body == "5~"                -> sendKeyDirect(RfbConstants.KEY_PAGE_UP)
-            body == "6~"                -> sendKeyDirect(RfbConstants.KEY_PAGE_DOWN)
-            body == "2~"                -> sendKeyDirect(RfbConstants.KEY_INSERT)
-            body == "3~"                -> sendKeyDirect(RfbConstants.KEY_DELETE)
+
+            body == "5~" -> sendKeyDirect(RfbConstants.KEY_PAGE_UP)
+
+            body == "6~" -> sendKeyDirect(RfbConstants.KEY_PAGE_DOWN)
+
+            body == "2~" -> sendKeyDirect(RfbConstants.KEY_INSERT)
+
+            body == "3~" -> sendKeyDirect(RfbConstants.KEY_DELETE)
+
             // Function keys (xterm / VT220 sequences)
             body == "11~" -> sendKeyDirect(RfbConstants.KEY_F1)
+
             body == "12~" -> sendKeyDirect(RfbConstants.KEY_F2)
+
             body == "13~" -> sendKeyDirect(RfbConstants.KEY_F3)
+
             body == "14~" -> sendKeyDirect(RfbConstants.KEY_F4)
+
             body == "15~" -> sendKeyDirect(RfbConstants.KEY_F5)
+
             body == "17~" -> sendKeyDirect(RfbConstants.KEY_F6)
+
             body == "18~" -> sendKeyDirect(RfbConstants.KEY_F7)
+
             body == "19~" -> sendKeyDirect(RfbConstants.KEY_F8)
+
             body == "20~" -> sendKeyDirect(RfbConstants.KEY_F9)
+
             body == "21~" -> sendKeyDirect(RfbConstants.KEY_F10)
+
             body == "23~" -> sendKeyDirect(RfbConstants.KEY_F11)
+
             body == "24~" -> sendKeyDirect(RfbConstants.KEY_F12)
         }
     }
@@ -571,9 +598,9 @@ class VncConsoleChannel internal constructor(
     /** Read currently-held modifiers from the event's meta state. */
     private fun collectModifiers(event: KeyEvent): List<Long> = buildList {
         if (event.isShiftPressed) add(RfbConstants.KEY_SHIFT_L)
-        if (event.isAltPressed)   add(RfbConstants.KEY_ALT_L)
-        if (event.isCtrlPressed)  add(RfbConstants.KEY_CTRL_L)
-        if (event.isMetaPressed)  add(RfbConstants.KEY_SUPER_L)
+        if (event.isAltPressed) add(RfbConstants.KEY_ALT_L)
+        if (event.isCtrlPressed) add(RfbConstants.KEY_CTRL_L)
+        if (event.isMetaPressed) add(RfbConstants.KEY_SUPER_L)
     }
 
     private fun isModifierKey(keyCode: Int): Boolean = keyCode in MODIFIER_KEYS
@@ -588,41 +615,75 @@ class VncConsoleChannel internal constructor(
      * (e.g. Ctrl+C → keysym 'c' = 0x63 with CTRL modifier held separately).
      */
     private fun androidKeyToKeysym(keyCode: Int, event: KeyEvent): Long? = when (keyCode) {
-        KeyEvent.KEYCODE_DEL            -> RfbConstants.KEY_BACK_SPACE
-        KeyEvent.KEYCODE_TAB            -> RfbConstants.KEY_TAB
+        KeyEvent.KEYCODE_DEL -> RfbConstants.KEY_BACK_SPACE
+
+        KeyEvent.KEYCODE_TAB -> RfbConstants.KEY_TAB
+
         KeyEvent.KEYCODE_ENTER,
-        KeyEvent.KEYCODE_NUMPAD_ENTER   -> RfbConstants.KEY_RETURN
-        KeyEvent.KEYCODE_ESCAPE         -> RfbConstants.KEY_ESCAPE
-        KeyEvent.KEYCODE_FORWARD_DEL    -> RfbConstants.KEY_DELETE
-        KeyEvent.KEYCODE_INSERT         -> RfbConstants.KEY_INSERT
-        KeyEvent.KEYCODE_MOVE_HOME      -> RfbConstants.KEY_HOME
-        KeyEvent.KEYCODE_MOVE_END       -> RfbConstants.KEY_END
-        KeyEvent.KEYCODE_PAGE_UP        -> RfbConstants.KEY_PAGE_UP
-        KeyEvent.KEYCODE_PAGE_DOWN      -> RfbConstants.KEY_PAGE_DOWN
-        KeyEvent.KEYCODE_DPAD_LEFT      -> RfbConstants.KEY_LEFT
-        KeyEvent.KEYCODE_DPAD_UP        -> RfbConstants.KEY_UP
-        KeyEvent.KEYCODE_DPAD_RIGHT     -> RfbConstants.KEY_RIGHT
-        KeyEvent.KEYCODE_DPAD_DOWN      -> RfbConstants.KEY_DOWN
-        KeyEvent.KEYCODE_F1             -> RfbConstants.KEY_F1
-        KeyEvent.KEYCODE_F2             -> RfbConstants.KEY_F2
-        KeyEvent.KEYCODE_F3             -> RfbConstants.KEY_F3
-        KeyEvent.KEYCODE_F4             -> RfbConstants.KEY_F4
-        KeyEvent.KEYCODE_F5             -> RfbConstants.KEY_F5
-        KeyEvent.KEYCODE_F6             -> RfbConstants.KEY_F6
-        KeyEvent.KEYCODE_F7             -> RfbConstants.KEY_F7
-        KeyEvent.KEYCODE_F8             -> RfbConstants.KEY_F8
-        KeyEvent.KEYCODE_F9             -> RfbConstants.KEY_F9
-        KeyEvent.KEYCODE_F10            -> RfbConstants.KEY_F10
-        KeyEvent.KEYCODE_F11            -> RfbConstants.KEY_F11
-        KeyEvent.KEYCODE_F12            -> RfbConstants.KEY_F12
-        KeyEvent.KEYCODE_SHIFT_LEFT     -> RfbConstants.KEY_SHIFT_L
-        KeyEvent.KEYCODE_SHIFT_RIGHT    -> RfbConstants.KEY_SHIFT_R
-        KeyEvent.KEYCODE_CTRL_LEFT      -> RfbConstants.KEY_CTRL_L
-        KeyEvent.KEYCODE_CTRL_RIGHT     -> RfbConstants.KEY_CTRL_R
-        KeyEvent.KEYCODE_ALT_LEFT       -> RfbConstants.KEY_ALT_L
-        KeyEvent.KEYCODE_ALT_RIGHT      -> RfbConstants.KEY_ALT_R
-        KeyEvent.KEYCODE_META_LEFT      -> RfbConstants.KEY_SUPER_L
-        KeyEvent.KEYCODE_META_RIGHT     -> RfbConstants.KEY_SUPER_R
+        KeyEvent.KEYCODE_NUMPAD_ENTER -> RfbConstants.KEY_RETURN
+
+        KeyEvent.KEYCODE_ESCAPE -> RfbConstants.KEY_ESCAPE
+
+        KeyEvent.KEYCODE_FORWARD_DEL -> RfbConstants.KEY_DELETE
+
+        KeyEvent.KEYCODE_INSERT -> RfbConstants.KEY_INSERT
+
+        KeyEvent.KEYCODE_MOVE_HOME -> RfbConstants.KEY_HOME
+
+        KeyEvent.KEYCODE_MOVE_END -> RfbConstants.KEY_END
+
+        KeyEvent.KEYCODE_PAGE_UP -> RfbConstants.KEY_PAGE_UP
+
+        KeyEvent.KEYCODE_PAGE_DOWN -> RfbConstants.KEY_PAGE_DOWN
+
+        KeyEvent.KEYCODE_DPAD_LEFT -> RfbConstants.KEY_LEFT
+
+        KeyEvent.KEYCODE_DPAD_UP -> RfbConstants.KEY_UP
+
+        KeyEvent.KEYCODE_DPAD_RIGHT -> RfbConstants.KEY_RIGHT
+
+        KeyEvent.KEYCODE_DPAD_DOWN -> RfbConstants.KEY_DOWN
+
+        KeyEvent.KEYCODE_F1 -> RfbConstants.KEY_F1
+
+        KeyEvent.KEYCODE_F2 -> RfbConstants.KEY_F2
+
+        KeyEvent.KEYCODE_F3 -> RfbConstants.KEY_F3
+
+        KeyEvent.KEYCODE_F4 -> RfbConstants.KEY_F4
+
+        KeyEvent.KEYCODE_F5 -> RfbConstants.KEY_F5
+
+        KeyEvent.KEYCODE_F6 -> RfbConstants.KEY_F6
+
+        KeyEvent.KEYCODE_F7 -> RfbConstants.KEY_F7
+
+        KeyEvent.KEYCODE_F8 -> RfbConstants.KEY_F8
+
+        KeyEvent.KEYCODE_F9 -> RfbConstants.KEY_F9
+
+        KeyEvent.KEYCODE_F10 -> RfbConstants.KEY_F10
+
+        KeyEvent.KEYCODE_F11 -> RfbConstants.KEY_F11
+
+        KeyEvent.KEYCODE_F12 -> RfbConstants.KEY_F12
+
+        KeyEvent.KEYCODE_SHIFT_LEFT -> RfbConstants.KEY_SHIFT_L
+
+        KeyEvent.KEYCODE_SHIFT_RIGHT -> RfbConstants.KEY_SHIFT_R
+
+        KeyEvent.KEYCODE_CTRL_LEFT -> RfbConstants.KEY_CTRL_L
+
+        KeyEvent.KEYCODE_CTRL_RIGHT -> RfbConstants.KEY_CTRL_R
+
+        KeyEvent.KEYCODE_ALT_LEFT -> RfbConstants.KEY_ALT_L
+
+        KeyEvent.KEYCODE_ALT_RIGHT -> RfbConstants.KEY_ALT_R
+
+        KeyEvent.KEYCODE_META_LEFT -> RfbConstants.KEY_SUPER_L
+
+        KeyEvent.KEYCODE_META_RIGHT -> RfbConstants.KEY_SUPER_R
+
         else -> {
             val unicodeChar = event.unicodeChar
             if (unicodeChar > 0) {
@@ -642,11 +703,11 @@ class VncConsoleChannel internal constructor(
         private const val PASTE_CHAR_DELAY_MS = 5L
 
         private val MODIFIER_KEYS = setOf(
-            KeyEvent.KEYCODE_SHIFT_LEFT,  KeyEvent.KEYCODE_SHIFT_RIGHT,
-            KeyEvent.KEYCODE_CTRL_LEFT,   KeyEvent.KEYCODE_CTRL_RIGHT,
-            KeyEvent.KEYCODE_ALT_LEFT,    KeyEvent.KEYCODE_ALT_RIGHT,
-            KeyEvent.KEYCODE_META_LEFT,   KeyEvent.KEYCODE_META_RIGHT,
-            KeyEvent.KEYCODE_CAPS_LOCK,   KeyEvent.KEYCODE_NUM_LOCK,
+            KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT,
+            KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT,
+            KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT,
+            KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_META_RIGHT,
+            KeyEvent.KEYCODE_CAPS_LOCK, KeyEvent.KEYCODE_NUM_LOCK,
             KeyEvent.KEYCODE_SCROLL_LOCK
         )
 
@@ -675,7 +736,6 @@ class VncConsoleChannel internal constructor(
          * a server configured for a different keymap may still mis-map exotic
          * punctuation, which is a server-side keymap concern.
          */
-        fun charNeedsShift(ch: Char): Boolean =
-            ch in 'A'..'Z' || ch in "~!@#$%^&*()_+{}|:\"<>?"
+        fun charNeedsShift(ch: Char): Boolean = ch in 'A'..'Z' || ch in "~!@#$%^&*()_+{}|:\"<>?"
     }
 }

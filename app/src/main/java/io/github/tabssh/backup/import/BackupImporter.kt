@@ -94,6 +94,7 @@ class BackupImporter(
     // Per-item failures collected during a restore run so the caller can report
     // a qualified result instead of an unconditional success.
     private val restoreErrors = mutableListOf<String>()
+    private val legacyIdentityPasswords = linkedMapOf<String, String>()
 
     /**
      * Restore everything present in [backupData]. Returns a per-table count of
@@ -118,6 +119,7 @@ class BackupImporter(
     ): RestoreOutcome = withContext(Dispatchers.IO) {
         val out = mutableMapOf<String, Int>()
         restoreErrors.clear()
+        legacyIdentityPasswords.clear()
         val effectiveOverwrite = overwriteExisting || replaceMode
 
         // One transaction around the wipe and every row insert: a failure
@@ -133,8 +135,10 @@ class BackupImporter(
                 backupData.containsKey(BackupExporter.FILE_CONNECTIONS) &&
                 !backupData.containsKey(BackupExporter.FILE_AUDIT_LOG)
             val preserveTabSessions = replaceMode &&
-                (backupData.containsKey(BackupExporter.FILE_CONNECTIONS) ||
-                    backupData.containsKey(BackupExporter.FILE_VNC_HOSTS)) &&
+                (
+                    backupData.containsKey(BackupExporter.FILE_CONNECTIONS) ||
+                        backupData.containsKey(BackupExporter.FILE_VNC_HOSTS)
+                    ) &&
                 !backupData.containsKey(BackupExporter.FILE_TAB_SESSIONS)
             val savedAuditLog =
                 if (preserveAuditLog) database.auditLogDao().getByTimeRange(0, Long.MAX_VALUE) else emptyList()
@@ -153,8 +157,10 @@ class BackupImporter(
             }
             for (session in savedTabSessions) {
                 val parentExists =
-                    (session.connectionId != null &&
-                        database.connectionDao().getConnectionById(session.connectionId) != null) ||
+                    (
+                        session.connectionId != null &&
+                            database.connectionDao().getConnectionById(session.connectionId) != null
+                        ) ||
                         (session.vncHostId != null && database.vncHostDao().getById(session.vncHostId) != null)
                 if (parentExists && database.tabSessionDao().getSessionByTabId(session.tabId) == null) {
                     database.tabSessionDao().insertSession(session)
@@ -167,7 +173,8 @@ class BackupImporter(
         // last so every row they reference already exists.
         if (replaceMode) clearSharedPreferencesForReplace(backupData)
         backupData[BackupExporter.FILE_PREFERENCES]?.let {
-            restorePreferences(it); out["preferences"] = 1
+            restorePreferences(it)
+            out["preferences"] = 1
             Logger.d(TAG, "Restored preferences")
         } ?: Logger.d(TAG, "Skipping preferences — not in backup")
         backupData[BackupExporter.FILE_DASHBOARD]?.let {
@@ -190,6 +197,23 @@ class BackupImporter(
             out["prefs_snippet_var_recall"] = n
             Logger.d(TAG, "Restored $n snippet_var_recall prefs keys")
         } ?: Logger.d(TAG, "Skipping snippet_var_recall prefs — not in backup")
+
+        // Old backup versions serialized identity passwords inline in the row.
+        // Move those values to Keystore before the portable secret section so
+        // the explicit secret section remains authoritative when both exist.
+        var failedLegacyIdentityPasswords = 0
+        legacyIdentityPasswords.forEach { (alias, value) ->
+            if (!restorePassword(alias, value, effectiveOverwrite)) failedLegacyIdentityPasswords++
+        }
+        if (failedLegacyIdentityPasswords > 0) {
+            restoreErrors.add(
+                context.localizedQuantity(
+                    R.plurals.restore_passwords_failed,
+                    failedLegacyIdentityPasswords,
+                    failedLegacyIdentityPasswords
+                )
+            )
+        }
 
         // Secrets must be restored AFTER entity rows so all IDs are present.
         backupData[BackupExporter.FILE_SECRETS]?.let {
@@ -222,69 +246,246 @@ class BackupImporter(
             }
         }
 
-        table(BackupExporter.FILE_CONNECTIONS, "connections",
-            { restoreConnections(it, effectiveOverwrite) }) { out["connections"] = it; Logger.d(TAG, "Restored $it connections") }
-        table(BackupExporter.FILE_KEYS, "keys",
-            { restoreKeys(it, effectiveOverwrite) }) { out["keys"] = it; Logger.d(TAG, "Restored $it keys") }
-        table(BackupExporter.FILE_THEMES, "themes",
-            { restoreThemes(it, effectiveOverwrite) }) { out["themes"] = it; Logger.d(TAG, "Restored $it themes") }
-        table(BackupExporter.FILE_CERTIFICATES, "certificates",
-            { restoreCertificates(it, effectiveOverwrite) }) { out["certificates"] = it; Logger.d(TAG, "Restored $it certificates") }
-        table(BackupExporter.FILE_HOST_KEYS, "host_keys",
-            { restoreHostKeys(it, effectiveOverwrite) }) { out["host_keys"] = it; Logger.d(TAG, "Restored $it host keys") }
-        table(BackupExporter.FILE_IDENTITIES, "identities",
-            { restoreIdentities(it, effectiveOverwrite) }) { out["identities"] = it; Logger.d(TAG, "Restored $it identities") }
-        table(BackupExporter.FILE_GROUPS, "connection_groups",
-            { restoreGroups(it, effectiveOverwrite) }) { out["connection_groups"] = it; Logger.d(TAG, "Restored $it connection groups") }
-        table(BackupExporter.FILE_SNIPPETS, "snippets",
-            { restoreSnippets(it, effectiveOverwrite) }) { out["snippets"] = it; Logger.d(TAG, "Restored $it snippets") }
-        table(BackupExporter.FILE_HYPERVISORS, "hypervisors",
-            { restoreHypervisors(it, effectiveOverwrite) }) { out["hypervisors"] = it; Logger.d(TAG, "Restored $it hypervisors") }
-        table(BackupExporter.FILE_HYPERVISOR_ACCTS, "hypervisor_accounts",
-            { restoreHypervisorAccounts(it, effectiveOverwrite) }) { out["hypervisor_accounts"] = it; Logger.d(TAG, "Restored $it hypervisor accounts") }
-        table(BackupExporter.FILE_WORKSPACES, "workspaces",
-            { restoreWorkspaces(it, effectiveOverwrite) }) { out["workspaces"] = it; Logger.d(TAG, "Restored $it workspaces") }
-        table(BackupExporter.FILE_CLOUD_ACCOUNTS, "cloud_accounts",
-            { restoreCloudAccounts(it, effectiveOverwrite) }) { out["cloud_accounts"] = it; Logger.d(TAG, "Restored $it cloud accounts") }
-        table(BackupExporter.FILE_MACROS, "macros",
-            { restoreMacros(it, effectiveOverwrite) }) { out["macros"] = it; Logger.d(TAG, "Restored $it macros") }
-        table(BackupExporter.FILE_MONITOR_SLOTS, "monitor_slots",
-            { restoreMonitorSlots(it, effectiveOverwrite) }) { out["monitor_slots"] = it; Logger.d(TAG, "Restored $it monitor slots") }
-        table(BackupExporter.FILE_VNC_HOSTS, "vnc_hosts",
-            { restoreVncHosts(it, effectiveOverwrite) }) { out["vnc_hosts"] = it; Logger.d(TAG, "Restored $it VNC hosts") }
-        table(BackupExporter.FILE_VNC_IDENTITIES, "vnc_identities",
-            { restoreVncIdentities(it, effectiveOverwrite) }) { out["vnc_identities"] = it; Logger.d(TAG, "Restored $it VNC identities") }
-        table(BackupExporter.FILE_TELNET_HOSTS, "telnet_hosts",
-            { restoreTelnetHosts(it, effectiveOverwrite) }) { out["telnet_hosts"] = it; Logger.d(TAG, "Restored $it telnet hosts") }
-        table(BackupExporter.FILE_PORT_FORWARDS, "port_forwards",
-            { restorePortForwards(it, effectiveOverwrite) }) { out["port_forwards"] = it; Logger.d(TAG, "Restored $it port forwards") }
-        table(BackupExporter.FILE_NETWORK_ROUTES, "network_routes",
-            { restoreNetworkRoutes(it, effectiveOverwrite) }) { out["network_routes"] = it; Logger.d(TAG, "Restored $it network routes") }
-        table(BackupExporter.FILE_PANE_GROUPS, "pane_groups",
-            { restorePaneGroups(it, effectiveOverwrite) }) { out["pane_groups"] = it; Logger.d(TAG, "Restored $it pane groups") }
-        table(BackupExporter.FILE_DOMAINS, "domains",
-            { restoreDomains(it, effectiveOverwrite) }) { out["domains"] = it; Logger.d(TAG, "Restored $it domains") }
-        table(BackupExporter.FILE_VPS_HOSTS, "vps_hosts",
-            { restoreVpsHosts(it, effectiveOverwrite) }) { out["vps_hosts"] = it; Logger.d(TAG, "Restored $it VPS hosts") }
+        table(
+            BackupExporter.FILE_CONNECTIONS,
+            "connections",
+            { restoreConnections(it, effectiveOverwrite) }
+        ) {
+            out["connections"] = it
+            Logger.d(TAG, "Restored $it connections")
+        }
+        table(
+            BackupExporter.FILE_KEYS,
+            "keys",
+            { restoreKeys(it, effectiveOverwrite) }
+        ) {
+            out["keys"] = it
+            Logger.d(TAG, "Restored $it keys")
+        }
+        table(
+            BackupExporter.FILE_THEMES,
+            "themes",
+            { restoreThemes(it, effectiveOverwrite) }
+        ) {
+            out["themes"] = it
+            Logger.d(TAG, "Restored $it themes")
+        }
+        table(
+            BackupExporter.FILE_CERTIFICATES,
+            "certificates",
+            { restoreCertificates(it, effectiveOverwrite) }
+        ) {
+            out["certificates"] = it
+            Logger.d(TAG, "Restored $it certificates")
+        }
+        table(
+            BackupExporter.FILE_HOST_KEYS,
+            "host_keys",
+            { restoreHostKeys(it, effectiveOverwrite) }
+        ) {
+            out["host_keys"] = it
+            Logger.d(TAG, "Restored $it host keys")
+        }
+        table(
+            BackupExporter.FILE_IDENTITIES,
+            "identities",
+            { restoreIdentities(it, effectiveOverwrite) }
+        ) {
+            out["identities"] = it
+            Logger.d(TAG, "Restored $it identities")
+        }
+        table(
+            BackupExporter.FILE_GROUPS,
+            "connection_groups",
+            { restoreGroups(it, effectiveOverwrite) }
+        ) {
+            out["connection_groups"] = it
+            Logger.d(TAG, "Restored $it connection groups")
+        }
+        table(
+            BackupExporter.FILE_SNIPPETS,
+            "snippets",
+            { restoreSnippets(it, effectiveOverwrite) }
+        ) {
+            out["snippets"] = it
+            Logger.d(TAG, "Restored $it snippets")
+        }
+        table(
+            BackupExporter.FILE_HYPERVISORS,
+            "hypervisors",
+            { restoreHypervisors(it, effectiveOverwrite) }
+        ) {
+            out["hypervisors"] = it
+            Logger.d(TAG, "Restored $it hypervisors")
+        }
+        table(
+            BackupExporter.FILE_HYPERVISOR_ACCTS,
+            "hypervisor_accounts",
+            { restoreHypervisorAccounts(it, effectiveOverwrite) }
+        ) {
+            out["hypervisor_accounts"] = it
+            Logger.d(TAG, "Restored $it hypervisor accounts")
+        }
+        table(
+            BackupExporter.FILE_WORKSPACES,
+            "workspaces",
+            { restoreWorkspaces(it, effectiveOverwrite) }
+        ) {
+            out["workspaces"] = it
+            Logger.d(TAG, "Restored $it workspaces")
+        }
+        table(
+            BackupExporter.FILE_CLOUD_ACCOUNTS,
+            "cloud_accounts",
+            { restoreCloudAccounts(it, effectiveOverwrite) }
+        ) {
+            out["cloud_accounts"] = it
+            Logger.d(TAG, "Restored $it cloud accounts")
+        }
+        table(
+            BackupExporter.FILE_MACROS,
+            "macros",
+            { restoreMacros(it, effectiveOverwrite) }
+        ) {
+            out["macros"] = it
+            Logger.d(TAG, "Restored $it macros")
+        }
+        table(
+            BackupExporter.FILE_MONITOR_SLOTS,
+            "monitor_slots",
+            { restoreMonitorSlots(it, effectiveOverwrite) }
+        ) {
+            out["monitor_slots"] = it
+            Logger.d(TAG, "Restored $it monitor slots")
+        }
+        table(
+            BackupExporter.FILE_VNC_HOSTS,
+            "vnc_hosts",
+            { restoreVncHosts(it, effectiveOverwrite) }
+        ) {
+            out["vnc_hosts"] = it
+            Logger.d(TAG, "Restored $it VNC hosts")
+        }
+        table(
+            BackupExporter.FILE_VNC_IDENTITIES,
+            "vnc_identities",
+            { restoreVncIdentities(it, effectiveOverwrite) }
+        ) {
+            out["vnc_identities"] = it
+            Logger.d(TAG, "Restored $it VNC identities")
+        }
+        table(
+            BackupExporter.FILE_TELNET_HOSTS,
+            "telnet_hosts",
+            { restoreTelnetHosts(it, effectiveOverwrite) }
+        ) {
+            out["telnet_hosts"] = it
+            Logger.d(TAG, "Restored $it telnet hosts")
+        }
+        table(
+            BackupExporter.FILE_PORT_FORWARDS,
+            "port_forwards",
+            { restorePortForwards(it, effectiveOverwrite) }
+        ) {
+            out["port_forwards"] = it
+            Logger.d(TAG, "Restored $it port forwards")
+        }
+        table(
+            BackupExporter.FILE_NETWORK_ROUTES,
+            "network_routes",
+            { restoreNetworkRoutes(it, effectiveOverwrite) }
+        ) {
+            out["network_routes"] = it
+            Logger.d(TAG, "Restored $it network routes")
+        }
+        table(
+            BackupExporter.FILE_PANE_GROUPS,
+            "pane_groups",
+            { restorePaneGroups(it, effectiveOverwrite) }
+        ) {
+            out["pane_groups"] = it
+            Logger.d(TAG, "Restored $it pane groups")
+        }
+        table(
+            BackupExporter.FILE_DOMAINS,
+            "domains",
+            { restoreDomains(it, effectiveOverwrite) }
+        ) {
+            out["domains"] = it
+            Logger.d(TAG, "Restored $it domains")
+        }
+        table(
+            BackupExporter.FILE_VPS_HOSTS,
+            "vps_hosts",
+            { restoreVpsHosts(it, effectiveOverwrite) }
+        ) {
+            out["vps_hosts"] = it
+            Logger.d(TAG, "Restored $it VPS hosts")
+        }
         // Prefer the current entry name; fall back to the development build's
         // docker_hosts.json so an old archive still restores into container_hosts.
         val containerHostsKey =
-            if (backupData.containsKey(BackupExporter.FILE_CONTAINER_HOSTS)) BackupExporter.FILE_CONTAINER_HOSTS
-            else LEGACY_FILE_DOCKER_HOSTS
-        table(containerHostsKey, "container_hosts",
-            { restoreContainerHosts(it, effectiveOverwrite) }) { out["container_hosts"] = it; Logger.d(TAG, "Restored $it container hosts") }
-        table(BackupExporter.FILE_REGISTRY_CREDENTIALS, "registry_credentials",
-            { restoreRegistryCredentials(it, effectiveOverwrite) }) { out["registry_credentials"] = it; Logger.d(TAG, "Restored $it registry credentials") }
-        table(BackupExporter.FILE_COMPOSE_STACKS, "compose_stacks",
-            { restoreComposeStacks(it, effectiveOverwrite) }) { out["compose_stacks"] = it; Logger.d(TAG, "Restored $it compose stacks") }
-        table(BackupExporter.FILE_SINGLE_CONTAINER_CONFIGS, "single_container_configs",
-            { restoreSingleContainerConfigs(it, effectiveOverwrite) }) { out["single_container_configs"] = it; Logger.d(TAG, "Restored $it single-container configs") }
-        table(BackupExporter.FILE_CONTAINER_AUTO_UPDATE_POLICIES, "container_auto_update_policies",
-            { restoreContainerAutoUpdatePolicies(it, effectiveOverwrite) }) { out["container_auto_update_policies"] = it; Logger.d(TAG, "Restored $it container auto-update policies") }
-        table(BackupExporter.FILE_TAB_SESSIONS, "tab_sessions",
-            { restoreTabSessions(it, effectiveOverwrite) }) { out["tab_sessions"] = it; Logger.d(TAG, "Restored $it tab sessions") }
-        table(BackupExporter.FILE_AUDIT_LOG, "audit_log",
-            { restoreAuditLog(it, effectiveOverwrite) }) { out["audit_log"] = it; Logger.d(TAG, "Restored $it audit log entries") }
+            if (backupData.containsKey(BackupExporter.FILE_CONTAINER_HOSTS)) {
+                BackupExporter.FILE_CONTAINER_HOSTS
+            } else {
+                LEGACY_FILE_DOCKER_HOSTS
+            }
+        table(
+            containerHostsKey,
+            "container_hosts",
+            { restoreContainerHosts(it, effectiveOverwrite) }
+        ) {
+            out["container_hosts"] = it
+            Logger.d(TAG, "Restored $it container hosts")
+        }
+        table(
+            BackupExporter.FILE_REGISTRY_CREDENTIALS,
+            "registry_credentials",
+            { restoreRegistryCredentials(it, effectiveOverwrite) }
+        ) {
+            out["registry_credentials"] = it
+            Logger.d(TAG, "Restored $it registry credentials")
+        }
+        table(
+            BackupExporter.FILE_COMPOSE_STACKS,
+            "compose_stacks",
+            { restoreComposeStacks(it, effectiveOverwrite) }
+        ) {
+            out["compose_stacks"] = it
+            Logger.d(TAG, "Restored $it compose stacks")
+        }
+        table(
+            BackupExporter.FILE_SINGLE_CONTAINER_CONFIGS,
+            "single_container_configs",
+            { restoreSingleContainerConfigs(it, effectiveOverwrite) }
+        ) {
+            out["single_container_configs"] = it
+            Logger.d(TAG, "Restored $it single-container configs")
+        }
+        table(
+            BackupExporter.FILE_CONTAINER_AUTO_UPDATE_POLICIES,
+            "container_auto_update_policies",
+            { restoreContainerAutoUpdatePolicies(it, effectiveOverwrite) }
+        ) {
+            out["container_auto_update_policies"] = it
+            Logger.d(TAG, "Restored $it container auto-update policies")
+        }
+        table(
+            BackupExporter.FILE_TAB_SESSIONS,
+            "tab_sessions",
+            { restoreTabSessions(it, effectiveOverwrite) }
+        ) {
+            out["tab_sessions"] = it
+            Logger.d(TAG, "Restored $it tab sessions")
+        }
+        table(
+            BackupExporter.FILE_AUDIT_LOG,
+            "audit_log",
+            { restoreAuditLog(it, effectiveOverwrite) }
+        ) {
+            out["audit_log"] = it
+            Logger.d(TAG, "Restored $it audit log entries")
+        }
     }
 
     /**
@@ -392,7 +593,8 @@ class BackupImporter(
             return 0
         }
         val items = json.decodeFromJsonElement(
-            ListSerializer(ConnectionProfile.serializer()), itemsArr
+            ListSerializer(ConnectionProfile.serializer()),
+            itemsArr
         )
         // Connection passwords arrive via secrets.json (conn_pw_{id}), not a
         // sidecar on this file — one restore path for every secret.
@@ -422,7 +624,8 @@ class BackupImporter(
             return 0
         }
         val items = json.decodeFromJsonElement(
-            ListSerializer(StoredKey.serializer()), itemsArr
+            ListSerializer(StoredKey.serializer()),
+            itemsArr
         )
         for (k in items) {
             val existing = database.keyDao().getKey(k.keyId)
@@ -449,7 +652,8 @@ class BackupImporter(
             return 0
         }
         val items = json.decodeFromJsonElement(
-            ListSerializer(ThemeDefinition.serializer()), itemsArr
+            ListSerializer(ThemeDefinition.serializer()),
+            itemsArr
         )
         for (t in items) {
             val existing = database.themeDao().getTheme(t.themeId)
@@ -470,7 +674,8 @@ class BackupImporter(
             return 0
         }
         val items = json.decodeFromJsonElement(
-            ListSerializer(TrustedCertificate.serializer()), itemsArr
+            ListSerializer(TrustedCertificate.serializer()),
+            itemsArr
         )
         for (c in items) {
             val existing = database.certificateDao().getCertificateByHostAndPort(c.hostname, c.port)
@@ -491,7 +696,8 @@ class BackupImporter(
             return 0
         }
         val items = json.decodeFromJsonElement(
-            ListSerializer(HostKeyEntry.serializer()), itemsArr
+            ListSerializer(HostKeyEntry.serializer()),
+            itemsArr
         )
         for (h in items) {
             val existing = database.hostKeyDao().getHostKey(h.hostname, h.port)
@@ -512,15 +718,18 @@ class BackupImporter(
             return 0
         }
         val items = json.decodeFromJsonElement(
-            ListSerializer(Identity.serializer()), itemsArr
+            ListSerializer(Identity.serializer()),
+            itemsArr
         )
-        // Identity.password is null in this row — the exporter strips it because the
-        // Keystore-encrypted-at-rest blob is not portable. The plaintext password is
-        // restored from the secrets file (identity_{id}) when present in the backup.
+        // Older backup versions may have carried this compatibility column
+        // inline. Keep the value out of Room and migrate it to Keystore below.
         for (id in items) {
             val existing = database.identityDao().getIdentityById(id.id)
             if (existing != null && !overwriteExisting) continue
-            database.identityDao().insert(id)
+            id.password?.takeIf { it.isNotEmpty() }?.let {
+                legacyIdentityPasswords["identity_${id.id}"] = it
+            }
+            database.identityDao().insert(id.copy(password = ""))
             count++
         }
         return count
@@ -528,215 +737,228 @@ class BackupImporter(
 
     // ── Entity tables ───────────────────────────────────────────────────────
 
-    private suspend fun restoreGroups(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(ConnectionGroup.serializer())) { g ->
-            val existing = database.connectionGroupDao().getGroupById(g.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.connectionGroupDao().insertGroup(g); true
-        }
+    private suspend fun restoreGroups(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(ConnectionGroup.serializer())) { g ->
+        val existing = database.connectionGroupDao().getGroupById(g.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.connectionGroupDao().insertGroup(g)
+        true
+    }
 
-    private suspend fun restoreSnippets(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(Snippet.serializer())) { s ->
-            val existing = database.snippetDao().getSnippetById(s.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.snippetDao().insertSnippet(s); true
-        }
+    private suspend fun restoreSnippets(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(Snippet.serializer())) { s ->
+        val existing = database.snippetDao().getSnippetById(s.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.snippetDao().insertSnippet(s)
+        true
+    }
 
-    private suspend fun restoreHypervisors(data: String, overwriteExisting: Boolean): Int =
-        // The row carries no password — the secret is restored from the secrets
-        // file (hypervisor_{id} or hypervisor_account_{id}) when present in the
-        // backup. All other config lands immediately.
-        restoreEntityList(data, ListSerializer(HypervisorProfile.serializer())) { h ->
-            val existing = database.hypervisorDao().getById(h.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.hypervisorDao().upsertForSync(h); true
-        }
+    // The row carries no password — the secret is restored from the secrets file (hypervisor_{id} or
+    // hypervisor_account_{id}) when present in the backup. All other config lands immediately.
+    private suspend fun restoreHypervisors(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(HypervisorProfile.serializer())) { h ->
+        val existing = database.hypervisorDao().getById(h.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.hypervisorDao().upsertForSync(h)
+        true
+    }
 
-    private suspend fun restoreHypervisorAccounts(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(HypervisorAccount.serializer())) { a ->
-            val existing = database.hypervisorAccountDao().getById(a.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            // insert is a plain @Insert (ABORT) — update existing rows so
-            // overwrite mode actually overwrites instead of aborting the restore
-            if (existing != null) {
-                database.hypervisorAccountDao().update(a)
-            } else {
-                database.hypervisorAccountDao().insert(a)
-            }
-            true
+    private suspend fun restoreHypervisorAccounts(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(HypervisorAccount.serializer())) { a ->
+        val existing = database.hypervisorAccountDao().getById(a.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        // insert is a plain @Insert (ABORT) — update existing rows so
+        // overwrite mode actually overwrites instead of aborting the restore
+        if (existing != null) {
+            database.hypervisorAccountDao().update(a)
+        } else {
+            database.hypervisorAccountDao().insert(a)
         }
+        true
+    }
 
-    private suspend fun restoreWorkspaces(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(Workspace.serializer())) { w ->
-            val existing = database.workspaceDao().getById(w.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.workspaceDao().upsert(w); true
-        }
+    private suspend fun restoreWorkspaces(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(Workspace.serializer())) { w ->
+        val existing = database.workspaceDao().getById(w.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.workspaceDao().upsert(w)
+        true
+    }
 
-    private suspend fun restoreCloudAccounts(data: String, overwriteExisting: Boolean): Int =
-        // Cloud API token is NOT in this entity row — it lives in SecurePasswordManager
-        // under cloud_token_{id} and is restored from the secrets file when present.
-        restoreEntityList(data, ListSerializer(CloudAccount.serializer())) { c ->
-            val existing = database.cloudAccountDao().getById(c.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.cloudAccountDao().upsert(c); true
-        }
+    // Cloud API token is NOT in this entity row — it lives in SecurePasswordManager under cloud_token_{id} and is
+    // restored from the secrets file when present.
+    private suspend fun restoreCloudAccounts(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(CloudAccount.serializer())) { c ->
+        val existing = database.cloudAccountDao().getById(c.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.cloudAccountDao().upsert(c)
+        true
+    }
 
-    private suspend fun restoreMacros(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(Macro.serializer())) { m ->
-            val existing = database.macroDao().getMacroById(m.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.macroDao().insertMacro(m); true
-        }
+    private suspend fun restoreMacros(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(Macro.serializer())) { m ->
+        val existing = database.macroDao().getMacroById(m.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.macroDao().insertMacro(m)
+        true
+    }
 
-    private suspend fun restoreMonitorSlots(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(MonitorSlot.serializer())) { s ->
-            val existing = database.monitorSlotDao().getById(s.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.monitorSlotDao().insertOrReplace(s); true
-        }
+    private suspend fun restoreMonitorSlots(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(MonitorSlot.serializer())) { s ->
+        val existing = database.monitorSlotDao().getById(s.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.monitorSlotDao().insertOrReplace(s)
+        true
+    }
 
-    private suspend fun restoreVncHosts(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(VncHost.serializer())) { h ->
-            val existing = database.vncHostDao().getById(h.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.vncHostDao().insert(h); true
-        }
+    private suspend fun restoreVncHosts(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(VncHost.serializer())) { h ->
+        val existing = database.vncHostDao().getById(h.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.vncHostDao().insert(h)
+        true
+    }
 
-    private suspend fun restoreVncIdentities(data: String, overwriteExisting: Boolean): Int =
-        // Password is NOT in this entity (it lives in SecurePasswordManager under
-        // vnc_identity_{id}); restored from the secrets file when present in the backup.
-        restoreEntityList(data, ListSerializer(VncIdentity.serializer())) { vi ->
-            val existing = database.vncIdentityDao().getById(vi.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.vncIdentityDao().insert(vi); true
-        }
+    // Password is NOT in this entity (it lives in SecurePasswordManager under vnc_identity_{id}); it is restored from
+    // the secrets file when present in the backup.
+    private suspend fun restoreVncIdentities(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(VncIdentity.serializer())) { vi ->
+        val existing = database.vncIdentityDao().getById(vi.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.vncIdentityDao().insert(vi)
+        true
+    }
 
-    private suspend fun restoreTelnetHosts(data: String, overwriteExisting: Boolean): Int =
-        // Password is NOT in this entity (it lives in SecurePasswordManager under
-        // the bare host id); restored from the secrets file's telnet_pw_{id} alias.
-        restoreEntityList(data, ListSerializer(TelnetHost.serializer())) { th ->
-            val existing = database.telnetHostDao().getById(th.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.telnetHostDao().insert(th); true
-        }
+    // Password is NOT in this entity (it lives in SecurePasswordManager under the bare host id); it is restored from
+    // the secrets file's telnet_pw_{id} alias.
+    private suspend fun restoreTelnetHosts(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(TelnetHost.serializer())) { th ->
+        val existing = database.telnetHostDao().getById(th.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.telnetHostDao().insert(th)
+        true
+    }
 
-    private suspend fun restorePortForwards(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(PortForward.serializer())) { pf ->
-            val existing = database.portForwardDao().getById(pf.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.portForwardDao().insert(pf); true
-        }
+    private suspend fun restorePortForwards(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(PortForward.serializer())) { pf ->
+        val existing = database.portForwardDao().getById(pf.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.portForwardDao().insert(pf)
+        true
+    }
 
-    private suspend fun restoreNetworkRoutes(data: String, overwriteExisting: Boolean): Int =
-        // Non-secret routing metadata only — a route carries no password
-        // (proxies auth by username; jump hosts reuse the connection's own
-        // credentials at connect time), so nothing is restored from secrets.
-        restoreEntityList(data, ListSerializer(NetworkRoute.serializer())) { route ->
-            val existing = database.networkRouteDao().getById(route.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            if (existing == null) database.networkRouteDao().insert(route)
-            else database.networkRouteDao().update(route)
-            true
+    // Non-secret routing metadata only — a route carries no password (proxies auth by username; jump hosts reuse the
+    // connection's own credentials at connect time), so nothing is restored from secrets.
+    private suspend fun restoreNetworkRoutes(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(NetworkRoute.serializer())) { route ->
+        val existing = database.networkRouteDao().getById(route.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        if (existing == null) {
+            database.networkRouteDao().insert(route)
+        } else {
+            database.networkRouteDao().update(route)
         }
+        true
+    }
 
-    private suspend fun restorePaneGroups(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(PaneGroup.serializer())) { group ->
-            val existing = database.paneGroupDao().getById(group.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            if (existing == null) database.paneGroupDao().insert(group)
-            else database.paneGroupDao().update(group)
-            true
+    private suspend fun restorePaneGroups(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(PaneGroup.serializer())) { group ->
+        val existing = database.paneGroupDao().getById(group.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        if (existing == null) {
+            database.paneGroupDao().insert(group)
+        } else {
+            database.paneGroupDao().update(group)
         }
+        true
+    }
 
-    private suspend fun restoreDomains(data: String, overwriteExisting: Boolean): Int =
-        // No secret column — registrar credentials are never stored on-device.
-        restoreEntityList(data, ListSerializer(Domain.serializer())) { domain ->
-            val existing = database.domainDao().getById(domain.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            if (existing == null) database.domainDao().insert(domain)
-            else database.domainDao().update(domain)
-            true
+    // No secret column — registrar credentials are never stored on-device.
+    private suspend fun restoreDomains(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(Domain.serializer())) { domain ->
+        val existing = database.domainDao().getById(domain.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        if (existing == null) {
+            database.domainDao().insert(domain)
+        } else {
+            database.domainDao().update(domain)
         }
+        true
+    }
 
-    private suspend fun restoreVpsHosts(data: String, overwriteExisting: Boolean): Int =
-        // No secret column — a host's own SSH credentials, if tracked, live
-        // as a separate ConnectionProfile row, not on this row.
-        restoreEntityList(data, ListSerializer(VpsHost.serializer())) { host ->
-            val existing = database.vpsHostDao().getById(host.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            if (existing == null) database.vpsHostDao().insert(host)
-            else database.vpsHostDao().update(host)
-            true
+    // No secret column — a host's own SSH credentials, if tracked, live as a separate ConnectionProfile row.
+    private suspend fun restoreVpsHosts(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(VpsHost.serializer())) { host ->
+        val existing = database.vpsHostDao().getById(host.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        if (existing == null) {
+            database.vpsHostDao().insert(host)
+        } else {
+            database.vpsHostDao().update(host)
         }
+        true
+    }
 
     // ── Containers ───────────────────────────────────────────────────────────
 
-    private suspend fun restoreContainerHosts(data: String, overwriteExisting: Boolean): Int =
-        // Custom-endpoint SSH password is NOT in this entity (it lives in
-        // SecurePasswordManager under container_host_{id}); restored from the
-        // secrets file when present in the backup.
-        restoreEntityList(data, ListSerializer(ContainerHost.serializer())) { h ->
-            val existing = database.containerHostDao().getById(h.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            if (existing == null) database.containerHostDao().insert(h)
-            else database.containerHostDao().update(h)
-            true
+    // Custom-endpoint SSH password is NOT in this entity (it lives in SecurePasswordManager under container_host_{id});
+    // it is restored from the secrets file when present in the backup.
+    private suspend fun restoreContainerHosts(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(ContainerHost.serializer())) { h ->
+        val existing = database.containerHostDao().getById(h.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        if (existing == null) {
+            database.containerHostDao().insert(h)
+        } else {
+            database.containerHostDao().update(h)
         }
+        true
+    }
 
-    private suspend fun restoreRegistryCredentials(data: String, overwriteExisting: Boolean): Int =
-        // Credential secret is NOT in this entity (it lives in SecurePasswordManager
-        // under registry_credential_{id}); restored from the secrets file when present.
-        restoreEntityList(data, ListSerializer(RegistryCredential.serializer())) { c ->
-            val existing = database.registryCredentialDao().getById(c.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            if (existing == null) database.registryCredentialDao().insert(c)
-            else database.registryCredentialDao().update(c)
-            true
+    // Credential secret is NOT in this entity (it lives in SecurePasswordManager under registry_credential_{id}); it
+    // is restored from the secrets file when present.
+    private suspend fun restoreRegistryCredentials(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(RegistryCredential.serializer())) { c ->
+        val existing = database.registryCredentialDao().getById(c.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        if (existing == null) {
+            database.registryCredentialDao().insert(c)
+        } else {
+            database.registryCredentialDao().update(c)
         }
+        true
+    }
 
-    private suspend fun restoreComposeStacks(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(ComposeStack.serializer())) { s ->
-            val existing = database.composeStackDao().getById(s.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            if (existing == null) database.composeStackDao().insert(s)
-            else database.composeStackDao().update(s)
-            true
+    private suspend fun restoreComposeStacks(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(ComposeStack.serializer())) { s ->
+        val existing = database.composeStackDao().getById(s.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        if (existing == null) {
+            database.composeStackDao().insert(s)
+        } else {
+            database.composeStackDao().update(s)
         }
+        true
+    }
 
-    private suspend fun restoreSingleContainerConfigs(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(SingleContainerConfig.serializer())) { c ->
-            val existing = database.singleContainerConfigDao().getById(c.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            if (existing == null) database.singleContainerConfigDao().insert(c)
-            else database.singleContainerConfigDao().update(c)
-            true
+    private suspend fun restoreSingleContainerConfigs(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(SingleContainerConfig.serializer())) { c ->
+        val existing = database.singleContainerConfigDao().getById(c.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        if (existing == null) {
+            database.singleContainerConfigDao().insert(c)
+        } else {
+            database.singleContainerConfigDao().update(c)
         }
+        true
+    }
 
-    private suspend fun restoreContainerAutoUpdatePolicies(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(ContainerAutoUpdatePolicy.serializer())) { p ->
-            val existing = database.containerAutoUpdatePolicyDao().getById(p.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            if (existing == null) database.containerAutoUpdatePolicyDao().insert(p)
-            else database.containerAutoUpdatePolicyDao().update(p)
-            true
+    private suspend fun restoreContainerAutoUpdatePolicies(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(ContainerAutoUpdatePolicy.serializer())) { p ->
+        val existing = database.containerAutoUpdatePolicyDao().getById(p.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        if (existing == null) {
+            database.containerAutoUpdatePolicyDao().insert(p)
+        } else {
+            database.containerAutoUpdatePolicyDao().update(p)
         }
+        true
+    }
 
     // ── Tab sessions / audit log (backup-only, never synced) ────────────────
 
-    private suspend fun restoreTabSessions(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(TabSession.serializer())) { s ->
-            val existing = database.tabSessionDao().getSessionByTabId(s.tabId)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.tabSessionDao().insertSession(s); true
-        }
+    private suspend fun restoreTabSessions(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(TabSession.serializer())) { s ->
+        val existing = database.tabSessionDao().getSessionByTabId(s.tabId)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.tabSessionDao().insertSession(s)
+        true
+    }
 
-    private suspend fun restoreAuditLog(data: String, overwriteExisting: Boolean): Int =
-        restoreEntityList(data, ListSerializer(AuditLogEntry.serializer())) { a ->
-            val existing = database.auditLogDao().getById(a.id)
-            if (existing != null && !overwriteExisting) return@restoreEntityList false
-            database.auditLogDao().insert(a); true
-        }
+    private suspend fun restoreAuditLog(data: String, overwriteExisting: Boolean): Int = restoreEntityList(data, ListSerializer(AuditLogEntry.serializer())) { a ->
+        val existing = database.auditLogDao().getById(a.id)
+        if (existing != null && !overwriteExisting) return@restoreEntityList false
+        database.auditLogDao().insert(a)
+        true
+    }
 
     private suspend fun <T> restoreEntityList(
         data: String,
@@ -917,26 +1139,26 @@ class BackupImporter(
         val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
         root.optJSONObject("notifications")?.let { n ->
             defaultPrefs.edit().apply {
-                putBoolean("notif.enabled",           n.optBoolean("notifications_enabled", true))
-                putBoolean("notif.connection",   n.optBoolean("show_connection_notifications", true))
-                putBoolean("notif.error",        n.optBoolean("show_error_notifications", true))
-                putBoolean("notif.file_transfer",n.optBoolean("show_file_transfer_notifications", true))
-                putBoolean("notif.vibrate",            n.optBoolean("notification_vibrate", true))
+                putBoolean("notif.enabled", n.optBoolean("notifications_enabled", true))
+                putBoolean("notif.connection", n.optBoolean("show_connection_notifications", true))
+                putBoolean("notif.error", n.optBoolean("show_error_notifications", true))
+                putBoolean("notif.file_transfer", n.optBoolean("show_file_transfer_notifications", true))
+                putBoolean("notif.vibrate", n.optBoolean("notification_vibrate", true))
             }.apply()
         }
         root.optJSONObject("monitoring")?.let { m ->
             defaultPrefs.edit().apply {
-                putBoolean("mon.enabled",              m.optBoolean("monitoring_enabled", true))
+                putBoolean("mon.enabled", m.optBoolean("monitoring_enabled", true))
                 putBoolean("mon.run_in_battery_saver", m.optBoolean("monitoring_run_in_battery_saver", false))
-                putBoolean("mon.notify_down",           m.optBoolean("monitoring_notify_down", true))
-                putBoolean("mon.notify_recovery",       m.optBoolean("monitoring_notify_recovery", true))
+                putBoolean("mon.notify_down", m.optBoolean("monitoring_notify_down", true))
+                putBoolean("mon.notify_recovery", m.optBoolean("monitoring_notify_recovery", true))
                 // ListPreference stores its value as String.
                 putString("mon.alert_cooldown_minutes", m.optString("monitoring_alert_cooldown_minutes", "60"))
                 // SeekBarPreference stores its value as Int — must restore as Int to avoid
                 // ClassCastException when the Preference UI inflates.
-                putInt("mon.default_cpu_threshold",     m.optInt("monitoring_default_cpu_threshold",    85))
-                putInt("mon.default_memory_threshold",  m.optInt("monitoring_default_memory_threshold", 90))
-                putInt("mon.default_disk_threshold",    m.optInt("monitoring_default_disk_threshold",   80))
+                putInt("mon.default_cpu_threshold", m.optInt("monitoring_default_cpu_threshold", 85))
+                putInt("mon.default_memory_threshold", m.optInt("monitoring_default_memory_threshold", 90))
+                putInt("mon.default_disk_threshold", m.optInt("monitoring_default_disk_threshold", 80))
             }.apply()
         }
         root.optJSONObject("connection")?.let { c ->
@@ -986,13 +1208,12 @@ class BackupImporter(
             // syncContainerAutoUpdatePolicies were removed: those entities always
             // followed syncContainers and had no toggle of their own. A backup
             // written by an older version may still carry these keys; ignore them.
-            preferenceManager.setAutoResolveConflicts(s.optBoolean("autoResolve", true))
         }
         root.optJSONObject("multiplexer")?.let { m ->
             defaultPrefs.edit().apply {
                 putString("mux.type", m.optString("gestureType", "tmux"))
             }.apply()
-            preferenceManager.setMultiplexerPrefix("tmux",   m.optString("prefixTmux",   PreferenceManager.DEFAULT_PREFIX_TMUX))
+            preferenceManager.setMultiplexerPrefix("tmux", m.optString("prefixTmux", PreferenceManager.DEFAULT_PREFIX_TMUX))
             preferenceManager.setMultiplexerPrefix("screen", m.optString("prefixScreen", PreferenceManager.DEFAULT_PREFIX_SCREEN))
             preferenceManager.setMultiplexerPrefix("zellij", m.optString("prefixZellij", PreferenceManager.DEFAULT_PREFIX_ZELLIJ))
         }
@@ -1008,9 +1229,13 @@ class BackupImporter(
             preferenceManager.setPasteStikkedUrl(p.optString("stikkedUrl", io.github.tabssh.utils.paste.PasteServices.defaultUrl(io.github.tabssh.utils.paste.PasteServices.STIKKED)))
             // Newer services: absent in older backups, so only write what is present
             for ((id, key) in listOf(
-                "pastebin" to "pastebinUrl", "auto" to "autoUrl", "cairnbin" to "cairnbinUrl",
-                "hastebin" to "hastebinUrl", "dpaste" to "dpasteUrl",
-                "nullpointer" to "nullpointerUrl", "termbin" to "termbinUrl"
+                "pastebin" to "pastebinUrl",
+                "auto" to "autoUrl",
+                "cairnbin" to "cairnbinUrl",
+                "hastebin" to "hastebinUrl",
+                "dpaste" to "dpasteUrl",
+                "nullpointer" to "nullpointerUrl",
+                "termbin" to "termbinUrl"
             )) {
                 p.optString(key, "").takeIf { it.isNotEmpty() }?.let { preferenceManager.setPasteUrl(id, it) }
             }
@@ -1070,25 +1295,23 @@ class BackupImporter(
      * keys that already exist in the SharedPreferences are left untouched so
      * a partial restore does not clobber a user's current dashboard layout.
      */
-    private fun restoreDashboardConfig(data: String, overwriteExisting: Boolean): Int {
-        return try {
-            val root = json.parseToJsonElement(data).jsonObject
-            val dashPrefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, "multi_host_dashboard")
-            val editor = dashPrefs.edit()
-            var count = 0
-            for ((k, v) in root) {
-                if (k == "v") continue
-                if (!overwriteExisting && dashPrefs.contains(k)) continue
-                if (io.github.tabssh.utils.SharedPrefsCodec.decodeInto(editor, k, v)) count++
-            }
-            editor.apply()
-            count
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.w(TAG, "Failed to restore dashboard config: ${e.message}")
-            0
+    private fun restoreDashboardConfig(data: String, overwriteExisting: Boolean): Int = try {
+        val root = json.parseToJsonElement(data).jsonObject
+        val dashPrefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, "multi_host_dashboard")
+        val editor = dashPrefs.edit()
+        var count = 0
+        for ((k, v) in root) {
+            if (k == "v") continue
+            if (!overwriteExisting && dashPrefs.contains(k)) continue
+            if (io.github.tabssh.utils.SharedPrefsCodec.decodeInto(editor, k, v)) count++
         }
+        editor.apply()
+        count
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.w(TAG, "Failed to restore dashboard config: ${e.message}")
+        0
     }
 
     // ── Other non-default SharedPreferences files ───────────────────────────
@@ -1098,24 +1321,22 @@ class BackupImporter(
      * into the named SharedPreferences file. Same "v" skip / overwrite semantics
      * as [restoreDashboardConfig].
      */
-    private fun restoreSharedPrefs(prefsName: String, data: String, overwriteExisting: Boolean): Int {
-        return try {
-            val root = json.parseToJsonElement(data).jsonObject
-            val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, prefsName)
-            val editor = prefs.edit()
-            var count = 0
-            for ((k, v) in root) {
-                if (k == "v") continue
-                if (!overwriteExisting && prefs.contains(k)) continue
-                if (io.github.tabssh.utils.SharedPrefsCodec.decodeInto(editor, k, v)) count++
-            }
-            editor.apply()
-            count
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.w(TAG, "Failed to restore SharedPreferences '$prefsName': ${e.message}")
-            0
+    private fun restoreSharedPrefs(prefsName: String, data: String, overwriteExisting: Boolean): Int = try {
+        val root = json.parseToJsonElement(data).jsonObject
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, prefsName)
+        val editor = prefs.edit()
+        var count = 0
+        for ((k, v) in root) {
+            if (k == "v") continue
+            if (!overwriteExisting && prefs.contains(k)) continue
+            if (io.github.tabssh.utils.SharedPrefsCodec.decodeInto(editor, k, v)) count++
         }
+        editor.apply()
+        count
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.w(TAG, "Failed to restore SharedPreferences '$prefsName': ${e.message}")
+        0
     }
 }

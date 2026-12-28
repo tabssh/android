@@ -25,10 +25,15 @@ object PasteDetector {
         val h = host.lowercase().trimEnd('.')
         return when {
             h == "pastebin.com" || h.endsWith(".pastebin.com") -> PasteServices.PASTEBIN
+
             h == "0x0.st" -> PasteServices.NULLPOINTER
+
             h == "termbin.com" -> PasteServices.TERMBIN
+
             h == "dpaste.org" || h == "dpaste.com" -> PasteServices.DPASTE
+
             h == "hastebin.com" -> PasteServices.HASTEBIN
+
             h.endsWith(".$PSTE_DOMAIN") -> when (h.removeSuffix(".$PSTE_DOMAIN").substringBefore('.')) {
                 "cb" -> PasteServices.CAIRNBIN
                 "lp" -> PasteServices.LENPASTE
@@ -36,6 +41,7 @@ object PasteDetector {
                 "pb" -> PasteServices.PASTEBIN
                 else -> null
             }
+
             else -> null
         }
     }
@@ -49,11 +55,17 @@ object PasteDetector {
     ): String? = when {
         // A white-labelled server may rename every page, but autodiscover always names the server software.
         isCairnbinAutodiscover(autodiscover) -> PasteServices.CAIRNBIN
+
         helpPage != null && (helpPage.contains("apimgr/cairnbin") || isCairnbinHelp(helpPage)) -> PasteServices.CAIRNBIN
+
         serverInfo != null && serverInfo.contains("\"bodyMaxlength\"") -> PasteServices.LENPASTE
+
         homePage != null && homePage.contains("MicroBin") -> PasteServices.MICROBIN
+
         homePage != null && homePage.contains("Stikked", ignoreCase = true) -> PasteServices.STIKKED
+
         homePage != null && homePage.contains("haste", ignoreCase = true) -> PasteServices.HASTEBIN
+
         else -> null
     }
 
@@ -65,8 +77,7 @@ object PasteDetector {
     }
 
     /** The Cairnbin help page names the product and documents its REST create endpoint. */
-    private fun isCairnbinHelp(page: String): Boolean =
-        page.contains("Cairnbin") && page.contains("Create a paste") && page.contains("/server/healthz")
+    private fun isCairnbinHelp(page: String): Boolean = page.contains("Cairnbin") && page.contains("Create a paste") && page.contains("/server/healthz")
 
     /** Detects the service type at [baseUrl]; result is remembered per URL. */
     suspend fun detect(baseUrl: String): String {
@@ -98,8 +109,7 @@ object PasteDetector {
         ) == PasteServices.CAIRNBIN
     }
 
-    internal fun hostOf(url: String): String =
-        url.substringAfter("://").substringBefore('/').substringBefore(':').substringAfter('@')
+    internal fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore(':').substringAfter('@')
 
     private fun fetch(url: String): String? = try {
         val request = Request.Builder().url(url).get().build()

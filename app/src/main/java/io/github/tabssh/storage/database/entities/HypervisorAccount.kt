@@ -90,7 +90,7 @@ data class HypervisorAccount(
     /** Label shown in dropdowns and list items. */
     fun getDisplayName(): String = when {
         authType == "oci_api_key" -> "$name (OCI — ${ociRegion ?: "?"})"
-        username.isNotBlank()     -> "$name ($username)"
-        else                      -> name
+        username.isNotBlank() -> "$name ($username)"
+        else -> name
     }
 }

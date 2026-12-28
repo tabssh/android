@@ -84,10 +84,9 @@ object VncBackgroundSessionStore {
     }
 
     /** Remove and return the session for [key], transferring ownership back to the caller. */
-    fun take(key: String): ParkedSession? =
-        sessions.remove(key)?.also {
-            Logger.d(TAG, "Reclaimed VNC session $key (${sessions.size} remain)")
-        }
+    fun take(key: String): ParkedSession? = sessions.remove(key)?.also {
+        Logger.d(TAG, "Reclaimed VNC session $key (${sessions.size} remain)")
+    }
 
     /** True if a session is parked for [key]. */
     fun contains(key: String): Boolean = sessions.containsKey(key)
@@ -130,9 +129,19 @@ object VncBackgroundSessionStore {
     }
 
     private fun discardInternal(session: ParkedSession) {
-        try { session.rfbClient.stop() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("VncBackgroundSessionStore", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-        try { session.socket?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("VncBackgroundSessionStore", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-        try { session.transportTeardown?.invoke() } catch (e: Exception) {
+        try {
+            session.rfbClient.stop()
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("VncBackgroundSessionStore", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
+        try {
+            session.socket?.close()
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("VncBackgroundSessionStore", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
+        try {
+            session.transportTeardown?.invoke()
+        } catch (e: Exception) {
             Logger.d(TAG, "transportTeardown for ${session.key} suppressed: ${e.message}")
         }
         Logger.d(TAG, "Discarded VNC session ${session.key}")

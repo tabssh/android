@@ -41,9 +41,7 @@ class ContainerProfilesFragment : ContainerPageFragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_container_list, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_container_list, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         recyclerView = view.findViewById(R.id.recycler_list)
@@ -89,6 +87,7 @@ class ContainerProfilesFragment : ContainerPageFragment() {
                     recyclerView.visibility = if (empty) View.GONE else View.VISIBLE
                     emptyState.visibility = if (empty) View.VISIBLE else View.GONE
                 }
+
                 else -> {
                     recyclerView.visibility = View.GONE
                     emptyState.visibility = View.GONE
@@ -107,6 +106,7 @@ class ContainerProfilesFragment : ContainerPageFragment() {
             when (result) {
                 is ContainerResult.Success ->
                     ContainerInspectDialog.show(requireContext(), profile.name, result.value)
+
                 else -> ContainerErrorPresenter.present(requireContext(), result)
             }
         }

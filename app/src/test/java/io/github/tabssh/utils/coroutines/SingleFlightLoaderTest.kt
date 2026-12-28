@@ -1,11 +1,11 @@
 package io.github.tabssh.utils.coroutines
 
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Proves [SingleFlightLoader] cancels an in-flight load when a newer one

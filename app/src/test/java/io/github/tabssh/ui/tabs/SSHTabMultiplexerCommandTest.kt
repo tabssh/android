@@ -1,8 +1,8 @@
 package io.github.tabssh.ui.tabs
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.junit.Test
 
 /**
  * Tests for SSHTab.buildMultiplexerCommand — the post-connect command
@@ -16,8 +16,7 @@ import kotlin.test.assertNull
  */
 class SSHTabMultiplexerCommandTest {
 
-    private fun cmd(type: String, mode: String, name: String = "tabssh"): String? =
-        SSHTab.buildMultiplexerCommand(type, mode, name)
+    private fun cmd(type: String, mode: String, name: String = "tabssh"): String? = SSHTab.buildMultiplexerCommand(type, mode, name)
 
     @Test
     fun `tmux attach modes enable session-scoped mouse mode`() {
@@ -130,7 +129,7 @@ class SSHTabMultiplexerCommandTest {
     @Test
     fun `zellij session list strips ansi and skips boilerplate`() {
         val esc = "\u001B"
-        val raw = "${esc}[32;1mmain${esc}[m [Created 2h ago]\nwork [Created 1m ago]\n"
+        val raw = "$esc[32;1mmain$esc[m [Created 2h ago]\nwork [Created 1m ago]\n"
         assertEquals(
             listOf("main", "work"),
             SSHTab.parseMultiplexerSessions("zellij", raw)

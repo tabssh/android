@@ -60,9 +60,11 @@ import io.github.tabssh.utils.logging.Logger
         ConnectableHost::class,
         TelnetHost::class,
         HypervisorPasswordCarryover::class,
-        PasteRecord::class
+        PasteRecord::class,
+        CloudInstanceSnapshot::class,
+        HypervisorInventorySnapshot::class
     ],
-    version = 34,
+    version = 37,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 31, to = 32, spec = TabSSHDatabase.Migration31To32::class),
@@ -94,6 +96,8 @@ abstract class TabSSHDatabase : RoomDatabase() {
     abstract fun hypervisorDao(): HypervisorDao
     abstract fun workspaceDao(): WorkspaceDao
     abstract fun cloudAccountDao(): CloudAccountDao
+    abstract fun cloudInstanceSnapshotDao(): CloudInstanceSnapshotDao
+    abstract fun hypervisorInventorySnapshotDao(): HypervisorInventorySnapshotDao
     abstract fun macroDao(): MacroDao
     abstract fun hypervisorAccountDao(): io.github.tabssh.storage.database.dao.HypervisorAccountDao
     abstract fun monitorSlotDao(): MonitorSlotDao
@@ -119,7 +123,7 @@ abstract class TabSSHDatabase : RoomDatabase() {
 
     companion object {
         @Volatile
-        private var INSTANCE: TabSSHDatabase? = null
+        private var instance: TabSSHDatabase? = null
 
         const val DATABASE_NAME = "tabssh_database"
 
@@ -1301,20 +1305,71 @@ abstract class TabSSHDatabase : RoomDatabase() {
             }
         }
 
-        fun getDatabase(context: Context): TabSSHDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    TabSSHDatabase::class.java,
-                    DATABASE_NAME
+        val MIGRATION_34_35 = object : Migration(34, 35) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE pending_sync_conflicts ADD COLUMN base_entity_json TEXT")
+            }
+        }
+
+        val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cloud_instance_snapshots (" +
+                        "account_id TEXT NOT NULL, " +
+                        "instance_id TEXT NOT NULL, " +
+                        "name TEXT NOT NULL, " +
+                        "public_ip TEXT, " +
+                        "private_ip TEXT, " +
+                        "status TEXT NOT NULL, " +
+                        "raw_status TEXT NOT NULL, " +
+                        "region TEXT, " +
+                        "metadata_json TEXT NOT NULL, " +
+                        "updated_at INTEGER NOT NULL, " +
+                        "position INTEGER NOT NULL, " +
+                        "PRIMARY KEY(account_id, instance_id), " +
+                        "FOREIGN KEY(account_id) REFERENCES cloud_accounts(id) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE)"
                 )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_cloud_instance_snapshots_account_id " +
+                        "ON cloud_instance_snapshots(account_id)"
+                )
+            }
+        }
+
+        val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS hypervisor_inventory_snapshots (" +
+                        "profile_id INTEGER NOT NULL, " +
+                        "provider TEXT NOT NULL, " +
+                        "resource_id TEXT NOT NULL, " +
+                        "position INTEGER NOT NULL, " +
+                        "payload_json TEXT NOT NULL, " +
+                        "updated_at INTEGER NOT NULL, " +
+                        "PRIMARY KEY(profile_id, resource_id), " +
+                        "FOREIGN KEY(profile_id) REFERENCES hypervisors(id) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_hypervisor_inventory_snapshots_profile_id " +
+                        "ON hypervisor_inventory_snapshots(profile_id)"
+                )
+            }
+        }
+
+        fun getDatabase(context: Context): TabSSHDatabase = instance ?: synchronized(this) {
+            val instance = Room.databaseBuilder(
+                context.applicationContext,
+                TabSSHDatabase::class.java,
+                DATABASE_NAME
+            )
                 .addCallback(DatabaseCallback())
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31)
+                .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37)
                 .build()
-                INSTANCE = instance
-                instance
-            }
+            this.instance = instance
+            instance
         }
 
         private class DatabaseCallback : RoomDatabase.Callback() {
@@ -1347,5 +1402,4 @@ abstract class TabSSHDatabase : RoomDatabase() {
         openHelper.writableDatabase.execSQL("VACUUM")
         Logger.d("TabSSHDatabase", "Database maintenance completed")
     }
-
 }

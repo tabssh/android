@@ -41,7 +41,6 @@ class PanesGridViewLayoutTest {
         )
     }
 
-
     /**
      * True when [candidate] is attached somewhere beneath [root]. Counting the
      * grid's own `childCount` proves nothing — that is the container, not the

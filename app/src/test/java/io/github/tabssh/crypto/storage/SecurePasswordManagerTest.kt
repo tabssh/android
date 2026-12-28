@@ -2,12 +2,16 @@ package io.github.tabssh.crypto.storage
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assume
 import org.junit.Before
 import org.junit.Test
-import kotlin.test.*
 
 /**
  * Comprehensive tests for secure password management.
@@ -42,128 +46,132 @@ class SecurePasswordManagerTest {
             )
         }
     }
-    
+
     @Test
     fun `test storage level enum`() {
         assertEquals(0, SecurePasswordManager.StorageLevel.NEVER.value)
         assertEquals(1, SecurePasswordManager.StorageLevel.SESSION_ONLY.value)
         assertEquals(2, SecurePasswordManager.StorageLevel.ENCRYPTED.value)
         assertEquals(3, SecurePasswordManager.StorageLevel.BIOMETRIC.value)
-        
-        assertEquals(SecurePasswordManager.StorageLevel.ENCRYPTED, 
-            SecurePasswordManager.StorageLevel.fromValue(2))
-        assertEquals(SecurePasswordManager.StorageLevel.ENCRYPTED,
+
+        assertEquals(
+            SecurePasswordManager.StorageLevel.ENCRYPTED,
+            SecurePasswordManager.StorageLevel.fromValue(2)
+        )
+        assertEquals(
+            SecurePasswordManager.StorageLevel.ENCRYPTED,
             // Invalid defaults to ENCRYPTED
-            SecurePasswordManager.StorageLevel.fromValue(-1))
+            SecurePasswordManager.StorageLevel.fromValue(-1)
+        )
     }
-    
+
     @Test
     fun `test session-only password storage`() = runTest {
         val connectionId = "test-connection"
         val password = "test-password-123"
-        
+
         // Store password in session only
         val stored = passwordManager.storePassword(
-            connectionId, 
-            password, 
+            connectionId,
+            password,
             SecurePasswordManager.StorageLevel.SESSION_ONLY
         )
-        
+
         assertTrue(stored)
-        
+
         // Should be able to retrieve immediately
         val retrieved = passwordManager.retrievePassword(connectionId)
         assertEquals(password, retrieved)
-        
+
         // Clear session data
         passwordManager.clearSensitiveData()
-        
+
         // Should no longer be available
         val retrievedAfterClear = passwordManager.retrievePassword(connectionId)
         assertNull(retrievedAfterClear)
     }
-    
+
     @Test
     fun `test never store password level`() = runTest {
         val connectionId = "test-connection"
         val password = "test-password-123"
-        
+
         // Store with NEVER level should clear any existing passwords
         val stored = passwordManager.storePassword(
             connectionId,
             password,
             SecurePasswordManager.StorageLevel.NEVER
         )
-        
+
         assertTrue(stored)
-        
+
         // Should not be retrievable
         val retrieved = passwordManager.retrievePassword(connectionId)
         assertNull(retrieved)
     }
-    
+
     @Test
     fun `test empty password handling`() = runTest {
         val connectionId = "test-connection"
-        
+
         // Empty password should not be stored
         val stored = passwordManager.storePassword(connectionId, "")
         assertFalse(stored)
-        
+
         // Blank password should not be stored
         val storedBlank = passwordManager.storePassword(connectionId, "   ")
         assertFalse(storedBlank)
     }
-    
+
     @Test
     fun `test password clearing`() = runTest {
         val connectionId = "test-connection"
         val password = "test-password-123"
-        
+
         // Store password
         passwordManager.storePassword(
             connectionId,
             password,
             SecurePasswordManager.StorageLevel.SESSION_ONLY
         )
-        
+
         // Verify stored
         assertNotNull(passwordManager.retrievePassword(connectionId))
-        
+
         // Clear password
         passwordManager.clearPassword(connectionId)
-        
+
         // Should be cleared
         assertNull(passwordManager.retrievePassword(connectionId))
     }
-    
+
     @Test
     fun `test clear all passwords`() = runTest {
         val passwords = mapOf(
             "connection1" to "password1",
-            "connection2" to "password2", 
+            "connection2" to "password2",
             "connection3" to "password3"
         )
-        
+
         // Store multiple passwords
         passwords.forEach { (id, pwd) ->
             passwordManager.storePassword(id, pwd, SecurePasswordManager.StorageLevel.SESSION_ONLY)
         }
-        
+
         // Verify all stored
         passwords.forEach { (id, pwd) ->
             assertEquals(pwd, passwordManager.retrievePassword(id))
         }
-        
+
         // Clear all passwords
         passwordManager.clearAllPasswords()
-        
+
         // Verify all cleared
         passwords.keys.forEach { id ->
             assertNull(passwordManager.retrievePassword(id))
         }
     }
-    
+
     @Test
     fun `test security policy for sensitive hosts`() {
         val sensitiveHosts = listOf(
@@ -173,36 +181,40 @@ class SecurePasswordManagerTest {
             "master.database.com",
             "main.server.org"
         )
-        
+
         sensitiveHosts.forEach { host ->
-            assertTrue(passwordManager.requiresEnhancedSecurity(host), 
-                "Host $host should require enhanced security")
+            assertTrue(
+                passwordManager.requiresEnhancedSecurity(host),
+                "Host $host should require enhanced security"
+            )
         }
-        
+
         val normalHosts = listOf(
             "dev.example.com",
             "test.server.com",
             "localhost"
         )
-        
+
         normalHosts.forEach { host ->
-            assertFalse(passwordManager.requiresEnhancedSecurity(host),
-                "Host $host should not require enhanced security")
+            assertFalse(
+                passwordManager.requiresEnhancedSecurity(host),
+                "Host $host should not require enhanced security"
+            )
         }
     }
-    
+
     @Test
     fun `test storage statistics`() = runTest {
         // Store passwords with different levels
         passwordManager.storePassword("session1", "pwd1", SecurePasswordManager.StorageLevel.SESSION_ONLY)
         passwordManager.storePassword("session2", "pwd2", SecurePasswordManager.StorageLevel.SESSION_ONLY)
-        
+
         val stats = passwordManager.getStorageStatistics()
-        
+
         assertEquals(2, stats.sessionOnlyCount)
         assertTrue(stats.totalCount >= 2)
     }
-    
+
     @Test
     fun `test security policy configuration`() {
         passwordManager.setSecurityPolicy(
@@ -211,16 +223,16 @@ class SecurePasswordManagerTest {
             maxAttempts = 5,
             autoDelete = false
         )
-        
+
         // Configuration should be applied (can't easily test without exposing internals)
         // This tests that the method doesn't crash
     }
-    
+
     @Test
     fun `test biometric availability detection`() {
         // Test that biometric availability check doesn't crash
         val isAvailable = passwordManager.isBiometricAvailable()
-        
+
         // Result depends on test device/emulator capabilities
         // Just verify the method works
         // Always true, just testing no crash

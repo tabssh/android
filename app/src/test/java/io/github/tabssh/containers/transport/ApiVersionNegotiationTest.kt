@@ -1,8 +1,8 @@
 package io.github.tabssh.containers.transport
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Engine API version negotiation — negotiated = min(client ceiling, server).

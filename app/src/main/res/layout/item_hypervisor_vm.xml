@@ -99,7 +99,7 @@
 
         </LinearLayout>
 
-        <!-- Main power row: Start / Stop -->
+        <!-- Main power row: Start / Stop / graceful shutdown -->
         <LinearLayout
             android:id="@+id/row_main"
             android:layout_width="match_parent"
@@ -129,6 +129,18 @@
                 android:minHeight="@dimen/min_touch_target"
                 android:minWidth="0dp"
                 android:text="@string/container_action_stop" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_shutdown"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="@dimen/space_xs"
+                android:minHeight="@dimen/min_touch_target"
+                android:minWidth="0dp"
+                android:text="@string/proxmox_action_shutdown"
+                android:visibility="gone" />
 
         </LinearLayout>
 

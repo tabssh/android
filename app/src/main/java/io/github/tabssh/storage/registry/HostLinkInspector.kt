@@ -41,16 +41,20 @@ object HostLinkInspector {
         if (links.isEmpty()) return ""
         val lines = Kind.values().mapNotNull { kind ->
             val names = links.filter { it.kind == kind }.map { it.label }
-            if (names.isEmpty()) null else context.getString(
-                when (kind) {
-                    Kind.DOCKER_HOST -> io.github.tabssh.R.string.host_links_docker
-                    Kind.HYPERVISOR -> io.github.tabssh.R.string.host_links_hypervisor
-                    Kind.PORT_FORWARD -> io.github.tabssh.R.string.host_links_port_forward
-                    Kind.PANE_GROUP -> io.github.tabssh.R.string.host_links_pane_group
-                    Kind.DASHBOARD -> io.github.tabssh.R.string.host_links_dashboard
-                },
-                names.joinToString(", ")
-            )
+            if (names.isEmpty()) {
+                null
+            } else {
+                context.getString(
+                    when (kind) {
+                        Kind.DOCKER_HOST -> io.github.tabssh.R.string.host_links_docker
+                        Kind.HYPERVISOR -> io.github.tabssh.R.string.host_links_hypervisor
+                        Kind.PORT_FORWARD -> io.github.tabssh.R.string.host_links_port_forward
+                        Kind.PANE_GROUP -> io.github.tabssh.R.string.host_links_pane_group
+                        Kind.DASHBOARD -> io.github.tabssh.R.string.host_links_dashboard
+                    },
+                    names.joinToString(", ")
+                )
+            }
         }
         return lines.joinToString("\n")
     }
@@ -77,8 +81,7 @@ object HostLinkInspector {
         stripFromDashboards(app, connectionId)
     }
 
-    private fun dashboardPrefs(context: Context) =
-        io.github.tabssh.storage.preferences.NamedPreferences.open(context, DASHBOARD_PREFS)
+    private fun dashboardPrefs(context: Context) = io.github.tabssh.storage.preferences.NamedPreferences.open(context, DASHBOARD_PREFS)
 
     private fun groupNames(context: Context): Map<String, String> = try {
         val arr = JSONArray(dashboardPrefs(context).getString(KEY_GROUPS, "[]") ?: "[]")

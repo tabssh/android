@@ -65,8 +65,11 @@ fun Tab.connectionDisplayName(): String = when (this) {
         val userHost = if (user.isNotBlank() && host.isNotBlank()) "$user@$host" else host
         if (profileName.isNotBlank() && profileName != userHost) profileName else userHost
     }
+
     is Tab.Vnc -> vncTab.getDisplayTitle()
+
     is Tab.Console -> consoleTab.getDisplayTitle()
+
     is Tab.Panes -> panesTab.getDisplayTitle()
 }
 
@@ -84,14 +87,17 @@ fun Tab.connectionDetail(): String? = when (this) {
         val userHost = if (user.isNotBlank()) "$user@$host" else host
         if (port != 22) "$userHost:$port" else userHost
     }
+
     is Tab.Vnc -> vncTab.vncHost?.let { host ->
         if (host.port != 5900) "${host.host}:${host.port}" else host.host
     }
+
     is Tab.Console -> {
         val params = consoleTab.connectParams
         val userHost = if (params.username.isNotBlank()) "${params.username}@${params.host}" else params.host
         "$userHost:${params.port}"
     }
+
     is Tab.Panes -> null
 }
 
@@ -103,6 +109,7 @@ fun Tab.connectionDetail(): String? = when (this) {
  * [Tab.Panes] has no single connection of its own; see
  * [PanesTab.aggregateConnectionState] for how it's summarized.
  */
+
 /**
  * True while the tab is connecting, authenticating or connected. Restored,
  * dropped and failed tabs stay open in the tab strip but are not live sessions.
@@ -124,8 +131,11 @@ fun Tab.connectionState(): ConnectionState = when (this) {
  */
 fun Tab.connectedAt(): Long? = when (this) {
     is Tab.Ssh -> sshTab.connectedAt
+
     is Tab.Vnc -> vncTab.connectedAt
+
     is Tab.Console -> consoleTab.connectedAt
+
     is Tab.Panes -> panesTab.currentEntries()
         .mapNotNull { it.sshTab?.takeIf { tab -> tab.connectionState.value == ConnectionState.CONNECTED }?.connectedAt }
         .minOrNull()

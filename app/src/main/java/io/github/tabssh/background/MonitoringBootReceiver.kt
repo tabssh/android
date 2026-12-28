@@ -7,8 +7,7 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.utils.logging.Logger
 
 /**
- * Ensures the periodic host-availability worker is re-registered after
- * device boot or app update.
+ * Re-registers enabled periodic workers after device boot or app update.
  *
  * ## Why this is necessary
  *
@@ -22,9 +21,8 @@ import io.github.tabssh.utils.logging.Logger
  *  - [MY_PACKAGE_REPLACED] fires after an app update so the new worker
  *    version is registered even if the old work item survived.
  *
- * Using [ExistingPeriodicWorkPolicy.KEEP] in [HostAvailabilityWorker.schedule]
- * means this call is idempotent: if the work item already exists and is
- * healthy, it is left untouched; only a missing item is recreated.
+ * Each worker's unique-work policy makes these calls safe when its schedule
+ * already survived the reboot.
  *
  * ## Permissions required
  *
@@ -55,6 +53,13 @@ class MonitoringBootReceiver : BroadcastReceiver() {
                 } else {
                     Logger.d(TAG, "renewal_reminders_enabled=false — not rescheduling")
                 }
+
+                Logger.i(TAG, "Rescheduling container-update worker after ${intent.action}")
+                ContainerUpdateCheckWorker.schedule(context)
+                Logger.i(TAG, "Rechecking app-update scheduling after ${intent.action}")
+                io.github.tabssh.update.AppUpdateWorker.schedule(context)
+                Logger.i(TAG, "Rechecking sync scheduling after ${intent.action}")
+                io.github.tabssh.sync.worker.SyncWorkScheduler(context).schedulePeriodicSync()
             }
         }
     }

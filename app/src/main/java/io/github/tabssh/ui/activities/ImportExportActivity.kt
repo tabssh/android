@@ -2,7 +2,6 @@ package io.github.tabssh.ui.activities
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -13,11 +12,11 @@ import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.ui.utils.showSecurely
 import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Dedicated Import / Export screen.
@@ -27,6 +26,7 @@ import io.github.tabssh.utils.tabSSHApp
 class ImportExportActivity : TabSSHActivity() {
 
     private lateinit var app: TabSSHApplication
+
     // Nullable so click handlers can detect "not yet ready" without crashing.
     // Initialized on Dispatchers.IO in onCreate because BackupManager's constructor
     // seeds BouncyCastle's DRBG which can block briefly on cold start.
@@ -91,7 +91,8 @@ class ImportExportActivity : TabSSHActivity() {
                     onFile = { importSSHConfigLauncher.launch(arrayOf("*/*")) },
                     onPaste = {
                         io.github.tabssh.ui.dialogs.TextImportDialog.show(
-                            this, getString(R.string.import_export_import_ssh_config_title)
+                            this,
+                            getString(R.string.import_export_import_ssh_config_title)
                         ) { text -> importSSHConfigText(text) }
                     }
                 )
@@ -113,7 +114,8 @@ class ImportExportActivity : TabSSHActivity() {
                     onFile = { bulkImportLauncher.launch(arrayOf("*/*")) },
                     onPaste = {
                         io.github.tabssh.ui.dialogs.TextImportDialog.show(
-                            this, getString(R.string.import_export_bulk_import_title)
+                            this,
+                            getString(R.string.import_export_bulk_import_title)
                         ) { text -> bulkImportText(text) }
                     }
                 )
@@ -176,7 +178,7 @@ class ImportExportActivity : TabSSHActivity() {
         lifecycleScope.launch {
             try {
                 val bm = backupManager ?: run {
-                    android.widget.Toast.makeText(this@ImportExportActivity, getString(R.string.import_export_backup_initialising), android.widget.Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_backup_initialising), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     return@launch
                 }
                 val result = bm.restoreBackup(uri, password = null, overwriteExisting = false, replaceMode = replaceMode)
@@ -189,7 +191,6 @@ class ImportExportActivity : TabSSHActivity() {
                 } else {
                     throw Exception(result.message)
                 }
-
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -234,7 +235,7 @@ class ImportExportActivity : TabSSHActivity() {
                 if (password.isNotBlank()) {
                     importBackupWithPassword(uri, password, replaceMode)
                 } else {
-                    Toast.makeText(this, R.string.virt_viewer_password_title, Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.virt_viewer_password_title, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -248,7 +249,7 @@ class ImportExportActivity : TabSSHActivity() {
         lifecycleScope.launch {
             try {
                 val bm = backupManager ?: run {
-                    android.widget.Toast.makeText(this@ImportExportActivity, getString(R.string.import_export_backup_initialising), android.widget.Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_backup_initialising), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     return@launch
                 }
                 val result = bm.restoreBackup(uri, password, overwriteExisting = false, replaceMode = replaceMode)
@@ -259,14 +260,14 @@ class ImportExportActivity : TabSSHActivity() {
                 } else {
                     throw Exception(result.message)
                 }
-
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (isFinishing || isDestroyed) return@launch
                 val mapped = ThrowableMapper.map(this@ImportExportActivity, "ImportExportActivity", e, "Failed to import backup with password")
                 io.github.tabssh.ui.utils.DialogUtils.showErrorDialog(
-                    this@ImportExportActivity, getString(R.string.identity_import_failed_title),
+                    this@ImportExportActivity,
+                    getString(R.string.identity_import_failed_title),
                     getString(R.string.import_export_import_failed_message, mapped.message),
                     copyText = mapped.technicalDetail
                 )
@@ -352,27 +353,23 @@ class ImportExportActivity : TabSSHActivity() {
                     app.database.connectionDao().getAllConnectionsList()
                 }
                 val groups = withContext(Dispatchers.IO) {
-                    try { app.database.connectionGroupDao().getAllGroups().first() } catch (_: Exception) { emptyList() }
+                    try {
+                        app.database.connectionGroupDao().getAllGroups().first()
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
                 }
                 val text = io.github.tabssh.ssh.config.SSHConfigExporter.export(connections, groups)
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                         ?: throw java.io.IOException(getString(R.string.import_export_could_not_open_output))
                 }
-                Toast.makeText(
-                    this@ImportExportActivity,
-                    getString(R.string.import_export_exported_connections, connections.size),
-                    Toast.LENGTH_SHORT
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_exported_connections, connections.size), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@ImportExportActivity, "ImportExportActivity", e, "SSH config export failed")
-                Toast.makeText(
-                    this@ImportExportActivity,
-                    getString(R.string.identity_export_failed_fmt, mapped.message),
-                    Toast.LENGTH_LONG
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.identity_export_failed_fmt, mapped.message), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
             }
         }
     }
@@ -389,21 +386,23 @@ class ImportExportActivity : TabSSHActivity() {
                     app.database.connectionDao().getAllConnectionsList()
                 }
                 val groups = withContext(Dispatchers.IO) {
-                    try { app.database.connectionGroupDao().getAllGroups().first() } catch (_: Exception) { emptyList() }
+                    try {
+                        app.database.connectionGroupDao().getAllGroups().first()
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
                 }
                 val text = io.github.tabssh.ssh.config.SSHConfigExporter.export(connections, groups)
                 io.github.tabssh.ui.dialogs.TextExportDialog.show(
-                    this@ImportExportActivity, getString(R.string.import_export_export_ssh_config_title), text
+                    this@ImportExportActivity,
+                    getString(R.string.import_export_export_ssh_config_title),
+                    text
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@ImportExportActivity, "ImportExportActivity", e, "SSH config export (text) failed")
-                Toast.makeText(
-                    this@ImportExportActivity,
-                    getString(R.string.identity_export_failed_fmt, mapped.message),
-                    Toast.LENGTH_LONG
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.identity_export_failed_fmt, mapped.message), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
             }
         }
     }
@@ -428,11 +427,7 @@ class ImportExportActivity : TabSSHActivity() {
                 }
             }
             if (text == null) {
-                Toast.makeText(
-                    this@ImportExportActivity,
-                    getString(R.string.import_export_bulk_import_failed, getString(R.string.fileopen_open_failed)),
-                    Toast.LENGTH_LONG
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_bulk_import_failed, getString(R.string.fileopen_open_failed)), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 return@launch
             }
             bulkImportText(text)
@@ -465,11 +460,7 @@ class ImportExportActivity : TabSSHActivity() {
                 throw e
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@ImportExportActivity, "ImportExportActivity", e, "Bulk import failed")
-                Toast.makeText(
-                    this@ImportExportActivity,
-                    getString(R.string.import_export_bulk_import_failed, mapped.message),
-                    Toast.LENGTH_LONG
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_bulk_import_failed, mapped.message), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
             }
         }
     }
@@ -480,16 +471,25 @@ class ImportExportActivity : TabSSHActivity() {
             val grp = p.groupName?.let { getString(R.string.import_export_bulk_group_suffix, it) }.orEmpty()
             getString(
                 R.string.import_export_bulk_preview_line,
-                p.name, p.username ?: "?", p.host, p.port, auth, grp
+                p.name,
+                p.username ?: "?",
+                p.host,
+                p.port,
+                auth,
+                grp
             )
         }
         val more = if (result.hosts.size > 20) {
             getString(R.string.import_export_bulk_more_hosts, result.hosts.size - 20)
-        } else ""
+        } else {
+            ""
+        }
         val warn = if (result.warnings.isNotEmpty()) {
             getString(R.string.import_export_bulk_warnings_header) +
                 result.warnings.take(8).joinToString("\n") { getString(R.string.import_export_bulk_warning_line, it) }
-        } else ""
+        } else {
+            ""
+        }
 
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.import_export_bulk_import_format_title, result.format.name))
@@ -524,11 +524,7 @@ class ImportExportActivity : TabSSHActivity() {
                 }
             }
             if (configContent == null) {
-                Toast.makeText(
-                    this@ImportExportActivity,
-                    getString(R.string.import_export_ssh_config_import_failed, getString(R.string.fileopen_open_failed)),
-                    Toast.LENGTH_LONG
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_ssh_config_import_failed, getString(R.string.fileopen_open_failed)), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 return@launch
             }
             importSSHConfigText(configContent)
@@ -554,7 +550,9 @@ class ImportExportActivity : TabSSHActivity() {
                             try {
                                 org.json.JSONObject(raw).optString("identityFileStr")
                                     .takeIf { it.isNotBlank() }
-                            } catch (_: Exception) { null }
+                            } catch (_: Exception) {
+                                null
+                            }
                         } ?: return@map profile
 
                         // Strip directory and ~ expansion; match on bare filename.
@@ -579,16 +577,11 @@ class ImportExportActivity : TabSSHActivity() {
                 }
 
                 showSSHConfigImportDialog(profiles)
-
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@ImportExportActivity, "ImportExportActivity", e, "Failed to import SSH config")
-                Toast.makeText(
-                    this@ImportExportActivity,
-                    getString(R.string.import_export_ssh_config_import_failed, mapped.message),
-                    Toast.LENGTH_LONG
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_ssh_config_import_failed, mapped.message), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
             }
         }
     }
@@ -607,65 +600,73 @@ class ImportExportActivity : TabSSHActivity() {
         // fails on key-only servers with a confusing error message.
         val unresolvedKeyProfiles = profiles.filter { p ->
             p.keyId == null &&
-            p.authType == AuthType.PUBLIC_KEY.name &&
-            p.advancedSettings?.let { raw ->
-                try { org.json.JSONObject(raw).optString("identityFileStr").isNotBlank() }
-                catch (_: Exception) { false }
-            } == true
+                p.authType == AuthType.PUBLIC_KEY.name &&
+                p.advancedSettings?.let { raw ->
+                    try {
+                        org.json.JSONObject(raw).optString("identityFileStr").isNotBlank()
+                    } catch (_: Exception) {
+                        false
+                    }
+                } == true
         }
         val unresolvedKeyPaths: Set<String> = unresolvedKeyProfiles.mapNotNull { p ->
             p.advancedSettings?.let { raw ->
-                try { org.json.JSONObject(raw).optString("identityFileStr").takeIf { it.isNotBlank() } }
-                catch (_: Exception) { null }
+                try {
+                    org.json.JSONObject(raw).optString("identityFileStr").takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                    null
+                }
             }
         }.toSet()
 
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.import_export_import_ssh_config_title)
-            .setMessage(buildString {
-                append(getString(R.string.import_export_found_hosts, profiles.size))
-                if (groups.isNotEmpty()) {
-                    append(getString(R.string.import_export_in_groups, groups.size))
-                }
-                append("\n\n")
-
-                if (groups.isNotEmpty()) {
-                    append(getString(R.string.import_export_groups_to_create))
-                    groups.sorted().forEach { group ->
-                        val count = profiles.count { it.groupId == group }
-                        append(getString(R.string.import_export_group_count_line, group, count))
+            .setMessage(
+                buildString {
+                    append(getString(R.string.import_export_found_hosts, profiles.size))
+                    if (groups.isNotEmpty()) {
+                        append(getString(R.string.import_export_in_groups, groups.size))
                     }
-                    append("\n")
-                }
+                    append("\n\n")
 
-                if (profiles.isNotEmpty()) {
-                    append(getString(R.string.import_export_hosts_header))
-                    val grouped = profiles.groupBy { it.groupId ?: getString(R.string.import_export_ungrouped) }
-                    var shown = 0
-                    grouped.forEach { (group, groupProfiles) ->
-                        if (shown < 15) {
-                            append(getString(R.string.import_export_group_header_line, group))
-                            groupProfiles.take(5).forEach { profile ->
-                                append(getString(R.string.import_export_host_line, profile.name))
-                                shown++
-                            }
-                            if (groupProfiles.size > 5) {
-                                append(getString(R.string.import_export_more_in_group, groupProfiles.size - 5))
+                    if (groups.isNotEmpty()) {
+                        append(getString(R.string.import_export_groups_to_create))
+                        groups.sorted().forEach { group ->
+                            val count = profiles.count { it.groupId == group }
+                            append(getString(R.string.import_export_group_count_line, group, count))
+                        }
+                        append("\n")
+                    }
+
+                    if (profiles.isNotEmpty()) {
+                        append(getString(R.string.import_export_hosts_header))
+                        val grouped = profiles.groupBy { it.groupId ?: getString(R.string.import_export_ungrouped) }
+                        var shown = 0
+                        grouped.forEach { (group, groupProfiles) ->
+                            if (shown < 15) {
+                                append(getString(R.string.import_export_group_header_line, group))
+                                groupProfiles.take(5).forEach { profile ->
+                                    append(getString(R.string.import_export_host_line, profile.name))
+                                    shown++
+                                }
+                                if (groupProfiles.size > 5) {
+                                    append(getString(R.string.import_export_more_in_group, groupProfiles.size - 5))
+                                }
                             }
                         }
+                        if (profiles.size > 15) {
+                            append(getString(R.string.import_export_more_hosts))
+                        }
                     }
-                    if (profiles.size > 15) {
-                        append(getString(R.string.import_export_more_hosts))
-                    }
-                }
 
-                // Identity file warning — must be last so it stands out
-                if (unresolvedKeyProfiles.isNotEmpty()) {
-                    append(getString(R.string.import_export_unresolved_keys_warning, unresolvedKeyProfiles.size))
-                    unresolvedKeyPaths.forEach { path -> append(getString(R.string.import_export_unresolved_key_path, path)) }
-                    append(getString(R.string.import_export_unresolved_keys_hint))
+                    // Identity file warning — must be last so it stands out
+                    if (unresolvedKeyProfiles.isNotEmpty()) {
+                        append(getString(R.string.import_export_unresolved_keys_warning, unresolvedKeyProfiles.size))
+                        unresolvedKeyPaths.forEach { path -> append(getString(R.string.import_export_unresolved_key_path, path)) }
+                        append(getString(R.string.import_export_unresolved_keys_hint))
+                    }
                 }
-            })
+            )
             .setPositiveButton(R.string.menu_import) { _, _ ->
                 importSSHConfigProfiles(profiles, unresolvedKeyProfiles.isNotEmpty())
             }
@@ -724,6 +725,7 @@ class ImportExportActivity : TabSSHActivity() {
                 }
 
                 val existing = app.database.connectionDao().getAllConnectionsList()
+
                 // (host, username) is the merge key — host address is unlikely to
                 // change and username distinguishes multiple accounts on the same
                 // box; port is deliberately excluded (see doc comment above).
@@ -781,11 +783,7 @@ class ImportExportActivity : TabSSHActivity() {
                         append(getString(R.string.import_export_created_groups, groupsCreated))
                     }
                 }
-                Toast.makeText(
-                    this@ImportExportActivity,
-                    message,
-                    Toast.LENGTH_LONG
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), message, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
 
                 // When IdentityFile entries were present but unresolvable, prompt
                 // the user to go import their key now. Snackbar is indefinite so
@@ -806,16 +804,11 @@ class ImportExportActivity : TabSSHActivity() {
                         startActivity(intent)
                     }.show()
                 }
-
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@ImportExportActivity, "ImportExportActivity", e, "Failed to save imported connections")
-                Toast.makeText(
-                    this@ImportExportActivity,
-                    getString(R.string.import_export_save_connections_failed, mapped.message),
-                    Toast.LENGTH_LONG
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_save_connections_failed, mapped.message), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
             }
         }
     }
@@ -882,12 +875,14 @@ class ImportExportActivity : TabSSHActivity() {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(64, 32, 64, 0)
             addView(passwordInput)
-            addView(confirmInput.apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = 16 }
-            })
+            addView(
+                confirmInput.apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = 16 }
+                }
+            )
         }
 
         MaterialAlertDialogBuilder(this)
@@ -900,14 +895,17 @@ class ImportExportActivity : TabSSHActivity() {
 
                 when {
                     password.isBlank() -> {
-                        Toast.makeText(this, R.string.virt_viewer_password_title, Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.virt_viewer_password_title, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     }
+
                     password != confirm -> {
-                        Toast.makeText(this, R.string.sync_password_mismatch, Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.sync_password_mismatch, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     }
+
                     password.length < 4 -> {
-                        Toast.makeText(this, R.string.import_export_password_too_short, Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.import_export_password_too_short, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     }
+
                     else -> {
                         performExport(uri, password)
                     }
@@ -925,7 +923,7 @@ class ImportExportActivity : TabSSHActivity() {
         lifecycleScope.launch {
             try {
                 val bm = backupManager ?: run {
-                    android.widget.Toast.makeText(this@ImportExportActivity, getString(R.string.import_export_backup_initialising), android.widget.Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_backup_initialising), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     return@launch
                 }
                 val result = bm.createBackup(outputUri = uri, password = password)
@@ -936,11 +934,7 @@ class ImportExportActivity : TabSSHActivity() {
                     } else {
                         getString(R.string.import_export_label_unencrypted)
                     }
-                    Toast.makeText(
-                        this@ImportExportActivity,
-                        getString(R.string.import_export_backup_exported_toast, encryptedLabel),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_backup_exported_toast, encryptedLabel), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
 
                     val message = buildString {
                         append(getString(R.string.import_export_export_verified))
@@ -969,21 +963,27 @@ class ImportExportActivity : TabSSHActivity() {
 
                     Logger.i("ImportExportActivity", "Exported backup successfully")
                 } else {
-                    throw Exception(getString(R.string.identity_export_failed_fmt, result.message))
+                    val errorMessage = result.message
+                    com.google.android.material.snackbar.Snackbar.make(
+                        findViewById(android.R.id.content),
+                        errorMessage,
+                        com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+                    ).show()
+                    io.github.tabssh.ui.utils.DialogUtils.showErrorDialog(
+                        this@ImportExportActivity,
+                        getString(R.string.import_export_export_failed_title),
+                        getString(R.string.import_export_export_failed_message, errorMessage)
+                    )
                 }
-
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (isFinishing || isDestroyed) return@launch
                 val mapped = ThrowableMapper.map(this@ImportExportActivity, "ImportExportActivity", e, "Failed to export backup")
-                Toast.makeText(
-                    this@ImportExportActivity,
-                    getString(R.string.import_export_backup_export_failed, mapped.message),
-                    Toast.LENGTH_LONG
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.import_export_backup_export_failed, mapped.message), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 io.github.tabssh.ui.utils.DialogUtils.showErrorDialog(
-                    this@ImportExportActivity, getString(R.string.import_export_export_failed_title),
+                    this@ImportExportActivity,
+                    getString(R.string.import_export_export_failed_title),
                     getString(R.string.import_export_export_failed_message, mapped.message),
                     copyText = mapped.technicalDetail
                 )

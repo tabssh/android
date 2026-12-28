@@ -2,12 +2,12 @@ package io.github.tabssh.automation
 
 import android.app.Application
 import android.os.Bundle
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * Tests for LocalePlugin.isBundleValid — the only guard between an

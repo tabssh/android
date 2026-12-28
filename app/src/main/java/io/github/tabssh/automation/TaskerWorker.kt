@@ -1,6 +1,5 @@
 package io.github.tabssh.automation
 
-import io.github.tabssh.utils.recordConnection
 import android.content.Context
 import android.content.Intent
 import androidx.work.CoroutineWorker
@@ -9,6 +8,7 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.recordConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -85,9 +85,13 @@ class TaskerWorker(
         return try {
             when (inputData.getString(KEY_ACTION)) {
                 ACTION_CONNECT -> handleConnect()
+
                 ACTION_DISCONNECT -> handleDisconnect()
+
                 ACTION_SEND_COMMAND -> handleSendCommand()
+
                 ACTION_SEND_KEYS -> handleSendKeys()
+
                 else -> {
                     val action = inputData.getString(KEY_ACTION)
                     Logger.w(TAG, "Unknown action: $action")
@@ -115,9 +119,7 @@ class TaskerWorker(
         Logger.i(TAG, "[tasker] $event: $detail")
     }
 
-    private fun defaultCommandTimeoutMs(): Long {
-        return app.preferencesManager.getTaskerCommandTimeoutMs().toLong().coerceAtLeast(1000L)
-    }
+    private fun defaultCommandTimeoutMs(): Long = app.preferencesManager.getTaskerCommandTimeoutMs().toLong().coerceAtLeast(1000L)
 
     private suspend fun resolveProfile(): ConnectionProfile? {
         // ConnectionProfile.id is a String UUID — the underlying SQLite
@@ -127,7 +129,9 @@ class TaskerWorker(
         val connectionName = inputData.getString(KEY_CONNECTION_NAME)
         val profile = when {
             !connectionId.isNullOrEmpty() -> app.database.connectionDao().getConnectionById(connectionId)
+
             !connectionName.isNullOrEmpty() -> app.database.connectionDao().getByName(connectionName)
+
             else -> {
                 broadcastError("No connection ID or name provided")
                 return null
@@ -267,17 +271,21 @@ class TaskerWorker(
     }
 
     private fun broadcastConnected(profile: ConnectionProfile) {
-        applicationContext.sendBroadcast(Intent(EVENT_CONNECTED).apply {
-            putExtra(KEY_CONNECTION_ID, profile.id)
-            putExtra(KEY_CONNECTION_NAME, profile.name)
-        })
+        applicationContext.sendBroadcast(
+            Intent(EVENT_CONNECTED).apply {
+                putExtra(KEY_CONNECTION_ID, profile.id)
+                putExtra(KEY_CONNECTION_NAME, profile.name)
+            }
+        )
     }
 
     private fun broadcastDisconnected(profile: ConnectionProfile) {
-        applicationContext.sendBroadcast(Intent(EVENT_DISCONNECTED).apply {
-            putExtra(KEY_CONNECTION_ID, profile.id)
-            putExtra(KEY_CONNECTION_NAME, profile.name)
-        })
+        applicationContext.sendBroadcast(
+            Intent(EVENT_DISCONNECTED).apply {
+                putExtra(KEY_CONNECTION_ID, profile.id)
+                putExtra(KEY_CONNECTION_NAME, profile.name)
+            }
+        )
     }
 
     // COMMAND_RESULT is an implicit, unprotected broadcast (public Tasker contract),
@@ -286,19 +294,23 @@ class TaskerWorker(
     // "Include Command Output in Broadcasts"; otherwise `result` mirrors `status`
     // so existing Tasker tasks reading `result` keep receiving a value.
     private fun broadcastCommandResult(profile: ConnectionProfile, command: String, status: String, output: String?) {
-        applicationContext.sendBroadcast(Intent(EVENT_COMMAND_RESULT).apply {
-            putExtra(KEY_CONNECTION_ID, profile.id)
-            putExtra(KEY_CONNECTION_NAME, profile.name)
-            putExtra(KEY_COMMAND, command)
-            putExtra(KEY_STATUS, status)
-            putExtra(KEY_RESULT, output ?: status)
-        })
+        applicationContext.sendBroadcast(
+            Intent(EVENT_COMMAND_RESULT).apply {
+                putExtra(KEY_CONNECTION_ID, profile.id)
+                putExtra(KEY_CONNECTION_NAME, profile.name)
+                putExtra(KEY_COMMAND, command)
+                putExtra(KEY_STATUS, status)
+                putExtra(KEY_RESULT, output ?: status)
+            }
+        )
     }
 
     private fun broadcastError(error: String) {
-        applicationContext.sendBroadcast(Intent(EVENT_ERROR).apply {
-            putExtra(KEY_ERROR, error)
-        })
+        applicationContext.sendBroadcast(
+            Intent(EVENT_ERROR).apply {
+                putExtra(KEY_ERROR, error)
+            }
+        )
     }
 
     // SSH read-loop coroutines are launched on app.applicationScope (which

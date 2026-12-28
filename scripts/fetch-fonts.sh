@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-##@Version 202612240001-git
+##@Version 202612271159-git
 # scripts/fetch-fonts.sh — pull the 9 Nerd Fonts the dropdown advertises
 # (see app/src/main/res/values/arrays.xml `terminal_font_*`) and place
-# them as `app/src/main/assets/fonts/<NerdFontName>-Regular.ttf`.
+# them as `$PROJECT_TMP_DIR/android/build/generated/assets/fonts/<NerdFontName>-Regular.ttf`.
 #
 # Same idiom as `fetch-mosh-binaries.sh`:
 #   * skip-if-present (re-run with `--force` to refresh)
@@ -10,16 +10,19 @@
 #     to system monospace
 #   * triggered by `make build` before the APK packaging step
 #
-# Why this lives outside git: the 9 .ttf files total ~24 MB. TTFs compress
-# poorly under the git pack format, so committing them bloats the repo
-# without much win. This script fetches once into a workspace location
-# that's gitignored.
+# The 9 .ttf files total ~24 MB and compress poorly under the git pack
+# format. They are fetched into the project temp build tree, outside git.
 
 set -euo pipefail
 
-VERSION="202612240001-git"
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
+VERSION="202612271159-git"
+SCRIPT_PATH="$(realpath -- "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="${SCRIPT_PATH%/*}"
+PROJECT_TMP_DIR="${PROJECT_TMP_DIR:-$(bash "$SCRIPT_DIR/project-temp-root.sh")}"
 
-ASSETS="$(cd "${0%/*}/.." && pwd)/app/src/main/assets/fonts"
+ASSETS="$PROJECT_TMP_DIR/android/build/generated/assets/fonts"
 
 # Pairs are: <upstream zip basename>:<filename inside the zip we want>
 # The "filename in the zip" sometimes differs from the FontManager-mapped
@@ -53,7 +56,7 @@ if ! $FORCE; then
         fi
     done
     if $all_present; then
-        echo "✅ Nerd Fonts already present in assets/fonts/ — skipping fetch (use --force to refresh)"
+        echo "✅ Nerd Fonts already present in the project build tree — skipping fetch (use --force to refresh)"
         exit 0
     fi
 fi
@@ -66,8 +69,9 @@ if ! command -v unzip >/dev/null 2>&1; then
 fi
 
 UPSTREAM="https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$PROJECT_TMP_DIR/runs"
+TMP="$(mktemp -d "$PROJECT_TMP_DIR/runs/tabssh-XXXXXX")"
+trap 'rm -r -- "$TMP"' EXIT
 
 ok=0
 fail=0
@@ -102,7 +106,7 @@ for pair in "${PAIRS[@]}"; do
 done
 
 if (( ok > 0 )); then
-    echo "✅ Fetched $ok Nerd Font(s) into assets/fonts/"
+    echo "✅ Fetched $ok Nerd Font(s) into the project build tree"
 fi
 if (( fail > 0 )); then
     echo "⚠ $fail font(s) failed — APK will fall back to system monospace for those entries" >&2

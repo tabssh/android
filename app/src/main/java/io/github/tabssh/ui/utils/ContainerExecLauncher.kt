@@ -67,7 +67,10 @@ object ContainerExecLauncher {
             advancedSettings = adv.toString()
         )
         return TabTerminalActivity.createIntent(
-            context, execProfile, autoConnect = true, forceNew = true
+            context,
+            execProfile,
+            autoConnect = true,
+            forceNew = true
         )
     }
 }

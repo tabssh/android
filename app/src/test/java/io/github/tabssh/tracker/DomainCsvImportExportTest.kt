@@ -1,8 +1,8 @@
 package io.github.tabssh.tracker
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.junit.Test
 
 /**
  * Regression coverage for [DomainCsvImportExport]. The exact CSV column

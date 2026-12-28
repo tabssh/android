@@ -1,11 +1,11 @@
 package io.github.tabssh.terminal.emulator
 
-import org.junit.Before
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Before
+import org.junit.Test
 
 /**
  * Tests for terminal buffer functionality against the current TerminalBuffer API.

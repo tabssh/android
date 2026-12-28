@@ -1,7 +1,5 @@
 package io.github.tabssh.ui.activities
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
-
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -9,7 +7,6 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -18,18 +15,20 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.Snippet
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.replaceAllWithDiff
+import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.showError
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Activity for managing command snippets
@@ -48,7 +47,9 @@ class SnippetManagerActivity : TabSSHActivity() {
     private val queryModel: io.github.tabssh.ui.filters.ListQueryViewModel by viewModels()
     private var currentCategory: String?
         get() = queryModel.category
-        set(value) { queryModel.category = value }
+        set(value) {
+            queryModel.category = value
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -154,14 +155,14 @@ class SnippetManagerActivity : TabSSHActivity() {
                 app.database.snippetDao().getAllSnippets().flowOn(Dispatchers.IO).collect { snippetList ->
                     allSnippets.clear()
                     allSnippets.addAll(snippetList)
-                    
+
                     runOnUiThread {
                         // Chips first: a category that no longer exists resets to "All" before the list is filtered
                         val categories = snippetList.map { it.category }.distinct()
                         updateCategoryChips(categories)
                         filterByCategory(currentCategory)
                     }
-                    
+
                     Logger.d("SnippetManagerActivity", "Loaded ${snippetList.size} snippets")
                 }
             } catch (e: Exception) {
@@ -289,7 +290,7 @@ class SnippetManagerActivity : TabSSHActivity() {
                 app.database.snippetDao().insertSnippet(snippet)
 
                 runOnUiThread {
-                    Toast.makeText(this@SnippetManagerActivity, getString(R.string.snippet_mgr_toast_created), Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.snippet_mgr_toast_created), Snackbar.LENGTH_SHORT).show()
                 }
 
                 Logger.i("SnippetManagerActivity", "Created snippet: $name")
@@ -318,7 +319,7 @@ class SnippetManagerActivity : TabSSHActivity() {
                 app.database.snippetDao().updateSnippet(updatedSnippet)
 
                 runOnUiThread {
-                    Toast.makeText(this@SnippetManagerActivity, getString(R.string.snippet_mgr_toast_updated), Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.snippet_mgr_toast_updated), Snackbar.LENGTH_SHORT).show()
                 }
 
                 Logger.i("SnippetManagerActivity", "Updated snippet: $name")
@@ -359,13 +360,13 @@ class SnippetManagerActivity : TabSSHActivity() {
                     )
                 )
             }
-            Toast.makeText(this@SnippetManagerActivity, R.string.snippet_mgr_builtin_copied, Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.snippet_mgr_builtin_copied, Snackbar.LENGTH_SHORT).show()
         }
     }
 
     private fun deleteSnippet(snippet: Snippet) {
         if (io.github.tabssh.storage.snippets.BuiltInSnippets.isBuiltIn(snippet.id)) {
-            Toast.makeText(this, R.string.snippet_mgr_builtin_no_delete, Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.snippet_mgr_builtin_no_delete, Snackbar.LENGTH_SHORT).show()
             return
         }
         MaterialAlertDialogBuilder(this)
@@ -386,7 +387,7 @@ class SnippetManagerActivity : TabSSHActivity() {
                 TombstoneRecorder.record(app, TombstoneRecorder.SNIPPET, snippet.id)
 
                 runOnUiThread {
-                    Toast.makeText(this@SnippetManagerActivity, getString(R.string.snippet_mgr_toast_deleted), Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.snippet_mgr_toast_deleted), Snackbar.LENGTH_SHORT).show()
                 }
 
                 Logger.i("SnippetManagerActivity", "Deleted snippet: ${snippet.name}")
@@ -406,10 +407,10 @@ class SnippetManagerActivity : TabSSHActivity() {
         lifecycleScope.launch {
             app.database.snippetDao().incrementUsageCount(snippet.id)
         }
-        
+
         // Show toast
-        Toast.makeText(this, getString(R.string.snippet_mgr_toast_copied, snippet.name), Toast.LENGTH_SHORT).show()
-        
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.snippet_mgr_toast_copied, snippet.name), Snackbar.LENGTH_SHORT).show()
+
         // Route through ClipboardHelper so a snippet copy cancels any pending sensitive clear.
         io.github.tabssh.utils.ClipboardHelper.copy(this, label = "Snippet", text = snippet.command, sensitive = false)
     }

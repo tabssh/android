@@ -3,12 +3,15 @@ package io.github.tabssh.containers.registry
 import io.github.tabssh.R
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.ContainerTransport
+import io.github.tabssh.containers.transport.failureSummary
 import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.storage.database.dao.RegistryCredentialDao
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
-import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.storage.database.entities.RegistryCredential
+import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -20,9 +23,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
-import io.github.tabssh.containers.transport.failureSummary
 
 /**
  * Per-policy registry update check.
@@ -48,10 +48,13 @@ class UpdateChecker(
     enum class Status {
         /** Registry digest differs from the running/known digest. */
         UPDATE_AVAILABLE,
+
         /** Registry digest matches — nothing to do. */
         UP_TO_DATE,
+
         /** First-ever check with no local digest to compare — baselined. */
         BASELINED,
+
         /** The policy could not be checked (container gone, registry error…). */
         ERROR
     }
@@ -140,8 +143,7 @@ class UpdateChecker(
     }
 
     /** Check every enabled policy belonging to [hostId] over [transport]. */
-    suspend fun checkAll(hostId: Long, transport: ContainerTransport): List<CheckResult> =
-        checkMany(policyDao.getEnabledList().filter { it.containerHostId == hostId }, transport)
+    suspend fun checkAll(hostId: Long, transport: ContainerTransport): List<CheckResult> = checkMany(policyDao.getEnabledList().filter { it.containerHostId == hostId }, transport)
 
     /** Check one [policy]; see [checkMany]. */
     suspend fun checkOne(
@@ -195,6 +197,7 @@ class UpdateChecker(
         return outcomes.map { outcome ->
             when (outcome) {
                 is Prepared.Failed -> outcome.result
+
                 is Prepared.Ready -> when (val r = digests.getValue(outcome.key)) {
                     is ContainerResult.Success -> finish(outcome, r.value)
                     else -> error(outcome.policy, outcome.imageRefRaw, failureMessage(r))
@@ -253,17 +256,21 @@ class UpdateChecker(
                 batch.value[name]?.let { normalizeInspect(it) }?.let { Located.Found(it) }
                     ?: Located.Missing(uiText(R.string.err_ct_container_missing, name))
             }
+
             is ContainerResult.TransportUnavailable -> {
                 val message = failureMessage(batch)
                 return names.associateWith { Located.Missing(message) }
             }
+
             else -> Logger.w(TAG, "batched container inspect unusable; inspecting one by one: ${batch.failureSummary()}")
         }
         return names.associateWith { name ->
             when (val r = transport.inspectContainer(name)) {
                 is ContainerResult.Success -> normalizeInspect(r.value)?.let { Located.Found(it) }
                     ?: Located.Missing(uiText(R.string.err_ct_inspect_bad))
+
                 is ContainerResult.NotFound -> Located.Missing(uiText(R.string.err_ct_container_missing, name))
+
                 else -> Located.Missing(failureMessage(r))
             }
         }

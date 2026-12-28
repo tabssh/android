@@ -49,7 +49,6 @@ class StackPruner(private val context: Context, private val database: TabSSHData
         private const val TAG = "StackPruner"
 
         /** False only when the host definitively reports that [path] does not exist. */
-        suspend fun directoryExists(transport: ContainerTransport, path: String): Boolean =
-            transport.listRemoteDir(path) !is ContainerResult.NotFound
+        suspend fun directoryExists(transport: ContainerTransport, path: String): Boolean = transport.listRemoteDir(path) !is ContainerResult.NotFound
     }
 }

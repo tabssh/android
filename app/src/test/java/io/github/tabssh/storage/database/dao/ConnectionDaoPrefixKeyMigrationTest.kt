@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import kotlin.test.assertEquals
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -12,7 +13,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
 
 /**
  * Regression coverage for the removed global "Enable PRE Key" toggle
@@ -49,7 +49,10 @@ class ConnectionDaoPrefixKeyMigrationTest {
         val nullOverrideA = ConnectionProfile(name = "a", host = "a.example.com", username = "user")
         val nullOverrideB = ConnectionProfile(name = "b", host = "b.example.com", username = "user")
         val tmuxOverride = ConnectionProfile(
-            name = "c", host = "c.example.com", username = "user", multiplexerOverride = "tmux"
+            name = "c",
+            host = "c.example.com",
+            username = "user",
+            multiplexerOverride = "tmux"
         )
         dao.insertConnection(nullOverrideA)
         dao.insertConnection(nullOverrideB)

@@ -1,7 +1,7 @@
 package io.github.tabssh.terminal
 
-import org.junit.Test
 import kotlin.test.assertEquals
+import org.junit.Test
 
 /**
  * Regression tests for the UTF-8 chunk-boundary hold-back in
@@ -12,8 +12,7 @@ import kotlin.test.assertEquals
  */
 class Utf8ChunkBoundaryTest {
 
-    private fun holdback(bytes: ByteArray): Int =
-        TermuxBridge.utf8IncompleteTrailingBytes(bytes, bytes.size)
+    private fun holdback(bytes: ByteArray): Int = TermuxBridge.utf8IncompleteTrailingBytes(bytes, bytes.size)
 
     @Test
     fun `complete ascii ends on a boundary`() {

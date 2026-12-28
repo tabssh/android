@@ -40,34 +40,38 @@ data class PixelFormat(
     fun toArgb(buf: ByteArray, offset: Int = 0): Int {
         val raw: Long = when (bytesPerPixel) {
             1 -> (buf[offset].toLong() and 0xFF)
+
             2 -> if (bigEndianFlag != 0) {
                 ((buf[offset].toLong() and 0xFF) shl 8) or (buf[offset + 1].toLong() and 0xFF)
             } else {
                 ((buf[offset + 1].toLong() and 0xFF) shl 8) or (buf[offset].toLong() and 0xFF)
             }
+
             4 -> if (bigEndianFlag != 0) {
                 ((buf[offset].toLong() and 0xFF) shl 24) or
-                ((buf[offset + 1].toLong() and 0xFF) shl 16) or
-                ((buf[offset + 2].toLong() and 0xFF) shl 8) or
-                (buf[offset + 3].toLong() and 0xFF)
+                    ((buf[offset + 1].toLong() and 0xFF) shl 16) or
+                    ((buf[offset + 2].toLong() and 0xFF) shl 8) or
+                    (buf[offset + 3].toLong() and 0xFF)
             } else {
                 ((buf[offset + 3].toLong() and 0xFF) shl 24) or
-                ((buf[offset + 2].toLong() and 0xFF) shl 16) or
-                ((buf[offset + 1].toLong() and 0xFF) shl 8) or
-                (buf[offset].toLong() and 0xFF)
+                    ((buf[offset + 2].toLong() and 0xFF) shl 16) or
+                    ((buf[offset + 1].toLong() and 0xFF) shl 8) or
+                    (buf[offset].toLong() and 0xFF)
             }
+
             // 24bpp is legal RFB (RFC 6143 §7.4 only requires 8/16/32 be
             // supported, it does not forbid 24). Returning 0 here painted every
             // pixel of such a server black.
             3 -> if (bigEndianFlag != 0) {
                 ((buf[offset].toLong() and 0xFF) shl 16) or
-                ((buf[offset + 1].toLong() and 0xFF) shl 8) or
-                (buf[offset + 2].toLong() and 0xFF)
+                    ((buf[offset + 1].toLong() and 0xFF) shl 8) or
+                    (buf[offset + 2].toLong() and 0xFF)
             } else {
                 ((buf[offset + 2].toLong() and 0xFF) shl 16) or
-                ((buf[offset + 1].toLong() and 0xFF) shl 8) or
-                (buf[offset].toLong() and 0xFF)
+                    ((buf[offset + 1].toLong() and 0xFF) shl 8) or
+                    (buf[offset].toLong() and 0xFF)
             }
+
             else -> 0L
         }
         val r = ((raw ushr redShift) and redMax.toLong()).toInt()
@@ -129,7 +133,11 @@ data class PixelFormat(
     val tpixelBytes: Int
         get() = if (bitsPerPixel == 32 && depth == 24 &&
             redMax == 255 && greenMax == 255 && blueMax == 255
-        ) 3 else bytesPerPixel
+        ) {
+            3
+        } else {
+            bytesPerPixel
+        }
 
     /**
      * Read a TPixel from [buf] at [offset] and return an ARGB_8888 int.
@@ -181,8 +189,10 @@ data class PixelFormat(
             // and a short skip silently desyncs the whole RFB session — the next
             // read is a length used for allocation.
             din.readFully(ByteArray(3))
-            return PixelFormat(bpp, depth, bigEndian, trueColor,
-                redMax, greenMax, blueMax, redShift, greenShift, blueShift)
+            return PixelFormat(
+                bpp, depth, bigEndian, trueColor,
+                redMax, greenMax, blueMax, redShift, greenShift, blueShift
+            )
         }
 
         /** Serialize to the 16-byte SetPixelFormat payload (bytes 4-19). */
@@ -192,9 +202,12 @@ data class PixelFormat(
             b[1] = depth.toByte()
             b[2] = bigEndianFlag.toByte()
             b[3] = trueColorFlag.toByte()
-            b[4] = (redMax shr 8).toByte(); b[5] = redMax.toByte()
-            b[6] = (greenMax shr 8).toByte(); b[7] = greenMax.toByte()
-            b[8] = (blueMax shr 8).toByte(); b[9] = blueMax.toByte()
+            b[4] = (redMax shr 8).toByte()
+            b[5] = redMax.toByte()
+            b[6] = (greenMax shr 8).toByte()
+            b[7] = greenMax.toByte()
+            b[8] = (blueMax shr 8).toByte()
+            b[9] = blueMax.toByte()
             b[10] = redShift.toByte()
             b[11] = greenShift.toByte()
             b[12] = blueShift.toByte()

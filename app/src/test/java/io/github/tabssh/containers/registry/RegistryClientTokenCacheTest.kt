@@ -1,6 +1,8 @@
 package io.github.tabssh.containers.registry
 
 import io.github.tabssh.containers.transport.ContainerResult
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -8,8 +10,6 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Request counts of [RegistryClient.fetchManifestDigest] against a scripted registry that answers
@@ -55,8 +55,7 @@ class RegistryClientTokenCacheTest {
 
     private var nowMs = 1_000_000L
 
-    private fun client(registry: ScriptedRegistry) =
-        RegistryClient(OkHttpClient.Builder().addInterceptor(registry).build()) { nowMs }
+    private fun client(registry: ScriptedRegistry) = RegistryClient(OkHttpClient.Builder().addInterceptor(registry).build()) { nowMs }
 
     private fun ref(repository: String) = ImageRef.parse("registry.test/$repository:1")!!
 

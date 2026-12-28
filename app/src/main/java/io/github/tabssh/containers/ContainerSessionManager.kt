@@ -196,22 +196,27 @@ object ContainerSessionManager {
                     Logger.i(TAG, "acquired docker session for host $hostId via ${session.mode}")
                     ContainerResult.Success(session)
                 }
+
                 is ContainerResult.PermissionDenied -> {
                     Logger.w(TAG, "transport detection denied for host $hostId: ${detected.message}")
                     detected
                 }
+
                 is ContainerResult.NotFound -> {
                     Logger.w(TAG, "transport detection not-found for host $hostId: ${detected.message}")
                     detected
                 }
+
                 is ContainerResult.EngineNotInstalled -> {
                     Logger.w(TAG, "engine not installed on host $hostId: ${detected.message}")
                     detected
                 }
+
                 is ContainerResult.TransportUnavailable -> {
                     Logger.w(TAG, "transport unavailable for host $hostId: ${detected.message}")
                     detected
                 }
+
                 is ContainerResult.Error -> {
                     Logger.w(TAG, "transport detection error for host $hostId: ${detected.message}")
                     detected
@@ -288,7 +293,9 @@ object ContainerSessionManager {
         val username = host.customUsername?.takeIf { it.isNotBlank() } ?: return null
         val identity = if (host.customAuthType == "identity") {
             host.customIdentityId?.let { app.database.identityDao().getIdentityById(it) }
-        } else null
+        } else {
+            null
+        }
         val authType = when (host.customAuthType) {
             "key" -> AuthType.PUBLIC_KEY
             "identity" -> identity?.authType ?: AuthType.PASSWORD
@@ -333,7 +340,11 @@ object ContainerSessionManager {
                 )
             }
             val ids = ContainerSessionPolicy.selectVictims(
-                entries, System.currentTimeMillis(), MAX_OPEN_SESSIONS, IDLE_TIMEOUT_MS, keepHostId
+                entries,
+                System.currentTimeMillis(),
+                MAX_OPEN_SESSIONS,
+                IDLE_TIMEOUT_MS,
+                keepHostId
             )
             ids.mapNotNull { id ->
                 lastUsed.remove(id)

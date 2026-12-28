@@ -11,8 +11,9 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.tabssh.R
 import io.github.tabssh.ui.adapters.SyncLogAdapter
-import kotlinx.coroutines.launch
+import io.github.tabssh.utils.showErrorSnackbar
 import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.launch
 
 /**
  * Displays the dedicated Sync Log — every sync conflict and how it was
@@ -50,22 +51,23 @@ class SyncLogActivity : TabSSHActivity() {
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_copy -> {
-                copyLogToClipboard()
-                true
-            }
-            R.id.action_refresh -> {
-                loadSyncLog()
-                true
-            }
-            R.id.action_clear -> {
-                confirmClearLog()
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_copy -> {
+            copyLogToClipboard()
+            true
         }
+
+        R.id.action_refresh -> {
+            loadSyncLog()
+            true
+        }
+
+        R.id.action_clear -> {
+            confirmClearLog()
+            true
+        }
+
+        else -> super.onOptionsItemSelected(item)
     }
 
     private fun loadSyncLog() {
@@ -89,7 +91,7 @@ class SyncLogActivity : TabSSHActivity() {
                 // with a tap-to-retry affordance.
                 recyclerView.visibility = View.GONE
                 emptyView.visibility = View.VISIBLE
-                emptyView.text = getString(R.string.sync_log_load_error_fmt, e.message ?: "")
+                emptyView.text = getString(R.string.load_state_error_generic)
                 emptyView.setTextColor(
                     androidx.core.content.ContextCompat.getColor(this@SyncLogActivity, R.color.error)
                 )
@@ -133,7 +135,7 @@ class SyncLogActivity : TabSSHActivity() {
                 toast(getString(R.string.sync_log_copied, entries.size))
             } catch (e: Exception) {
                 io.github.tabssh.utils.logging.Logger.e("SyncLogActivity", "Failed to copy sync log", e)
-                toast(getString(R.string.sync_log_copy_failed_fmt, e.message ?: ""))
+                showErrorSnackbar(retry = { copyLogToClipboard() })
             }
         }
     }
@@ -159,6 +161,5 @@ class SyncLogActivity : TabSSHActivity() {
             .show()
     }
 
-    private fun toast(msg: String) =
-        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), msg, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
 }

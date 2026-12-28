@@ -1,10 +1,7 @@
 package io.github.tabssh.ui.activities
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
-
 import android.os.Bundle
 import android.view.View
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -16,16 +13,17 @@ import com.google.android.material.textfield.TextInputLayout
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.VpsHost
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.tracker.BillingCycle
 import io.github.tabssh.tracker.BillingCycleText
 import io.github.tabssh.tracker.RenewalDateInput
 import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.tabSSHApp
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Create or edit a [VpsHost] tracker record.
@@ -167,7 +165,9 @@ class VpsHostEditActivity : TabSSHActivity() {
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { hasUnsavedChanges = true }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                hasUnsavedChanges = true
+            }
         }
         editTenant.addTextChangedListener(watcher)
         editHostname.addTextChangedListener(watcher)
@@ -195,16 +195,20 @@ class VpsHostEditActivity : TabSSHActivity() {
         editRenewalRaw.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { layoutRenewal.error = null }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                layoutRenewal.error = null
+            }
         })
         editRenewalRaw.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) return@setOnFocusChangeListener
             when (val parsed = RenewalDateInput.parse(editRenewalRaw.text?.toString())) {
                 is RenewalDateInput.Parsed.NotApplicable -> applyNotApplicable(parsed.epochMillis)
+
                 is RenewalDateInput.Parsed.Date -> {
                     val canonical = RenewalDateInput.format(parsed.epochMillis)
                     if (editRenewalRaw.text?.toString() != canonical) editRenewalRaw.setText(canonical)
                 }
+
                 null -> Unit
             }
         }
@@ -286,7 +290,9 @@ class VpsHostEditActivity : TabSSHActivity() {
                 R.string.vps_host_edit_cycle_summary_legacy_fmt,
                 BillingCycleText.label(this, legacy) ?: legacy
             )
+
             oneTime -> getString(R.string.vps_host_edit_cycle_summary_none)
+
             else -> getString(
                 R.string.vps_host_edit_cycle_summary_fmt,
                 selectedCycle()?.let { BillingCycleText.label(this, it) }.orEmpty()
@@ -298,7 +304,7 @@ class VpsHostEditActivity : TabSSHActivity() {
         lifecycleScope.launch {
             val host = withContext(Dispatchers.IO) { app.database.vpsHostDao().getById(hostId) }
             if (host == null) {
-                Toast.makeText(this@VpsHostEditActivity, getString(R.string.vps_host_edit_not_found), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.vps_host_edit_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 finish()
                 return@launch
             }
@@ -317,10 +323,12 @@ class VpsHostEditActivity : TabSSHActivity() {
                     legacyCycle = null
                     showCycle(null)
                 }
+
                 parsedCycle != null && parsedCycle.fitsDropdowns -> {
                     legacyCycle = null
                     showCycle(parsedCycle)
                 }
+
                 else -> {
                     legacyCycle = storedCycle
                     // The dropdowns sit on a neutral default; the summary names the kept cycle.
@@ -413,7 +421,7 @@ class VpsHostEditActivity : TabSSHActivity() {
                         app.database.vpsHostDao().insert(host)
                     }
                 }
-                Toast.makeText(this@VpsHostEditActivity, getString(R.string.vps_host_edit_saved), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.vps_host_edit_saved), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 hasUnsavedChanges = false
                 finish()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -446,7 +454,7 @@ class VpsHostEditActivity : TabSSHActivity() {
                     app.database.vpsHostDao().deleteById(hostId)
                     TombstoneRecorder.record(app, TombstoneRecorder.VPS_HOST, hostId)
                 }
-                Toast.makeText(this@VpsHostEditActivity, getString(R.string.vps_host_edit_deleted), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.vps_host_edit_deleted), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 finish()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

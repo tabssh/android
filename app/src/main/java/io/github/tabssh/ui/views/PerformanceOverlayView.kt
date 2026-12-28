@@ -80,7 +80,7 @@ class PerformanceOverlayView @JvmOverloads constructor(
 
         val batteryIcon = if (metrics.isCharging) "⚡" else "🔋"
         textBattery.text = context.getString(R.string.perf_overlay_battery_fmt, batteryIcon, metrics.batteryLevel)
-        
+
         // The manager's counters are cumulative for the whole session; the
         // rate is the delta since the previous sample over the elapsed time.
         val totalBytes = metrics.networkBytesReceived + metrics.networkBytesSent
@@ -106,6 +106,7 @@ class PerformanceOverlayView @JvmOverloads constructor(
                 isDragging = false
                 return true
             }
+
             MotionEvent.ACTION_MOVE -> {
                 val deltaX = event.rawX - lastX
                 val deltaY = event.rawY - lastY
@@ -125,6 +126,7 @@ class PerformanceOverlayView @JvmOverloads constructor(
                 }
                 return true
             }
+
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 // Tap (no drag detected) routes through performClick so
                 // accessibility services hear the click event.

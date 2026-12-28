@@ -1,8 +1,8 @@
 package io.github.tabssh.background
 
-import org.junit.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Per-host update-check due-time gate — enable flag, interval override, and

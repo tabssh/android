@@ -1,11 +1,11 @@
 package io.github.tabssh.hypervisor.vnc
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 
 /**
  * Stream-level tests for [VncAuthProbe].
@@ -25,14 +25,13 @@ class VncAuthProbeTest {
 
     private fun greeting(version: String): ByteArray = version.toByteArray(Charsets.US_ASCII)
 
-    private fun types(vararg values: Int): ByteArray =
-        byteArrayOf(values.size.toByte(), *values.map { it.toByte() }.toByteArray())
+    private fun types(vararg values: Int): ByteArray = byteArrayOf(values.size.toByte(), *values.map { it.toByte() }.toByteArray())
 
     private fun u32(value: Int): ByteArray = byteArrayOf(
         (value ushr 24).toByte(),
         (value ushr 16).toByte(),
         (value ushr 8).toByte(),
-        value.toByte(),
+        value.toByte()
     )
 
     @Test

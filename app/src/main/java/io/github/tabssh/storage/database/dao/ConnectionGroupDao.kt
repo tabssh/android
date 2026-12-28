@@ -105,13 +105,15 @@ interface ConnectionGroupDao {
      * duplication we see in the wild differs only in casing / whitespace
      * variations across devices.
      */
-    @Query("""
+    @Query(
+        """
         SELECT * FROM connection_groups
         WHERE lower(trim(name)) = lower(trim(:name))
           AND COALESCE(parent_id, '') = COALESCE(:parentId, '')
           AND id != :excludeId
         LIMIT 1
-    """)
+    """
+    )
     suspend fun findByNaturalKey(name: String, parentId: String?, excludeId: String = ""): ConnectionGroup?
 
     /**

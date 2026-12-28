@@ -20,6 +20,7 @@ import com.github.mikephil.charting.data.LineData
 import com.github.mikephil.charting.data.LineDataSet
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.progressindicator.CircularProgressIndicator
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.performance.MetricsCollector
@@ -29,10 +30,10 @@ import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.Format
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Real-time server performance monitoring with charts
@@ -40,7 +41,7 @@ import io.github.tabssh.utils.tabSSHApp
 class PerformanceFragment : Fragment() {
 
     private lateinit var app: TabSSHApplication
-    
+
     // UI Components
     private lateinit var spinnerConnection: Spinner
     private lateinit var chartCpu: LineChart
@@ -66,7 +67,7 @@ class PerformanceFragment : Fragment() {
     private lateinit var textPlatformDetails: TextView
     private lateinit var textHostname: TextView
     private lateinit var textUptime: TextView
-    
+
     // Data
     private var allConnections = listOf<ConnectionProfile>()
     private var selectedConnection: ConnectionProfile? = null
@@ -81,9 +82,10 @@ class PerformanceFragment : Fragment() {
     // Monitoring state
     private var isMonitoring = false
     private val handler = Handler(Looper.getMainLooper())
+
     // 5 seconds
     private val refreshInterval = 5000L
-    
+
     private val monitoringRunnable = object : Runnable {
         override fun run() {
             if (isMonitoring) {
@@ -97,15 +99,13 @@ class PerformanceFragment : Fragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_performance, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_performance, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        
+
         app = tabSSHApp
-        
+
         // Initialize views
         spinnerConnection = view.findViewById(R.id.spinner_connection)
         chartCpu = view.findViewById(R.id.chart_cpu)
@@ -131,12 +131,12 @@ class PerformanceFragment : Fragment() {
         textPlatformDetails = view.findViewById(R.id.text_platform_details)
         textHostname = view.findViewById(R.id.text_hostname)
         textUptime = view.findViewById(R.id.text_uptime)
-        
+
         setupCpuChart()
         setupConnectionSpinner()
         setupFabControl()
         loadConnections()
-        
+
         Logger.d("PerformanceFragment", "Fragment created")
     }
 
@@ -148,7 +148,7 @@ class PerformanceFragment : Fragment() {
             setScaleEnabled(false)
             setPinchZoom(false)
             setDrawGridBackground(false)
-            
+
             // X-axis configuration
             xAxis.apply {
                 position = XAxis.XAxisPosition.BOTTOM
@@ -156,7 +156,7 @@ class PerformanceFragment : Fragment() {
                 setDrawLabels(false)
                 textColor = requireContext().getColor(R.color.on_surface_variant)
             }
-            
+
             // Left Y-axis configuration
             axisLeft.apply {
                 axisMinimum = 0f
@@ -165,10 +165,10 @@ class PerformanceFragment : Fragment() {
                 gridColor = requireContext().getColor(R.color.outline)
                 textColor = requireContext().getColor(R.color.on_surface_variant)
             }
-            
+
             // Right Y-axis
             axisRight.isEnabled = false
-            
+
             // Legend
             legend.isEnabled = false
         }
@@ -204,9 +204,7 @@ class PerformanceFragment : Fragment() {
         io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext()).setLastPerformanceConnectionId(id)
     }
 
-    private fun lastSelectedConnectionId(): String? {
-        return io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext()).getLastPerformanceConnectionId()
-    }
+    private fun lastSelectedConnectionId(): String? = io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext()).getLastPerformanceConnectionId()
 
     private fun setupFabControl() {
         fabControl.setOnClickListener {
@@ -267,8 +265,10 @@ class PerformanceFragment : Fragment() {
             if (idx >= 0) {
                 spinnerConnection.post { spinnerConnection.setSelection(idx + 1) }
             } else {
-                Logger.d("PerformanceFragment",
-                    "Saved host id=$savedId is no longer in the list; clearing.")
+                Logger.d(
+                    "PerformanceFragment",
+                    "Saved host id=$savedId is no longer in the list; clearing."
+                )
                 saveLastSelectedConnectionId(null)
             }
         }
@@ -327,10 +327,14 @@ class PerformanceFragment : Fragment() {
 
                 if (!connected) {
                     progressLoading.visibility = View.GONE
-                    showError(getString(
-                        R.string.terminal_ssh_connection_failed_fmt,
-                        connection.username, connection.host, connection.port
-                    ))
+                    showError(
+                        getString(
+                            R.string.terminal_ssh_connection_failed_fmt,
+                            connection.username,
+                            connection.host,
+                            connection.port
+                        )
+                    ) { onConnectionSelected() }
                     return@launch
                 }
 
@@ -362,6 +366,7 @@ class PerformanceFragment : Fragment() {
                                     startMonitoring()
                                 }
                             }
+
                             io.github.tabssh.ssh.connection.ConnectionState.ERROR,
                             io.github.tabssh.ssh.connection.ConnectionState.DISCONNECTED -> {
                                 if (isMonitoring) {
@@ -372,17 +377,17 @@ class PerformanceFragment : Fragment() {
                                     stopMonitoring()
                                 }
                             }
+
                             else -> {}
                         }
                     }
                 }
-
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 progressLoading.visibility = View.GONE
                 Logger.e("PerformanceFragment", "Failed to connect to ${connection.name}", e)
-                showError(getString(R.string.perf_connect_failed_fmt, e.message))
+                showError(getString(R.string.host_action_failed_retry)) { onConnectionSelected() }
             }
         }
     }
@@ -405,11 +410,11 @@ class PerformanceFragment : Fragment() {
             showError(getString(R.string.terminal_no_active_connection))
             return
         }
-        
+
         isMonitoring = true
         fabControl.setImageResource(R.drawable.ic_pause)
         handler.post(monitoringRunnable)
-        
+
         Logger.d("PerformanceFragment", "Started monitoring")
     }
 
@@ -417,7 +422,7 @@ class PerformanceFragment : Fragment() {
         isMonitoring = false
         fabControl.setImageResource(R.drawable.ic_play)
         handler.removeCallbacks(monitoringRunnable)
-        
+
         Logger.d("PerformanceFragment", "Stopped monitoring")
     }
 
@@ -433,7 +438,7 @@ class PerformanceFragment : Fragment() {
                     updateUI(metrics)
                     updateChart(metrics)
                 }
-                
+
                 result.onFailure { error ->
                     // Only log at debug when not connected — the state observer in
                     // onConnectionSelected() stops monitoring as soon as the state
@@ -445,7 +450,6 @@ class PerformanceFragment : Fragment() {
                         Logger.d("PerformanceFragment", "Metrics skipped — connection not ready")
                     }
                 }
-                
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -478,12 +482,14 @@ class PerformanceFragment : Fragment() {
             Format.size(requireContext(), metrics.memoryUsage.usedBytes),
             Format.size(requireContext(), metrics.memoryUsage.totalBytes)
         )
-        textMemoryPercent.setTextColor(when {
-            metrics.memoryUsage.usedPercent >= 90 -> requireContext().getColor(R.color.status_error)
-            metrics.memoryUsage.usedPercent >= 75 -> requireContext().getColor(R.color.status_warning)
-            else -> requireContext().getColor(R.color.status_success)
-        })
-        
+        textMemoryPercent.setTextColor(
+            when {
+                metrics.memoryUsage.usedPercent >= 90 -> requireContext().getColor(R.color.status_error)
+                metrics.memoryUsage.usedPercent >= 75 -> requireContext().getColor(R.color.status_warning)
+                else -> requireContext().getColor(R.color.status_success)
+            }
+        )
+
         // Disk with color coding
         textDiskPercent.text = "${metrics.diskUsage.usedPercent.toInt()}%"
         textDiskDetails.text = getString(
@@ -491,12 +497,14 @@ class PerformanceFragment : Fragment() {
             Format.size(requireContext(), metrics.diskUsage.usedBytes),
             Format.size(requireContext(), metrics.diskUsage.totalBytes)
         )
-        textDiskPercent.setTextColor(when {
-            metrics.diskUsage.usedPercent >= 90 -> requireContext().getColor(R.color.status_error)
-            metrics.diskUsage.usedPercent >= 75 -> requireContext().getColor(R.color.status_warning)
-            else -> requireContext().getColor(R.color.status_success)
-        })
-        
+        textDiskPercent.setTextColor(
+            when {
+                metrics.diskUsage.usedPercent >= 90 -> requireContext().getColor(R.color.status_error)
+                metrics.diskUsage.usedPercent >= 75 -> requireContext().getColor(R.color.status_warning)
+                else -> requireContext().getColor(R.color.status_success)
+            }
+        )
+
         // Network
         textNetworkRx.text = getString(
             R.string.perf_network_rx_fmt,
@@ -513,7 +521,7 @@ class PerformanceFragment : Fragment() {
                 metrics.networkStats.totalRxBytes + metrics.networkStats.totalTxBytes
             )
         )
-        
+
         // Load with color coding
         textLoad1min.text = getString(R.string.perf_load_1m_fmt, metrics.loadAverage.load1min)
         textLoad5min.text = getString(R.string.perf_load_5m_fmt, metrics.loadAverage.load5min)
@@ -523,14 +531,16 @@ class PerformanceFragment : Fragment() {
             metrics.loadAverage.runningProcesses,
             metrics.loadAverage.totalProcesses
         )
-        
+
         // Color code load1 (warning if > 1.0, critical if > 2.0)
-        textLoad1min.setTextColor(when {
-            metrics.loadAverage.load1min >= 2.0 -> requireContext().getColor(R.color.status_error)
-            metrics.loadAverage.load1min >= 1.0 -> requireContext().getColor(R.color.status_warning)
-            else -> requireContext().getColor(R.color.status_success)
-        })
-        
+        textLoad1min.setTextColor(
+            when {
+                metrics.loadAverage.load1min >= 2.0 -> requireContext().getColor(R.color.status_error)
+                metrics.loadAverage.load1min >= 1.0 -> requireContext().getColor(R.color.status_warning)
+                else -> requireContext().getColor(R.color.status_success)
+            }
+        )
+
         // Add to history
         metricsHistory.addCpuMetric(metrics.timestamp, metrics.cpuUsage.totalPercent)
         metricsHistory.addMemoryMetric(metrics.timestamp, metrics.memoryUsage.usedPercent)
@@ -545,9 +555,9 @@ class PerformanceFragment : Fragment() {
         val entries = metricsHistory.cpuHistory.mapIndexed { index, (_, value) ->
             Entry(index.toFloat(), value)
         }
-        
+
         if (entries.isEmpty()) return
-        
+
         val lineColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.chart_cpu_line)
         val dataSet = LineDataSet(entries, "CPU Usage").apply {
             color = lineColor
@@ -562,16 +572,16 @@ class PerformanceFragment : Fragment() {
             fillColor = lineColor
             fillAlpha = 50
         }
-        
+
         chartCpu.data = LineData(dataSet)
         chartCpu.notifyDataSetChanged()
         chartCpu.invalidate()
     }
 
-
-    private fun showError(message: String) {
-        // Simple toast for now - could be enhanced with Snackbar
-        android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+    private fun showError(message: String, retry: (() -> Unit)? = null) {
+        val snackbar = Snackbar.make(requireView(), message, Snackbar.LENGTH_LONG)
+        if (retry != null) snackbar.setAction(R.string.retry) { retry() }
+        snackbar.show()
     }
 
     override fun onResume() {
@@ -590,13 +600,18 @@ class PerformanceFragment : Fragment() {
         val conn = sshConnection
         when {
             conn != null && conn.isConnected() && !isMonitoring -> {
-                Logger.d("PerformanceFragment",
-                    "Resuming monitoring for ${selected.name} after tab navigation")
+                Logger.d(
+                    "PerformanceFragment",
+                    "Resuming monitoring for ${selected.name} after tab navigation"
+                )
                 startMonitoring()
             }
+
             conn == null -> {
-                Logger.d("PerformanceFragment",
-                    "Auto-connecting to ${selected.name} on resume (no active connection)")
+                Logger.d(
+                    "PerformanceFragment",
+                    "Auto-connecting to ${selected.name} on resume (no active connection)"
+                )
                 onConnectionSelected()
             }
             // conn != null but not yet CONNECTED: leave it to connectionStateObserver

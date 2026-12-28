@@ -4,16 +4,17 @@ import io.github.tabssh.R
 import io.github.tabssh.network.readBoundedText
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.io.IOException
+import javax.net.ssl.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
-import javax.net.ssl.*
 
 /**
  * Xen Orchestra REST API Client (Auto-detecting version)
@@ -46,7 +47,9 @@ class XenOrchestraApiClient(
     // @Volatile: written by the authenticate/refresh coroutines and read by
     // every request builder, which can run on a different IO thread.
     @Volatile private var authToken: String? = null
+
     @Volatile private var userId: String? = null
+
     @Volatile private var tokenExpiresAt: Long? = null
 
     // OAuth2 state (if supported by XO)
@@ -54,6 +57,7 @@ class XenOrchestraApiClient(
 
     // API version (auto-detected)
     @Volatile private var apiPrefix: String = "/rest/v0"
+
     @Volatile private var detectedApiVersion: String? = null
 
     companion object {
@@ -72,24 +76,29 @@ class XenOrchestraApiClient(
          * has no legitimate use here: XO always proxies consoles itself.
          */
         internal fun isAcceptableConsoleUrl(url: String, expectedHost: String): Boolean {
-            val parsed = try { java.net.URI(url) } catch (e: Exception) { Logger.d("XenOrchestraAPI", "isAcceptableConsoleUrl failed: ${e.javaClass.simpleName}: ${e.message}"); return false }
+            val parsed = try {
+                java.net.URI(url)
+            } catch (e: Exception) {
+                Logger.d("XenOrchestraAPI", "isAcceptableConsoleUrl failed: ${e.javaClass.simpleName}: ${e.message}")
+                return false
+            }
             val scheme = parsed.scheme?.lowercase() ?: return false
             if (scheme != "ws" && scheme != "wss") return false
             val urlHost = parsed.host ?: return false
             return urlHost.equals(expectedHost, ignoreCase = true)
         }
     }
-    
+
     /**
      * Data Models
      */
-    
+
     data class XoAuthToken(
         val token: String,
         val userId: String,
         val expiresAt: Long? = null
     )
-    
+
     data class XoVM(
         val id: String,
         val uuid: String,
@@ -104,7 +113,7 @@ class XenOrchestraApiClient(
         val `$container`: String? = null,
         val os_version: Map<String, String>? = null
     )
-    
+
     data class XoPool(
         val id: String,
         val uuid: String,
@@ -113,7 +122,7 @@ class XenOrchestraApiClient(
         val master: String,
         val default_SR: String? = null
     )
-    
+
     data class XoHost(
         val id: String,
         val uuid: String,
@@ -124,7 +133,7 @@ class XenOrchestraApiClient(
         val enabled: Boolean,
         val `$pool`: String? = null
     )
-    
+
     data class XoSnapshot(
         val id: String,
         val uuid: String,
@@ -132,7 +141,7 @@ class XenOrchestraApiClient(
         val snapshot_time: Long,
         val `$snapshot_of`: String
     )
-    
+
     data class XoBackupJob(
         val id: String,
         val name: String,
@@ -141,7 +150,7 @@ class XenOrchestraApiClient(
         val schedule: String? = null,
         val vms: List<String> = emptyList()
     )
-    
+
     data class XoBackupRun(
         val id: String,
         val jobId: String,
@@ -150,7 +159,7 @@ class XenOrchestraApiClient(
         val end: Long? = null,
         val result: String? = null
     )
-    
+
     /**
      * Initialize OkHttpClient with optional SSL verification bypass
      */
@@ -161,7 +170,12 @@ class XenOrchestraApiClient(
             .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .callTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         io.github.tabssh.crypto.tls.HypervisorTrustManagerFactory.installTrust(
-            builder, verifySsl, pinnedCertSha256, capturedPin, host, port,
+            builder,
+            verifySsl,
+            pinnedCertSha256,
+            capturedPin,
+            host,
+            port,
             onPinCaptured = onPinCaptured
         )
         client = builder.build()
@@ -171,9 +185,13 @@ class XenOrchestraApiClient(
 
     /** Cancel any in-flight REST calls. Safe to call from Activity.onDestroy(). */
     fun cancelAll() {
-        try { client.dispatcher.cancelAll() } catch (e: Exception) { Logger.w(TAG, "cancelAll: ${e.message}") }
+        try {
+            client.dispatcher.cancelAll()
+        } catch (e: Exception) {
+            Logger.w(TAG, "cancelAll: ${e.message}")
+        }
     }
-    
+
     /**
      * Authentication - Basic Auth with email/password
      * Auto-detects API version by trying v6, v5, v0 in order
@@ -275,7 +293,6 @@ class XenOrchestraApiClient(
                     false
                 }
             }
-
         } catch (e: IOException) {
             Logger.d(TAG, "Network error with $version: ${e.message}")
             false
@@ -307,7 +324,7 @@ class XenOrchestraApiClient(
      * Get the detected API version (for debugging/display)
      */
     fun getDetectedApiVersion(): String? = detectedApiVersion
-    
+
     /**
      * Build authenticated request with authorization header
      */
@@ -318,13 +335,13 @@ class XenOrchestraApiClient(
     ): Request {
         val builder = Request.Builder()
             .url(url)
-        
+
         // Add authorization header if authenticated
         authToken?.let {
             // Use authenticationToken cookie (XO preferred method)
             builder.addHeader("Cookie", "authenticationToken=$it")
         }
-        
+
         // Add method and body
         when (method.uppercase()) {
             "GET" -> builder.get()
@@ -333,10 +350,14 @@ class XenOrchestraApiClient(
             "DELETE" -> builder.delete(body)
             "PATCH" -> builder.patch(body ?: "".toRequestBody())
         }
-        
+
         return builder.build()
     }
-    
+
+    private fun apiUrl(vararg pathSegments: String): String = "$baseUrl$apiPrefix".toHttpUrl().newBuilder().apply {
+        pathSegments.forEach(::addPathSegment)
+    }.build().toString()
+
     /**
      * Execute HTTP request with error handling
      */
@@ -370,7 +391,7 @@ class XenOrchestraApiClient(
             throw e
         }
     }
-    
+
     /**
      * Handle API error responses
      */
@@ -392,7 +413,7 @@ class XenOrchestraApiClient(
             Logger.e(TAG, "Unparseable error body (${errorBody?.length ?: 0} chars)")
         }
     }
-    
+
     /**
      * Logout and clear authentication
      */
@@ -403,14 +424,14 @@ class XenOrchestraApiClient(
         refreshToken = null
         Logger.d(TAG, "Logged out, tokens cleared")
     }
-    
+
     // ========================================
     // VM Management APIs
     // ========================================
-    
+
     /**
      * List all VMs from Xen Orchestra
-     * 
+     *
      * GET /rest/v0/vms
      * Returns: Array of VM objects
      */
@@ -422,22 +443,22 @@ class XenOrchestraApiClient(
             val fields = "id,uuid,name_label,power_state,memory,CPUs,type,tags,mainIpAddress,\$pool,\$container,os_version"
             val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/vms?fields=$fields")
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val jsonArray = JSONArray(body)
                     val vms = mutableListOf<XoVM>()
-                    
+
                     for (i in 0 until jsonArray.length()) {
                         val vmJson = jsonArray.getJSONObject(i)
-                        
+
                         // Filter out templates
                         val type = vmJson.optString("type", "")
                         if (type == "VM-template") {
                             continue
                         }
-                        
+
                         // Parse VM object. XO serves memory as {size,…} and vCPUs as CPUs {max,number}.
                         val vm = XoVM(
                             id = vmJson.getString("id"),
@@ -453,45 +474,45 @@ class XenOrchestraApiClient(
                             `$container` = vmJson.optString("\$container").takeIf { it.isNotEmpty() },
                             os_version = parseJsonObject(vmJson.optJSONObject("os_version"))
                         )
-                        
+
                         vms.add(vm)
                     }
-                    
+
                     Logger.i(TAG, "Retrieved ${vms.size} VMs from Xen Orchestra")
                     vms
                 } else {
                     Logger.e(TAG, "Empty response body when listing VMs")
-                    emptyList()
+                    throw IOException(uiText(R.string.err_hv_api_failed, response.code))
                 }
             } else {
                 handleApiError(response)
-                emptyList()
+                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Error listing VMs: ${e.message}", e)
-            emptyList()
+            throw e
         }
     }
-    
+
     /**
      * Get single VM details
-     * 
+     *
      * GET /rest/v0/vms/:id
      */
     suspend fun getVM(vmId: String): XoVM? = withContext(Dispatchers.IO) {
         try {
             Logger.d(TAG, "Fetching VM details for: $vmId")
-            
-            val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/vms/$vmId")
+
+            val request = buildAuthenticatedRequest(apiUrl("vms", vmId))
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val vmJson = JSONObject(body)
-                    
+
                     // XO serves memory as {size,…} and vCPUs as CPUs {max,number}.
                     XoVM(
                         id = vmJson.getString("id"),
@@ -521,7 +542,7 @@ class XenOrchestraApiClient(
             null
         }
     }
-    
+
     /**
      * Start a VM
      *
@@ -532,11 +553,11 @@ class XenOrchestraApiClient(
             Logger.d(TAG, "Starting VM: $vmId")
 
             val request = buildAuthenticatedRequest(
-                "$baseUrl$apiPrefix/vms/$vmId/actions/start",
+                apiUrl("vms", vmId, "actions", "start"),
                 "POST"
             )
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 Logger.i(TAG, "VM $vmId start command sent successfully")
                 true
@@ -551,10 +572,10 @@ class XenOrchestraApiClient(
             false
         }
     }
-    
+
     /**
      * Stop a VM (clean shutdown)
-     * 
+     *
      * POST /rest/v0/vms/:id/actions/clean_shutdown
      * POST /rest/v0/vms/:id/actions/hard_shutdown (if force=true)
      */
@@ -564,11 +585,11 @@ class XenOrchestraApiClient(
             Logger.d(TAG, "Stopping VM: $vmId (force=$force)")
 
             val request = buildAuthenticatedRequest(
-                "$baseUrl$apiPrefix/vms/$vmId/actions/$action",
+                apiUrl("vms", vmId, "actions", action),
                 "POST"
             )
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 Logger.i(TAG, "VM $vmId $action command sent successfully")
                 true
@@ -583,7 +604,7 @@ class XenOrchestraApiClient(
             false
         }
     }
-    
+
     /**
      * Reboot a VM (graceful restart)
      *
@@ -594,7 +615,7 @@ class XenOrchestraApiClient(
             Logger.d(TAG, "Rebooting VM: $vmId")
 
             val request = buildAuthenticatedRequest(
-                "$baseUrl$apiPrefix/vms/$vmId/actions/clean_reboot",
+                apiUrl("vms", vmId, "actions", "clean_reboot"),
                 "POST"
             )
             val response = executeRequest(request)
@@ -625,7 +646,7 @@ class XenOrchestraApiClient(
             Logger.d(TAG, "Resetting VM (hard): $vmId")
 
             val request = buildAuthenticatedRequest(
-                "$baseUrl$apiPrefix/vms/$vmId/actions/hard_reboot",
+                apiUrl("vms", vmId, "actions", "hard_reboot"),
                 "POST"
             )
             val response = executeRequest(request)
@@ -647,7 +668,7 @@ class XenOrchestraApiClient(
 
     /**
      * Suspend a VM
-     * 
+     *
      * POST /rest/v0/vms/:id/actions/suspend
      */
     suspend fun suspendVM(vmId: String): Boolean = withContext(Dispatchers.IO) {
@@ -655,11 +676,11 @@ class XenOrchestraApiClient(
             Logger.d(TAG, "Suspending VM: $vmId")
 
             val request = buildAuthenticatedRequest(
-                "$baseUrl$apiPrefix/vms/$vmId/actions/suspend",
+                apiUrl("vms", vmId, "actions", "suspend"),
                 "POST"
             )
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 Logger.i(TAG, "VM $vmId suspend command sent successfully")
                 true
@@ -674,10 +695,10 @@ class XenOrchestraApiClient(
             false
         }
     }
-    
+
     /**
      * Resume a suspended VM
-     * 
+     *
      * POST /rest/v0/vms/:id/actions/resume
      */
     suspend fun resumeVM(vmId: String): Boolean = withContext(Dispatchers.IO) {
@@ -685,11 +706,11 @@ class XenOrchestraApiClient(
             Logger.d(TAG, "Resuming VM: $vmId")
 
             val request = buildAuthenticatedRequest(
-                "$baseUrl$apiPrefix/vms/$vmId/actions/resume",
+                apiUrl("vms", vmId, "actions", "resume"),
                 "POST"
             )
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 Logger.i(TAG, "VM $vmId resume command sent successfully")
                 true
@@ -704,7 +725,7 @@ class XenOrchestraApiClient(
             false
         }
     }
-    
+
     /**
      * Get VM IP address from mainIpAddress field
      */
@@ -719,7 +740,7 @@ class XenOrchestraApiClient(
             null
         }
     }
-    
+
     /**
      * Helper: Parse JSON array to List<String>
      */
@@ -731,7 +752,7 @@ class XenOrchestraApiClient(
         }
         return list
     }
-    
+
     /**
      * Helper: Parse JSON object to Map<String, String>
      */
@@ -743,14 +764,14 @@ class XenOrchestraApiClient(
         }
         return map
     }
-    
+
     // ========================================
     // Snapshot Management APIs
     // ========================================
-    
+
     /**
      * List snapshots for a VM
-     * 
+     *
      * GET /rest/v0/vms/:id/snapshots
      */
     suspend fun listSnapshots(vmId: String): List<XoSnapshot> = withContext(Dispatchers.IO) {
@@ -759,18 +780,20 @@ class XenOrchestraApiClient(
 
             // Without ?fields= the collection endpoint returns href strings, not objects.
             val fields = "id,uuid,name_label,snapshot_time,\$snapshot_of"
-            val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/vms/$vmId/snapshots?fields=$fields")
+            val url = apiUrl("vms", vmId, "snapshots").toHttpUrl().newBuilder()
+                .addQueryParameter("fields", fields).build()
+            val request = buildAuthenticatedRequest(url.toString())
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val jsonArray = JSONArray(body)
                     val snapshots = mutableListOf<XoSnapshot>()
-                    
+
                     for (i in 0 until jsonArray.length()) {
                         val snapJson = jsonArray.getJSONObject(i)
-                        
+
                         val snapshot = XoSnapshot(
                             id = snapJson.getString("id"),
                             uuid = snapJson.getString("uuid"),
@@ -778,31 +801,30 @@ class XenOrchestraApiClient(
                             snapshot_time = snapJson.getLong("snapshot_time"),
                             `$snapshot_of` = snapJson.getString("\$snapshot_of")
                         )
-                        
+
                         snapshots.add(snapshot)
                     }
-                    
+
                     Logger.i(TAG, "Retrieved ${snapshots.size} snapshots for VM $vmId")
                     snapshots
                 } else {
-                    Logger.e(TAG, "Empty response when listing snapshots")
-                    emptyList()
+                    throw IOException(uiText(R.string.err_hv_api_failed, "empty response"))
                 }
             } else {
                 handleApiError(response)
-                emptyList()
+                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Error listing snapshots for VM $vmId: ${e.message}", e)
-            emptyList()
+            throw e
         }
     }
-    
+
     /**
      * Create a snapshot of a VM
-     * 
+     *
      * POST /rest/v0/vms/:id/snapshots
      * Body: {"name": "...", "description": "..."}
      */
@@ -813,22 +835,22 @@ class XenOrchestraApiClient(
     ): Boolean = withContext(Dispatchers.IO) {
         try {
             Logger.d(TAG, "Creating snapshot '$name' for VM: $vmId")
-            
+
             val json = JSONObject().apply {
                 put("name", name)
                 if (description.isNotEmpty()) {
                     put("description", description)
                 }
             }
-            
+
             val body = json.toString().toRequestBody("application/json".toMediaType())
             val request = buildAuthenticatedRequest(
-                "$baseUrl$apiPrefix/vms/$vmId/snapshots",
+                apiUrl("vms", vmId, "snapshots"),
                 "POST",
                 body
             )
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 Logger.i(TAG, "Snapshot '$name' created successfully for VM $vmId")
                 true
@@ -843,22 +865,22 @@ class XenOrchestraApiClient(
             false
         }
     }
-    
+
     /**
      * Delete a snapshot
-     * 
+     *
      * DELETE /rest/v0/vms/:vmId/snapshots/:snapshotId
      */
     suspend fun deleteSnapshot(vmId: String, snapshotId: String): Boolean = withContext(Dispatchers.IO) {
         try {
             Logger.d(TAG, "Deleting snapshot: $snapshotId")
-            
+
             val request = buildAuthenticatedRequest(
-                "$baseUrl$apiPrefix/vms/$vmId/snapshots/$snapshotId",
+                apiUrl("vms", vmId, "snapshots", snapshotId),
                 "DELETE"
             )
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 Logger.i(TAG, "Snapshot $snapshotId deleted successfully")
                 true
@@ -873,22 +895,22 @@ class XenOrchestraApiClient(
             false
         }
     }
-    
+
     /**
      * Revert VM to a snapshot
-     * 
+     *
      * POST /rest/v0/vms/:vmId/snapshots/:snapshotId/revert
      */
     suspend fun revertSnapshot(vmId: String, snapshotId: String): Boolean = withContext(Dispatchers.IO) {
         try {
             Logger.d(TAG, "Reverting VM $vmId to snapshot: $snapshotId")
-            
+
             val request = buildAuthenticatedRequest(
-                "$baseUrl$apiPrefix/vms/$vmId/snapshots/$snapshotId/revert",
+                apiUrl("vms", vmId, "snapshots", snapshotId, "revert"),
                 "POST"
             )
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 Logger.i(TAG, "VM $vmId reverted to snapshot $snapshotId successfully")
                 true
@@ -903,14 +925,14 @@ class XenOrchestraApiClient(
             false
         }
     }
-    
+
     // ========================================
     // Backup Job Management APIs
     // ========================================
-    
+
     /**
      * List all backup jobs
-     * 
+     *
      * GET /rest/v0/backup/jobs
      */
     suspend fun listBackupJobs(): List<XoBackupJob> = withContext(Dispatchers.IO) {
@@ -921,16 +943,16 @@ class XenOrchestraApiClient(
             val fields = "id,name,mode,enabled,schedule,vms"
             val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/backup/jobs?fields=$fields")
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val jsonArray = JSONArray(body)
                     val jobs = mutableListOf<XoBackupJob>()
-                    
+
                     for (i in 0 until jsonArray.length()) {
                         val jobJson = jsonArray.getJSONObject(i)
-                        
+
                         val job = XoBackupJob(
                             id = jobJson.getString("id"),
                             name = jobJson.getString("name"),
@@ -939,45 +961,45 @@ class XenOrchestraApiClient(
                             schedule = jobJson.optString("schedule").takeIf { it.isNotEmpty() },
                             vms = parseJsonArray(jobJson.optJSONArray("vms"))
                         )
-                        
+
                         jobs.add(job)
                     }
-                    
+
                     Logger.i(TAG, "Retrieved ${jobs.size} backup jobs")
                     jobs
                 } else {
                     Logger.e(TAG, "Empty response when listing backup jobs")
-                    emptyList()
+                    throw IOException(uiText(R.string.err_hv_api_failed, response.code))
                 }
             } else {
                 handleApiError(response)
-                emptyList()
+                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Error listing backup jobs: ${e.message}", e)
-            emptyList()
+            throw e
         }
     }
-    
+
     /**
      * Get backup job details
-     * 
+     *
      * GET /rest/v0/backup/jobs/:id
      */
     suspend fun getBackupJob(jobId: String): XoBackupJob? = withContext(Dispatchers.IO) {
         try {
             Logger.d(TAG, "Fetching backup job details: $jobId")
-            
-            val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/backup/jobs/$jobId")
+
+            val request = buildAuthenticatedRequest(apiUrl("backup", "jobs", jobId))
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val jobJson = JSONObject(body)
-                    
+
                     XoBackupJob(
                         id = jobJson.getString("id"),
                         name = jobJson.getString("name"),
@@ -1000,22 +1022,22 @@ class XenOrchestraApiClient(
             null
         }
     }
-    
+
     /**
      * Trigger a backup job manually
-     * 
+     *
      * POST /rest/v0/backup/jobs/:id/run
      */
     suspend fun triggerBackup(jobId: String): Boolean = withContext(Dispatchers.IO) {
         try {
             Logger.d(TAG, "Triggering backup job: $jobId")
-            
+
             val request = buildAuthenticatedRequest(
-                "$baseUrl$apiPrefix/backup/jobs/$jobId/run",
+                apiUrl("backup", "jobs", jobId, "run"),
                 "POST"
             )
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 Logger.i(TAG, "Backup job $jobId triggered successfully")
                 true
@@ -1030,10 +1052,10 @@ class XenOrchestraApiClient(
             false
         }
     }
-    
+
     /**
      * Get backup run history for a job
-     * 
+     *
      * GET /rest/v0/backup/jobs/:id/runs
      */
     suspend fun getBackupRuns(jobId: String): List<XoBackupRun> = withContext(Dispatchers.IO) {
@@ -1042,18 +1064,20 @@ class XenOrchestraApiClient(
 
             // Without ?fields= the collection endpoint returns href strings, not objects.
             val fields = "id,jobId,status,start,end,result"
-            val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/backup/jobs/$jobId/runs?fields=$fields")
+            val url = apiUrl("backup", "jobs", jobId, "runs").toHttpUrl().newBuilder()
+                .addQueryParameter("fields", fields).build()
+            val request = buildAuthenticatedRequest(url.toString())
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val jsonArray = JSONArray(body)
                     val runs = mutableListOf<XoBackupRun>()
-                    
+
                     for (i in 0 until jsonArray.length()) {
                         val runJson = jsonArray.getJSONObject(i)
-                        
+
                         val run = XoBackupRun(
                             id = runJson.getString("id"),
                             jobId = runJson.getString("jobId"),
@@ -1062,35 +1086,35 @@ class XenOrchestraApiClient(
                             end = runJson.optLong("end").takeIf { it != 0L },
                             result = runJson.optString("result").takeIf { it.isNotEmpty() }
                         )
-                        
+
                         runs.add(run)
                     }
-                    
+
                     Logger.i(TAG, "Retrieved ${runs.size} backup runs for job $jobId")
                     runs
                 } else {
                     Logger.e(TAG, "Empty response when listing backup runs")
-                    emptyList()
+                    throw IOException(uiText(R.string.err_hv_api_failed, response.code))
                 }
             } else {
                 handleApiError(response)
-                emptyList()
+                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Error getting backup runs for job $jobId: ${e.message}", e)
-            emptyList()
+            throw e
         }
     }
-    
+
     // ========================================
     // Pool & Host Management APIs
     // ========================================
-    
+
     /**
      * List all resource pools
-     * 
+     *
      * GET /rest/v0/pools
      */
     suspend fun listPools(): List<XoPool> = withContext(Dispatchers.IO) {
@@ -1101,16 +1125,16 @@ class XenOrchestraApiClient(
             val fields = "id,uuid,name_label,name_description,master,default_SR"
             val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/pools?fields=$fields")
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val jsonArray = JSONArray(body)
                     val pools = mutableListOf<XoPool>()
-                    
+
                     for (i in 0 until jsonArray.length()) {
                         val poolJson = jsonArray.getJSONObject(i)
-                        
+
                         // XO calls the pool description name_description.
                         val pool = XoPool(
                             id = poolJson.getString("id"),
@@ -1120,45 +1144,45 @@ class XenOrchestraApiClient(
                             master = poolJson.getString("master"),
                             default_SR = poolJson.optString("default_SR").takeIf { it.isNotEmpty() }
                         )
-                        
+
                         pools.add(pool)
                     }
-                    
+
                     Logger.i(TAG, "Retrieved ${pools.size} resource pools")
                     pools
                 } else {
                     Logger.e(TAG, "Empty response when listing pools")
-                    emptyList()
+                    throw IOException(uiText(R.string.err_hv_api_failed, response.code))
                 }
             } else {
                 handleApiError(response)
-                emptyList()
+                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Error listing pools: ${e.message}", e)
-            emptyList()
+            throw e
         }
     }
-    
+
     /**
      * Get pool details
-     * 
+     *
      * GET /rest/v0/pools/:id
      */
     suspend fun getPool(poolId: String): XoPool? = withContext(Dispatchers.IO) {
         try {
             Logger.d(TAG, "Fetching pool details: $poolId")
-            
-            val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/pools/$poolId")
+
+            val request = buildAuthenticatedRequest(apiUrl("pools", poolId))
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val poolJson = JSONObject(body)
-                    
+
                     // XO calls the pool description name_description.
                     XoPool(
                         id = poolJson.getString("id"),
@@ -1182,10 +1206,10 @@ class XenOrchestraApiClient(
             null
         }
     }
-    
+
     /**
      * List all hosts (optionally filtered by pool)
-     * 
+     *
      * GET /rest/v0/hosts
      */
     suspend fun listHosts(poolId: String? = null): List<XoHost> = withContext(Dispatchers.IO) {
@@ -1196,16 +1220,16 @@ class XenOrchestraApiClient(
             val fields = "id,uuid,name_label,hostname,memory,enabled,\$pool"
             val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/hosts?fields=$fields")
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val jsonArray = JSONArray(body)
                     val hosts = mutableListOf<XoHost>()
-                    
+
                     for (i in 0 until jsonArray.length()) {
                         val hostJson = jsonArray.getJSONObject(i)
-                        
+
                         // Filter by pool if specified
                         if (poolId != null) {
                             val hostPool = hostJson.optString("\$pool")
@@ -1213,7 +1237,7 @@ class XenOrchestraApiClient(
                                 continue
                             }
                         }
-                        
+
                         // XO serves host memory as {usage,size}; free = size - usage.
                         val mem = hostJson.optJSONObject("memory")
                         val host = XoHost(
@@ -1226,45 +1250,45 @@ class XenOrchestraApiClient(
                             enabled = hostJson.getBoolean("enabled"),
                             `$pool` = hostJson.optString("\$pool").takeIf { it.isNotEmpty() }
                         )
-                        
+
                         hosts.add(host)
                     }
-                    
+
                     Logger.i(TAG, "Retrieved ${hosts.size} hosts")
                     hosts
                 } else {
                     Logger.e(TAG, "Empty response when listing hosts")
-                    emptyList()
+                    throw IOException(uiText(R.string.err_hv_api_failed, response.code))
                 }
             } else {
                 handleApiError(response)
-                emptyList()
+                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Error listing hosts: ${e.message}", e)
-            emptyList()
+            throw e
         }
     }
-    
+
     /**
      * Get host details
-     * 
+     *
      * GET /rest/v0/hosts/:id
      */
     suspend fun getHost(hostId: String): XoHost? = withContext(Dispatchers.IO) {
         try {
             Logger.d(TAG, "Fetching host details: $hostId")
-            
-            val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/hosts/$hostId")
+
+            val request = buildAuthenticatedRequest(apiUrl("hosts", hostId))
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val hostJson = JSONObject(body)
-                    
+
                     // XO serves host memory as {usage,size}; free = size - usage.
                     val mem = hostJson.optJSONObject("memory")
                     XoHost(
@@ -1291,26 +1315,26 @@ class XenOrchestraApiClient(
             null
         }
     }
-    
+
     /**
      * Get host statistics
-     * 
+     *
      * GET /rest/v0/hosts/:id/stats
      * Returns: Map of stat name to value
      */
     suspend fun getHostStats(hostId: String): Map<String, Any>? = withContext(Dispatchers.IO) {
         try {
             Logger.d(TAG, "Fetching host stats: $hostId")
-            
-            val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/hosts/$hostId/stats")
+
+            val request = buildAuthenticatedRequest(apiUrl("hosts", hostId, "stats"))
             val response = executeRequest(request)
-            
+
             if (response.isSuccessful) {
                 val body = response.body?.readBoundedText()
                 if (body != null) {
                     val statsJson = JSONObject(body)
                     val stats = mutableMapOf<String, Any>()
-                    
+
                     statsJson.keys().forEach { key ->
                         when (val value = statsJson.get(key)) {
                             is Number -> stats[key] = value
@@ -1320,7 +1344,7 @@ class XenOrchestraApiClient(
                             is JSONArray -> stats[key] = value.toString()
                         }
                     }
-                    
+
                     stats
                 } else {
                     null
@@ -1336,7 +1360,7 @@ class XenOrchestraApiClient(
             null
         }
     }
-    
+
     /**
      * Get current auth token for external use (e.g., console connections)
      */
@@ -1358,12 +1382,15 @@ class XenOrchestraApiClient(
 
             // Try REST API first to get console details
             try {
-                val request = buildAuthenticatedRequest("$baseUrl$apiPrefix/vms/$vmId/console")
+                val request = buildAuthenticatedRequest(apiUrl("vms", vmId, "console"))
                 // use{}: on the non-success branch the body was never consumed or
                 // closed, so the connection stayed checked out of the pool.
                 val consoleUrl = executeRequest(request).use { response ->
-                    if (!response.isSuccessful) null
-                    else response.body?.readBoundedText()?.let { JSONObject(it).optString("url") }
+                    if (!response.isSuccessful) {
+                        null
+                    } else {
+                        response.body?.readBoundedText()?.let { JSONObject(it).optString("url") }
+                    }
                 }
 
                 if (!consoleUrl.isNullOrEmpty()) {

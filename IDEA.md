@@ -52,8 +52,9 @@ agp: 8.13.2
 # Newest R8, needed for the Kotlin version above (SPEC.md section 6)
 r8: 9.6.3
 gradle: 8.14.9
-compile_sdk: 36
-target_sdk: 34
+compile_sdk: 37
+compile_sdk_minor: 2
+target_sdk: 37
 # Sole HTTP client app-wide (PART 9), never mixed with Retrofit or Ktor
 http_client: OkHttp
 
@@ -166,6 +167,7 @@ per-device until the user opts in. What deliberately does not sync:
 | Host keys, trusted certificates | yes | yes | trust state is per-user, not per-device |
 | Hypervisors, hypervisor accounts, cloud accounts, container hosts, registry credentials, compose stacks, single-container configs, auto-update policies | yes (settings only) | yes | user-authored |
 | What a device observed: pending container updates, last update check and last digest, monitor up/down state and last seen up, container host check time | no | no | per device; syncing it let a stale copy overwrite fresh results |
+| Cloud and hypervisor live inventory and observed state (displayed names, addresses, status, resource details, provider metadata) | no | no | per-device Room cache owned by the saved cloud account or hypervisor profile; refresh from the provider so stale state never syncs or enters a backup |
 | VNC hosts/identities, telnet hosts, port forwards, network routes (the built-in Tor entry is created on each device), pane groups, monitor slots, dashboard config | yes | yes | user-authored |
 | Domains, VPS hosts (trackers) | yes | yes | user-authored renewal data |
 | Secrets (passwords, passphrases) | yes, separately | only in a password-encrypted backup | Keystore-bound; travels in its own encrypted section |
@@ -352,9 +354,10 @@ All channels are created in one `NotificationHelper`; ids are versioned and neve
   client binary invocation to the Termux:API app via `RUN_COMMAND`; the user
   must separately grant it in Termux and enable
   `allow-external-apps=true` in `~/.termux/termux.properties`
-- RECEIVE_BOOT_COMPLETED: `MonitoringBootReceiver` re-registers the
-  WorkManager periodic host-monitoring task after a reboot or app update,
-  since some OEM ROMs wipe the WorkManager DB
+- RECEIVE_BOOT_COMPLETED: `MonitoringBootReceiver` re-registers host
+  monitoring, renewal reminders, container-update checks, app-update checks
+  and periodic sync after a reboot or app update, since some OEM ROMs wipe the
+  WorkManager DB; each scheduler honors its saved enable preferences
 - REQUEST_IGNORE_BATTERY_OPTIMIZATIONS: places the app in the
   "unrestricted" App Standby bucket so Doze does not defer background host
   monitoring beyond maintenance windows; the user is shown an in-app
@@ -364,11 +367,11 @@ All channels are created in one `NotificationHelper`; ids are versioned and neve
   (`LocaleFireReceiver`) to same-signing-key callers only; third-party
   automation apps use the separate `com.twofortyfouram` Locale plugin
   protocol instead, which needs no permission of its own
-- Foreground service (special use): keeps SSH/mosh sessions, their port
-  forwards, and opted-in VNC sessions alive while backgrounded; typed
-  `specialUse` because these are indefinite interactive connections — the
-  `dataSync` type's 6-hour hard cap on API 35+ would sever them — with the
-  subtype declared per service via `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`
+- Foreground service (`dataSync`): keeps active SSH/mosh sessions, their port
+  forwards, and opted-in VNC sessions alive while backgrounded. Android's
+  `dataSync` foreground-service time limit applies on platform versions and
+  target SDKs that enforce it; the app uses the type assigned to live
+  connections in AI.md PART 8 and does not promise a session beyond that limit.
 - Foreground service (media projection): required by API 34+ to keep an
   active session video recording capturing while the app is backgrounded;
   the system's own screen-capture consent dialog is always shown before
@@ -377,8 +380,10 @@ All channels are created in one `NotificationHelper`; ids are versioned and neve
 - INTERNET / ACCESS_NETWORK_STATE: connect to user-configured SSH, telnet,
   mosh, hypervisor and cloud endpoints, and observe connectivity changes for
   network-aware UI; the app makes no network request on first launch
-- FOREGROUND_SERVICE: required by Android to run the individually justified
-  special-use session and media-projection foreground services above
+- FOREGROUND_SERVICE / FOREGROUND_SERVICE_DATA_SYNC: required by Android to
+  run the active SSH, mosh and opted-in VNC sessions above
+- FOREGROUND_SERVICE_MEDIA_PROJECTION: required by Android to run the
+  consented session video recorder above
 
 ### What the app must never do
 - Store raw passwords or PEM keys in the Room database

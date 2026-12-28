@@ -1,8 +1,8 @@
 package io.github.tabssh.ui.tabs
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.junit.Test
 
 /**
  * Tests for the OSC 0/1/2 title sanitiser.

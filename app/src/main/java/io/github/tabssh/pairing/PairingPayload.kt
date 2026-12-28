@@ -23,7 +23,7 @@ data class PairingPayload(
 
     val connections: List<ExportedConnection>,
     val groups: List<ExportedGroup>,
-    val identities: List<ExportedIdentity>,
+    val identities: List<ExportedIdentity>
 )
 
 data class ExportedConnection(
@@ -58,7 +58,7 @@ data class ExportedConnection(
     /** OpenSSH-format public key line, optional (e.g. "ssh-ed25519 AAAA…"). */
     val sshKeyPublic: String?,
     /** SHA-256 fingerprint of the key for user verification. */
-    val sshKeyFingerprint: String?,
+    val sshKeyFingerprint: String?
 )
 
 data class ExportedGroup(
@@ -66,14 +66,14 @@ data class ExportedGroup(
     val parentName: String?,
     val color: String?,
     val icon: String?,
-    val sortOrder: Int,
+    val sortOrder: Int
 )
 
 data class ExportedIdentity(
     val name: String,
     val username: String,
     val authType: String,
-    val description: String?,
+    val description: String?
 )
 
 /**
@@ -89,7 +89,7 @@ data class QrEnvelope(
     /** AES-GCM nonce — 12 random bytes. */
     val nonce: ByteArray,
     /** AES-256-GCM ciphertext + 128-bit auth tag, in standard javax.crypto layout. */
-    val ciphertext: ByteArray,
+    val ciphertext: ByteArray
 ) {
     // Generated equals/hashCode that respect ByteArray content (the
     // auto-generated data-class versions compare by reference).
@@ -97,9 +97,9 @@ data class QrEnvelope(
         if (this === other) return true
         if (other !is QrEnvelope) return false
         return version == other.version &&
-                salt.contentEquals(other.salt) &&
-                nonce.contentEquals(other.nonce) &&
-                ciphertext.contentEquals(other.ciphertext)
+            salt.contentEquals(other.salt) &&
+            nonce.contentEquals(other.nonce) &&
+            ciphertext.contentEquals(other.ciphertext)
     }
 
     override fun hashCode(): Int {
@@ -137,5 +137,5 @@ enum class FailureReason {
     UNSUPPORTED_PAYLOAD_VERSION,
 
     /** Catch-all (programming errors, unexpected exceptions). */
-    INTERNAL_ERROR,
+    INTERNAL_ERROR
 }

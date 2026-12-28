@@ -1,11 +1,12 @@
 package io.github.tabssh.utils.logging
 
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
 /**
  * [Logger.writeCrashSync] is the only thing standing between an uncaught
@@ -42,5 +43,18 @@ class LoggerCrashSyncTest {
         val text = appLog.readText()
         assertTrue("app log should capture the crash regardless of debug mode", text.contains("APP CRASHED"))
         assertTrue(text.contains("release-build crash"))
+    }
+
+    @Test
+    fun `writeCrashSync masks credentials in a thread name`() {
+        Logger.initialize(ApplicationProvider.getApplicationContext(), debugMode = true)
+        val logFile = Logger.getLogFile()!!
+        logFile.delete()
+
+        Logger.writeCrashSync(Thread("password=hunter2"), IllegalStateException("boom"))
+
+        val text = logFile.readText()
+        assertFalse("credential leaked in thread name: $text", text.contains("hunter2"))
+        assertTrue(text.contains("Thread:"))
     }
 }

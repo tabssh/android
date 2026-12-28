@@ -4,11 +4,11 @@ import android.content.Context
 import io.github.tabssh.services.SSHConnectionService
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Manages multiple SSH connections and sessions
@@ -21,16 +21,16 @@ class SSHSessionManager(private val context: Context) {
     }
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-    
+
     // Active connections mapped by connection profile ID
     private val activeConnections = ConcurrentHashMap<String, SSHConnection>()
-    
+
     // Connection pool for reuse
     private val connectionPool = ConcurrentHashMap<String, SSHConnection>()
-    
+
     private val _connectionStates = MutableStateFlow<Map<String, ConnectionState>>(emptyMap())
     val connectionStates: StateFlow<Map<String, ConnectionState>> = _connectionStates.asStateFlow()
-    
+
     // CopyOnWriteArrayList: listener registration is on UI; notifyListeners
     // fires from connect/disconnect coroutines on Dispatchers.IO.
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<SessionManagerListener>()
@@ -45,27 +45,28 @@ class SSHSessionManager(private val context: Context) {
     // Host key verification callbacks
     @Volatile
     var hostKeyChangedCallback: ((HostKeyChangedInfo) -> HostKeyAction)? = null
+
     @Volatile
     var newHostKeyCallback: ((NewHostKeyInfo) -> HostKeyAction)? = null
-    
+
     fun initialize() {
         if (isInitialized) return
-        
+
         Logger.d("SSHSessionManager", "Initializing SSH session manager")
-        
+
         // Set up JSch logger
         com.jcraft.jsch.JSch.setLogger(JschLogBridge)
-        
+
         isInitialized = true
         Logger.i("SSHSessionManager", "SSH session manager initialized")
     }
-    
+
     /**
      * Create a new SSH connection
      */
     suspend fun createConnection(profile: ConnectionProfile): SSHConnection {
         Logger.d("SSHSessionManager", "Creating connection for ${profile.getDisplayName()}")
-        
+
         // Check if connection already exists in pool. Verify the JSch session
         // is actually alive — after a remote-side EOF the state field can lag
         // behind, leaving us with a "CONNECTED" wrapper around a dead session.
@@ -80,6 +81,7 @@ class SSHSessionManager(private val context: Context) {
                     updateConnectionStates()
                     return existingConnection
                 }
+
                 state == ConnectionState.CONNECTING || state == ConnectionState.AUTHENTICATING -> {
                     // Mid-handshake — isConnected() is false by definition until
                     // CONNECTED, so it can't be used to decide staleness here.
@@ -93,6 +95,7 @@ class SSHSessionManager(private val context: Context) {
                     updateConnectionStates()
                     return existingConnection
                 }
+
                 else -> {
                     Logger.d("SSHSessionManager", "Discarding stale pool entry (state=$state, sessionOk=$sessionOk)")
                     // Tear the stale wrapper down before dropping the references.
@@ -110,7 +113,7 @@ class SSHSessionManager(private val context: Context) {
                 }
             }
         }
-        
+
         // Create new connection
         val connection = SSHConnection(profile, scope, context)
 
@@ -128,6 +131,9 @@ class SSHSessionManager(private val context: Context) {
                 onConnectionStateChanged(profile.id, connection.connectionState.value)
             }
         }
+        connection.warningCallback = { message ->
+            notifyListeners { onConnectionWarning(profile.id, message) }
+        }
 
         // Add connection listener to track state changes
         connection.addConnectionListener(object : ConnectionListener {
@@ -135,34 +141,34 @@ class SSHSessionManager(private val context: Context) {
                 updateConnectionStates()
                 notifyListeners { onConnectionStateChanged(connectionId, ConnectionState.CONNECTING) }
             }
-            
+
             override fun onConnected(connectionId: String) {
                 updateConnectionStates()
                 notifyListeners { onConnectionStateChanged(connectionId, ConnectionState.CONNECTED) }
             }
-            
+
             override fun onDisconnected(connectionId: String) {
                 activeConnections.remove(connectionId)
                 updateConnectionStates()
                 notifyListeners { onConnectionStateChanged(connectionId, ConnectionState.DISCONNECTED) }
             }
-            
+
             override fun onError(connectionId: String, error: Exception) {
                 updateConnectionStates()
                 notifyListeners { onConnectionError(connectionId, error) }
             }
         })
-        
+
         // Store in active connections and pool
         activeConnections[profile.id] = connection
         connectionPool[profile.id] = connection
-        
+
         updateConnectionStates()
-        
+
         Logger.i("SSHSessionManager", "Created new connection for ${profile.getDisplayName()}")
         return connection
     }
-    
+
     /**
      * Connect to a server using the profile — for interactive terminal sessions.
      *
@@ -170,46 +176,44 @@ class SSHSessionManager(private val context: Context) {
      * notification appears in the shade and fires [onConnectionEstablished] so
      * the service can anchor its foreground notification.
      */
-    suspend fun connectToServer(profile: ConnectionProfile): SSHConnection? {
-        return try {
-            val connection = createConnection(profile)
-            // Promote any monitoring-only connection to a full terminal session
-            // so SSHConnectionService renders the persistent status notification.
-            connection.isMonitoringOnly = false
-            val success = connection.connect()
+    suspend fun connectToServer(profile: ConnectionProfile): SSHConnection? = try {
+        val connection = createConnection(profile)
+        // Promote any monitoring-only connection to a full terminal session
+        // so SSHConnectionService renders the persistent status notification.
+        connection.isMonitoringOnly = false
+        val success = connection.connect()
 
-            if (success) {
-                Logger.i("SSHSessionManager", "Successfully connected to ${profile.getDisplayName()}")
-                // Start foreground service to maintain persistent notification
-                SSHConnectionService.startService(context)
-                notifyListeners { onConnectionEstablished(profile.id) }
-                // Audit logging — best-effort, never block the SSH happy path.
-                try {
-                    val app = context.applicationContext as? io.github.tabssh.TabSSHApplication
-                    app?.auditLogManager?.logConnect(profile, profile.id, success = true)
-                    app?.auditLogManager?.logSessionStart(profile, profile.id)
-                } catch (e: Exception) {
-                    Logger.w("SSHSessionManager", "Audit log (connect) failed: ${e.message}")
-                }
-                connection
-            } else {
-                Logger.w("SSHSessionManager", "Failed to connect to ${profile.getDisplayName()}")
-                null
+        if (success) {
+            Logger.i("SSHSessionManager", "Successfully connected to ${profile.getDisplayName()}")
+            // Start foreground service to maintain persistent notification
+            SSHConnectionService.startService(context)
+            notifyListeners { onConnectionEstablished(profile.id) }
+            // Audit logging — best-effort, never block the SSH happy path.
+            try {
+                val app = context.applicationContext as? io.github.tabssh.TabSSHApplication
+                app?.auditLogManager?.logConnect(profile, profile.id, success = true)
+                app?.auditLogManager?.logSessionStart(profile, profile.id)
+            } catch (e: Exception) {
+                Logger.w("SSHSessionManager", "Audit log (connect) failed: ${e.message}")
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            // Caller's coroutine was cancelled (typically: Activity destroyed
-            // mid-connect). The SSHConnection was added to `activeConnections`
-            // by createConnection() — close it now so JSch's still-running
-            // socket+auth thread can't leave a fully-authenticated session
-            // sitting orphan for the OS to abort 30s later.
-            Logger.i("SSHSessionManager", "Connect cancelled for ${profile.getDisplayName()} — disconnecting orphan")
-            closeConnection(profile.id)
-            throw e
-        } catch (e: Exception) {
-            Logger.e("SSHSessionManager", "Error connecting to ${profile.getDisplayName()}", e)
-            notifyListeners { onConnectionFailed(profile.id, e) }
+            connection
+        } else {
+            Logger.w("SSHSessionManager", "Failed to connect to ${profile.getDisplayName()}")
             null
         }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        // Caller's coroutine was cancelled (typically: Activity destroyed
+        // mid-connect). The SSHConnection was added to `activeConnections`
+        // by createConnection() — close it now so JSch's still-running
+        // socket+auth thread can't leave a fully-authenticated session
+        // sitting orphan for the OS to abort 30s later.
+        Logger.i("SSHSessionManager", "Connect cancelled for ${profile.getDisplayName()} — disconnecting orphan")
+        closeConnection(profile.id)
+        throw e
+    } catch (e: Exception) {
+        Logger.e("SSHSessionManager", "Error connecting to ${profile.getDisplayName()}", e)
+        notifyListeners { onConnectionFailed(profile.id, e) }
+        null
     }
 
     /**
@@ -252,21 +256,17 @@ class SSHSessionManager(private val context: Context) {
             null
         }
     }
-    
+
     /**
      * Get an active connection by profile ID
      */
-    fun getConnection(profileId: String): SSHConnection? {
-        return activeConnections[profileId]
-    }
-    
+    fun getConnection(profileId: String): SSHConnection? = activeConnections[profileId]
+
     /**
      * Get all active connections
      */
-    fun getActiveConnections(): List<SSHConnection> {
-        return activeConnections.values.toList()
-    }
-    
+    fun getActiveConnections(): List<SSHConnection> = activeConnections.values.toList()
+
     /**
      * Close a connection that was explicitly requested by the user (e.g. from
      * the notification shade "Disconnect" action). Marks the connection as
@@ -292,7 +292,9 @@ class SSHSessionManager(private val context: Context) {
             // or if a channel was in a partially-torn-down state. The cleanup
             // below (remove, listeners) MUST run regardless so the notification
             // clears and the service can stop.
-            try { connection.disconnect() } catch (e: Exception) {
+            try {
+                connection.disconnect()
+            } catch (e: Exception) {
                 Logger.w("SSHSessionManager", "disconnect() threw for $profileId — continuing cleanup", e)
             }
             activeConnections.remove(profileId)
@@ -322,13 +324,13 @@ class SSHSessionManager(private val context: Context) {
             }
         }
     }
-    
+
     /**
      * Close all active connections
      */
     suspend fun closeAllConnections() {
         Logger.d("SSHSessionManager", "Closing all connections (${activeConnections.size} active)")
-        
+
         // Teardown runs in parallel: each disconnect can wait on a stalled
         // socket, and a serial loop made the total wait N times the worst case.
         coroutineScope {
@@ -348,11 +350,11 @@ class SSHSessionManager(private val context: Context) {
         activeConnections.clear()
         connectionPool.clear()
         updateConnectionStates()
-        
+
         Logger.i("SSHSessionManager", "All connections closed")
         notifyListeners { onAllConnectionsClosed() }
     }
-    
+
     /**
      * Get connection statistics
      */
@@ -360,39 +362,39 @@ class SSHSessionManager(private val context: Context) {
         val connected = activeConnections.values.count { it.isConnected() }
         val total = activeConnections.size
         val poolSize = connectionPool.size
-        
+
         return SessionManagerStats(
             totalConnections = total,
             connectedConnections = connected,
             poolSize = poolSize
         )
     }
-    
+
     /**
      * Cleanup inactive connections
      */
     suspend fun performMaintenance() {
         Logger.d("SSHSessionManager", "Performing connection maintenance")
-        
+
         val toRemove = mutableListOf<String>()
-        
+
         activeConnections.forEach { (id, connection) ->
             if (!connection.isConnected() && connection.connectionState.value == ConnectionState.DISCONNECTED) {
                 toRemove.add(id)
             }
         }
-        
+
         toRemove.forEach { id ->
             activeConnections.remove(id)
             connectionPool.remove(id)
         }
-        
+
         if (toRemove.isNotEmpty()) {
             updateConnectionStates()
             Logger.i("SSHSessionManager", "Cleaned up ${toRemove.size} inactive connections")
         }
     }
-    
+
     /**
      * Check if a connection is active for a profile
      */
@@ -402,13 +404,11 @@ class SSHSessionManager(private val context: Context) {
         val connection = activeConnections[profileId] ?: return false
         return !connection.isMonitoringOnly && connection.isConnected()
     }
-    
+
     /**
      * Get connection state for a profile
      */
-    fun getConnectionState(profileId: String): ConnectionState {
-        return activeConnections[profileId]?.connectionState?.value ?: ConnectionState.DISCONNECTED
-    }
+    fun getConnectionState(profileId: String): ConnectionState = activeConnections[profileId]?.connectionState?.value ?: ConnectionState.DISCONNECTED
 
     /**
      * Zero in-memory credential caches on all active connections. Call this
@@ -421,32 +421,32 @@ class SSHSessionManager(private val context: Context) {
         activeConnections.values.forEach { it.clearCachedCredentials() }
         Logger.i("SSHSessionManager", "Cleared credential caches on $count active connection(s)")
     }
-    
+
     private fun updateConnectionStates() {
         val states = activeConnections.mapValues { (_, connection) ->
             connection.connectionState.value
         }
         _connectionStates.value = states
     }
-    
+
     /**
      * Add session manager listener
      */
     fun addListener(listener: SessionManagerListener) {
         listeners.add(listener)
     }
-    
+
     /**
      * Remove session manager listener
      */
     fun removeListener(listener: SessionManagerListener) {
         listeners.remove(listener)
     }
-    
+
     private inline fun notifyListeners(action: SessionManagerListener.() -> Unit) {
         listeners.forEach { it.action() }
     }
-    
+
     /**
      * Cleanup resources. Blocks the calling thread until all active connections
      * are torn down, then cancels the internal coroutine scope.
@@ -486,5 +486,6 @@ interface SessionManagerListener {
     fun onConnectionClosed(profileId: String) {}
     fun onConnectionStateChanged(profileId: String, state: ConnectionState) {}
     fun onConnectionError(profileId: String, error: Exception) {}
+    fun onConnectionWarning(profileId: String, message: String) {}
     fun onAllConnectionsClosed() {}
 }

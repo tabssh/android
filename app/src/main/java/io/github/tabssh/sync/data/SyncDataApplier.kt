@@ -86,15 +86,20 @@ class SyncDataApplier {
          * True when the incoming remote revision is older than what this device
          * already holds, so applying it would revert a local edit.
          *
-         * Every table outside the four merge-tracked types was previously
-         * remote-always-wins: a peer that had not yet seen the user's latest
-         * edit shipped its stale row and the REPLACE silently rolled the edit
-         * back on every sync. A strictly-older remote row is dropped; equal
-         * timestamps still apply so a genuine re-push is not skipped, and a
-         * row absent locally (null) is never stale.
+         * Ordinary incoming rows with an older edit timestamp are rejected as
+         * a stale-write guard. The three-way merge passes only selected remote
+         * rows with `forceSelectedRemote=true`, so timestamps cannot override
+         * the base/local/remote decision or an explicit user choice.
          */
-        internal fun remoteIsStale(localModifiedAt: Long?, remoteModifiedAt: Long): Boolean =
-            localModifiedAt != null && localModifiedAt > remoteModifiedAt
+        internal fun remoteIsStale(localModifiedAt: Long?, remoteModifiedAt: Long): Boolean = localModifiedAt != null && localModifiedAt > remoteModifiedAt
+
+        internal fun shouldSkipRemote(
+            localModifiedAt: Long?,
+            remoteModifiedAt: Long,
+            forceSelectedRemote: Boolean
+        ): Boolean = !forceSelectedRemote && remoteIsStale(localModifiedAt, remoteModifiedAt)
+
+        internal fun shouldApplyScope(forceSelectedRemote: Boolean, scopeEnabled: Boolean): Boolean = forceSelectedRemote || scopeEnabled
 
         internal fun <T> needsWrite(existing: T?, incoming: T): Boolean = existing != incoming
     }
@@ -142,14 +147,28 @@ class SyncDataApplier {
     }
 
     /**
-     * Apply all data from a sync package (replaces local data)
+     * Apply the selected data rows from a sync package.
      */
     suspend fun applyAll(
         data: SyncDataPackage,
-        secretBase: Map<String, String>? = null
+        secretBase: Map<String, String>? = null,
+        forceSelectedRemote: Boolean = false
     ): ApplyResult = withContext(Dispatchers.IO) {
         try {
             var appliedCount = 0
+            val remoteIsStale: (Long?, Long) -> Boolean = { local, remote ->
+                shouldSkipRemote(local, remote, forceSelectedRemote)
+            }
+
+            if (database.identityDao().getIdentitiesWithLegacyPasswords().isNotEmpty()) {
+                val passwordManager = app?.securePasswordManager
+                    ?: throw IllegalStateException("Keystore password manager is unavailable")
+                if (!io.github.tabssh.crypto.storage.LegacySecretMigrations
+                        .migrateIdentityPasswords(database, passwordManager)
+                ) {
+                    throw IllegalStateException("Could not migrate legacy identity credentials before sync")
+                }
+            }
 
             // Self-healing pass — collapse any pre-existing duplicate rows the
             // user already accumulated before this fix landed. Cheap when there
@@ -157,7 +176,7 @@ class SyncDataApplier {
             // transaction so the cleanup commits even if the payload apply
             // fails downstream.
             val collapsedGroups = collapseExistingDuplicateGroups()
-            val collapsedConns  = collapseExistingDuplicateConnections()
+            val collapsedConns = collapseExistingDuplicateConnections()
             if (collapsedGroups > 0 || collapsedConns > 0) {
                 Logger.i(TAG, "Pre-apply dedup collapsed $collapsedGroups groups and $collapsedConns connections")
             }
@@ -195,580 +214,628 @@ class SyncDataApplier {
             }
 
             database.withTransaction {
-            // Apply groups FIRST — connection.groupId references depend on
-            // the remap this loop builds.
-            if (preferenceManager.isSyncGroupsEnabled()) {
-                data.groups.forEach { g ->
-                    try {
-                        if (suppressed(TombstoneRecorder.GROUP, g.id, g.modifiedAt)) return@forEach
-                        val sameId = database.connectionGroupDao().getGroupById(g.id)
-                        val existing = database.connectionGroupDao()
-                            .findByNaturalKey(g.name, g.parentId, g.id)
-                        if (sameId != null && existing == null) {
-                            // Same group on both devices: the newer edit wins, including a
-                            // rename. Previously the REPLACE below let a stale remote name
-                            // overwrite a newer local rename.
-                            if (!remoteIsStale(sameId.modifiedAt, g.modifiedAt)) {
-                                val incoming = g.copy(isCollapsed = sameId.isCollapsed)
-                                if (writeIfChanged(sameId, incoming) { database.connectionGroupDao().updateGroup(it) }) {
+                // Apply groups FIRST — connection.groupId references depend on
+                // the remap this loop builds.
+                if (forceSelectedRemote || preferenceManager.isSyncGroupsEnabled()) {
+                    data.groups.forEach { g ->
+                        try {
+                            if (suppressed(TombstoneRecorder.GROUP, g.id, g.modifiedAt)) return@forEach
+                            val sameId = database.connectionGroupDao().getGroupById(g.id)
+                            val existing = database.connectionGroupDao()
+                                .findByNaturalKey(g.name, g.parentId, g.id)
+                            if (sameId != null && existing == null) {
+                                // Same group on both devices: the newer edit wins, including a
+                                // rename. Previously the REPLACE below let a stale remote name
+                                // overwrite a newer local rename.
+                                if (!remoteIsStale(sameId.modifiedAt, g.modifiedAt)) {
+                                    val incoming = g.copy(isCollapsed = sameId.isCollapsed)
+                                    if (writeIfChanged(sameId, incoming) { database.connectionGroupDao().updateGroup(it) }) {
+                                        appliedCount++
+                                    }
+                                }
+                                return@forEach
+                            } else if (existing != null) {
+                                groupIdRemap[g.id] = existing.id
+                                val merged = mergeGroupFields(existing, g)
+                                if (merged != existing) {
+                                    database.connectionGroupDao().updateGroup(merged)
+                                }
+                            } else {
+                                database.connectionGroupDao().insertGroup(g)
+                            }
+                            appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply group: ${g.name}", e)
+                        }
+                    }
+                }
+
+                // Apply connections — natural-key match on (host, port, username)
+                // collapses records that were created independently on two devices
+                // with different UUIDs.
+                if (forceSelectedRemote || preferenceManager.isSyncConnectionsEnabled()) {
+                    data.connections.forEach { connection ->
+                        try {
+                            if (suppressed(TombstoneRecorder.CONNECTION, connection.id, connection.modifiedAt)) return@forEach
+                            val remappedGroupId = connection.groupId?.let { groupIdRemap[it] ?: it }
+                            val incoming = if (remappedGroupId != connection.groupId) {
+                                connection.copy(groupId = remappedGroupId)
+                            } else {
+                                connection
+                            }
+                            val existing = database.connectionDao()
+                                .findDuplicate(incoming.host, incoming.port, incoming.username, incoming.id)
+                            if (existing != null) {
+                                val merged = mergeConnectionFields(existing, incoming)
+                                if (writeIfChanged(existing, merged) {
+                                        database.connectionDao().updateConnection(it)
+                                    }
+                                ) {
+                                    appliedCount++
+                                }
+                            } else {
+                                database.connectionDao().insertConnection(incoming)
+                                appliedCount++
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply connection: ${connection.name}", e)
+                        }
+                    }
+                }
+
+                // Apply keys
+                if (forceSelectedRemote || preferenceManager.isSyncKeysEnabled()) {
+                    data.keys.forEach { key ->
+                        try {
+                            if (suppressed(TombstoneRecorder.KEY, key.keyId, key.modifiedAt)) return@forEach
+                            // upsert, not insert: KeyDao.insertKey aborts on an
+                            // existing keyId, so a remote *edit* to an already-known
+                            // key threw and was swallowed by the catch below.
+                            val existing = database.keyDao().getKeyById(key.keyId)
+                            if (remoteIsStale(existing?.modifiedAt, key.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, key) { database.keyDao().upsertKey(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply key: ${key.name}", e)
+                        }
+                    }
+                }
+
+                // Apply themes
+                if (forceSelectedRemote || preferenceManager.isSyncThemesEnabled()) {
+                    data.themes.forEach { theme ->
+                        try {
+                            if (suppressed(TombstoneRecorder.THEME, theme.themeId, theme.modifiedAt)) return@forEach
+                            val existing = database.themeDao().getThemeById(theme.themeId)
+                            if (writeIfChanged(existing, theme) { database.themeDao().insertTheme(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply theme: ${theme.name}", e)
+                        }
+                    }
+                }
+
+                // Apply host keys
+                if (forceSelectedRemote || preferenceManager.isSyncHostKeysEnabled()) {
+                    data.hostKeys.forEach { hostKey ->
+                        try {
+                            if (suppressed(TombstoneRecorder.HOST_KEY, hostKey.id, hostKey.modifiedAt)) return@forEach
+                            val existing = database.hostKeyDao().getHostKeyById(hostKey.id)
+                            if (writeIfChanged(existing, hostKey) { database.hostKeyDao().insertHostKey(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply host key: ${hostKey.hostname}", e)
+                        }
+                    }
+                }
+
+                // Wave 5.3 — apply workspaces (last-write-wins via REPLACE).
+                if (forceSelectedRemote || preferenceManager.isSyncWorkspacesEnabled()) {
+                    data.workspaces.forEach { ws ->
+                        try {
+                            if (suppressed(TombstoneRecorder.WORKSPACE, ws.id, ws.modifiedAt)) return@forEach
+                            val existing = database.workspaceDao().getById(ws.id)
+                            if (remoteIsStale(existing?.modifiedAt, ws.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, ws) { database.workspaceDao().upsert(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply workspace: ${ws.name}", e)
+                        }
+                    }
+                }
+
+                // Wave 5.4 — snippets / identities / groups, REPLACE on PK conflict.
+                if (forceSelectedRemote || preferenceManager.isSyncSnippetsEnabled()) {
+                    data.snippets.forEach { s ->
+                        try {
+                            if (io.github.tabssh.storage.snippets.BuiltInSnippets.isBuiltIn(s.id)) return@forEach
+                            if (suppressed(TombstoneRecorder.SNIPPET, s.id, s.modifiedAt)) return@forEach
+                            // usageCount is local-only — never synced. Preserve the
+                            // existing local value across this whole-row REPLACE.
+                            val existing = database.snippetDao().getSnippetById(s.id)
+                            if (remoteIsStale(existing?.modifiedAt, s.modifiedAt)) return@forEach
+                            val incoming = s.copy(usageCount = existing?.usageCount ?: 0)
+                            if (writeIfChanged(existing, incoming) { database.snippetDao().insertSnippet(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply snippet: ${s.name}", e)
+                        }
+                    }
+                }
+                if (forceSelectedRemote || preferenceManager.isSyncIdentitiesEnabled()) {
+                    data.identities.forEach { id ->
+                        try {
+                            if (suppressed(TombstoneRecorder.IDENTITY, id.id, id.modifiedAt)) return@forEach
+                            val existing = database.identityDao().getIdentityById(id.id)
+                            if (remoteIsStale(existing?.modifiedAt, id.modifiedAt)) return@forEach
+                            val legacyPassword = id.password
+                            if (!legacyPassword.isNullOrEmpty()) {
+                                val passwordManager = app?.securePasswordManager
+                                    ?: throw IllegalStateException("Keystore password manager is unavailable")
+                                val alias = "identity_${id.id}"
+                                if (!passwordManager.hasStoredPassword(alias) &&
+                                    !passwordManager.storePassword(
+                                        alias,
+                                        legacyPassword,
+                                        io.github.tabssh.crypto.storage.SecurePasswordManager.StorageLevel.ENCRYPTED
+                                    )
+                                ) {
+                                    throw IllegalStateException("Could not migrate legacy identity credential")
+                                }
+                            }
+                            if (writeIfChanged(existing, id.copy(password = "")) {
+                                    database.identityDao().insert(it)
+                                }
+                            ) {
+                                appliedCount++
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply identity: ${id.name}", e)
+                        }
+                    }
+                }
+                // (Groups already applied at the top of the transaction so the
+                // connection loop above could see the natural-key remap.)
+
+                // Wave 7.1 — hypervisors / trusted_certificates, REPLACE on PK conflict.
+                if (forceSelectedRemote || preferenceManager.isSyncHypervisorsEnabled()) {
+                    data.hypervisors.forEach { h ->
+                        try {
+                            if (suppressed(TombstoneRecorder.HYPERVISOR, TombstoneRecorder.naturalKey(h), h.modifiedAt)) return@forEach
+                            // connectionCount is local-only — never synced. Preserve
+                            // the existing local value across this whole-row REPLACE.
+                            val existing = database.hypervisorDao().getById(h.id)
+                            if (remoteIsStale(existing?.modifiedAt, h.modifiedAt)) return@forEach
+                            val incoming = h.copy(connectionCount = existing?.connectionCount ?: 0)
+                            if (writeIfChanged(existing, incoming) { database.hypervisorDao().upsertForSync(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply hypervisor: ${h.name}", e)
+                        }
+                    }
+                }
+                if (forceSelectedRemote || preferenceManager.isSyncCertificatesEnabled()) {
+                    data.certificates.forEach { c ->
+                        try {
+                            if (suppressed(TombstoneRecorder.CERTIFICATE, c.id, c.modifiedAt)) return@forEach
+                            val existing = database.certificateDao().getCertificate(c.id)
+                            if (remoteIsStale(existing?.modifiedAt, c.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, c) { database.certificateDao().insertCertificate(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply certificate: ${c.fingerprint}", e)
+                        }
+                    }
+                }
+
+                // Wave 11 — macros / monitor_slots, REPLACE on PK conflict.
+                if (forceSelectedRemote || preferenceManager.isSyncMacrosEnabled()) {
+                    data.macros.forEach { m ->
+                        try {
+                            if (suppressed(TombstoneRecorder.MACRO, m.id, m.modifiedAt)) return@forEach
+                            // usageCount is local-only — never synced. Preserve the
+                            // existing local value across this whole-row REPLACE.
+                            val existing = database.macroDao().getMacroById(m.id)
+                            if (remoteIsStale(existing?.modifiedAt, m.modifiedAt)) return@forEach
+                            val incoming = m.copy(usageCount = existing?.usageCount ?: 0)
+                            if (writeIfChanged(existing, incoming) { database.macroDao().insertMacro(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply macro: ${m.id}", e)
+                        }
+                    }
+                }
+                if (forceSelectedRemote || preferenceManager.isSyncMonitorSlotsEnabled()) {
+                    data.monitorSlots.forEach { slot ->
+                        try {
+                            if (suppressed(TombstoneRecorder.MONITOR_SLOT, slot.id, slot.modifiedAt)) return@forEach
+                            val existing = database.monitorSlotDao().getById(slot.id)
+                            if (remoteIsStale(existing?.modifiedAt, slot.modifiedAt)) return@forEach
+                            // Up/down state and check times are what THIS device last observed; they are not
+                            // taken from sync, or a stale copy would overwrite a fresh "last seen up".
+                            val incoming = slot.copy(
+                                lastCheckedAt = existing?.lastCheckedAt ?: 0,
+                                lastSeenUp = existing?.lastSeenUp ?: 0,
+                                lastNotifiedDownAt = existing?.lastNotifiedDownAt ?: 0,
+                                lastNotifiedUpAt = existing?.lastNotifiedUpAt ?: 0,
+                                isCurrentlyDown = existing?.isCurrentlyDown ?: false,
+                                consecutiveFailures = existing?.consecutiveFailures ?: 0
+                            )
+                            if (writeIfChanged(existing, incoming) { database.monitorSlotDao().insertOrReplace(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply monitor slot: ${slot.id}", e)
+                        }
+                    }
+                }
+
+                // Hypervisor account metadata. Password remains Keystore-bound on
+                // each device, not transferred.
+                //
+                // `id` is a device-local autoincrement value, so matching on it
+                // across devices is meaningless: the same account carries different
+                // ids on two devices (duplicating the row) while unrelated accounts
+                // can share one (overwriting each other). Match on the same natural
+                // key the tombstone recorder uses, and carry the surviving local id.
+                if (forceSelectedRemote || preferenceManager.isSyncHypervisorAccountsEnabled()) {
+                    val localAccountsByKey = database.hypervisorAccountDao().getAllAccountsList()
+                        .associateBy { TombstoneRecorder.naturalKey(it) }
+                    data.hypervisorAccounts.forEach { a ->
+                        try {
+                            val key = TombstoneRecorder.naturalKey(a)
+                            if (suppressed(TombstoneRecorder.HYPERVISOR_ACCOUNT, key, a.modifiedAt)) return@forEach
+                            val existing = localAccountsByKey[key]
+                            if (existing == null) {
+                                val newId = database.hypervisorAccountDao().insert(a.copy(id = 0L))
+                                hypervisorAccountIdRemap[a.id] = newId
+                                appliedCount++
+                            } else {
+                                if (remoteIsStale(existing.modifiedAt, a.modifiedAt)) return@forEach
+                                hypervisorAccountIdRemap[a.id] = existing.id
+                                val incoming = a.copy(id = existing.id)
+                                if (writeIfChanged(existing, incoming) { database.hypervisorAccountDao().update(it) }) {
                                     appliedCount++
                                 }
                             }
-                            return@forEach
-                        } else if (existing != null) {
-                            groupIdRemap[g.id] = existing.id
-                            val merged = mergeGroupFields(existing, g)
-                            if (merged != existing) {
-                                database.connectionGroupDao().updateGroup(merged)
-                            }
-                        } else {
-                            database.connectionGroupDao().insertGroup(g)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply hypervisor account: ${a.name}", e)
                         }
-                        appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply group: ${g.name}", e)
                     }
                 }
-            }
 
-            // Apply connections — natural-key match on (host, port, username)
-            // collapses records that were created independently on two devices
-            // with different UUIDs.
-            if (preferenceManager.isSyncConnectionsEnabled()) {
-                data.connections.forEach { connection ->
-                    try {
-                        if (suppressed(TombstoneRecorder.CONNECTION, connection.id, connection.modifiedAt)) return@forEach
-                        val remappedGroupId = connection.groupId?.let { groupIdRemap[it] ?: it }
-                        val incoming = if (remappedGroupId != connection.groupId)
-                            connection.copy(groupId = remappedGroupId)
-                        else connection
-                        val existing = database.connectionDao()
-                            .findDuplicate(incoming.host, incoming.port, incoming.username, incoming.id)
-                        if (existing != null) {
-                            val merged = mergeConnectionFields(existing, incoming)
-                            if (writeIfChanged(existing, merged) {
-                                    database.connectionDao().updateConnection(it)
+                // Wave 13 — VNC hosts (last-write-wins REPLACE on UUID PK).
+                if (forceSelectedRemote || preferenceManager.isSyncVncHostsEnabled()) {
+                    data.vncHosts.forEach { h ->
+                        try {
+                            if (suppressed(TombstoneRecorder.VNC_HOST, h.id, h.modifiedAt)) return@forEach
+                            // connectionCount is local-only — never synced. Preserve
+                            // the existing local value across this whole-row REPLACE.
+                            val existing = database.vncHostDao().getById(h.id)
+                            if (remoteIsStale(existing?.modifiedAt, h.modifiedAt)) return@forEach
+                            val incoming = h.copy(connectionCount = existing?.connectionCount ?: 0)
+                            if (writeIfChanged(existing, incoming) { database.vncHostDao().insert(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply VNC host: ${h.name}", e)
+                        }
+                    }
+                }
+                // Wave 13 — VNC identity metadata (password not in row; Keystore-bound on each device).
+                if (forceSelectedRemote || preferenceManager.isSyncVncIdentitiesEnabled()) {
+                    data.vncIdentities.forEach { vi ->
+                        try {
+                            if (suppressed(TombstoneRecorder.VNC_IDENTITY, vi.id, vi.modifiedAt)) return@forEach
+                            val existing = database.vncIdentityDao().getById(vi.id)
+                            if (remoteIsStale(existing?.modifiedAt, vi.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, vi) { database.vncIdentityDao().insert(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply VNC identity: ${vi.name}", e)
+                        }
+                    }
+                }
+
+                // Wave 14 — cloud provider account metadata. Token comes through the
+                // secrets mechanism (cloud_token_{id}) and is applied outside the tx.
+                if (forceSelectedRemote || preferenceManager.isSyncCloudAccountsEnabled()) {
+                    data.cloudAccounts.forEach { ca ->
+                        try {
+                            if (suppressed(TombstoneRecorder.CLOUD_ACCOUNT, ca.id, ca.modifiedAt)) return@forEach
+                            // connectionCount/lastConnected are local-only — never
+                            // synced. Preserve the existing local values across
+                            // this whole-row REPLACE.
+                            val localCa = database.cloudAccountDao().getById(ca.id)
+                            if (remoteIsStale(localCa?.modifiedAt, ca.modifiedAt)) return@forEach
+                            val incoming = ca.copy(
+                                connectionCount = localCa?.connectionCount ?: 0,
+                                lastConnected = localCa?.lastConnected ?: 0
+                            )
+                            if (writeIfChanged(localCa, incoming) { database.cloudAccountDao().upsert(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply cloud account: ${ca.name}", e)
+                        }
+                    }
+                }
+
+                // Saved SSH port-forward rules (last-write-wins REPLACE on UUID PK).
+                if (forceSelectedRemote || preferenceManager.isSyncPortForwardsEnabled()) {
+                    data.portForwards.forEach { pf ->
+                        try {
+                            if (suppressed(TombstoneRecorder.PORT_FORWARD, pf.id, pf.modifiedAt)) return@forEach
+                            val existing = database.portForwardDao().getById(pf.id)
+                            if (remoteIsStale(existing?.modifiedAt, pf.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, pf) { database.portForwardDao().insert(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply port forward: ${pf.name}", e)
+                        }
+                    }
+                }
+
+                // Direct Telnet hosts (last-write-wins REPLACE on UUID PK). Password stays
+                // Keystore-bound and is applied separately via applySecrets' telnet_pw_ branch.
+                if (forceSelectedRemote || preferenceManager.isSyncTelnetHostsEnabled()) {
+                    data.telnetHosts.forEach { th ->
+                        try {
+                            if (suppressed(TombstoneRecorder.TELNET_HOST, th.id, th.modifiedAt)) return@forEach
+                            val existing = database.telnetHostDao().getById(th.id)
+                            if (remoteIsStale(existing?.modifiedAt, th.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, th) { database.telnetHostDao().insert(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply telnet host: ${th.name}", e)
+                        }
+                    }
+                }
+
+                // Tracker: domain registrations (last-write-wins REPLACE on UUID PK).
+                if (forceSelectedRemote || preferenceManager.isSyncDomainsEnabled()) {
+                    data.domains.forEach { d ->
+                        try {
+                            if (suppressed(TombstoneRecorder.DOMAIN, d.id, d.modifiedAt)) return@forEach
+                            val existing = database.domainDao().getById(d.id)
+                            if (remoteIsStale(existing?.modifiedAt, d.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, d) { database.domainDao().insert(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply domain: ${d.domainName}", e)
+                        }
+                    }
+                }
+
+                // Tracker: VPS/hosting instances (last-write-wins REPLACE on UUID PK).
+                if (forceSelectedRemote || preferenceManager.isSyncVpsHostsEnabled()) {
+                    data.vpsHosts.forEach { v ->
+                        try {
+                            if (suppressed(TombstoneRecorder.VPS_HOST, v.id, v.modifiedAt)) return@forEach
+                            val existing = database.vpsHostDao().getById(v.id)
+                            if (remoteIsStale(existing?.modifiedAt, v.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, v) { database.vpsHostDao().insert(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply VPS host: ${v.hostname}", e)
+                        }
+                    }
+                }
+
+                // Reusable network routes (last-write-wins REPLACE on UUID PK).
+                if (forceSelectedRemote || preferenceManager.isSyncNetworkRoutesEnabled()) {
+                    data.networkRoutes.forEach { nr ->
+                        try {
+                            if (suppressed(TombstoneRecorder.NETWORK_ROUTE, nr.id, nr.modifiedAt)) return@forEach
+                            val existing = database.networkRouteDao().getById(nr.id)
+                            if (remoteIsStale(existing?.modifiedAt, nr.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, nr) { database.networkRouteDao().insert(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply network route: ${nr.name}", e)
+                        }
+                    }
+                }
+
+                // Saved pane groups (last-write-wins REPLACE on UUID PK).
+                if (forceSelectedRemote || preferenceManager.isSyncPaneGroupsEnabled()) {
+                    data.paneGroups.forEach { pg ->
+                        try {
+                            if (suppressed(TombstoneRecorder.PANE_GROUP, pg.id, pg.modifiedAt)) return@forEach
+                            val existing = database.paneGroupDao().getById(pg.id)
+                            if (remoteIsStale(existing?.modifiedAt, pg.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, pg) { database.paneGroupDao().insert(it) }) appliedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply pane group: ${pg.name}", e)
+                        }
+                    }
+                }
+
+                // Container subsystem — five Long-PK entities, applied by raw id (see
+                // TombstoneRecorder KDoc); tombstone suppression keys on naturalKey().
+                if (forceSelectedRemote || preferenceManager.isSyncContainersEnabled()) {
+                    data.containerHosts.forEach { h ->
+                        try {
+                            if (suppressed(TombstoneRecorder.CONTAINER_HOST, TombstoneRecorder.naturalKey(h), h.modifiedAt)) return@forEach
+                            // connectionCount is local-only — never synced. Preserve
+                            // the existing local value across this whole-row apply.
+                            val existing = database.containerHostDao().getById(h.id)
+                            if (remoteIsStale(existing?.modifiedAt, h.modifiedAt)) return@forEach
+                            // The check clock is this device's own: a synced value would overwrite the time of a
+                            // check made here with an older one recorded elsewhere.
+                            val incoming = h.copy(
+                                connectionCount = existing?.connectionCount ?: 0,
+                                lastUpdateCheck = existing?.lastUpdateCheck ?: 0,
+                                lastConnected = maxOf(existing?.lastConnected ?: 0, h.lastConnected)
+                            )
+                            if (writeIfChanged(existing, incoming) {
+                                    if (existing == null) {
+                                        database.containerHostDao().insert(it)
+                                    } else {
+                                        database.containerHostDao().update(it)
+                                    }
                                 }
-                            ) appliedCount++
-                        } else {
-                            database.connectionDao().insertConnection(incoming)
-                            appliedCount++
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply connection: ${connection.name}", e)
-                    }
-                }
-            }
-
-            // Apply keys
-            if (preferenceManager.isSyncKeysEnabled()) {
-                data.keys.forEach { key ->
-                    try {
-                        if (suppressed(TombstoneRecorder.KEY, key.keyId, key.modifiedAt)) return@forEach
-                        // upsert, not insert: KeyDao.insertKey aborts on an
-                        // existing keyId, so a remote *edit* to an already-known
-                        // key threw and was swallowed by the catch below.
-                        val existing = database.keyDao().getKeyById(key.keyId)
-                        if (remoteIsStale(existing?.modifiedAt, key.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, key) { database.keyDao().upsertKey(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply key: ${key.name}", e)
-                    }
-                }
-            }
-
-            // Apply themes
-            if (preferenceManager.isSyncThemesEnabled()) {
-                data.themes.forEach { theme ->
-                    try {
-                        if (suppressed(TombstoneRecorder.THEME, theme.themeId, theme.modifiedAt)) return@forEach
-                        val existing = database.themeDao().getThemeById(theme.themeId)
-                        if (writeIfChanged(existing, theme) { database.themeDao().insertTheme(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply theme: ${theme.name}", e)
-                    }
-                }
-            }
-
-            // Apply host keys
-            if (preferenceManager.isSyncHostKeysEnabled()) {
-                data.hostKeys.forEach { hostKey ->
-                    try {
-                        if (suppressed(TombstoneRecorder.HOST_KEY, hostKey.id, hostKey.modifiedAt)) return@forEach
-                        val existing = database.hostKeyDao().getHostKeyById(hostKey.id)
-                        if (writeIfChanged(existing, hostKey) { database.hostKeyDao().insertHostKey(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply host key: ${hostKey.hostname}", e)
-                    }
-                }
-            }
-
-            // Wave 5.3 — apply workspaces (last-write-wins via REPLACE).
-            if (preferenceManager.isSyncWorkspacesEnabled()) {
-                data.workspaces.forEach { ws ->
-                    try {
-                        if (suppressed(TombstoneRecorder.WORKSPACE, ws.id, ws.modifiedAt)) return@forEach
-                        val existing = database.workspaceDao().getById(ws.id)
-                        if (remoteIsStale(existing?.modifiedAt, ws.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, ws) { database.workspaceDao().upsert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply workspace: ${ws.name}", e)
-                    }
-                }
-            }
-
-            // Wave 5.4 — snippets / identities / groups, REPLACE on PK conflict.
-            if (preferenceManager.isSyncSnippetsEnabled()) {
-                data.snippets.forEach { s ->
-                    try {
-                        if (io.github.tabssh.storage.snippets.BuiltInSnippets.isBuiltIn(s.id)) return@forEach
-                        if (suppressed(TombstoneRecorder.SNIPPET, s.id, s.modifiedAt)) return@forEach
-                        // usageCount is local-only — never synced. Preserve the
-                        // existing local value across this whole-row REPLACE.
-                        val existing = database.snippetDao().getSnippetById(s.id)
-                        if (remoteIsStale(existing?.modifiedAt, s.modifiedAt)) return@forEach
-                        val incoming = s.copy(usageCount = existing?.usageCount ?: 0)
-                        if (writeIfChanged(existing, incoming) { database.snippetDao().insertSnippet(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply snippet: ${s.name}", e)
-                    }
-                }
-            }
-            if (preferenceManager.isSyncIdentitiesEnabled()) {
-                data.identities.forEach { id ->
-                    try {
-                        if (suppressed(TombstoneRecorder.IDENTITY, id.id, id.modifiedAt)) return@forEach
-                        val existing = database.identityDao().getIdentityById(id.id)
-                        if (remoteIsStale(existing?.modifiedAt, id.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, id) { database.identityDao().insert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply identity: ${id.name}", e)
-                    }
-                }
-            }
-            // (Groups already applied at the top of the transaction so the
-            // connection loop above could see the natural-key remap.)
-
-            // Wave 7.1 — hypervisors / trusted_certificates, REPLACE on PK conflict.
-            if (preferenceManager.isSyncHypervisorsEnabled()) {
-                data.hypervisors.forEach { h ->
-                    try {
-                        if (suppressed(TombstoneRecorder.HYPERVISOR, TombstoneRecorder.naturalKey(h), h.modifiedAt)) return@forEach
-                        // connectionCount is local-only — never synced. Preserve
-                        // the existing local value across this whole-row REPLACE.
-                        val existing = database.hypervisorDao().getById(h.id)
-                        if (remoteIsStale(existing?.modifiedAt, h.modifiedAt)) return@forEach
-                        val incoming = h.copy(connectionCount = existing?.connectionCount ?: 0)
-                        if (writeIfChanged(existing, incoming) { database.hypervisorDao().upsertForSync(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply hypervisor: ${h.name}", e)
-                    }
-                }
-            }
-            if (preferenceManager.isSyncCertificatesEnabled()) {
-                data.certificates.forEach { c ->
-                    try {
-                        if (suppressed(TombstoneRecorder.CERTIFICATE, c.id, c.modifiedAt)) return@forEach
-                        val existing = database.certificateDao().getCertificate(c.id)
-                        if (remoteIsStale(existing?.modifiedAt, c.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, c) { database.certificateDao().insertCertificate(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply certificate: ${c.fingerprint}", e)
-                    }
-                }
-            }
-
-            // Wave 11 — macros / monitor_slots, REPLACE on PK conflict.
-            if (preferenceManager.isSyncMacrosEnabled()) {
-                data.macros.forEach { m ->
-                    try {
-                        if (suppressed(TombstoneRecorder.MACRO, m.id, m.modifiedAt)) return@forEach
-                        // usageCount is local-only — never synced. Preserve the
-                        // existing local value across this whole-row REPLACE.
-                        val existing = database.macroDao().getMacroById(m.id)
-                        if (remoteIsStale(existing?.modifiedAt, m.modifiedAt)) return@forEach
-                        val incoming = m.copy(usageCount = existing?.usageCount ?: 0)
-                        if (writeIfChanged(existing, incoming) { database.macroDao().insertMacro(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply macro: ${m.id}", e)
-                    }
-                }
-            }
-            if (preferenceManager.isSyncMonitorSlotsEnabled()) {
-                data.monitorSlots.forEach { slot ->
-                    try {
-                        if (suppressed(TombstoneRecorder.MONITOR_SLOT, slot.id, slot.modifiedAt)) return@forEach
-                        val existing = database.monitorSlotDao().getById(slot.id)
-                        if (remoteIsStale(existing?.modifiedAt, slot.modifiedAt)) return@forEach
-                        // Up/down state and check times are what THIS device last observed; they are not
-                        // taken from sync, or a stale copy would overwrite a fresh "last seen up".
-                        val incoming = slot.copy(
-                            lastCheckedAt = existing?.lastCheckedAt ?: 0,
-                            lastSeenUp = existing?.lastSeenUp ?: 0,
-                            lastNotifiedDownAt = existing?.lastNotifiedDownAt ?: 0,
-                            lastNotifiedUpAt = existing?.lastNotifiedUpAt ?: 0,
-                            isCurrentlyDown = existing?.isCurrentlyDown ?: false,
-                            consecutiveFailures = existing?.consecutiveFailures ?: 0
-                        )
-                        if (writeIfChanged(existing, incoming) { database.monitorSlotDao().insertOrReplace(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply monitor slot: ${slot.id}", e)
-                    }
-                }
-            }
-
-            // Hypervisor account metadata. Password remains Keystore-bound on
-            // each device, not transferred.
-            //
-            // `id` is a device-local autoincrement value, so matching on it
-            // across devices is meaningless: the same account carries different
-            // ids on two devices (duplicating the row) while unrelated accounts
-            // can share one (overwriting each other). Match on the same natural
-            // key the tombstone recorder uses, and carry the surviving local id.
-            if (preferenceManager.isSyncHypervisorAccountsEnabled()) {
-                val localAccountsByKey = database.hypervisorAccountDao().getAllAccountsList()
-                    .associateBy { TombstoneRecorder.naturalKey(it) }
-                data.hypervisorAccounts.forEach { a ->
-                    try {
-                        val key = TombstoneRecorder.naturalKey(a)
-                        if (suppressed(TombstoneRecorder.HYPERVISOR_ACCOUNT, key, a.modifiedAt)) return@forEach
-                        val existing = localAccountsByKey[key]
-                        if (existing == null) {
-                            val newId = database.hypervisorAccountDao().insert(a.copy(id = 0L))
-                            hypervisorAccountIdRemap[a.id] = newId
-                            appliedCount++
-                        } else {
-                            if (remoteIsStale(existing.modifiedAt, a.modifiedAt)) return@forEach
-                            hypervisorAccountIdRemap[a.id] = existing.id
-                            val incoming = a.copy(id = existing.id)
-                            if (writeIfChanged(existing, incoming) { database.hypervisorAccountDao().update(it) }) {
+                            ) {
                                 appliedCount++
                             }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply container host: ${h.name}", e)
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply hypervisor account: ${a.name}", e)
                     }
-                }
-            }
-
-            // Wave 13 — VNC hosts (last-write-wins REPLACE on UUID PK).
-            if (preferenceManager.isSyncVncHostsEnabled()) {
-                data.vncHosts.forEach { h ->
-                    try {
-                        if (suppressed(TombstoneRecorder.VNC_HOST, h.id, h.modifiedAt)) return@forEach
-                        // connectionCount is local-only — never synced. Preserve
-                        // the existing local value across this whole-row REPLACE.
-                        val existing = database.vncHostDao().getById(h.id)
-                        if (remoteIsStale(existing?.modifiedAt, h.modifiedAt)) return@forEach
-                        val incoming = h.copy(connectionCount = existing?.connectionCount ?: 0)
-                        if (writeIfChanged(existing, incoming) { database.vncHostDao().insert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply VNC host: ${h.name}", e)
-                    }
-                }
-            }
-            // Wave 13 — VNC identity metadata (password not in row; Keystore-bound on each device).
-            if (preferenceManager.isSyncVncIdentitiesEnabled()) {
-                data.vncIdentities.forEach { vi ->
-                    try {
-                        if (suppressed(TombstoneRecorder.VNC_IDENTITY, vi.id, vi.modifiedAt)) return@forEach
-                        val existing = database.vncIdentityDao().getById(vi.id)
-                        if (remoteIsStale(existing?.modifiedAt, vi.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, vi) { database.vncIdentityDao().insert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply VNC identity: ${vi.name}", e)
-                    }
-                }
-            }
-
-            // Wave 14 — cloud provider account metadata. Token comes through the
-            // secrets mechanism (cloud_token_{id}) and is applied outside the tx.
-            if (preferenceManager.isSyncCloudAccountsEnabled()) {
-                data.cloudAccounts.forEach { ca ->
-                    try {
-                        if (suppressed(TombstoneRecorder.CLOUD_ACCOUNT, ca.id, ca.modifiedAt)) return@forEach
-                        // connectionCount/lastConnected are local-only — never
-                        // synced. Preserve the existing local values across
-                        // this whole-row REPLACE.
-                        val localCa = database.cloudAccountDao().getById(ca.id)
-                        if (remoteIsStale(localCa?.modifiedAt, ca.modifiedAt)) return@forEach
-                        val incoming = ca.copy(
-                            connectionCount = localCa?.connectionCount ?: 0,
-                            lastConnected = localCa?.lastConnected ?: 0
-                        )
-                        if (writeIfChanged(localCa, incoming) { database.cloudAccountDao().upsert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply cloud account: ${ca.name}", e)
-                    }
-                }
-            }
-
-            // Saved SSH port-forward rules (last-write-wins REPLACE on UUID PK).
-            if (preferenceManager.isSyncPortForwardsEnabled()) {
-                data.portForwards.forEach { pf ->
-                    try {
-                        if (suppressed(TombstoneRecorder.PORT_FORWARD, pf.id, pf.modifiedAt)) return@forEach
-                        val existing = database.portForwardDao().getById(pf.id)
-                        if (remoteIsStale(existing?.modifiedAt, pf.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, pf) { database.portForwardDao().insert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply port forward: ${pf.name}", e)
-                    }
-                }
-            }
-
-            // Direct Telnet hosts (last-write-wins REPLACE on UUID PK). Password stays
-            // Keystore-bound and is applied separately via applySecrets' telnet_pw_ branch.
-            if (preferenceManager.isSyncTelnetHostsEnabled()) {
-                data.telnetHosts.forEach { th ->
-                    try {
-                        if (suppressed(TombstoneRecorder.TELNET_HOST, th.id, th.modifiedAt)) return@forEach
-                        val existing = database.telnetHostDao().getById(th.id)
-                        if (remoteIsStale(existing?.modifiedAt, th.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, th) { database.telnetHostDao().insert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply telnet host: ${th.name}", e)
-                    }
-                }
-            }
-
-            // Tracker: domain registrations (last-write-wins REPLACE on UUID PK).
-            if (preferenceManager.isSyncDomainsEnabled()) {
-                data.domains.forEach { d ->
-                    try {
-                        if (suppressed(TombstoneRecorder.DOMAIN, d.id, d.modifiedAt)) return@forEach
-                        val existing = database.domainDao().getById(d.id)
-                        if (remoteIsStale(existing?.modifiedAt, d.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, d) { database.domainDao().insert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply domain: ${d.domainName}", e)
-                    }
-                }
-            }
-
-            // Tracker: VPS/hosting instances (last-write-wins REPLACE on UUID PK).
-            if (preferenceManager.isSyncVpsHostsEnabled()) {
-                data.vpsHosts.forEach { v ->
-                    try {
-                        if (suppressed(TombstoneRecorder.VPS_HOST, v.id, v.modifiedAt)) return@forEach
-                        val existing = database.vpsHostDao().getById(v.id)
-                        if (remoteIsStale(existing?.modifiedAt, v.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, v) { database.vpsHostDao().insert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply VPS host: ${v.hostname}", e)
-                    }
-                }
-            }
-
-            // Reusable network routes (last-write-wins REPLACE on UUID PK).
-            if (preferenceManager.isSyncNetworkRoutesEnabled()) {
-                data.networkRoutes.forEach { nr ->
-                    try {
-                        if (suppressed(TombstoneRecorder.NETWORK_ROUTE, nr.id, nr.modifiedAt)) return@forEach
-                        val existing = database.networkRouteDao().getById(nr.id)
-                        if (remoteIsStale(existing?.modifiedAt, nr.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, nr) { database.networkRouteDao().insert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply network route: ${nr.name}", e)
-                    }
-                }
-            }
-
-            // Saved pane groups (last-write-wins REPLACE on UUID PK).
-            if (preferenceManager.isSyncPaneGroupsEnabled()) {
-                data.paneGroups.forEach { pg ->
-                    try {
-                        if (suppressed(TombstoneRecorder.PANE_GROUP, pg.id, pg.modifiedAt)) return@forEach
-                        val existing = database.paneGroupDao().getById(pg.id)
-                        if (remoteIsStale(existing?.modifiedAt, pg.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, pg) { database.paneGroupDao().insert(it) }) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply pane group: ${pg.name}", e)
-                    }
-                }
-            }
-
-            // Container subsystem — five Long-PK entities, applied by raw id (see
-            // TombstoneRecorder KDoc); tombstone suppression keys on naturalKey().
-            if (preferenceManager.isSyncContainersEnabled()) {
-                data.containerHosts.forEach { h ->
-                    try {
-                        if (suppressed(TombstoneRecorder.CONTAINER_HOST, TombstoneRecorder.naturalKey(h), h.modifiedAt)) return@forEach
-                        // connectionCount is local-only — never synced. Preserve
-                        // the existing local value across this whole-row apply.
-                        val existing = database.containerHostDao().getById(h.id)
-                        if (remoteIsStale(existing?.modifiedAt, h.modifiedAt)) return@forEach
-                        // The check clock is this device's own: a synced value would overwrite the time of a
-                        // check made here with an older one recorded elsewhere.
-                        val incoming = h.copy(
-                            connectionCount = existing?.connectionCount ?: 0,
-                            lastUpdateCheck = existing?.lastUpdateCheck ?: 0,
-                            lastConnected = maxOf(existing?.lastConnected ?: 0, h.lastConnected)
-                        )
-                        if (writeIfChanged(existing, incoming) {
-                                if (existing == null) database.containerHostDao().insert(it)
-                                else database.containerHostDao().update(it)
+                    data.registryCredentials.forEach { c ->
+                        try {
+                            if (suppressed(TombstoneRecorder.REGISTRY_CREDENTIAL, TombstoneRecorder.naturalKey(c), c.modifiedAt)) return@forEach
+                            val existing = database.registryCredentialDao().getById(c.id)
+                            if (remoteIsStale(existing?.modifiedAt, c.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, c) {
+                                    if (existing == null) {
+                                        database.registryCredentialDao().insert(it)
+                                    } else {
+                                        database.registryCredentialDao().update(it)
+                                    }
+                                }
+                            ) {
+                                appliedCount++
                             }
-                        ) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply container host: ${h.name}", e)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply registry credential: ${c.registryHost}", e)
+                        }
                     }
-                }
-                data.registryCredentials.forEach { c ->
-                    try {
-                        if (suppressed(TombstoneRecorder.REGISTRY_CREDENTIAL, TombstoneRecorder.naturalKey(c), c.modifiedAt)) return@forEach
-                        val existing = database.registryCredentialDao().getById(c.id)
-                        if (remoteIsStale(existing?.modifiedAt, c.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, c) {
-                                if (existing == null) database.registryCredentialDao().insert(it)
-                                else database.registryCredentialDao().update(it)
+                    data.composeStacks.forEach { s ->
+                        try {
+                            if (suppressed(TombstoneRecorder.COMPOSE_STACK, TombstoneRecorder.naturalKey(s), s.modifiedAt)) return@forEach
+                            val existing = database.composeStackDao().getById(s.id)
+                            if (remoteIsStale(existing?.modifiedAt, s.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, s) {
+                                    if (existing == null) {
+                                        database.composeStackDao().insert(it)
+                                    } else {
+                                        database.composeStackDao().update(it)
+                                    }
+                                }
+                            ) {
+                                appliedCount++
                             }
-                        ) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply registry credential: ${c.registryHost}", e)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply compose stack: ${s.name}", e)
+                        }
                     }
-                }
-                data.composeStacks.forEach { s ->
-                    try {
-                        if (suppressed(TombstoneRecorder.COMPOSE_STACK, TombstoneRecorder.naturalKey(s), s.modifiedAt)) return@forEach
-                        val existing = database.composeStackDao().getById(s.id)
-                        if (remoteIsStale(existing?.modifiedAt, s.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, s) {
-                                if (existing == null) database.composeStackDao().insert(it)
-                                else database.composeStackDao().update(it)
+                    data.singleContainerConfigs.forEach { c ->
+                        try {
+                            if (suppressed(TombstoneRecorder.SINGLE_CONTAINER_CONFIG, TombstoneRecorder.naturalKey(c), c.modifiedAt)) return@forEach
+                            val existing = database.singleContainerConfigDao().getById(c.id)
+                            if (remoteIsStale(existing?.modifiedAt, c.modifiedAt)) return@forEach
+                            if (writeIfChanged(existing, c) {
+                                    if (existing == null) {
+                                        database.singleContainerConfigDao().insert(it)
+                                    } else {
+                                        database.singleContainerConfigDao().update(it)
+                                    }
+                                }
+                            ) {
+                                appliedCount++
                             }
-                        ) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply compose stack: ${s.name}", e)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply single-container config: ${c.name}", e)
+                        }
                     }
-                }
-                data.singleContainerConfigs.forEach { c ->
-                    try {
-                        if (suppressed(TombstoneRecorder.SINGLE_CONTAINER_CONFIG, TombstoneRecorder.naturalKey(c), c.modifiedAt)) return@forEach
-                        val existing = database.singleContainerConfigDao().getById(c.id)
-                        if (remoteIsStale(existing?.modifiedAt, c.modifiedAt)) return@forEach
-                        if (writeIfChanged(existing, c) {
-                                if (existing == null) database.singleContainerConfigDao().insert(it)
-                                else database.singleContainerConfigDao().update(it)
-                            }
-                        ) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply single-container config: ${c.name}", e)
-                    }
-                }
-                data.containerAutoUpdatePolicies.forEach { p ->
-                    try {
-                        if (suppressed(TombstoneRecorder.CONTAINER_AUTO_UPDATE_POLICY, TombstoneRecorder.naturalKey(p), p.modifiedAt)) return@forEach
-                        val existing = database.containerAutoUpdatePolicyDao().getById(p.id)
-                        if (remoteIsStale(existing?.modifiedAt, p.modifiedAt)) return@forEach
-                        // What a check found on THIS device (pending update, last digest, check time) is
-                        // never taken from sync: applying it put back updates that had just been cleared
-                        // and replaced the real check time with an older one.
-                        val incoming = p.copy(
+                    data.containerAutoUpdatePolicies.forEach { p ->
+                        try {
+                            if (suppressed(TombstoneRecorder.CONTAINER_AUTO_UPDATE_POLICY, TombstoneRecorder.naturalKey(p), p.modifiedAt)) return@forEach
+                            val existing = database.containerAutoUpdatePolicyDao().getById(p.id)
+                            if (remoteIsStale(existing?.modifiedAt, p.modifiedAt)) return@forEach
+                            // What a check found on THIS device (pending update, last digest, check time) is
+                            // never taken from sync: applying it put back updates that had just been cleared
+                            // and replaced the real check time with an older one.
+                            val incoming = p.copy(
                                 lastCheckedAt = existing?.lastCheckedAt ?: 0,
                                 lastDigestSeen = existing?.lastDigestSeen,
                                 pendingUpdateDigest = existing?.pendingUpdateDigest,
                                 composeProject = existing?.composeProject
-                        )
-                        if (writeIfChanged(existing, incoming) {
-                                if (existing == null) database.containerAutoUpdatePolicyDao().insert(it)
-                                else database.containerAutoUpdatePolicyDao().update(it)
+                            )
+                            if (writeIfChanged(existing, incoming) {
+                                    if (existing == null) {
+                                        database.containerAutoUpdatePolicyDao().insert(it)
+                                    } else {
+                                        database.containerAutoUpdatePolicyDao().update(it)
+                                    }
+                                }
+                            ) {
+                                appliedCount++
                             }
-                        ) appliedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        rethrowIfDatabaseLocked(e)
-                        Logger.w(TAG, "Failed to apply container auto-update policy: ${p.containerNameOrStackName}", e)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            rethrowIfDatabaseLocked(e)
+                            Logger.w(TAG, "Failed to apply container auto-update policy: ${p.containerNameOrStackName}", e)
+                        }
                     }
                 }
-            }
-
             }
 
             // Preferences touch SharedPreferences, UI state and ThemeManager;
             // apply them after the database transaction commits so they cannot
             // lengthen the write lock or leave external state ahead of a failed
             // database apply.
-            if (preferenceManager.isSyncSettingsEnabled()) {
+            if (shouldApplyScope(forceSelectedRemote, preferenceManager.isSyncSettingsEnabled())) {
                 appliedCount += applyPreferences(data.preferences)
             }
 
@@ -777,7 +844,7 @@ class SyncDataApplier {
             // the upsert-union above resurrects the row on the next sync. Runs
             // after the upsert tx so a same-payload edit is already written and
             // its modifiedAt participates in the last-write-wins comparison.
-            appliedCount += applyTombstones(data.tombstones)
+            appliedCount += applyTombstones(data.tombstones, forceSelectedRemote)
 
             // Apply credentials outside the Room transaction — Keystore
             // AES-GCM encrypt/decrypt is I/O and must not run inside a DB tx.
@@ -792,13 +859,21 @@ class SyncDataApplier {
             }
 
             // Dashboard config lives in SharedPreferences outside the Room DB.
-            if (data.dashboardConfig.isNotEmpty() && preferenceManager.isSyncDashboardEnabled()) {
-                appliedCount += applyDashboardConfig(data.dashboardConfig)
+            if (data.dashboardConfig.isNotEmpty() && shouldApplyScope(
+                    forceSelectedRemote,
+                    preferenceManager.isSyncDashboardEnabled()
+                )
+            ) {
+                appliedCount += applyDashboardConfig(data.dashboardConfig, forceSelectedRemote)
             }
 
             // Named SharedPreferences files (sort orders, cluster command
             // history, snippet variable recall) — user data outside the Room DB.
-            if (data.namedPreferenceFiles.isNotEmpty() && preferenceManager.isSyncSettingsEnabled()) {
+            if (data.namedPreferenceFiles.isNotEmpty() && shouldApplyScope(
+                    forceSelectedRemote,
+                    preferenceManager.isSyncSettingsEnabled()
+                )
+            ) {
                 appliedCount += applyNamedPreferenceFiles(data.namedPreferenceFiles)
             }
 
@@ -817,9 +892,9 @@ class SyncDataApplier {
      * propagate to this device.
      *
      * Per tombstone, the local row (resolved by its stable cross-device key)
-     * is deleted UNLESS a strictly-newer local copy exists — last-write-wins:
-     * a local edit made after the peer's delete keeps the row and the tombstone
-     * is cleared (resurrection). Three entities carry no modifiedAt
+     * is deleted UNLESS a strictly-newer local copy exists, unless the caller
+     * passed a three-way-selected tombstone after comparing both rows against
+     * their shared base. Three entities carry no modifiedAt
      * (HypervisorProfile, TrustedCertificate, MonitorSlot); for those an
      * incoming tombstone wins unconditionally — documented ceiling in AI.md.
      *
@@ -827,7 +902,7 @@ class SyncDataApplier {
      * sync_tombstones via recordIfAbsent so a third device learns of the delete
      * on the next hop — without this a tombstone dies after one propagation.
      */
-    private suspend fun applyTombstones(tombstones: List<SyncTombstone>): Int {
+    private suspend fun applyTombstones(tombstones: List<SyncTombstone>, forceSelectedRemote: Boolean = false): Int {
         if (tombstones.isEmpty()) return 0
         val dao = database.syncTombstoneDao()
 
@@ -842,41 +917,55 @@ class SyncDataApplier {
         // Natural-key lookup maps for the two Long-PK entities — built once and
         // only when the payload actually carries such a tombstone.
         val hypervisorsByKey =
-            if (tombstones.any { it.entityType == TombstoneRecorder.HYPERVISOR })
+            if (tombstones.any { it.entityType == TombstoneRecorder.HYPERVISOR }) {
                 database.hypervisorDao().getAllList()
                     .associateBy { TombstoneRecorder.naturalKey(it) }
-            else emptyMap()
+            } else {
+                emptyMap()
+            }
         val accountsByKey =
-            if (tombstones.any { it.entityType == TombstoneRecorder.HYPERVISOR_ACCOUNT })
+            if (tombstones.any { it.entityType == TombstoneRecorder.HYPERVISOR_ACCOUNT }) {
                 database.hypervisorAccountDao().getAllAccountsList()
                     .associateBy { TombstoneRecorder.naturalKey(it) }
-            else emptyMap()
+            } else {
+                emptyMap()
+            }
         // Same natural-key treatment for the five Long-PK container entities.
         val containerHostsByKey =
-            if (tombstones.any { it.entityType == TombstoneRecorder.CONTAINER_HOST })
+            if (tombstones.any { it.entityType == TombstoneRecorder.CONTAINER_HOST }) {
                 database.containerHostDao().getAllList()
                     .associateBy { TombstoneRecorder.naturalKey(it) }
-            else emptyMap()
+            } else {
+                emptyMap()
+            }
         val registryCredentialsByKey =
-            if (tombstones.any { it.entityType == TombstoneRecorder.REGISTRY_CREDENTIAL })
+            if (tombstones.any { it.entityType == TombstoneRecorder.REGISTRY_CREDENTIAL }) {
                 database.registryCredentialDao().getAllList()
                     .associateBy { TombstoneRecorder.naturalKey(it) }
-            else emptyMap()
+            } else {
+                emptyMap()
+            }
         val composeStacksByKey =
-            if (tombstones.any { it.entityType == TombstoneRecorder.COMPOSE_STACK })
+            if (tombstones.any { it.entityType == TombstoneRecorder.COMPOSE_STACK }) {
                 database.composeStackDao().getAllList()
                     .associateBy { TombstoneRecorder.naturalKey(it) }
-            else emptyMap()
+            } else {
+                emptyMap()
+            }
         val singleContainerConfigsByKey =
-            if (tombstones.any { it.entityType == TombstoneRecorder.SINGLE_CONTAINER_CONFIG })
+            if (tombstones.any { it.entityType == TombstoneRecorder.SINGLE_CONTAINER_CONFIG }) {
                 database.singleContainerConfigDao().getAllList()
                     .associateBy { TombstoneRecorder.naturalKey(it) }
-            else emptyMap()
+            } else {
+                emptyMap()
+            }
         val containerAutoUpdatePoliciesByKey =
-            if (tombstones.any { it.entityType == TombstoneRecorder.CONTAINER_AUTO_UPDATE_POLICY })
+            if (tombstones.any { it.entityType == TombstoneRecorder.CONTAINER_AUTO_UPDATE_POLICY }) {
                 database.containerAutoUpdatePolicyDao().getAllList()
                     .associateBy { TombstoneRecorder.naturalKey(it) }
-            else emptyMap()
+            } else {
+                emptyMap()
+            }
 
         var deleted = secretsDeleted
         database.withTransaction {
@@ -884,178 +973,299 @@ class SyncDataApplier {
                 try {
                     // localWins == a strictly-newer local copy survives the
                     // delete; otherwise the row (if any) is removed here.
-                    val localWins: Boolean = when (t.entityType) {
-                        TombstoneRecorder.CONNECTION -> {
-                            val row = database.connectionDao().getConnectionById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else {
-                                if (row != null) {
-                                    database.connectionDao().deleteConnectionById(t.entityKey)
-                                    // Keep the Panes registry and any saved pane-group membership accurate.
-                                    io.github.tabssh.storage.registry.ConnectableHostRegistry
-                                        .removeConnectionProfile(database, t.entityKey)
-                                    database.hypervisorDao().clearLinkedConnectionId(t.entityKey)
+                    val localWins: Boolean = if (forceSelectedRemote) {
+                        false
+                    } else {
+                        when (t.entityType) {
+                            TombstoneRecorder.CONNECTION -> {
+                                val row = database.connectionDao().getConnectionById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) {
+                                        database.connectionDao().deleteConnectionById(t.entityKey)
+                                        // Keep the Panes registry and any saved pane-group membership accurate.
+                                        io.github.tabssh.storage.registry.ConnectableHostRegistry
+                                            .removeConnectionProfile(database, t.entityKey)
+                                        database.hypervisorDao().clearLinkedConnectionId(t.entityKey)
+                                    }
+                                    // A monitor slot left behind by an earlier sync points at a connection that is gone
+                                    database.monitorSlotDao().deleteByConnectionId(t.entityKey)
+                                    false
                                 }
-                                // A monitor slot left behind by an earlier sync points at a connection that is gone
-                                database.monitorSlotDao().deleteByConnectionId(t.entityKey)
+                            }
+
+                            TombstoneRecorder.GROUP -> {
+                                val row = database.connectionGroupDao().getGroupById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.connectionGroupDao().deleteGroupById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.KEY -> {
+                                val row = database.keyDao().getKeyById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.keyDao().deleteKeyById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.THEME -> {
+                                val row = database.themeDao().getThemeById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.themeDao().deleteThemeById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.HOST_KEY -> {
+                                val row = database.hostKeyDao().getHostKeyById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.hostKeyDao().deleteHostKeyById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.WORKSPACE -> {
+                                val row = database.workspaceDao().getById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.workspaceDao().deleteById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.SNIPPET -> {
+                                val row = database.snippetDao().getSnippetById(t.entityKey)
+                                if (io.github.tabssh.storage.snippets.BuiltInSnippets.isBuiltIn(t.entityKey)) {
+                                    true
+                                } else if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.snippetDao().deleteSnippetById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.IDENTITY -> {
+                                val row = database.identityDao().getIdentityById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.identityDao().deleteById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.MACRO -> {
+                                val row = database.macroDao().getMacroById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.macroDao().deleteMacro(row)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.VNC_HOST -> {
+                                val row = database.vncHostDao().getById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.vncHostDao().deleteById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.VNC_IDENTITY -> {
+                                val row = database.vncIdentityDao().getById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.vncIdentityDao().deleteById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.CLOUD_ACCOUNT -> {
+                                val row = database.cloudAccountDao().getById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) {
+                                        database.cloudAccountDao().deleteById(t.entityKey)
+                                        // Keep the Panes registry and any saved pane-group membership accurate.
+                                        io.github.tabssh.storage.registry.ConnectableHostRegistry
+                                            .removeCloudAccount(database, t.entityKey)
+                                    }
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.PORT_FORWARD -> {
+                                val row = database.portForwardDao().getById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.portForwardDao().deleteById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.NETWORK_ROUTE -> {
+                                val row = database.networkRouteDao().getById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.networkRouteDao().deleteById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.DOMAIN -> {
+                                val row = database.domainDao().getById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.domainDao().deleteById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.VPS_HOST -> {
+                                val row = database.vpsHostDao().getById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.vpsHostDao().deleteById(t.entityKey)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.TELNET_HOST -> {
+                                val row = database.telnetHostDao().getById(t.entityKey)
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) {
+                                        database.telnetHostDao().deleteById(t.entityKey)
+                                        // Keep the Panes registry and any saved pane-group membership accurate.
+                                        io.github.tabssh.storage.registry.ConnectableHostRegistry
+                                            .removeTelnetHost(database, t.entityKey)
+                                    }
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.HYPERVISOR_ACCOUNT -> {
+                                val row = accountsByKey[t.entityKey]
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.hypervisorAccountDao().delete(row)
+                                    false
+                                }
+                            }
+
+                            // Timestamp-less entities — no last-write-wins signal, so
+                            // an incoming tombstone always wins (documented ceiling).
+                            TombstoneRecorder.HYPERVISOR -> {
+                                val row = hypervisorsByKey[t.entityKey]
+                                if (row != null) database.hypervisorDao().delete(row)
                                 false
                             }
-                        }
-                        TombstoneRecorder.GROUP -> {
-                            val row = database.connectionGroupDao().getGroupById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.connectionGroupDao().deleteGroupById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.KEY -> {
-                            val row = database.keyDao().getKeyById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.keyDao().deleteKeyById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.THEME -> {
-                            val row = database.themeDao().getThemeById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.themeDao().deleteThemeById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.HOST_KEY -> {
-                            val row = database.hostKeyDao().getHostKeyById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.hostKeyDao().deleteHostKeyById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.WORKSPACE -> {
-                            val row = database.workspaceDao().getById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.workspaceDao().deleteById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.SNIPPET -> {
-                            val row = database.snippetDao().getSnippetById(t.entityKey)
-                            if (io.github.tabssh.storage.snippets.BuiltInSnippets.isBuiltIn(t.entityKey)) true
-                            else if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.snippetDao().deleteSnippetById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.IDENTITY -> {
-                            val row = database.identityDao().getIdentityById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.identityDao().deleteById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.MACRO -> {
-                            val row = database.macroDao().getMacroById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.macroDao().deleteMacro(row); false }
-                        }
-                        TombstoneRecorder.VNC_HOST -> {
-                            val row = database.vncHostDao().getById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.vncHostDao().deleteById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.VNC_IDENTITY -> {
-                            val row = database.vncIdentityDao().getById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.vncIdentityDao().deleteById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.CLOUD_ACCOUNT -> {
-                            val row = database.cloudAccountDao().getById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else {
+
+                            TombstoneRecorder.CERTIFICATE -> {
+                                val row = database.certificateDao().getCertificate(t.entityKey)
+                                if (row != null) database.certificateDao().deleteCertificate(row)
+                                false
+                            }
+
+                            TombstoneRecorder.MONITOR_SLOT -> {
+                                val row = database.monitorSlotDao().getById(t.entityKey)
+                                if (row != null) database.monitorSlotDao().delete(row)
+                                false
+                            }
+
+                            TombstoneRecorder.CONTAINER_HOST -> {
+                                val row = containerHostsByKey[t.entityKey]
                                 if (row != null) {
-                                    database.cloudAccountDao().deleteById(t.entityKey)
-                                    // Keep the Panes registry and any saved pane-group membership accurate.
-                                    io.github.tabssh.storage.registry.ConnectableHostRegistry
-                                        .removeCloudAccount(database, t.entityKey)
+                                    database.containerHostDao().delete(row)
+                                    // Cascade: registry row + saved pane-group member references
+                                    io.github.tabssh.storage.registry.ConnectableHostRegistry.removeContainerHost(database, row.id)
                                 }
                                 false
                             }
-                        }
-                        TombstoneRecorder.PORT_FORWARD -> {
-                            val row = database.portForwardDao().getById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.portForwardDao().deleteById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.NETWORK_ROUTE -> {
-                            val row = database.networkRouteDao().getById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.networkRouteDao().deleteById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.DOMAIN -> {
-                            val row = database.domainDao().getById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.domainDao().deleteById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.VPS_HOST -> {
-                            val row = database.vpsHostDao().getById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.vpsHostDao().deleteById(t.entityKey); false }
-                        }
-                        TombstoneRecorder.TELNET_HOST -> {
-                            val row = database.telnetHostDao().getById(t.entityKey)
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else {
-                                if (row != null) {
-                                    database.telnetHostDao().deleteById(t.entityKey)
-                                    // Keep the Panes registry and any saved pane-group membership accurate.
-                                    io.github.tabssh.storage.registry.ConnectableHostRegistry
-                                        .removeTelnetHost(database, t.entityKey)
+
+                            TombstoneRecorder.REGISTRY_CREDENTIAL -> {
+                                val row = registryCredentialsByKey[t.entityKey]
+                                if (row != null) database.registryCredentialDao().delete(row)
+                                false
+                            }
+
+                            TombstoneRecorder.CONTAINER_AUTO_UPDATE_POLICY -> {
+                                val row = containerAutoUpdatePoliciesByKey[t.entityKey]
+                                if (row != null) database.containerAutoUpdatePolicyDao().delete(row)
+                                false
+                            }
+
+                            // ComposeStack/SingleContainerConfig carry a user-edit
+                            // timestamp in modifiedAt, so last-write-wins applies the
+                            // same way as HYPERVISOR_ACCOUNT. updatedAt is the
+                            // last-fetched *status cache* stamp — it moves on every
+                            // poll, so comparing it would let a background refresh
+                            // outvote a peer's genuine delete forever.
+                            TombstoneRecorder.COMPOSE_STACK -> {
+                                val row = composeStacksByKey[t.entityKey]
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.composeStackDao().delete(row)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.SINGLE_CONTAINER_CONFIG -> {
+                                val row = singleContainerConfigsByKey[t.entityKey]
+                                if (row != null && row.modifiedAt > t.deletedAt) {
+                                    true
+                                } else {
+                                    if (row != null) database.singleContainerConfigDao().delete(row)
+                                    false
+                                }
+                            }
+
+                            TombstoneRecorder.DASHBOARD -> {
+                                io.github.tabssh.storage.preferences.NamedPreferences
+                                    .open(context, "multi_host_dashboard").edit().remove(t.entityKey).apply()
+                                false
+                            }
+
+                            TombstoneRecorder.NAMED_PREFERENCE -> {
+                                val separator = t.entityKey.indexOf('/')
+                                if (separator > 0 && separator < t.entityKey.lastIndex) {
+                                    val file = t.entityKey.substring(0, separator)
+                                    val key = t.entityKey.substring(separator + 1)
+                                    if (file in SyncDataCollector.NAMED_PREF_FILES) {
+                                        io.github.tabssh.storage.preferences.NamedPreferences
+                                            .open(context, file).edit().remove(key).apply()
+                                    }
                                 }
                                 false
                             }
+
+                            else -> false
                         }
-                        TombstoneRecorder.HYPERVISOR_ACCOUNT -> {
-                            val row = accountsByKey[t.entityKey]
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.hypervisorAccountDao().delete(row); false }
-                        }
-                        // Timestamp-less entities — no last-write-wins signal, so
-                        // an incoming tombstone always wins (documented ceiling).
-                        TombstoneRecorder.HYPERVISOR -> {
-                            val row = hypervisorsByKey[t.entityKey]
-                            if (row != null) database.hypervisorDao().delete(row)
-                            false
-                        }
-                        TombstoneRecorder.CERTIFICATE -> {
-                            val row = database.certificateDao().getCertificate(t.entityKey)
-                            if (row != null) database.certificateDao().deleteCertificate(row)
-                            false
-                        }
-                        TombstoneRecorder.MONITOR_SLOT -> {
-                            val row = database.monitorSlotDao().getById(t.entityKey)
-                            if (row != null) database.monitorSlotDao().delete(row)
-                            false
-                        }
-                        TombstoneRecorder.CONTAINER_HOST -> {
-                            val row = containerHostsByKey[t.entityKey]
-                            if (row != null) {
-                                database.containerHostDao().delete(row)
-                                // Cascade: registry row + saved pane-group member references
-                                io.github.tabssh.storage.registry.ConnectableHostRegistry.removeContainerHost(database, row.id)
-                            }
-                            false
-                        }
-                        TombstoneRecorder.REGISTRY_CREDENTIAL -> {
-                            val row = registryCredentialsByKey[t.entityKey]
-                            if (row != null) database.registryCredentialDao().delete(row)
-                            false
-                        }
-                        TombstoneRecorder.CONTAINER_AUTO_UPDATE_POLICY -> {
-                            val row = containerAutoUpdatePoliciesByKey[t.entityKey]
-                            if (row != null) database.containerAutoUpdatePolicyDao().delete(row)
-                            false
-                        }
-                        // ComposeStack/SingleContainerConfig carry a user-edit
-                        // timestamp in modifiedAt, so last-write-wins applies the
-                        // same way as HYPERVISOR_ACCOUNT. updatedAt is the
-                        // last-fetched *status cache* stamp — it moves on every
-                        // poll, so comparing it would let a background refresh
-                        // outvote a peer's genuine delete forever.
-                        TombstoneRecorder.COMPOSE_STACK -> {
-                            val row = composeStacksByKey[t.entityKey]
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.composeStackDao().delete(row); false }
-                        }
-                        TombstoneRecorder.SINGLE_CONTAINER_CONFIG -> {
-                            val row = singleContainerConfigsByKey[t.entityKey]
-                            if (row != null && row.modifiedAt > t.deletedAt) true
-                            else { if (row != null) database.singleContainerConfigDao().delete(row); false }
-                        }
-                        else -> false
                     }
                     if (localWins) {
                         // Local edit outlived the peer's delete — drop the
@@ -1100,10 +1310,13 @@ class SyncDataApplier {
             try {
                 when {
                     alias.startsWith("ssh_key_") -> ks?.deleteKey(alias.removePrefix("ssh_key_"))
+
                     // Wire alias is conn_pw_{id}; the Keystore alias is the bare id.
                     alias.startsWith("conn_pw_") -> pm?.clearPassword(alias.removePrefix("conn_pw_"))
+
                     // Wire alias is telnet_pw_{id}; the Keystore alias is the bare id.
                     alias.startsWith("telnet_pw_") -> pm?.clearPassword(alias.removePrefix("telnet_pw_"))
+
                     else -> pm?.clearPassword(alias)
                 }
                 // Persist for transitive propagation to a third device.
@@ -1147,7 +1360,13 @@ class SyncDataApplier {
             // A value kept here is uploaded next, so the peer's older copy does not overwrite it
             if (secretBase != null && pm != null && !alias.startsWith("ssh_key_")) {
                 val keystoreAlias = alias.removePrefix("conn_pw_").removePrefix("telnet_pw_")
-                val local = try { pm.retrievePassword(keystoreAlias) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                val local = try {
+                    pm.retrievePassword(keystoreAlias)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
                 if (!local.isNullOrEmpty()) {
                     if (local == value) return@forEach
                     if (SecretPrecedence.keepsLocal(
@@ -1176,8 +1395,11 @@ class SyncDataApplier {
                     // Wire alias is conn_pw_{id}; the Keystore alias is the bare
                     // connection id, which is what the SSH path reads.
                     if (pm != null) {
-                        pm.storePassword(alias.removePrefix("conn_pw_"), value,
-                            SecurePasswordManager.StorageLevel.ENCRYPTED)
+                        pm.storePassword(
+                            alias.removePrefix("conn_pw_"),
+                            value,
+                            SecurePasswordManager.StorageLevel.ENCRYPTED
+                        )
                         passwordCount++
                     }
                 } else if (alias.startsWith("telnet_pw_")) {
@@ -1185,14 +1407,20 @@ class SyncDataApplier {
                     // telnet host id, which is what the connect-time ephemeral
                     // ConnectionProfile synthesis reads.
                     if (pm != null) {
-                        pm.storePassword(alias.removePrefix("telnet_pw_"), value,
-                            SecurePasswordManager.StorageLevel.ENCRYPTED)
+                        pm.storePassword(
+                            alias.removePrefix("telnet_pw_"),
+                            value,
+                            SecurePasswordManager.StorageLevel.ENCRYPTED
+                        )
                         passwordCount++
                     }
                 } else {
                     if (pm != null) {
-                        pm.storePassword(alias, value,
-                            SecurePasswordManager.StorageLevel.ENCRYPTED)
+                        pm.storePassword(
+                            alias,
+                            value,
+                            SecurePasswordManager.StorageLevel.ENCRYPTED
+                        )
                         passwordCount++
                     }
                 }
@@ -1215,19 +1443,29 @@ class SyncDataApplier {
      */
     private fun isSecretAliasEnabled(alias: String): Boolean = when {
         alias.startsWith("identity_") -> preferenceManager.isSyncIdentitiesEnabled()
+
         alias.startsWith("conn_pw_") -> preferenceManager.isSyncConnectionsEnabled()
+
         alias.startsWith("key_passphrase_") || alias.startsWith("ssh_key_") ->
             preferenceManager.isSyncKeysEnabled()
+
         alias.startsWith("hypervisor_account_") ||
             alias.startsWith("oci_private_key_account_") ||
             alias.startsWith("oci_passphrase_account_") -> preferenceManager.isSyncHypervisorAccountsEnabled()
+
         alias.startsWith("hypervisor_") -> preferenceManager.isSyncHypervisorsEnabled()
+
         alias.startsWith("vnc_identity_") -> preferenceManager.isSyncVncIdentitiesEnabled()
+
         alias.startsWith("vnc_host_") -> preferenceManager.isSyncVncHostsEnabled()
+
         alias.startsWith("cloud_token_") -> preferenceManager.isSyncCloudAccountsEnabled()
+
         alias.startsWith("container_host_") || alias.startsWith("registry_credential_") ->
             preferenceManager.isSyncContainersEnabled()
+
         alias.startsWith("telnet_pw_") -> preferenceManager.isSyncTelnetHostsEnabled()
+
         else -> false
     }
 
@@ -1605,39 +1843,70 @@ class SyncDataApplier {
         prefs.forEach { (key, value) ->
             try {
                 when (key) {
-                    "frequency"        -> preferenceManager.setSyncFrequency(when (value) {
-                        is String -> value; is Number -> value.toString(); else -> "hourly"
-                    })
-                    "wifiOnly"         -> preferenceManager.setSyncWifiOnly(value as Boolean)
-                    "onChangeEnabled"  -> preferenceManager.setSyncOnChangeEnabled(value as Boolean)
-                    "syncConnections"  -> preferenceManager.setSyncConnectionsEnabled(value as Boolean)
-                    "syncKeys"         -> preferenceManager.setSyncKeysEnabled(value as Boolean)
-                    "syncIdentities"   -> preferenceManager.setSyncIdentitiesEnabled(value as Boolean)
-                    "syncSnippets"     -> preferenceManager.setSyncSnippetsEnabled(value as Boolean)
-                    "syncSettings"          -> preferenceManager.setSyncSettingsEnabled(value as Boolean)
-                    "syncThemes"            -> preferenceManager.setSyncThemesEnabled(value as Boolean)
-                    "syncHostKeys"          -> preferenceManager.setSyncHostKeysEnabled(value as Boolean)
-                    "syncGroups"            -> preferenceManager.setSyncGroupsEnabled(value as Boolean)
-                    "syncWorkspaces"        -> preferenceManager.setSyncWorkspacesEnabled(value as Boolean)
-                    "syncMacros"            -> preferenceManager.setSyncMacrosEnabled(value as Boolean)
-                    "syncMonitorSlots"      -> preferenceManager.setSyncMonitorSlotsEnabled(value as Boolean)
-                    "syncHypervisors"       -> preferenceManager.setSyncHypervisorsEnabled(value as Boolean)
+                    "frequency" -> preferenceManager.setSyncFrequency(
+                        when (value) {
+                            is String -> value
+                            is Number -> value.toString()
+                            else -> "hourly"
+                        }
+                    )
+
+                    "wifiOnly" -> preferenceManager.setSyncWifiOnly(value as Boolean)
+
+                    "onChangeEnabled" -> preferenceManager.setSyncOnChangeEnabled(value as Boolean)
+
+                    "syncConnections" -> preferenceManager.setSyncConnectionsEnabled(value as Boolean)
+
+                    "syncKeys" -> preferenceManager.setSyncKeysEnabled(value as Boolean)
+
+                    "syncIdentities" -> preferenceManager.setSyncIdentitiesEnabled(value as Boolean)
+
+                    "syncSnippets" -> preferenceManager.setSyncSnippetsEnabled(value as Boolean)
+
+                    "syncSettings" -> preferenceManager.setSyncSettingsEnabled(value as Boolean)
+
+                    "syncThemes" -> preferenceManager.setSyncThemesEnabled(value as Boolean)
+
+                    "syncHostKeys" -> preferenceManager.setSyncHostKeysEnabled(value as Boolean)
+
+                    "syncGroups" -> preferenceManager.setSyncGroupsEnabled(value as Boolean)
+
+                    "syncWorkspaces" -> preferenceManager.setSyncWorkspacesEnabled(value as Boolean)
+
+                    "syncMacros" -> preferenceManager.setSyncMacrosEnabled(value as Boolean)
+
+                    "syncMonitorSlots" -> preferenceManager.setSyncMonitorSlotsEnabled(value as Boolean)
+
+                    "syncHypervisors" -> preferenceManager.setSyncHypervisorsEnabled(value as Boolean)
+
                     "syncHypervisorAccounts" -> preferenceManager.setSyncHypervisorAccountsEnabled(value as Boolean)
-                    "syncVncHosts"          -> preferenceManager.setSyncVncHostsEnabled(value as Boolean)
-                    "syncVncIdentities"     -> preferenceManager.setSyncVncIdentitiesEnabled(value as Boolean)
-                    "syncCloudAccounts"     -> preferenceManager.setSyncCloudAccountsEnabled(value as Boolean)
-                    "syncCertificates"      -> preferenceManager.setSyncCertificatesEnabled(value as Boolean)
-                    "syncDashboard"         -> preferenceManager.setSyncDashboardEnabled(value as Boolean)
-                    "syncPortForwards"      -> preferenceManager.setSyncPortForwardsEnabled(value as Boolean)
-                    "syncNetworkRoutes"     -> preferenceManager.setSyncNetworkRoutesEnabled(value as Boolean)
-                    "syncPaneGroups"        -> preferenceManager.setSyncPaneGroupsEnabled(value as Boolean)
-                    "syncContainers"        -> preferenceManager.setSyncContainersEnabled(value as Boolean)
+
+                    "syncVncHosts" -> preferenceManager.setSyncVncHostsEnabled(value as Boolean)
+
+                    "syncVncIdentities" -> preferenceManager.setSyncVncIdentitiesEnabled(value as Boolean)
+
+                    "syncCloudAccounts" -> preferenceManager.setSyncCloudAccountsEnabled(value as Boolean)
+
+                    "syncCertificates" -> preferenceManager.setSyncCertificatesEnabled(value as Boolean)
+
+                    "syncDashboard" -> preferenceManager.setSyncDashboardEnabled(value as Boolean)
+
+                    "syncPortForwards" -> preferenceManager.setSyncPortForwardsEnabled(value as Boolean)
+
+                    "syncNetworkRoutes" -> preferenceManager.setSyncNetworkRoutesEnabled(value as Boolean)
+
+                    "syncPaneGroups" -> preferenceManager.setSyncPaneGroupsEnabled(value as Boolean)
+
+                    "syncContainers" -> preferenceManager.setSyncContainersEnabled(value as Boolean)
+
                     // Development-build read compatibility: payloads written before the container rename used `syncDocker`.
-                    "syncDocker"            -> preferenceManager.setSyncContainersEnabled(value as Boolean)
-                    "syncTelnetHosts"       -> preferenceManager.setSyncTelnetHostsEnabled(value as Boolean)
-                    "syncDomains"           -> preferenceManager.setSyncDomainsEnabled(value as Boolean)
-                    "syncVpsHosts"          -> preferenceManager.setSyncVpsHostsEnabled(value as Boolean)
-                    "autoResolve"           -> preferenceManager.setAutoResolveConflicts(value as Boolean)
+                    "syncDocker" -> preferenceManager.setSyncContainersEnabled(value as Boolean)
+
+                    "syncTelnetHosts" -> preferenceManager.setSyncTelnetHostsEnabled(value as Boolean)
+
+                    "syncDomains" -> preferenceManager.setSyncDomainsEnabled(value as Boolean)
+
+                    "syncVpsHosts" -> preferenceManager.setSyncVpsHostsEnabled(value as Boolean)
                 }
                 count++
             } catch (e: CancellationException) {
@@ -1656,22 +1925,42 @@ class SyncDataApplier {
             prefs.forEach { (key, value) ->
                 try {
                     when (key) {
-                        "gestureType"    -> defaultPrefs.edit()
-                            .putString("mux.type", when (value) {
-                                is String -> value; is Number -> value.toString(); else -> "tmux"
-                            }).apply()
-                        "prefixTmux"    -> preferenceManager.setMultiplexerPrefix("tmux",   when (value) {
-                            is String -> value; is Number -> value.toString()
-                            else -> io.github.tabssh.storage.preferences.PreferenceManager.DEFAULT_PREFIX_TMUX
-                        })
-                        "prefixScreen"  -> preferenceManager.setMultiplexerPrefix("screen", when (value) {
-                            is String -> value; is Number -> value.toString()
-                            else -> io.github.tabssh.storage.preferences.PreferenceManager.DEFAULT_PREFIX_SCREEN
-                        })
-                        "prefixZellij"  -> preferenceManager.setMultiplexerPrefix("zellij", when (value) {
-                            is String -> value; is Number -> value.toString()
-                            else -> io.github.tabssh.storage.preferences.PreferenceManager.DEFAULT_PREFIX_ZELLIJ
-                        })
+                        "gestureType" -> defaultPrefs.edit()
+                            .putString(
+                                "mux.type",
+                                when (value) {
+                                    is String -> value
+                                    is Number -> value.toString()
+                                    else -> "tmux"
+                                }
+                            ).apply()
+
+                        "prefixTmux" -> preferenceManager.setMultiplexerPrefix(
+                            "tmux",
+                            when (value) {
+                                is String -> value
+                                is Number -> value.toString()
+                                else -> io.github.tabssh.storage.preferences.PreferenceManager.DEFAULT_PREFIX_TMUX
+                            }
+                        )
+
+                        "prefixScreen" -> preferenceManager.setMultiplexerPrefix(
+                            "screen",
+                            when (value) {
+                                is String -> value
+                                is Number -> value.toString()
+                                else -> io.github.tabssh.storage.preferences.PreferenceManager.DEFAULT_PREFIX_SCREEN
+                            }
+                        )
+
+                        "prefixZellij" -> preferenceManager.setMultiplexerPrefix(
+                            "zellij",
+                            when (value) {
+                                is String -> value
+                                is Number -> value.toString()
+                                else -> io.github.tabssh.storage.preferences.PreferenceManager.DEFAULT_PREFIX_ZELLIJ
+                            }
+                        )
                     }
                     count++
                 } catch (e: CancellationException) {
@@ -1693,9 +1982,9 @@ class SyncDataApplier {
         prefs.forEach { (key, value) ->
             try {
                 when (key) {
-                    "highContrast"      -> preferenceManager.setHighContrastMode(value as Boolean)
+                    "highContrast" -> preferenceManager.setHighContrastMode(value as Boolean)
                     "largeTouchTargets" -> preferenceManager.setLargeTouchTargets(value as Boolean)
-                    "screenReader"      -> preferenceManager.setScreenReaderEnabled(value as Boolean)
+                    "screenReader" -> preferenceManager.setScreenReaderEnabled(value as Boolean)
                 }
                 count++
             } catch (e: CancellationException) {
@@ -1712,17 +2001,17 @@ class SyncDataApplier {
         prefs.forEach { (key, value) ->
             try {
                 when (key) {
-                    "service"        -> preferenceManager.setPasteService(value as String)
-                    "microbinUrl"    -> preferenceManager.setPasteMicrobinUrl(value as String)
-                    "lenpasteUrl"    -> preferenceManager.setPasteLenpasteUrl(value as String)
-                    "stikkedUrl"     -> preferenceManager.setPasteStikkedUrl(value as String)
-                    "pastebinUrl"    -> preferenceManager.setPastebinUrl(value as String)
-                    "autoUrl"        -> preferenceManager.setPasteUrl("auto", value as String)
-                    "cairnbinUrl"    -> preferenceManager.setPasteUrl("cairnbin", value as String)
-                    "hastebinUrl"    -> preferenceManager.setPasteUrl("hastebin", value as String)
-                    "dpasteUrl"      -> preferenceManager.setPasteUrl("dpaste", value as String)
+                    "service" -> preferenceManager.setPasteService(value as String)
+                    "microbinUrl" -> preferenceManager.setPasteMicrobinUrl(value as String)
+                    "lenpasteUrl" -> preferenceManager.setPasteLenpasteUrl(value as String)
+                    "stikkedUrl" -> preferenceManager.setPasteStikkedUrl(value as String)
+                    "pastebinUrl" -> preferenceManager.setPastebinUrl(value as String)
+                    "autoUrl" -> preferenceManager.setPasteUrl("auto", value as String)
+                    "cairnbinUrl" -> preferenceManager.setPasteUrl("cairnbin", value as String)
+                    "hastebinUrl" -> preferenceManager.setPasteUrl("hastebin", value as String)
+                    "dpasteUrl" -> preferenceManager.setPasteUrl("dpaste", value as String)
                     "nullpointerUrl" -> preferenceManager.setPasteUrl("nullpointer", value as String)
-                    "termbinUrl"     -> preferenceManager.setPasteUrl("termbin", value as String)
+                    "termbinUrl" -> preferenceManager.setPasteUrl("termbin", value as String)
                     "pastebinApiKey" -> preferenceManager.setPastebinApiKey(value as String)
                 }
                 count++
@@ -1740,11 +2029,11 @@ class SyncDataApplier {
         prefs.forEach { (key, value) ->
             try {
                 when (key) {
-                    "enabled"     -> preferenceManager.setAuditLogEnabled(value as Boolean)
-                    "maxSizeMb"   -> preferenceManager.setAuditLogMaxSizeMb((value as Number).toInt())
-                    "maxAgeDays"  -> preferenceManager.setAuditLogMaxAgeDays((value as Number).toInt())
+                    "enabled" -> preferenceManager.setAuditLogEnabled(value as Boolean)
+                    "maxSizeMb" -> preferenceManager.setAuditLogMaxSizeMb((value as Number).toInt())
+                    "maxAgeDays" -> preferenceManager.setAuditLogMaxAgeDays((value as Number).toInt())
                     "logCommands" -> preferenceManager.setAuditLogCommandsEnabled(value as Boolean)
-                    "logOutput"   -> preferenceManager.setAuditLogOutputEnabled(value as Boolean)
+                    "logOutput" -> preferenceManager.setAuditLogOutputEnabled(value as Boolean)
                 }
                 count++
             } catch (e: CancellationException) {
@@ -1761,11 +2050,16 @@ class SyncDataApplier {
         prefs.forEach { (key, value) ->
             try {
                 when (key) {
-                    "enabled"          -> preferenceManager.setTaskerEnabled(value as Boolean)
-                    "requireUnlock"    -> preferenceManager.setTaskerRequireUnlockEnabled(value as Boolean)
-                    "includeOutput"    -> preferenceManager.setTaskerIncludeOutputEnabled(value as Boolean)
-                    "logEvents"        -> preferenceManager.setTaskerLogEventsEnabled(value as Boolean)
+                    "enabled" -> preferenceManager.setTaskerEnabled(value as Boolean)
+
+                    "requireUnlock" -> preferenceManager.setTaskerRequireUnlockEnabled(value as Boolean)
+
+                    "includeOutput" -> preferenceManager.setTaskerIncludeOutputEnabled(value as Boolean)
+
+                    "logEvents" -> preferenceManager.setTaskerLogEventsEnabled(value as Boolean)
+
                     "commandTimeoutMs" -> preferenceManager.setTaskerCommandTimeoutMs((value as Number).toInt())
+
                     "allowedConnections" -> {
                         // Newline-joined on the wire; empty means "all allowed".
                         val raw = value as? String ?: ""
@@ -1789,11 +2083,11 @@ class SyncDataApplier {
         prefs.forEach { (key, value) ->
             try {
                 when (key) {
-                    "debugLogging"      -> preferenceManager.setDebugLoggingEnabled(value as Boolean)
-                    "debugLogLevel"     -> preferenceManager.setDebugLogLevel(value as String)
+                    "debugLogging" -> preferenceManager.setDebugLoggingEnabled(value as Boolean)
+                    "debugLogLevel" -> preferenceManager.setDebugLogLevel(value as String)
                     "logKeystrokeBytes" -> preferenceManager.setLogKeystrokeBytesEnabled(value as Boolean)
-                    "hostLogging"       -> preferenceManager.setHostLoggingEnabled(value as Boolean)
-                    "hostLogMaxSizeMb"  -> preferenceManager.setHostLogMaxSizeMb((value as Number).toInt())
+                    "hostLogging" -> preferenceManager.setHostLoggingEnabled(value as Boolean)
+                    "hostLogMaxSizeMb" -> preferenceManager.setHostLogMaxSizeMb((value as Number).toInt())
                 }
                 count++
             } catch (e: CancellationException) {
@@ -1825,15 +2119,15 @@ class SyncDataApplier {
     /**
      * Convert JsonObject to Map<String, Any>
      */
-    private fun JsonObject.toAnyMap(): Map<String, Any> {
-        return this.mapValues { (_, value) ->
-            when (value) {
-                is JsonPrimitive -> {
-                    value.booleanOrNull ?: value.intOrNull ?: value.doubleOrNull ?: value.content
-                }
-                is JsonObject -> value.toAnyMap()
-                else -> value.toString()
+    private fun JsonObject.toAnyMap(): Map<String, Any> = this.mapValues { (_, value) ->
+        when (value) {
+            is JsonPrimitive -> {
+                value.booleanOrNull ?: value.intOrNull ?: value.doubleOrNull ?: value.content
             }
+
+            is JsonObject -> value.toAnyMap()
+
+            else -> value.toString()
         }
     }
 
@@ -1869,8 +2163,11 @@ class SyncDataApplier {
                         }
                         preferenceManager.setPasswordStorageLevel(level)
                     }
+
                     "requireBiometric" -> preferenceManager.setRequireBiometricForSensitive(value as Boolean)
+
                     "strictHostKeyChecking" -> preferenceManager.setStrictHostKeyChecking(value as Boolean)
+
                     "clearClipboardTimeout" -> {
                         val timeout = when (value) {
                             is Number -> value.toInt()
@@ -1879,7 +2176,9 @@ class SyncDataApplier {
                         }
                         preferenceManager.setClearClipboardTimeout(timeout)
                     }
+
                     "autoLockEnabled" -> preferenceManager.setAutoLockOnBackground(value as Boolean)
+
                     "lockTimeout" -> {
                         val timeout = when (value) {
                             is Number -> value.toInt()
@@ -1888,9 +2187,11 @@ class SyncDataApplier {
                         }
                         preferenceManager.setAutoLockTimeout(timeout)
                     }
+
                     // "passwordTTLHours" from older peers falls through this when unmatched
                     // and is deliberately ignored: no TTL (AI.md PART 5, Storage levels)
                     "preventScreenshots" -> if (!prefs.containsKey("screenshotMode")) preferenceManager.setPreventScreenshots(value as Boolean)
+
                     "screenshotMode" -> preferenceManager.setScreenshotMode(value as String)
                 }
                 count++
@@ -1923,6 +2224,7 @@ class SyncDataApplier {
                             preferenceManager.setTheme(themeId)
                         }
                     }
+
                     "fontSize" -> {
                         val size = when (value) {
                             is Number -> value.toFloat()
@@ -1931,9 +2233,13 @@ class SyncDataApplier {
                         }
                         preferenceManager.setFontSize(size)
                     }
+
                     "fontFamily" -> preferenceManager.setFontFamily(value as String)
+
                     "cursorStyle" -> preferenceManager.setCursorStyle(value as String)
+
                     "cursorBlink" -> preferenceManager.setCursorBlinkEnabled(value as Boolean)
+
                     "scrollbackLines" -> {
                         val lines = when (value) {
                             is Number -> value.toInt()
@@ -1942,7 +2248,9 @@ class SyncDataApplier {
                         }
                         preferenceManager.setScrollbackLines(lines)
                     }
+
                     "terminalBell" -> preferenceManager.setBellNotificationEnabled(value as Boolean)
+
                     "lineSpacing" -> {
                         val spacing = when (value) {
                             is Number -> value.toFloat()
@@ -1951,11 +2259,16 @@ class SyncDataApplier {
                         }
                         preferenceManager.setLineSpacing(spacing)
                     }
+
                     "reverseScroll" -> preferenceManager.setReverseScrollDirection(value as Boolean)
-                    "bellVibrate"   -> preferenceManager.setBellVibrate(value as Boolean)
-                    "bellVisual"    -> preferenceManager.setBellVisual(value as Boolean)
-                    "wordWrap"      -> preferenceManager.setWordWrap(value as Boolean)
-                    "copyOnSelect"  -> preferenceManager.setCopyOnSelect(value as Boolean)
+
+                    "bellVibrate" -> preferenceManager.setBellVibrate(value as Boolean)
+
+                    "bellVisual" -> preferenceManager.setBellVisual(value as Boolean)
+
+                    "wordWrap" -> preferenceManager.setWordWrap(value as Boolean)
+
+                    "copyOnSelect" -> preferenceManager.setCopyOnSelect(value as Boolean)
                 }
                 count++
             } catch (e: CancellationException) {
@@ -1980,11 +2293,16 @@ class SyncDataApplier {
                         }
                         preferenceManager.setMaxTabs(tabs)
                     }
+
                     "confirmTabClose" -> preferenceManager.setConfirmTabClose(value as Boolean)
+
                     "appTheme" -> preferenceManager.setAppTheme(value as String)
+
                     "dynamicColors" -> preferenceManager.setDynamicColors(value as Boolean)
-                    "fullscreenMode"   -> preferenceManager.setFullscreenMode(value as Boolean)
-                    "keepScreenOn"     -> preferenceManager.setKeepScreenOn(value as Boolean)
+
+                    "fullscreenMode" -> preferenceManager.setFullscreenMode(value as Boolean)
+
+                    "keepScreenOn" -> preferenceManager.setKeepScreenOn(value as Boolean)
                 }
                 count++
             } catch (e: CancellationException) {
@@ -2002,6 +2320,7 @@ class SyncDataApplier {
             try {
                 when (key) {
                     "defaultUsername" -> preferenceManager.setDefaultUsername(value as String)
+
                     "defaultPort" -> {
                         val port = when (value) {
                             is Number -> value.toInt()
@@ -2010,6 +2329,7 @@ class SyncDataApplier {
                         }
                         preferenceManager.setDefaultPort(port)
                     }
+
                     "connectTimeout" -> {
                         val timeout = when (value) {
                             is Number -> value.toInt()
@@ -2018,8 +2338,11 @@ class SyncDataApplier {
                         }
                         preferenceManager.setConnectTimeout(timeout)
                     }
+
                     "autoReconnect" -> preferenceManager.setAutoReconnect(value as Boolean)
+
                     "compression" -> preferenceManager.setCompressionEnabled(value as Boolean)
+
                     "serverAliveIntervalSec" -> {
                         val sec = when (value) {
                             is Number -> value.toInt()
@@ -2028,11 +2351,15 @@ class SyncDataApplier {
                         }
                         preferenceManager.setServerAliveIntervalSec(sec)
                     }
-                    "x11ForwardingDefault"   -> preferenceManager.setX11ForwardingDefault(value as Boolean)
+
+                    "x11ForwardingDefault" -> preferenceManager.setX11ForwardingDefault(value as Boolean)
+
                     "agentForwardingDefault" -> preferenceManager.setAgentForwardingDefault(value as Boolean)
-                    "fileOpenSizeLimitMb"    -> preferenceManager.setFileOpenSizeLimitMb((value as Number).toInt())
+
+                    "fileOpenSizeLimitMb" -> preferenceManager.setFileOpenSizeLimitMb((value as Number).toInt())
+
                     // Empty string means "no default route".
-                    "defaultRouteId"         -> preferenceManager.setDefaultRouteId(
+                    "defaultRouteId" -> preferenceManager.setDefaultRouteId(
                         (value as? String)?.takeIf { it.isNotBlank() }
                     )
                 }
@@ -2059,6 +2386,7 @@ class SyncDataApplier {
                         }
                         preferenceManager.setKeyboardRowCount(rows)
                     }
+
                     "layoutVersion" -> {
                         val version = when (value) {
                             is Number -> value.toInt()
@@ -2067,7 +2395,9 @@ class SyncDataApplier {
                         }
                         preferenceManager.setKeyboardLayoutVersion(version)
                     }
+
                     "layoutCustomized" -> preferenceManager.setKeyboardLayoutCustomized(value as Boolean)
+
                     "layoutJson" -> preferenceManager.setKeyboardLayoutJson(value as String)
                 }
                 count++
@@ -2115,13 +2445,18 @@ class SyncDataApplier {
                     "monitoring_run_in_battery_saver",
                     "monitoring_notify_down",
                     "monitoring_notify_recovery" -> editor.putBoolean(io.github.tabssh.storage.preferences.PreferenceKeys.current(key), value as Boolean)
+
                     // ListPreference value — stored as String, but toAnyMap() may have
                     // parsed a numeric string like "60" as Int. Coerce back to String.
-                    "monitoring_alert_cooldown_minutes" -> editor.putString(io.github.tabssh.storage.preferences.PreferenceKeys.current(key), when (value) {
-                        is String -> value
-                        is Number -> value.toInt().toString()
-                        else      -> "60"
-                    })
+                    "monitoring_alert_cooldown_minutes" -> editor.putString(
+                        io.github.tabssh.storage.preferences.PreferenceKeys.current(key),
+                        when (value) {
+                            is String -> value
+                            is Number -> value.toInt().toString()
+                            else -> "60"
+                        }
+                    )
+
                     // SeekBarPreference values — must be stored as Int to avoid
                     // ClassCastException when the Preference UI inflates.
                     "monitoring_default_cpu_threshold",
@@ -2180,15 +2515,19 @@ class SyncDataApplier {
      * matching the behaviour of every other sync entity).  Returns the count of
      * keys written.
      */
-    private fun applyDashboardConfig(config: Map<String, JsonObject>): Int {
+    private fun applyDashboardConfig(config: Map<String, JsonObject>, forceSelectedRemote: Boolean): Int {
         return try {
             val sp = io.github.tabssh.storage.preferences.NamedPreferences.open(context, "multi_host_dashboard")
             // The newer edit wins. A copy older than the local dashboard (hosts just added here, not yet
             // uploaded) must not overwrite it; the local one goes up on this sync instead.
             val remoteAt = ((config["dash_modified_at"] as? JsonObject)?.get("v") as? kotlinx.serialization.json.JsonPrimitive)
                 ?.content?.toLongOrNull() ?: 0L
-            val localAt = try { sp.getLong("dash_modified_at", 0L) } catch (_: ClassCastException) { 0L }
-            if (localAt > remoteAt) {
+            val localAt = try {
+                sp.getLong("dash_modified_at", 0L)
+            } catch (_: ClassCastException) {
+                0L
+            }
+            if (!forceSelectedRemote && localAt > remoteAt) {
                 Logger.d(TAG, "Kept the local dashboard config (edited after the remote copy)")
                 return 0
             }
@@ -2223,16 +2562,16 @@ class SyncDataApplier {
         val remoteNewer = remote.modifiedAt > local.modifiedAt
         val winner = if (remoteNewer) remote else local
         return winner.copy(
-            id              = local.id,
-            host            = local.host,
-            port            = local.port,
-            username        = local.username,
+            id = local.id,
+            host = local.host,
+            port = local.port,
+            username = local.username,
             connectionCount = maxOf(local.connectionCount, remote.connectionCount),
-            lastConnected   = maxOf(local.lastConnected,  remote.lastConnected),
-            lastSyncedAt    = maxOf(local.lastSyncedAt,   remote.lastSyncedAt),
-            syncVersion     = maxOf(local.syncVersion,    remote.syncVersion),
-            modifiedAt      = maxOf(local.modifiedAt,     remote.modifiedAt),
-            createdAt       = minOf(local.createdAt,      remote.createdAt),
+            lastConnected = maxOf(local.lastConnected, remote.lastConnected),
+            lastSyncedAt = maxOf(local.lastSyncedAt, remote.lastSyncedAt),
+            syncVersion = maxOf(local.syncVersion, remote.syncVersion),
+            modifiedAt = maxOf(local.modifiedAt, remote.modifiedAt),
+            createdAt = minOf(local.createdAt, remote.createdAt)
         )
     }
 
@@ -2245,13 +2584,13 @@ class SyncDataApplier {
         val remoteNewer = remote.modifiedAt > local.modifiedAt
         val winner = if (remoteNewer) remote else local
         return winner.copy(
-            id           = local.id,
-            name         = local.name,
-            parentId     = local.parentId,
-            createdAt    = minOf(local.createdAt, remote.createdAt),
-            modifiedAt   = maxOf(local.modifiedAt, remote.modifiedAt),
+            id = local.id,
+            name = local.name,
+            parentId = local.parentId,
+            createdAt = minOf(local.createdAt, remote.createdAt),
+            modifiedAt = maxOf(local.modifiedAt, remote.modifiedAt),
             lastSyncedAt = maxOf(local.lastSyncedAt, remote.lastSyncedAt),
-            syncVersion  = maxOf(local.syncVersion, remote.syncVersion),
+            syncVersion = maxOf(local.syncVersion, remote.syncVersion)
         )
     }
 
@@ -2322,57 +2661,59 @@ class SyncDataApplier {
     /**
      * Import single connection
      */
-    suspend fun importConnection(connection: ConnectionProfile, strategy: MergeStrategy): Boolean {
-        return try {
-            when (strategy) {
-                MergeStrategy.KEEP_LOCAL -> false
-                MergeStrategy.KEEP_REMOTE, MergeStrategy.MERGE -> {
-                    database.connectionDao().insertConnection(connection)
-                    Logger.d(TAG, "Imported connection: ${connection.name}")
-                    true
-                }
-                MergeStrategy.KEEP_BOTH -> {
-                    val newConnection = connection.copy(id = java.util.UUID.randomUUID().toString())
-                    database.connectionDao().insertConnection(newConnection)
-                    Logger.d(TAG, "Imported duplicate connection: ${newConnection.name}")
-                    true
-                }
-                MergeStrategy.SKIP -> false
+    suspend fun importConnection(connection: ConnectionProfile, strategy: MergeStrategy): Boolean = try {
+        when (strategy) {
+            MergeStrategy.KEEP_LOCAL -> false
+
+            MergeStrategy.KEEP_REMOTE, MergeStrategy.MERGE -> {
+                database.connectionDao().insertConnection(connection)
+                Logger.d(TAG, "Imported connection: ${connection.name}")
+                true
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.e(TAG, "Failed to import connection", e)
-            false
+
+            MergeStrategy.KEEP_BOTH -> {
+                val newConnection = connection.copy(id = java.util.UUID.randomUUID().toString())
+                database.connectionDao().insertConnection(newConnection)
+                Logger.d(TAG, "Imported duplicate connection: ${newConnection.name}")
+                true
+            }
+
+            MergeStrategy.SKIP -> false
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.e(TAG, "Failed to import connection", e)
+        false
     }
 
     /**
      * Import single key
      */
-    suspend fun importKey(key: StoredKey, strategy: MergeStrategy): Boolean {
-        return try {
-            when (strategy) {
-                MergeStrategy.KEEP_LOCAL -> false
-                MergeStrategy.KEEP_REMOTE, MergeStrategy.MERGE -> {
-                    database.keyDao().insertKey(key)
-                    Logger.d(TAG, "Imported key: ${key.name}")
-                    true
-                }
-                MergeStrategy.KEEP_BOTH -> {
-                    val newKey = key.copy(keyId = java.util.UUID.randomUUID().toString())
-                    database.keyDao().insertKey(newKey)
-                    Logger.d(TAG, "Imported duplicate key: ${newKey.name}")
-                    true
-                }
-                MergeStrategy.SKIP -> false
+    suspend fun importKey(key: StoredKey, strategy: MergeStrategy): Boolean = try {
+        when (strategy) {
+            MergeStrategy.KEEP_LOCAL -> false
+
+            MergeStrategy.KEEP_REMOTE, MergeStrategy.MERGE -> {
+                database.keyDao().insertKey(key)
+                Logger.d(TAG, "Imported key: ${key.name}")
+                true
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.e(TAG, "Failed to import key", e)
-            false
+
+            MergeStrategy.KEEP_BOTH -> {
+                val newKey = key.copy(keyId = java.util.UUID.randomUUID().toString())
+                database.keyDao().insertKey(newKey)
+                Logger.d(TAG, "Imported duplicate key: ${newKey.name}")
+                true
+            }
+
+            MergeStrategy.SKIP -> false
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.e(TAG, "Failed to import key", e)
+        false
     }
 }
 

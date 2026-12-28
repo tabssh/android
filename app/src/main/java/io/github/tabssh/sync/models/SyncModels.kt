@@ -106,20 +106,20 @@ data class SyncDataPackage(
     val preferences: Map<String, JsonElement> = emptyMap(),
     val hostKeys: List<HostKeyEntry> = emptyList(),
     val metadata: SyncMetadata,
-    /** Wave 5.3 — workspaces sync as plain last-write-wins. */
+    /** Wave 5.3 — workspaces participate in the base/local/remote merge. */
     val workspaces: List<io.github.tabssh.storage.database.entities.Workspace> = emptyList(),
-    /** Wave 5.4 — snippets / identities / groups, last-write-wins. */
+    /** Wave 5.4 — snippets / identities / groups, each merged by stable row identity. */
     val snippets: List<io.github.tabssh.storage.database.entities.Snippet> = emptyList(),
     val identities: List<io.github.tabssh.storage.database.entities.Identity> = emptyList(),
     val groups: List<io.github.tabssh.storage.database.entities.ConnectionGroup> = emptyList(),
-    /** Wave 7.1 — hypervisors / trusted_certificates, last-write-wins.
+    /** Wave 7.1 — hypervisors / trusted_certificates, each merged by stable row identity.
      *  Caveat: HypervisorProfile uses an autoGenerate Long PK, so cross-device
      *  ID collisions could overwrite an unrelated row on the destination.
      *  Mitigation: typical users have ≤ 5 hypervisors and rarely sync mid-edit.
      *  Documented in IDEA.md (Sync coverage matrix). */
     val hypervisors: List<io.github.tabssh.storage.database.entities.HypervisorProfile> = emptyList(),
     val certificates: List<io.github.tabssh.storage.database.entities.TrustedCertificate> = emptyList(),
-    /** Wave 11 — macros / monitor_slots, last-write-wins. */
+    /** Wave 11 — macros / monitor_slots, each merged by stable row identity. */
     val macros: List<io.github.tabssh.storage.database.entities.Macro> = emptyList(),
     val monitorSlots: List<io.github.tabssh.storage.database.entities.MonitorSlot> = emptyList(),
     /** Wave 12 (2026-05-16 audit) — reusable hypervisor credential metadata.
@@ -148,12 +148,12 @@ data class SyncDataPackage(
      *  file's raw key → type-tagged value ([io.github.tabssh.utils.SharedPrefsCodec];
      *  `cluster_commands` stores a Set<String>). Gated by the sync_settings toggle. */
     val namedPreferenceFiles: Map<String, Map<String, JsonObject>> = emptyMap(),
-    /** Saved SSH port-forward rules, last-write-wins REPLACE on UUID PK. */
+    /** Saved SSH port-forward rules, merged by UUID identity. */
     val portForwards: List<io.github.tabssh.storage.database.entities.PortForward> = emptyList(),
-    /** Reusable network routes (proxies and SSH jump hosts), last-write-wins REPLACE on UUID PK. */
+    /** Reusable network routes (proxies and SSH jump hosts), merged by UUID identity. */
     val networkRoutes: List<io.github.tabssh.storage.database.entities.NetworkRoute> = emptyList(),
-    /** Container subsystem — all use autoGenerate Long PKs, so cross-device ID collisions
-     *  are possible (same caveat as HypervisorProfile above, documented in IDEA.md, Sync coverage matrix).
+    /** Container subsystem — Long-PK rows use their documented stable natural keys
+     *  during three-way comparison and application.
      *  ContainerHost's custom-endpoint SSH password and RegistryCredential's secret stay
      *  Keystore-bound under `container_host_{id}` / `registry_credential_{id}` and travel
      *  via the secrets map only.
@@ -179,17 +179,15 @@ data class SyncDataPackage(
      *  (without this field) deserialize cleanly. */
     val tombstones: List<io.github.tabssh.storage.database.entities.SyncTombstone> = emptyList(),
     /** Saved Panes groups (up to 6 terminal connections tiled together into one
-     *  terminal-tab-strip slot), last-write-wins REPLACE on UUID PK. Gated by the
+     *  terminal-tab-strip slot), merged by UUID identity. Gated by the
      *  sync_pane_groups toggle. */
     val paneGroups: List<io.github.tabssh.storage.database.entities.PaneGroup> = emptyList(),
     /** Wave 15 — direct Telnet hosts (metadata only; Keystore password not transferred),
-     *  last-write-wins REPLACE on UUID PK. Gated by the sync_telnet_hosts toggle. */
+     *  merged by UUID identity. Gated by the sync_telnet_hosts toggle. */
     val telnetHosts: List<io.github.tabssh.storage.database.entities.TelnetHost> = emptyList(),
-    /** Tracker: domain registrations (Domain_List.csv round-trip), last-write-wins
-     *  REPLACE on UUID PK. Gated by the sync_domains toggle. */
+    /** Tracker: domain registrations (Domain_List.csv round-trip). Gated by the sync_domains toggle. */
     val domains: List<io.github.tabssh.storage.database.entities.Domain> = emptyList(),
-    /** Tracker: VPS/hosting instances (VPS.md round-trip), last-write-wins
-     *  REPLACE on UUID PK. Gated by the sync_vps_hosts toggle. */
+    /** Tracker: VPS/hosting instances (VPS.md round-trip). Gated by the sync_vps_hosts toggle. */
     val vpsHosts: List<io.github.tabssh.storage.database.entities.VpsHost> = emptyList()
 )
 
@@ -214,7 +212,9 @@ data class EncryptedData(
         if (authTag != null) {
             if (other.authTag == null) return false
             if (!authTag.contentEquals(other.authTag)) return false
-        } else if (other.authTag != null) return false
+        } else if (other.authTag != null) {
+            return false
+        }
 
         return true
     }
@@ -269,7 +269,9 @@ data class Conflict(
     val localTimestamp: Long = 0,
     val remoteTimestamp: Long = 0,
     val autoResolvable: Boolean = false,
-    val description: String = ""
+    val description: String = "",
+    /** Full common-ancestor row for generic entity conflict persistence. */
+    val baseEntity: Any? = null
 ) {
     /**
      * Options offered by the picker for this conflict. Host keys can only
@@ -281,6 +283,9 @@ data class Conflict(
      * leaving the field unresolved.
      */
     fun getResolutionOptions(): List<ConflictResolutionOption> {
+        if (entityType !in setOf("connection", "key", "theme", "host_key")) {
+            return listOf(ConflictResolutionOption.KEEP_LOCAL, ConflictResolutionOption.KEEP_REMOTE)
+        }
         return when (conflictType) {
             ConflictType.FIELD_MODIFIED_BOTH_SIDES -> if (entityType == "host_key") {
                 listOf(
@@ -294,36 +299,29 @@ data class Conflict(
                     ConflictResolutionOption.KEEP_BOTH
                 )
             }
+
             ConflictType.DELETED_MODIFIED -> listOf(
                 ConflictResolutionOption.KEEP_LOCAL,
                 ConflictResolutionOption.KEEP_REMOTE
             )
+
             ConflictType.CREATED_DUPLICATE -> listOf(
                 ConflictResolutionOption.KEEP_LOCAL,
                 ConflictResolutionOption.KEEP_REMOTE,
                 ConflictResolutionOption.KEEP_BOTH
             )
+
             ConflictType.PREFERENCE_DIVERGED -> listOf(
                 ConflictResolutionOption.KEEP_LOCAL,
                 ConflictResolutionOption.KEEP_REMOTE
             )
         }
     }
-
-    /**
-     * LWW preselection: the side with the newer timestamp wins. Equal (or
-     * both-zero) timestamps default to keep-local — mirrors
-     * [io.github.tabssh.sync.merge.ConflictResolver.autoResolveConflicts]'s
-     * comparison exactly so the picker's default matches what auto-resolve
-     * would have chosen.
-     */
-    fun preselectedResolution(): ConflictResolutionOption =
-        if (remoteTimestamp > localTimestamp) {
-            ConflictResolutionOption.KEEP_REMOTE
-        } else {
-            ConflictResolutionOption.KEEP_LOCAL
-        }
 }
+
+/** Keeps equal entity identifiers in different sync domains independent. */
+internal fun conflictedIdsByEntityType(conflicts: List<Conflict>): Map<String, Set<String>> = conflicts.groupBy(Conflict::entityType)
+    .mapValues { (_, rows) -> rows.map(Conflict::entityId).toSet() }
 
 /**
  * Conflict resolution options
@@ -398,7 +396,6 @@ data class SyncConfiguration(
     val syncKeys: Boolean = true,
     val syncSettings: Boolean = true,
     val syncThemes: Boolean = true,
-    val autoResolveConflicts: Boolean = true,
     val requiresCharging: Boolean = false,
     val batteryNotLowRequired: Boolean = true
 )

@@ -1,7 +1,7 @@
 package io.github.tabssh.sftp
 
-import org.junit.Test
 import kotlin.test.assertEquals
+import org.junit.Test
 
 /**
  * Regression tests for [SCPClient.scpParentPath] / [SCPClient.scpBaseName].

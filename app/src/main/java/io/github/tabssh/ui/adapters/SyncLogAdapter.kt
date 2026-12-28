@@ -14,8 +14,7 @@ import io.github.tabssh.storage.database.entities.SyncLogEntry
  * Only [SyncLogEntry.description] (a short, pre-sanitized summary) and the
  * resolution outcome are shown — never raw conflicting field values.
  */
-class SyncLogAdapter(private var entries: List<SyncLogEntry>) :
-    RecyclerView.Adapter<SyncLogAdapter.ViewHolder>() {
+class SyncLogAdapter(private var entries: List<SyncLogEntry>) : RecyclerView.Adapter<SyncLogAdapter.ViewHolder>() {
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val textTimestamp: TextView = view.findViewById(R.id.text_sync_log_timestamp)
@@ -36,7 +35,8 @@ class SyncLogAdapter(private var entries: List<SyncLogEntry>) :
 
         // Format timestamp in the user's locale
         val dateFormat = java.text.DateFormat.getDateTimeInstance(
-            java.text.DateFormat.MEDIUM, java.text.DateFormat.MEDIUM
+            java.text.DateFormat.MEDIUM,
+            java.text.DateFormat.MEDIUM
         )
         holder.textTimestamp.text = dateFormat.format(java.util.Date(entry.timestamp))
 
@@ -56,10 +56,8 @@ class SyncLogAdapter(private var entries: List<SyncLogEntry>) :
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = old.size
             override fun getNewListSize(): Int = newEntries.size
-            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition].id == newEntries[newItemPosition].id
-            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition] == newEntries[newItemPosition]
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition].id == newEntries[newItemPosition].id
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition] == newEntries[newItemPosition]
         })
         entries = newEntries
         diff.dispatchUpdatesTo(this)

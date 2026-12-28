@@ -2,10 +2,10 @@ package io.github.tabssh.containers.transport
 
 import io.github.tabssh.storage.database.dao.ContainerHostDao
 import io.github.tabssh.storage.database.entities.ContainerHost
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import kotlin.test.assertTrue
 
 /**
  * Unrecognised stored-mode migration — any [ContainerHost.transportMode] value
@@ -41,8 +41,7 @@ class TransportCapabilityDetectorLegacyModeTest {
         override suspend fun clearLinkedConnectionId(connectionId: String) = throw NotImplementedError()
     }
 
-    private fun host(mode: String): ContainerHost =
-        ContainerHost(id = 1L, name = "test", transportMode = mode)
+    private fun host(mode: String): ContainerHost = ContainerHost(id = 1L, name = "test", transportMode = mode)
 
     /** No live SSH session — every exec throws TransportUnavailableException, failing every tier. */
     private fun noSessionRunner(): SshExecRunner = SshExecRunner { null }

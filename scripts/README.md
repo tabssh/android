@@ -186,8 +186,8 @@ make logs
 ```bash
 ./scripts/dev-shell.sh
 # Now in container:
-./gradlew tasks
-./gradlew assembleDebug
+./gradlew --no-problems-report tasks
+./gradlew --no-problems-report assembleDebug
 exit
 ```
 

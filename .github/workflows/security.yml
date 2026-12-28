@@ -18,8 +18,6 @@ concurrency:
   group: security-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  PROJECT_TMP_DIR: /tmp/${{ github.repository }}
 
 jobs:
   trufflehog:
@@ -84,23 +82,31 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Resolve project temp directories
+        env:
+          PROJECT_ORG: ${{ github.repository_owner }}
+          PROJECT_RUN_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        run: bash scripts/resolve-project-temp.sh "$PROJECT_ORG" "$PROJECT_RUN_SUFFIX" "$GITHUB_ENV"
 
       - name: Trust the checked-out workspace inside the container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Install Gradle retry helper
         run: |
+          bash scripts/gradle-bootstrap.sh
           # Bounded retry (3 attempts) for transient plugin/dependency resolution
           # failures only; any other failure fails on the first attempt.
           mkdir -p "$RUNNER_TEMP/bin"
           cat > "$RUNNER_TEMP/bin/gw" << 'EOF'
           #!/usr/bin/env bash
           set -uo pipefail
-          log="$(mktemp)"
+          : "${RUN_DIR:?RUN_DIR must be resolved before Gradle}"
+          log="$(mktemp "$RUN_DIR/gradle-retry.XXXXXX")"
           trap 'rm -f "$log"' EXIT
           extra=()
           for attempt in 1 2 3; do
-            ./gradlew "$@" "${extra[@]}" 2>&1 | tee "$log"
+            bash scripts/gradle-bootstrap.sh || exit $?
+            ./gradlew --no-problems-report "$@" "${extra[@]}" 2>&1 | tee "$log"
             rc=${PIPESTATUS[0]}
             [ "$rc" -eq 0 ] && exit 0
             if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
@@ -127,6 +133,13 @@ jobs:
           fi
           chmod +x gradlew
           gw dependencyCheckAggregate --no-daemon
+
+      - name: Remove run-scoped temporary files
+        if: always()
+        run: |
+          if [ -n "${RUN_DIR:-}" ]; then
+            bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
+          fi
 
       - name: Fix workspace permissions for host post-steps
         if: always()

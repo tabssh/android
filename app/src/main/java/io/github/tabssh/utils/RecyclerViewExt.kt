@@ -29,10 +29,8 @@ fun <T> RecyclerView.Adapter<*>.replaceAllWithDiff(
     val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
         override fun getOldListSize(): Int = old.size
         override fun getNewListSize(): Int = newItems.size
-        override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-            areItemsTheSame(old[oldItemPosition], newItems[newItemPosition])
-        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-            areContentsTheSame(old[oldItemPosition], newItems[newItemPosition])
+        override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = areItemsTheSame(old[oldItemPosition], newItems[newItemPosition])
+        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = areContentsTheSame(old[oldItemPosition], newItems[newItemPosition])
     })
     items.clear()
     items.addAll(newItems)

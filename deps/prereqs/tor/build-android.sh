@@ -11,14 +11,15 @@
 #
 #   abi ∈ {arm64-v8a, x86_64, armeabi-v7a, x86}
 #
-# Output: /work/out/<abi>/tor (statically linked).
-# To bundle into the APK the host moves it to:
-#   app/src/main/jniLibs/<abi>/libtor.so
+# Output: $OUT_DIR/<abi>/tor (statically linked), outside the checkout.
+# Gradle packages it from the generated native-library source directory.
 # (the `lib*.so` filename is required for Android's APK installer to copy
 #  the file to nativeLibraryDir; the file is not actually a shared object.)
 
 set -euo pipefail
 
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
 VERSION="202609130000-git"
 
 ABI="${1:-arm64-v8a}"
@@ -69,7 +70,8 @@ export TERM=dumb
 PREFIX="/tmp/build-${ABI}/prefix"
 SRC_CACHE="/opt/sources"
 BUILD="/tmp/build-${ABI}"
-OUT="/work/out/${ABI}"
+OUT_ROOT="${OUT_DIR:?Set OUT_DIR to a project-scoped temporary directory}"
+OUT="${OUT_ROOT}/${ABI}"
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD" "$PREFIX/lib" "$PREFIX/include" "$OUT"
@@ -176,7 +178,9 @@ cd ..
 # on install/launch with "executable's TLS segment is underaligned" —
 # see fix-tls-align.py for the full explanation. Applies to every ABI; a
 # no-op when the segment is already aligned correctly.
-python3 "$(dirname "$0")/fix-tls-align.py" "$OUT/tor" >&2
+script_path="$(realpath -- "$0")"
+script_dir="${script_path%/*}"
+python3 "$script_dir/fix-tls-align.py" "$OUT/tor" >&2
 
 echo "═════════════════════════════════════════════════════════════════"
 echo "✅ Built $OUT/tor"

@@ -39,7 +39,7 @@ data class SpiceConnectionParams(
     val caCert: ByteArray? = null,
     val hostSubject: String? = null,
     val tlsVerify: Boolean = true,
-    val proxy: String? = null,
+    val proxy: String? = null
 ) {
     init {
         require(host.isNotEmpty()) { "host must not be empty" }
@@ -57,8 +57,10 @@ data class SpiceConnectionParams(
             port == other.port &&
             tlsPort == other.tlsPort &&
             password == other.password &&
-            (caCert?.contentEquals(other.caCert) == true ||
-                (caCert == null && other.caCert == null)) &&
+            (
+                caCert?.contentEquals(other.caCert) == true ||
+                    (caCert == null && other.caCert == null)
+                ) &&
             hostSubject == other.hostSubject &&
             tlsVerify == other.tlsVerify &&
             proxy == other.proxy
@@ -70,12 +72,11 @@ data class SpiceConnectionParams(
      * `Logger.d`/exception messages on several paths — so the password is
      * replaced with a fixed marker and the CA cert reduced to its length.
      */
-    override fun toString(): String =
-        "SpiceConnectionParams(host=$host, port=$port, tlsPort=$tlsPort, " +
-            "password=${if (password.isEmpty()) "<none>" else "xxxxx"}, " +
-            "caCert=${caCert?.let { "${it.size} bytes" } ?: "null"}, " +
-            "hostSubject=$hostSubject, tlsVerify=$tlsVerify, " +
-            "proxy=${if (proxy == null) "<none>" else "xxxxx"})"
+    override fun toString(): String = "SpiceConnectionParams(host=$host, port=$port, tlsPort=$tlsPort, " +
+        "password=${if (password.isEmpty()) "<none>" else "xxxxx"}, " +
+        "caCert=${caCert?.let { "${it.size} bytes" } ?: "null"}, " +
+        "hostSubject=$hostSubject, tlsVerify=$tlsVerify, " +
+        "proxy=${if (proxy == null) "<none>" else "xxxxx"})"
 
     override fun hashCode(): Int {
         var result = host.hashCode()

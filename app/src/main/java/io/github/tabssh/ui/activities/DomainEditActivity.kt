@@ -1,11 +1,8 @@
 package io.github.tabssh.ui.activities
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
-
 import android.app.DatePickerDialog
 import android.os.Bundle
 import android.view.View
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -17,17 +14,18 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.Domain
 import io.github.tabssh.storage.database.entities.VpsHost
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.tracker.HostLinkResolver
 import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.showError
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import io.github.tabssh.utils.tabSSHApp
 import java.util.Calendar
 import java.util.TimeZone
 import java.util.UUID
-import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Create or edit a [Domain] tracker record.
@@ -64,6 +62,7 @@ class DomainEditActivity : TabSSHActivity() {
     private var editingDomainId: String? = null
     private var editingExisting: Domain? = null
     private var selectedExpirationMillis: Long? = null
+
     // The saved SSH connection this domain points at: null = automatic, "" = none, otherwise a connection id.
     private var linkedHostChoice: String? = null
     private var sshConnections: List<ConnectionProfile> = emptyList()
@@ -122,7 +121,9 @@ class DomainEditActivity : TabSSHActivity() {
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { hasUnsavedChanges = true }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                hasUnsavedChanges = true
+            }
         }
         editName.addTextChangedListener(watcher)
         editStatus.addTextChangedListener(watcher)
@@ -140,14 +141,20 @@ class DomainEditActivity : TabSSHActivity() {
     private fun setupLinkedHost() {
         findViewById<com.google.android.material.textfield.MaterialAutoCompleteTextView>(R.id.spinner_linked_host)
             .setOnItemClickListener { _, _, position, _ ->
-                linkedHostChoice = when (position) { 0 -> null; 1 -> ""; else -> sshConnections.getOrNull(position - 2)?.id }
+                linkedHostChoice = when (position) {
+                    0 -> null
+                    1 -> ""
+                    else -> sshConnections.getOrNull(position - 2)?.id
+                }
                 hasUnsavedChanges = true
                 refreshLinkedHost()
             }
         editName.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { refreshLinkedHost() }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                refreshLinkedHost()
+            }
         })
         lifecycleScope.launch {
             try {
@@ -169,12 +176,21 @@ class DomainEditActivity : TabSSHActivity() {
         val field = findViewById<com.google.android.material.textfield.MaterialAutoCompleteTextView>(R.id.spinner_linked_host)
         val name = editName.text?.toString()?.trim().orEmpty()
         val probe = Domain(
-            id = editingDomainId ?: "", domainName = name, privacyProtection = "", statusAtRegistrar = "", autoRenew = "",
-            createdAt = 0L, modifiedAt = 0L, linkedHost = null
+            id = editingDomainId ?: "",
+            domainName = name,
+            privacyProtection = "",
+            statusAtRegistrar = "",
+            autoRenew = "",
+            createdAt = 0L,
+            modifiedAt = 0L,
+            linkedHost = null
         )
         val matched = HostLinkResolver.connectionsForDomain(probe, sshConnections, trackedVps, trackedDomains.filter { it.id != probe.id } + probe)
-        val autoLabel = if (matched.isEmpty()) getString(R.string.conn_edit_link_auto_none)
-        else getString(R.string.conn_edit_link_auto_match, matched.joinToString(", ") { it.getDisplayName() })
+        val autoLabel = if (matched.isEmpty()) {
+            getString(R.string.conn_edit_link_auto_none)
+        } else {
+            getString(R.string.conn_edit_link_auto_match, matched.joinToString(", ") { it.getDisplayName() })
+        }
         val items = listOf(autoLabel, getString(R.string.conn_edit_link_none)) +
             sshConnections.map { "${it.getDisplayName()} — ${it.username}@${it.host}" }
         field.setAdapter(android.widget.ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, items))
@@ -213,7 +229,7 @@ class DomainEditActivity : TabSSHActivity() {
         lifecycleScope.launch {
             val domain = withContext(Dispatchers.IO) { app.database.domainDao().getById(domainId) }
             if (domain == null) {
-                Toast.makeText(this@DomainEditActivity, getString(R.string.domain_edit_not_found), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.domain_edit_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 finish()
                 return@launch
             }
@@ -275,7 +291,7 @@ class DomainEditActivity : TabSSHActivity() {
                         app.database.domainDao().insert(domain)
                     }
                 }
-                Toast.makeText(this@DomainEditActivity, getString(R.string.domain_edit_saved), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.domain_edit_saved), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 hasUnsavedChanges = false
                 finish()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -308,7 +324,7 @@ class DomainEditActivity : TabSSHActivity() {
                     app.database.domainDao().deleteById(domainId)
                     TombstoneRecorder.record(app, TombstoneRecorder.DOMAIN, domainId)
                 }
-                Toast.makeText(this@DomainEditActivity, getString(R.string.domain_edit_deleted), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.domain_edit_deleted), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 finish()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

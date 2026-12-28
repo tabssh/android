@@ -89,11 +89,9 @@ class TerminalPagerAdapter(
     // Track bound view holders (all kinds) for theme/pref updates and lookup.
     private val boundViewHolders = mutableSetOf<RecyclerView.ViewHolder>()
 
-    private fun boundTerminalHolders(): List<TerminalViewHolder> =
-        boundViewHolders.filterIsInstance<TerminalViewHolder>()
+    private fun boundTerminalHolders(): List<TerminalViewHolder> = boundViewHolders.filterIsInstance<TerminalViewHolder>()
 
-    private fun boundConsoleHolders(): List<ConsoleViewHolder> =
-        boundViewHolders.filterIsInstance<ConsoleViewHolder>()
+    private fun boundConsoleHolders(): List<ConsoleViewHolder> = boundViewHolders.filterIsInstance<ConsoleViewHolder>()
 
     /**
      * Update theme for all bound terminal views — SSH pages and console
@@ -168,91 +166,97 @@ class TerminalPagerAdapter(
         is Tab.Panes -> VIEW_TYPE_PANES
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        return when (viewType) {
-            VIEW_TYPE_PANES -> {
-                val gridView = PanesGridView(parent.context)
-                gridView.layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                PanesViewHolder(
-                    gridView,
-                    fontSize,
-                    fontValue,
-                    reverseScrollDirection,
-                    wheelLinesPerNotch,
-                    lineSpacingPercent,
-                    onContextMenuRequested,
-                    onPaneReconnect,
-                    themeResolver,
-                    onSelectionStarted,
-                    onSelectionEnded
-                )
-            }
-            VIEW_TYPE_VNC -> {
-                val vncView = VncView(parent.context)
-                vncView.layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                VncViewHolder(vncView, onContextMenuRequested)
-            }
-            VIEW_TYPE_CONSOLE -> {
-                val terminalView = TerminalView(parent.context)
-                terminalView.layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                terminalView.reverseScrollDirection = reverseScrollDirection
-                terminalView.wheelLinesPerNotch = wheelLinesPerNotch
-                terminalView.setLineSpacingPercent(lineSpacingPercent)
-                // The console's text side selects like any terminal, so it raises the same Copy bar
-                onSelectionStarted?.let { cb -> terminalView.onSelectionStarted = { cb(terminalView) } }
-                onSelectionEnded?.let { cb -> terminalView.onSelectionEnded = cb }
-                val vncView = VncView(parent.context)
-                vncView.layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                val spiceView = SpiceView(parent.context)
-                spiceView.layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                spiceView.visibility = View.GONE
-                val container = FrameLayout(parent.context)
-                container.layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                container.addView(terminalView)
-                container.addView(vncView)
-                container.addView(spiceView)
-                ConsoleViewHolder(
-                    container, terminalView, vncView, spiceView, fontSize, fontValue,
-                    onContextMenuRequested
-                )
-            }
-            else -> {
-                val terminalView = TerminalView(parent.context)
-                terminalView.layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                terminalView.reverseScrollDirection = reverseScrollDirection
-                terminalView.wheelLinesPerNotch = wheelLinesPerNotch
-                terminalView.setLineSpacingPercent(lineSpacingPercent)
-                TerminalViewHolder(
-                    terminalView,
-                    fontSize,
-                    fontValue,
-                    onUrlDetected,
-                    onSelectionStarted,
-                    onSelectionEnded,
-                    onContextMenuRequested
-                )
-            }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when (viewType) {
+        VIEW_TYPE_PANES -> {
+            val gridView = PanesGridView(parent.context)
+            gridView.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            PanesViewHolder(
+                gridView,
+                fontSize,
+                fontValue,
+                reverseScrollDirection,
+                wheelLinesPerNotch,
+                lineSpacingPercent,
+                onContextMenuRequested,
+                onPaneReconnect,
+                themeResolver,
+                onSelectionStarted,
+                onSelectionEnded
+            )
+        }
+
+        VIEW_TYPE_VNC -> {
+            val vncView = VncView(parent.context)
+            vncView.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            VncViewHolder(vncView, onContextMenuRequested)
+        }
+
+        VIEW_TYPE_CONSOLE -> {
+            val terminalView = TerminalView(parent.context)
+            terminalView.layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            terminalView.reverseScrollDirection = reverseScrollDirection
+            terminalView.wheelLinesPerNotch = wheelLinesPerNotch
+            terminalView.setLineSpacingPercent(lineSpacingPercent)
+            // The console's text side selects like any terminal, so it raises the same Copy bar
+            onSelectionStarted?.let { cb -> terminalView.onSelectionStarted = { cb(terminalView) } }
+            onSelectionEnded?.let { cb -> terminalView.onSelectionEnded = cb }
+            val vncView = VncView(parent.context)
+            vncView.layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            val spiceView = SpiceView(parent.context)
+            spiceView.layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            spiceView.visibility = View.GONE
+            val container = FrameLayout(parent.context)
+            container.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            container.addView(terminalView)
+            container.addView(vncView)
+            container.addView(spiceView)
+            ConsoleViewHolder(
+                container,
+                terminalView,
+                vncView,
+                spiceView,
+                fontSize,
+                fontValue,
+                onContextMenuRequested
+            )
+        }
+
+        else -> {
+            val terminalView = TerminalView(parent.context)
+            terminalView.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            terminalView.reverseScrollDirection = reverseScrollDirection
+            terminalView.wheelLinesPerNotch = wheelLinesPerNotch
+            terminalView.setLineSpacingPercent(lineSpacingPercent)
+            TerminalViewHolder(
+                terminalView,
+                fontSize,
+                fontValue,
+                onUrlDetected,
+                onSelectionStarted,
+                onSelectionEnded,
+                onContextMenuRequested
+            )
         }
     }
 
@@ -265,15 +269,18 @@ class TerminalPagerAdapter(
                 val theme = themeResolver?.invoke(tab.sshTab.profile.theme) ?: currentTheme
                 theme?.let { holder.terminalView.applyTheme(it) }
             }
+
             is Tab.Vnc -> {
                 if (holder !is VncViewHolder) return
                 holder.bind(tab.vncTab)
             }
+
             is Tab.Console -> {
                 if (holder !is ConsoleViewHolder) return
                 holder.bind(tab.consoleTab)
                 currentTheme?.let { theme -> holder.applyTheme(theme) }
             }
+
             is Tab.Panes -> {
                 if (holder !is PanesViewHolder) return
                 holder.bind(tab.panesTab)
@@ -776,17 +783,20 @@ class TerminalPagerAdapter(
         private companion object {
             private const val TAG = "PanesViewHolder"
         }
+
         // Keyed by grid index, not hostId — the same hostId can legitimately
         // appear in more than one window (same host, different working
         // directories; see PaneWindowConfig's doc comment), and keying by
         // hostId collapsed those into a single shared TerminalView/bridge
         // attachment.
         private var paneTerminalViews: MutableMap<Int, TerminalView> = mutableMapOf()
+
         // The PaneWindow.windowId each entry of paneTerminalViews was built
         // for. Read by terminalViewFor to detect that a view now holds a
         // different window's session and must be thrown away rather than
         // rebound — see its doc comment.
         private var paneWindowIds: MutableMap<Int, String> = mutableMapOf()
+
         // The TermuxBridge each view is currently attached to. windowId alone
         // is not a sufficient key: reconnectPaneWindow replaces a window's
         // SSHTab (and so its bridge) while keeping the same windowId, which
@@ -881,8 +891,7 @@ class TerminalPagerAdapter(
         }
 
         /** A pane's own connection-profile theme override, resolved via [themeResolver]. */
-        private fun themeForIndex(index: Int, entries: List<PaneWindow>): Theme? =
-            entries.getOrNull(index)?.sshTab?.let { sshTab -> themeResolver?.invoke(sshTab.profile.theme) }
+        private fun themeForIndex(index: Int, entries: List<PaneWindow>): Theme? = entries.getOrNull(index)?.sshTab?.let { sshTab -> themeResolver?.invoke(sshTab.profile.theme) }
 
         /**
          * The [TerminalView] rendering the window at [index], keyed by
@@ -934,46 +943,45 @@ class TerminalPagerAdapter(
             }
         }
 
-        private fun newTerminalView(index: Int): TerminalView =
-                TerminalView(gridView.context).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    this.reverseScrollDirection = this@PanesViewHolder.reverseScrollDirection
-                    this.wheelLinesPerNotch = this@PanesViewHolder.wheelLinesPerNotch
-                    setLineSpacingPercent(this@PanesViewHolder.lineSpacingPercent)
-                    setFont(fontValue)
-                    setFontSize(fontSize)
-                    // This TerminalView's own tap gesture (see onPaneTapped's
-                    // doc comment) consumes every touch, so PanesGridView.Tile's
-                    // OnClickListener never fires — route pane-focus selection
-                    // through this callback instead so a tap both selects the
-                    // pane (updating the highlighted border) and hands the pane
-                    // its keyboard input. setFocusedPane drives
-                    // focusForPaneInput() on the newly focused view, which
-                    // rebinds the InputConnection and raises the IME when it
-                    // wasn't already up.
-                    onPaneTapped = {
-                        boundPanesTab?.setFocusedPane(index)
-                        // Also drive the focus hand-off directly. When this
-                        // tile is ALREADY the focused pane, setFocusedPane
-                        // writes the same value and the focusedPaneIndex
-                        // StateFlow does not re-emit, so the collector
-                        // below never calls focusForPaneInput() and the tap
-                        // raised nothing — the tile read as refusing input.
-                        // The call is idempotent, so running it when focus
-                        // did move is harmless.
-                        focusForPaneInput()
-                    }
-                    // Long-press opens the same bottom-sheet terminal menu
-                    // (tab list, Toggle System Keyboard, Close Current Tab,
-                    // etc.) every other tab type already gets — see the
-                    // PanesViewHolder constructor doc comment.
-                    onContextMenuRequested = { _, _ -> this@PanesViewHolder.onContextMenuRequested?.invoke(0f, 0f) }
-                    this@PanesViewHolder.onSelectionStarted?.let { cb -> onSelectionStarted = { cb(this) } }
-                    this@PanesViewHolder.onSelectionEnded?.let { cb -> onSelectionEnded = cb }
-                }
+        private fun newTerminalView(index: Int): TerminalView = TerminalView(gridView.context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            this.reverseScrollDirection = this@PanesViewHolder.reverseScrollDirection
+            this.wheelLinesPerNotch = this@PanesViewHolder.wheelLinesPerNotch
+            setLineSpacingPercent(this@PanesViewHolder.lineSpacingPercent)
+            setFont(fontValue)
+            setFontSize(fontSize)
+            // This TerminalView's own tap gesture (see onPaneTapped's
+            // doc comment) consumes every touch, so PanesGridView.Tile's
+            // OnClickListener never fires — route pane-focus selection
+            // through this callback instead so a tap both selects the
+            // pane (updating the highlighted border) and hands the pane
+            // its keyboard input. setFocusedPane drives
+            // focusForPaneInput() on the newly focused view, which
+            // rebinds the InputConnection and raises the IME when it
+            // wasn't already up.
+            onPaneTapped = {
+                boundPanesTab?.setFocusedPane(index)
+                // Also drive the focus hand-off directly. When this
+                // tile is ALREADY the focused pane, setFocusedPane
+                // writes the same value and the focusedPaneIndex
+                // StateFlow does not re-emit, so the collector
+                // below never calls focusForPaneInput() and the tap
+                // raised nothing — the tile read as refusing input.
+                // The call is idempotent, so running it when focus
+                // did move is harmless.
+                focusForPaneInput()
+            }
+            // Long-press opens the same bottom-sheet terminal menu
+            // (tab list, Toggle System Keyboard, Close Current Tab,
+            // etc.) every other tab type already gets — see the
+            // PanesViewHolder constructor doc comment.
+            onContextMenuRequested = { _, _ -> this@PanesViewHolder.onContextMenuRequested?.invoke(0f, 0f) }
+            this@PanesViewHolder.onSelectionStarted?.let { cb -> onSelectionStarted = { cb(this) } }
+            this@PanesViewHolder.onSelectionEnded?.let { cb -> onSelectionEnded = cb }
+        }
 
         private fun rebuildTiles(panesTab: PanesTab) {
             val entries = panesTab.currentEntries()

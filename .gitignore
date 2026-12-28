@@ -172,25 +172,13 @@ gen-external-apklibs
 .android-keystore/
 keystore.jks
 
-# Mosh native binaries — fetched from GH releases at build time
-# (see scripts/fetch-mosh-binaries.sh + .github/workflows/mosh-binaries.yml)
-deps/prereqs/mosh/out/
-app/src/main/jniLibs/*/libmosh-client.so
-
-# Tor native binaries — fetched from GH releases at build time
-# (see scripts/fetch-tor-binaries.sh + .github/workflows/tor-binaries.yml)
-app/src/main/jniLibs/*/libtor.so
-
-# SPICE native library — cross-compiled by spice-libs.yml, fetched from GH
-# releases at build time (see scripts/fetch-spice-libs.sh + deps/prereqs/spice/Dockerfile).
-deps/prereqs/spice/out/
-app/src/main/jniLibs/*/libtabssh_native.so
+# Fetched native libraries and fonts are staged under
+# $PROJECT_TMP_DIR/android/build/generated/ and never enter the checkout.
 
 # Nerd Fonts — fetched from upstream nerd-fonts at build time
 # (see scripts/fetch-fonts.sh). Same idiom as mosh: 24 MB total, TTFs
 # compress poorly under git pack, so we keep them out of repo history
 # and let the script cache them locally.
-app/src/main/assets/fonts/*.ttf
 
 # Claude agent working files — never commit these
 # .claude/memory/ is durable project knowledge (AI.md) and stays tracked;

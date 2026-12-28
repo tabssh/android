@@ -1,28 +1,28 @@
 package io.github.tabssh.ui.activities
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.ConnectionGroup
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.replaceAllWithDiff
-import androidx.room.withTransaction
-import kotlinx.coroutines.launch
 import io.github.tabssh.utils.showError
 import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.launch
 
 /**
  * Activity for managing connection groups/folders
@@ -82,14 +82,16 @@ class GroupManagementActivity : TabSSHActivity() {
                 val toPosition = target.bindingAdapterPosition
                 if (fromPosition == RecyclerView.NO_POSITION || toPosition == RecyclerView.NO_POSITION ||
                     fromPosition !in groups.indices || toPosition !in groups.indices || fromPosition == toPosition
-                ) return false
-                
+                ) {
+                    return false
+                }
+
                 // Move the dragged item through the list. Swapping endpoints
                 // breaks the visual order when a row crosses more than one item.
                 val movedGroup = groups.removeAt(fromPosition)
                 groups.add(toPosition, movedGroup)
                 reorderPending = true
-                
+
                 adapter.notifyItemMoved(fromPosition, toPosition)
                 return true
             }
@@ -131,7 +133,7 @@ class GroupManagementActivity : TabSSHActivity() {
                         )
                         updateEmptyState()
                     }
-                    
+
                     Logger.d("GroupManagementActivity", "Loaded ${groupList.size} groups")
                 }
             } catch (e: Exception) {
@@ -235,7 +237,7 @@ class GroupManagementActivity : TabSSHActivity() {
                 app.database.connectionGroupDao().insertGroup(group)
 
                 runOnUiThread {
-                    Toast.makeText(this@GroupManagementActivity, getString(R.string.group_mgmt_group_created), Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.group_mgmt_group_created), Snackbar.LENGTH_SHORT).show()
                 }
 
                 Logger.i("GroupManagementActivity", "Created group: $name")
@@ -265,7 +267,7 @@ class GroupManagementActivity : TabSSHActivity() {
                 app.database.connectionGroupDao().updateGroup(updatedGroup)
 
                 runOnUiThread {
-                    Toast.makeText(this@GroupManagementActivity, getString(R.string.group_mgmt_group_updated), Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.group_mgmt_group_updated), Snackbar.LENGTH_SHORT).show()
                 }
 
                 Logger.i("GroupManagementActivity", "Updated group: $name")
@@ -283,7 +285,7 @@ class GroupManagementActivity : TabSSHActivity() {
             try {
                 // Check if group has connections
                 val connectionCount = app.database.connectionGroupDao().getConnectionCountInGroup(group.id)
-                
+
                 if (connectionCount > 0) {
                     runOnUiThread {
                         MaterialAlertDialogBuilder(this@GroupManagementActivity)
@@ -328,7 +330,7 @@ class GroupManagementActivity : TabSSHActivity() {
                 }
 
                 runOnUiThread {
-                    Toast.makeText(this@GroupManagementActivity, getString(R.string.group_mgmt_group_deleted), Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.group_mgmt_group_deleted), Snackbar.LENGTH_SHORT).show()
                 }
 
                 Logger.i("GroupManagementActivity", "Deleted group: ${group.name}")

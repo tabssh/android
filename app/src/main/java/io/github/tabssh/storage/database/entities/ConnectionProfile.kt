@@ -5,8 +5,8 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.github.tabssh.ssh.auth.AuthType
-import kotlinx.serialization.Serializable
 import java.util.UUID
+import kotlinx.serialization.Serializable
 
 /**
  * Database entity representing an SSH connection profile.
@@ -33,19 +33,19 @@ import java.util.UUID
 data class ConnectionProfile(
     @PrimaryKey
     val id: String = UUID.randomUUID().toString(),
-    
+
     @ColumnInfo(name = "name")
     val name: String,
-    
+
     @ColumnInfo(name = "host")
     val host: String,
-    
+
     @ColumnInfo(name = "port")
     val port: Int = 22,
-    
+
     @ColumnInfo(name = "username")
     val username: String,
-    
+
     /**
      * Wave 2.3 — protocol. "ssh" (default) or "telnet". Telnet skips key/
      * password auth entirely and just opens a TCP connection; auth happens
@@ -56,28 +56,28 @@ data class ConnectionProfile(
 
     @ColumnInfo(name = "auth_type")
     val authType: String = AuthType.PASSWORD.name,
-    
+
     @ColumnInfo(name = "key_id")
     val keyId: String? = null,
-    
+
     @ColumnInfo(name = "save_password")
     val savePassword: Boolean = false,
-    
+
     @ColumnInfo(name = "terminal_type")
     val terminalType: String = "xterm-256color",
-    
+
     @ColumnInfo(name = "encoding")
     val encoding: String = "UTF-8",
-    
+
     @ColumnInfo(name = "compression")
     val compression: Boolean = true,
-    
+
     @ColumnInfo(name = "keep_alive")
     val keepAlive: Boolean = true,
-    
+
     @ColumnInfo(name = "x11_forwarding")
     val x11Forwarding: Boolean = false,
-    
+
     @ColumnInfo(name = "mosh_mode")
     val moshMode: String = "auto",
 
@@ -124,7 +124,7 @@ data class ConnectionProfile(
     // null = use global default, true/false = override
     @ColumnInfo(name = "port_knock_enabled")
     val portKnockEnabled: Boolean? = null,
-    
+
     /**
      * JSON-serialized knock sequence: `[{"port":7000,"protocol":"TCP"},...]`.
      * Parsed and written by `PortKnocker.parseKnockSequence` /
@@ -140,10 +140,10 @@ data class ConnectionProfile(
     // Delay between knocks in milliseconds
     @ColumnInfo(name = "port_knock_delay_ms")
     val portKnockDelayMs: Int = 100,
-    
+
     @ColumnInfo(name = "connect_timeout")
     val connectTimeout: Int = 15,
-    
+
     @ColumnInfo(name = "read_timeout")
     val readTimeout: Int = 30,
 
@@ -179,11 +179,11 @@ data class ConnectionProfile(
     // For SSH jump host with key auth
     @ColumnInfo(name = "proxy_key_id")
     val proxyKeyId: String? = null,
-    
+
     // Link to reusable identity
     @ColumnInfo(name = "identity_id")
     val identityId: String? = null,
-    
+
     @ColumnInfo(name = "theme")
     val theme: String = "dracula",
 
@@ -242,16 +242,16 @@ data class ConnectionProfile(
 
     @ColumnInfo(name = "group_id")
     val groupId: String? = null,
-    
+
     @ColumnInfo(name = "sort_order")
     val sortOrder: Int = 0,
-    
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),
-    
+
     @ColumnInfo(name = "last_connected")
     val lastConnected: Long = 0,
-    
+
     @ColumnInfo(name = "connection_count")
     val connectionCount: Int = 0,
 
@@ -329,11 +329,9 @@ data class ConnectionProfile(
     val vpsLink: String? = null
 ) {
     fun getAuthTypeEnum(): AuthType = AuthType.fromString(authType)
-    
-    fun getDisplayName(): String {
-        return if (name.isNotBlank()) name else "$username@$host:$port"
-    }
-    
+
+    fun getDisplayName(): String = if (name.isNotBlank()) name else "$username@$host:$port"
+
     fun isActive(): Boolean {
         // Determine if this connection profile is currently active
         // by checking if it has been recently connected

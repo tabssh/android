@@ -4,12 +4,12 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.R
 import io.github.tabssh.themes.definitions.Theme
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * The UI palette is the token table of AI.md PART 7 ("Color tokens → Material 3 ColorScheme"): every role has exactly
@@ -108,11 +108,9 @@ class PaletteTest {
         R.color.primary to R.color.surface
     )
 
-    private fun color(resource: Int) =
-        ApplicationProvider.getApplicationContext<Application>().getColor(resource)
+    private fun color(resource: Int) = ApplicationProvider.getApplicationContext<Application>().getColor(resource)
 
-    private fun name(resource: Int) =
-        ApplicationProvider.getApplicationContext<Application>().resources.getResourceEntryName(resource)
+    private fun name(resource: Int) = ApplicationProvider.getApplicationContext<Application>().resources.getResourceEntryName(resource)
 
     private fun contrast(foreground: Int, background: Int) = Theme.calculateContrastRatio(foreground, background)
 

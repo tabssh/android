@@ -45,20 +45,22 @@ object Logger {
     private const val LVL_INFO = 2
     private const val LVL_WARNING = 3
     private const val LVL_ERROR = 4
+
     @Volatile private var minLevel: Int = LVL_DEBUG
 
     private fun levelFromPref(value: String?): Int = when (value) {
         "verbose" -> LVL_VERBOSE
-        "debug"   -> LVL_DEBUG
-        "info"    -> LVL_INFO
+        "debug" -> LVL_DEBUG
+        "info" -> LVL_INFO
         "warning" -> LVL_WARNING
-        "error"   -> LVL_ERROR
-        else      -> LVL_DEBUG
+        "error" -> LVL_ERROR
+        else -> LVL_DEBUG
     }
 
     private fun shouldLog(level: Int): Boolean = level >= minLevel
 
     private var logFile: File? = null
+
     // Always-on sanitized log for bug reports
     private var appLogFile: File? = null
     private var appContext: Context? = null
@@ -76,7 +78,11 @@ object Logger {
     private const val MAX_QUEUED_WRITES = 256
     private val writeQueue = ArrayBlockingQueue<Runnable>(MAX_QUEUED_WRITES)
     private val executor = ThreadPoolExecutor(
-        1, 1, 0L, TimeUnit.MILLISECONDS, writeQueue
+        1,
+        1,
+        0L,
+        TimeUnit.MILLISECONDS,
+        writeQueue
     ) { r, _ ->
         // Drop the INCOMING write when the queue is saturated. This handler
         // previously called exec.queue.poll() + exec.execute(r), which
@@ -94,11 +100,11 @@ object Logger {
      * the main or uncaught-exception thread. SimpleDateFormat is mutable and not
      * thread-safe, and a fresh formatter also observes runtime locale changes.
      */
-    private fun formatTimestamp(date: Date = Date()): String =
-        SimpleDateFormat(TIMESTAMP_PATTERN, Locale.getDefault()).format(date)
+    private fun formatTimestamp(date: Date = Date()): String = SimpleDateFormat(TIMESTAMP_PATTERN, Locale.getDefault()).format(date)
 
     private const val TAG_PREFIX = "TabSSH"
     private const val LOG_FILE_NAME = "tabssh_debug.log"
+
     // Sanitized for public sharing
     private const val APP_LOG_FILE_NAME = "tabssh_app.log"
 
@@ -110,8 +116,10 @@ object Logger {
     // pathologically chatty session can't grow a single file forever.
     // 1 MiB per file
     private const val MAX_LOG_SIZE = 1 * 1024 * 1024
+
     // 1 MiB per file
     private const val MAX_APP_LOG_SIZE = 1 * 1024 * 1024
+
     // .log + .log.1..4
     private const val MAX_LOG_FILES = 5
 
@@ -155,30 +163,35 @@ object Logger {
     // ── Sanitization patterns — compiled ONCE at object load, never per-call ──
     // Inline Regex(...) inside sanitizeForPublic() was allocating a new pattern
     // object on every log write; pre-compiling here drops that cost to zero.
-    private val RE_PASSWORD   = Regex("""(?i)password[=:]\s*\S+""")
-    private val RE_PASSWD     = Regex("""(?i)passwd[=:]\s*\S+""")
-    private val RE_USERNAME   = Regex("""(?i)username[=:]\s*\S+""")
-    private val RE_USER_KV    = Regex("""(?i)\buser[=:]\s*\S+""")
-    private val RE_TOKEN      = Regex("""(?i)\btoken[=:]\s*\S+""")
-    private val RE_SECRET     = Regex("""(?i)\bsecret[=:]\s*\S+""")
-    private val RE_AUTH_KV    = Regex("""(?i)\bauth(?:key|token)?[=:]\s*\S+""")
-    private val RE_APIKEY     = Regex("""(?i)api[_-]?key[=:]\s*\S+""")
+    private val RE_PASSWORD = Regex("""(?i)password[=:]\s*\S+""")
+    private val RE_PASSWD = Regex("""(?i)passwd[=:]\s*\S+""")
+    private val RE_USERNAME = Regex("""(?i)username[=:]\s*\S+""")
+    private val RE_USER_KV = Regex("""(?i)\buser[=:]\s*\S+""")
+    private val RE_TOKEN = Regex("""(?i)\btoken[=:]\s*\S+""")
+    private val RE_SECRET = Regex("""(?i)\bsecret[=:]\s*\S+""")
+    private val RE_AUTH_KV = Regex("""(?i)\bauth(?:key|token)?[=:]\s*\S+""")
+    private val RE_APIKEY = Regex("""(?i)api[_-]?key[=:]\s*\S+""")
+
     // URL query-string secrets, e.g. "...?vncticket=abc123&host=..." (Proxmox/
     // XCP-ng/Xen Orchestra console URLs embed live session tickets in the query).
     private val RE_URL_QUERY_SECRET = Regex(
         """(?i)\b(vncticket|ticket|session_id|sessionid|access_token|sig|signature)=[^&\s]+"""
     )
+
     // HTTP Authorization headers (Basic/Bearer credentials).
     private val RE_AUTH_HEADER = Regex("""(?i)authorization\s*[:=]\s*(basic|bearer)\s+\S+""")
+
     // JSON-quoted credential fields, e.g. {"password":"hunter2"}.
     private val RE_JSON_CREDENTIAL = Regex(
         """(?i)"(password|passwd|token|secret|api_key|apikey|passphrase)"\s*:\s*"[^"]*""""
     )
-    private val RE_SSH_PRIV   = Regex("""-----BEGIN[^-]+-----[\s\S]*?-----END[^-]+-----""")
-    private val RE_SSH_PUB    = Regex("""ssh-(rsa|ed25519|ecdsa|dss)\s+\S+""")
+    private val RE_SSH_PRIV = Regex("""-----BEGIN[^-]+-----[\s\S]*?-----END[^-]+-----""")
+    private val RE_SSH_PUB = Regex("""ssh-(rsa|ed25519|ecdsa|dss)\s+\S+""")
+
     // SSH key fingerprints: SHA256:base64 or MD5:xx:xx:... (produced by ssh-keygen -l)
-    private val RE_FP_SHA256  = Regex("""SHA256:[A-Za-z0-9+/]{43}={0,1}""")
-    private val RE_FP_MD5     = Regex("""MD5:(?:[0-9a-fA-F]{2}:){15}[0-9a-fA-F]{2}""")
+    private val RE_FP_SHA256 = Regex("""SHA256:[A-Za-z0-9+/]{43}={0,1}""")
+    private val RE_FP_MD5 = Regex("""MD5:(?:[0-9a-fA-F]{2}:){15}[0-9a-fA-F]{2}""")
+
     // IPv6 — four patterns to cover all RFC 4291 forms without false-positives.
     // Order matters in sanitizeForPublic: IPv4-mapped must run before bare IPv4
     // so the whole address is replaced as a unit.
@@ -187,31 +200,34 @@ object Logger {
     // RE_IPV6_FULL    : fully-expanded 8-group, no :: e.g. 2001:db8:0:0:0:0:0:1
     // RE_IPV6_COMP    : compressed form that contains ::, e.g. ::1, fe80::1.
     //                   The mandatory :: distinguishes it from HH:MM:SS timestamps.
-    private val RE_IPV6_BRACKET  = Regex("""\[(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?:%[a-zA-Z0-9._~-]+)?\]""")
+    private val RE_IPV6_BRACKET = Regex("""\[(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?:%[a-zA-Z0-9._~-]+)?\]""")
     private val RE_IPV6_V4MAPPED = Regex("""(?<![:\w])(?:[0-9a-fA-F]{1,4}:){1,6}(?:\d{1,3}\.){3}\d{1,3}(?![:\w])""")
-    private val RE_IPV6_FULL     = Regex("""(?<![:\w])(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(?![:\w])""")
-    private val RE_IPV6_COMP     = Regex("""(?<![:\w])(?:[0-9a-fA-F]{1,4}:){0,6}::(?:(?:[0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{0,4})?(?![:\w])""")
-    private val RE_IPV4          = Regex("""\b(?:\d{1,3}\.){3}\d{1,3}\b""")
+    private val RE_IPV6_FULL = Regex("""(?<![:\w])(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(?![:\w])""")
+    private val RE_IPV6_COMP = Regex("""(?<![:\w])(?:[0-9a-fA-F]{1,4}:){0,6}::(?:(?:[0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{0,4})?(?![:\w])""")
+    private val RE_IPV4 = Regex("""\b(?:\d{1,3}\.){3}\d{1,3}\b""")
+
     // RE_HOSTNAME: multi-label so a full FQDN (host.example.com) is matched
     // and replaced as ONE unit — a two-label pattern used to match only
     // "host.example" and leave a real-TLD residue like "server2.com" in the
     // sanitized log (issue #12 comment thread). TLD must start with a letter
     // so version numbers like "2.0", "8.7", "SSH-2.0" are not matched.
-    private val RE_HOSTNAME      = Regex("""\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z][a-zA-Z0-9]+\b""")
+    private val RE_HOSTNAME = Regex("""\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z][a-zA-Z0-9]+\b""")
 
     // Dotted code identifiers that must not read as hosts: source and runtime file names, camelCase members, JSch's prefix
     private val CODE_SUFFIXES = setOf("sock", "kt", "kts", "java", "xml", "json", "log", "txt", "conf", "jar", "apk", "db", "yml", "yaml", "pem")
     private val RE_CAMEL_CASE = Regex("""[a-z][A-Z]""")
     private val CODE_TOKENS = setOf("Session.connect")
-    private val RE_USER_AT    = Regex("""([a-zA-Z0-9_.-]+)@([a-zA-Z0-9.-]+)""")
-    private val RE_HOME_PATH  = Regex("""/home/[a-zA-Z0-9_-]+""")
+    private val RE_USER_AT = Regex("""([a-zA-Z0-9_.-]+)@([a-zA-Z0-9.-]+)""")
+    private val RE_HOME_PATH = Regex("""/home/[a-zA-Z0-9_-]+""")
     private val RE_USERS_PATH = Regex("""/Users/[a-zA-Z0-9_-]+""")
+
     // Ports (issue #12 comment thread — ports leaked in shared logs).
     // RE_PORT_KV redacts explicit "port 2222" / "port=2222" / "port: 2222"
     // forms anywhere; RE_ANON_HOST_PORT redacts the ":port" suffix left
     // behind after a host was anonymized to server{N}/IP{N}/jump{N}.
-    private val RE_PORT_KV        = Regex("""(?i)\bport[=:\s]\s*\d{1,5}\b""")
+    private val RE_PORT_KV = Regex("""(?i)\bport[=:\s]\s*\d{1,5}\b""")
     private val RE_ANON_HOST_PORT = Regex("""\b((?:server|IP|jump)\d+):\d{1,5}\b""")
+
     // Host labels that are always safe to keep as-is. A host is preserved
     // verbatim only when one of its dot-separated labels EXACTLY equals an
     // entry here — substring matching preserved private hosts like
@@ -229,14 +245,13 @@ object Logger {
         // JVM / Android runtime packages that appear in stack traces
         "java", "javax", "kotlin", "kotlinx", "dalvik", "sun",
         // third-party libraries whose class names appear in stack traces
-        "okhttp", "okhttp3", "jsch", "jcraft", "okio",
+        "okhttp", "okhttp3", "jsch", "jcraft", "okio"
     )
 
     // True when any dot-separated label of [host] exactly matches a safe
     // label — e.g. "com.jcraft.jsch.Session" (jcraft), "java.lang" (java),
     // "chacha20-poly1305@openssh.com"'s host part (openssh).
-    private fun isSafeHost(host: String): Boolean =
-        host.lowercase().split('.').any { it in SAFE_DOMAIN_LABELS }
+    private fun isSafeHost(host: String): Boolean = host.lowercase().split('.').any { it in SAFE_DOMAIN_LABELS }
 
     // True when the dotted match is code: a no-argument call, a stack-frame symbol, a file name or a member name.
     private fun isCodeIdentifier(text: String, match: MatchResult): Boolean {
@@ -296,14 +311,12 @@ object Logger {
     /**
      * Get app version string
      */
-    private fun getAppVersion(context: Context): String {
-        return try {
-            val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            val code = PackageInfoCompat.getLongVersionCode(pInfo)
-            "${pInfo.versionName} ($code)"
-        } catch (e: Exception) {
-            "unknown"
-        }
+    private fun getAppVersion(context: Context): String = try {
+        val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val code = PackageInfoCompat.getLongVersionCode(pInfo)
+        "${pInfo.versionName} ($code)"
+    } catch (e: Exception) {
+        "unknown"
     }
 
     /**
@@ -318,8 +331,7 @@ object Logger {
 
     // logcat itself is only sanitized in release builds — debug builds keep
     // raw logcat output so local development can see full message content.
-    private fun logcatMessage(message: String): String =
-        if (BuildConfig.DEBUG) message else sanitizeForPublic(message)
+    private fun logcatMessage(message: String): String = if (BuildConfig.DEBUG) message else sanitizeForPublic(message)
 
     fun d(tag: String, message: String, throwable: Throwable? = null) {
         if (debugMode && shouldLog(LVL_DEBUG)) {
@@ -498,7 +510,9 @@ object Logger {
         }
 
         fun close() {
-            try { writer?.close() } catch (_: Exception) {}
+            try {
+                writer?.close()
+            } catch (_: Exception) {}
             writer = null
             openedFile = null
         }
@@ -610,7 +624,7 @@ object Logger {
         "SettingsActivity", "Settings", "SessionPersistenceManager",
         "ThemeManager", "ThemeValidator", "PerformanceManager",
         "ConsoleWebSocket", "RfbClient", "RfbDecoder", "SocketRelay",
-        "VncKeepAliveService", "ANSIParser", "TerminalBuffer",
+        "VncKeepAliveService", "ANSIParser", "TerminalBuffer"
     )
 
     /**
@@ -681,12 +695,16 @@ object Logger {
                 // having to rebuild the app with a debugger attached.
                 if (!appLogWriteFailureReported) {
                     appLogWriteFailureReported = true
-                    Log.e("$TAG_PREFIX:Logger",
-                        "App log write failed (further failures suppressed): ${e.message}", e)
+                    Log.e(
+                        "$TAG_PREFIX:Logger",
+                        "App log write failed (further failures suppressed): ${e.message}",
+                        e
+                    )
                 }
             }
         }
     }
+
     @Volatile private var appLogWriteFailureReported = false
 
     /**
@@ -754,22 +772,22 @@ object Logger {
         s = RE_JSON_CREDENTIAL.replace(s) { m -> "\"${m.groupValues[1]}\": \"xxxxx\"" }
 
         // ── credentials (key=value / key:value pairs) ─────────────────────
-        s = RE_PASSWORD .replace(s, "password=[REDACTED]")
-        s = RE_PASSWD   .replace(s, "passwd=[REDACTED]")
-        s = RE_USERNAME .replace(s, "username=[REDACTED]")
-        s = RE_USER_KV  .replace(s, "user=[REDACTED]")
-        s = RE_TOKEN    .replace(s, "token=[REDACTED]")
-        s = RE_SECRET   .replace(s, "secret=[REDACTED]")
-        s = RE_AUTH_KV  .replace(s, "auth=[REDACTED]")
-        s = RE_APIKEY   .replace(s, "api_key=[REDACTED]")
+        s = RE_PASSWORD.replace(s, "password=[REDACTED]")
+        s = RE_PASSWD.replace(s, "passwd=[REDACTED]")
+        s = RE_USERNAME.replace(s, "username=[REDACTED]")
+        s = RE_USER_KV.replace(s, "user=[REDACTED]")
+        s = RE_TOKEN.replace(s, "token=[REDACTED]")
+        s = RE_SECRET.replace(s, "secret=[REDACTED]")
+        s = RE_AUTH_KV.replace(s, "auth=[REDACTED]")
+        s = RE_APIKEY.replace(s, "api_key=[REDACTED]")
 
         // ── SSH key material ──────────────────────────────────────────────
-        s = RE_SSH_PRIV .replace(s, "[SSH KEY REDACTED]")
-        s = RE_SSH_PUB  .replace(s, "[SSH PUBLIC KEY]")
+        s = RE_SSH_PRIV.replace(s, "[SSH KEY REDACTED]")
+        s = RE_SSH_PUB.replace(s, "[SSH PUBLIC KEY]")
 
         // ── SSH key fingerprints ──────────────────────────────────────────
         s = RE_FP_SHA256.replace(s, "[FINGERPRINT]")
-        s = RE_FP_MD5   .replace(s, "[FINGERPRINT]")
+        s = RE_FP_MD5.replace(s, "[FINGERPRINT]")
 
         // ── user@host (before individual IP/hostname passes to avoid double
         //    processing the same token) ────────────────────────────────────
@@ -823,11 +841,11 @@ object Logger {
         }
 
         // ── ports (after host passes so anonymized host:port forms exist) ─
-        s = RE_PORT_KV       .replace(s, "port=[PORT]")
+        s = RE_PORT_KV.replace(s, "port=[PORT]")
         s = RE_ANON_HOST_PORT.replace(s) { m -> "${m.groupValues[1]}:[PORT]" }
 
         // ── home-directory paths that reveal usernames ────────────────────
-        s = RE_HOME_PATH .replace(s, "/home/[user]")
+        s = RE_HOME_PATH.replace(s, "/home/[user]")
         s = RE_USERS_PATH.replace(s, "/Users/[user]")
 
         return s
@@ -848,8 +866,7 @@ object Logger {
      * runs. Callers that need to log a console/API URL should log only
      * scheme+host+path via this helper, never the raw URL.
      */
-    fun urlForLogging(url: String): String =
-        url.substringBefore('?').substringBefore('#')
+    fun urlForLogging(url: String): String = url.substringBefore('?').substringBefore('#')
 
     /**
      * Reduce a shell command line to something safe to log: the first
@@ -862,7 +879,7 @@ object Logger {
         val trimmed = command.trim()
         val firstToken = trimmed.substringBefore(' ')
         val tokenCount = if (trimmed.isEmpty()) 0 else trimmed.split(Regex("\\s+")).size
-        return "$firstToken (${tokenCount} tokens, ${command.length} chars)"
+        return "$firstToken ($tokenCount tokens, ${command.length} chars)"
     }
 
     /**
@@ -872,6 +889,7 @@ object Logger {
     fun writeCrashSync(thread: Thread, throwable: Throwable) {
         val timestamp = formatTimestamp()
         val stackTrace = Log.getStackTraceString(throwable)
+        val threadName = sanitizeForPublic(thread.name)
 
         // Write to debug log if enabled — sanitize here too so the debug log
         // is pre-sanitized at write time and never needs post-hoc scrubbing.
@@ -883,14 +901,14 @@ object Logger {
                 }
 
                 val sanitizedCrashStack = sanitizeForPublic(stackTrace)
-                val sanitizedCrashMsg   = sanitizeForPublic(throwable.message ?: "")
+                val sanitizedCrashMsg = sanitizeForPublic(throwable.message ?: "")
 
                 // Write crash synchronously
                 FileWriter(file, true).use { writer ->
                     writer.append("\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: ════════════════════════════════════════\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: UNCAUGHT EXCEPTION - APP CRASHED\n")
-                    writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Thread: ${thread.name} (id=${thread.id})\n")
+                    writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Thread: $threadName (id=${thread.id})\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Exception: ${throwable.javaClass.name}\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Message: $sanitizedCrashMsg\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: ════════════════════════════════════════\n")
@@ -915,7 +933,7 @@ object Logger {
                     writer.append("\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: ════════════════════════════════════════\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: APP CRASHED\n")
-                    writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Thread: ${thread.name}\n")
+                    writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Thread: $threadName\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Exception: ${throwable.javaClass.name}\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Message: $sanitizedMessage\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: ════════════════════════════════════════\n")
@@ -1172,7 +1190,9 @@ object Logger {
                     .takeLast(200)
                     .joinToString("\n")
                     .ifEmpty { "Debug log is empty (no entries yet)" }
-            } else ""
+            } else {
+                ""
+            }
         } ?: "Debug logging not enabled"
     }
 
@@ -1274,9 +1294,14 @@ object Logger {
                     "WTF" -> "FATAL"
                     else -> level
                 }
-                logs.add(io.github.tabssh.ui.activities.LogViewerActivity.LogEntry(
-                    timestamp, levelDisplay, tag, message
-                ))
+                logs.add(
+                    io.github.tabssh.ui.activities.LogViewerActivity.LogEntry(
+                        timestamp,
+                        levelDisplay,
+                        tag,
+                        message
+                    )
+                )
             }
         } catch (e: Exception) {
             e("Logger", "Failed to read logs", e)

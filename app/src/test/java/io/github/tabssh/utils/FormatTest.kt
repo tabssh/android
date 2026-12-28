@@ -1,12 +1,12 @@
 package io.github.tabssh.utils
 
 import android.app.Application
+import kotlin.test.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
 
 /**
  * Covers the human-readable value rules in AI.md PART 7 § Human-Readable

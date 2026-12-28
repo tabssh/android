@@ -49,7 +49,10 @@ object VpsMarkdownImportExport {
     private val ORDINAL_SUFFIX_REGEX = Regex("""(\d+)(st|nd|rd|th)""", RegexOption.IGNORE_CASE)
 
     private val EXACT_DATE_FORMATS: List<ThreadLocal<SimpleDateFormat>> = listOf(
-        "MMMM d, yyyy", "MMM d, yyyy", "MMMM d yyyy", "MMM d yyyy"
+        "MMMM d, yyyy",
+        "MMM d, yyyy",
+        "MMMM d yyyy",
+        "MMM d yyyy"
     ).map { pattern ->
         ThreadLocal.withInitial {
             SimpleDateFormat(pattern, Locale.US).apply {
@@ -69,8 +72,7 @@ object VpsMarkdownImportExport {
     // ThreadLocal fields above — ThreadLocal.withInitial() guarantees
     // get() is never null; checkNotNull states that invariant without
     // a force-unwrap (AI.md PART 0 bans `!!` outside tests).
-    private fun ThreadLocal<SimpleDateFormat>.format(): SimpleDateFormat =
-        checkNotNull(get()) { "ThreadLocal SimpleDateFormat initializer returned null" }
+    private fun ThreadLocal<SimpleDateFormat>.format(): SimpleDateFormat = checkNotNull(get()) { "ThreadLocal SimpleDateFormat initializer returned null" }
 
     // One pass over the renewal text finds the cycle wherever it sits, so the
     // same expression both normalizes it and tells us which span to strip.

@@ -48,6 +48,5 @@ class MainPagerAdapter(activity: FragmentActivity) : FragmentStateAdapter(activi
         else -> error("Invalid tab position $position")
     }
 
-    fun getTabTitle(position: Int): String =
-        tabTitles.getOrNull(position)?.let(context::getString) ?: ""
+    fun getTabTitle(position: Int): String = tabTitles.getOrNull(position)?.let(context::getString) ?: ""
 }

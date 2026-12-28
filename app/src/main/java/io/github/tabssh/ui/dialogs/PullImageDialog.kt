@@ -5,7 +5,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -75,7 +74,7 @@ object PullImageDialog {
             pullButton.setOnClickListener {
                 val ref = editRef.text?.toString()?.trim().orEmpty()
                 if (ref.isEmpty()) {
-                    Toast.makeText(context, R.string.container_pull_error_ref, Toast.LENGTH_SHORT)
+                    com.google.android.material.snackbar.Snackbar.make(view, R.string.container_pull_error_ref, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT)
                         .show()
                     return@setOnClickListener
                 }
@@ -84,7 +83,7 @@ object PullImageDialog {
                 // against a leading dash being parsed as an option, so reject
                 // anything that is not a plausible image reference.
                 if (!isPlausibleRef(ref)) {
-                    Toast.makeText(context, R.string.container_pull_error_ref, Toast.LENGTH_SHORT)
+                    com.google.android.material.snackbar.Snackbar.make(view, R.string.container_pull_error_ref, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT)
                         .show()
                     return@setOnClickListener
                 }

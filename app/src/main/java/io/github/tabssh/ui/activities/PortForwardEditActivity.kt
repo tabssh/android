@@ -15,10 +15,10 @@ import io.github.tabssh.storage.database.entities.ConnectableHost
 import io.github.tabssh.storage.database.entities.ForwardType
 import io.github.tabssh.storage.database.entities.Identity
 import io.github.tabssh.storage.database.entities.PortForward
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Add / edit screen for a single saved [PortForward] rule.
@@ -102,7 +102,9 @@ class PortForwardEditActivity : TabSSHActivity() {
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { hasUnsavedChanges = true }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                hasUnsavedChanges = true
+            }
         }
         editName.addTextChangedListener(watcher)
         editSshHost.addTextChangedListener(watcher)
@@ -149,8 +151,11 @@ class PortForwardEditActivity : TabSSHActivity() {
         setSupportActionBar(toolbar)
         supportActionBar?.apply {
             title = getString(
-                if (editingId != null) R.string.port_forward_edit_title_edit
-                else R.string.port_forward_edit_title_new
+                if (editingId != null) {
+                    R.string.port_forward_edit_title_edit
+                } else {
+                    R.string.port_forward_edit_title_new
+                }
             )
         }
     }
@@ -199,6 +204,7 @@ class PortForwardEditActivity : TabSSHActivity() {
                 layoutLocalPort.helperText =
                     getString(R.string.port_forward_local_port_optional_helper)
             }
+
             ForwardType.REMOTE -> {
                 layoutHostIp.visibility = View.VISIBLE
                 layoutHostIp.hint = getString(R.string.port_forward_local_target_host_hint)
@@ -211,6 +217,7 @@ class PortForwardEditActivity : TabSSHActivity() {
                 layoutRemotePort.hint = getString(R.string.port_forward_server_port_hint)
                 layoutRemotePort.helperText = getString(R.string.port_forward_server_port_helper)
             }
+
             ForwardType.DYNAMIC -> {
                 layoutHostIp.visibility = View.GONE
                 layoutRemotePort.visibility = View.GONE
@@ -222,8 +229,14 @@ class PortForwardEditActivity : TabSSHActivity() {
     }
 
     private fun setupEndpointChips() {
-        chipSaved.setOnClickListener { hasUnsavedChanges = true; applyEndpointMode(useSaved = true) }
-        chipManual.setOnClickListener { hasUnsavedChanges = true; applyEndpointMode(useSaved = false) }
+        chipSaved.setOnClickListener {
+            hasUnsavedChanges = true
+            applyEndpointMode(useSaved = true)
+        }
+        chipManual.setOnClickListener {
+            hasUnsavedChanges = true
+            applyEndpointMode(useSaved = false)
+        }
     }
 
     private fun applyEndpointMode(useSaved: Boolean) {
@@ -349,7 +362,8 @@ class PortForwardEditActivity : TabSSHActivity() {
             selectedIdentityId = pf.identityId
             val identity = identities.firstOrNull { it.id == pf.identityId }
             spinnerIdentity.setText(
-                identity?.name ?: getString(R.string.port_forward_identity_none), false
+                identity?.name ?: getString(R.string.port_forward_identity_none),
+                false
             )
         }
 
@@ -434,6 +448,7 @@ class PortForwardEditActivity : TabSSHActivity() {
                     return
                 }
             }
+
             ForwardType.REMOTE -> {
                 hostIp = editHostIp.text?.toString()?.trim().orEmpty()
                 if (hostIp.isEmpty()) {
@@ -444,6 +459,7 @@ class PortForwardEditActivity : TabSSHActivity() {
                 localPort = validPort(layoutLocalPort) ?: return
                 remotePort = validPort(layoutRemotePort) ?: return
             }
+
             ForwardType.DYNAMIC -> {
                 localPort = validPort(layoutLocalPort) ?: return
             }

@@ -17,7 +17,7 @@ enum class KeyType(
         description = "RSA keys - widely supported but larger",
         securityLevel = SecurityLevel.GOOD
     ),
-    
+
     DSA(
         algorithmName = "DSA",
         defaultKeySize = 2048,
@@ -27,7 +27,7 @@ enum class KeyType(
         description = "DSA keys - legacy, not recommended",
         securityLevel = SecurityLevel.LEGACY
     ),
-    
+
     ECDSA(
         algorithmName = "ECDSA",
         defaultKeySize = 256,
@@ -35,7 +35,7 @@ enum class KeyType(
         description = "ECDSA keys - modern, efficient",
         securityLevel = SecurityLevel.EXCELLENT
     ),
-    
+
     ED25519(
         algorithmName = "Ed25519",
         defaultKeySize = 256,
@@ -43,44 +43,36 @@ enum class KeyType(
         description = "Ed25519 keys - most secure and efficient",
         securityLevel = SecurityLevel.BEST
     );
-    
+
     enum class SecurityLevel(val description: String) {
         LEGACY("Legacy - Not Recommended"),
         GOOD("Good Security"),
         EXCELLENT("Excellent Security"),
         BEST("Best Security")
     }
-    
+
     companion object {
         /**
          * Get key type from algorithm name
          */
-        fun fromAlgorithm(algorithm: String): KeyType? {
-            return values().find { it.algorithmName.equals(algorithm, ignoreCase = true) }
-        }
-        
+        fun fromAlgorithm(algorithm: String): KeyType? = values().find { it.algorithmName.equals(algorithm, ignoreCase = true) }
+
         /**
          * Get recommended key types for new key generation
          */
-        fun getRecommendedTypes(): List<KeyType> {
-            return listOf(ED25519, ECDSA, RSA)
-        }
-        
+        fun getRecommendedTypes(): List<KeyType> = listOf(ED25519, ECDSA, RSA)
+
         /**
          * Get all supported key types
          */
-        fun getAllTypes(): List<KeyType> {
-            return values().toList()
-        }
-        
+        fun getAllTypes(): List<KeyType> = values().toList()
+
         /**
          * Check if key size is valid for key type
          */
-        fun isValidKeySize(keyType: KeyType, keySize: Int): Boolean {
-            return keySize in keyType.supportedKeySizes
-        }
+        fun isValidKeySize(keyType: KeyType, keySize: Int): Boolean = keySize in keyType.supportedKeySizes
     }
-    
+
     /**
      * Conventional SSH private key filename for this type.
      * Mirrors the default filenames OpenSSH ssh-keygen generates.
@@ -96,51 +88,47 @@ enum class KeyType(
     /**
      * Get OpenSSH key type identifier
      */
-    fun getOpenSSHIdentifier(): String {
-        return when (this) {
-            RSA -> "ssh-rsa"
-            DSA -> "ssh-dss"
-            ECDSA -> when (defaultKeySize) {
-                256 -> "ecdsa-sha2-nistp256"
-                384 -> "ecdsa-sha2-nistp384"
-                521 -> "ecdsa-sha2-nistp521"
-                else -> "ecdsa-sha2-nistp256"
-            }
-            ED25519 -> "ssh-ed25519"
+    fun getOpenSSHIdentifier(): String = when (this) {
+        RSA -> "ssh-rsa"
+
+        DSA -> "ssh-dss"
+
+        ECDSA -> when (defaultKeySize) {
+            256 -> "ecdsa-sha2-nistp256"
+            384 -> "ecdsa-sha2-nistp384"
+            521 -> "ecdsa-sha2-nistp521"
+            else -> "ecdsa-sha2-nistp256"
         }
+
+        ED25519 -> "ssh-ed25519"
     }
-    
+
     /**
      * Get Java algorithm name for key generation
      */
-    fun getJavaAlgorithm(): String {
-        return when (this) {
-            RSA -> "RSA"
-            DSA -> "DSA"
-            ECDSA -> "EC"
-            ED25519 -> "Ed25519"
-        }
+    fun getJavaAlgorithm(): String = when (this) {
+        RSA -> "RSA"
+        DSA -> "DSA"
+        ECDSA -> "EC"
+        ED25519 -> "Ed25519"
     }
-    
+
     /**
      * Check if this key type is recommended for new keys
      */
-    fun isRecommended(): Boolean {
-        return securityLevel == SecurityLevel.EXCELLENT || securityLevel == SecurityLevel.BEST
-    }
-    
+    fun isRecommended(): Boolean = securityLevel == SecurityLevel.EXCELLENT || securityLevel == SecurityLevel.BEST
+
     /**
      * Get curve name for ECDSA keys
      */
-    fun getECCurveName(): String? {
-        return when (this) {
-            ECDSA -> when (defaultKeySize) {
-                256 -> "secp256r1"
-                384 -> "secp384r1"
-                521 -> "secp521r1"
-                else -> "secp256r1"
-            }
-            else -> null
+    fun getECCurveName(): String? = when (this) {
+        ECDSA -> when (defaultKeySize) {
+            256 -> "secp256r1"
+            384 -> "secp384r1"
+            521 -> "secp521r1"
+            else -> "secp256r1"
         }
+
+        else -> null
     }
 }

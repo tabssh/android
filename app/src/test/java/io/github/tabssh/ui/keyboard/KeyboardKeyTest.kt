@@ -1,8 +1,8 @@
 package io.github.tabssh.ui.keyboard
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Tests for the custom keyboard key palette — specifically the escape
@@ -19,8 +19,7 @@ class KeyboardKeyTest {
 
     private val keys = KeyboardKey.getAllAvailableKeys().associateBy { it.id }
 
-    private fun seq(id: String): String =
-        keys.getValue(id).keySequence
+    private fun seq(id: String): String = keys.getValue(id).keySequence
 
     @Test
     fun `HOME emits VT220 tilde form`() {

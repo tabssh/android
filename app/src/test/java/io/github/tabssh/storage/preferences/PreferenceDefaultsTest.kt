@@ -3,14 +3,14 @@ package io.github.tabssh.storage.preferences
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.BuildConfig
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * AI.md PART 5, "Preferences": every key, its type and its default is listed once in the IDEA.md `### Preferences`
@@ -26,8 +26,7 @@ class PreferenceDefaultsTest {
 
     private val androidNs = "http://schemas.android.com/apk/res/android"
 
-    private fun projectFile(path: String): File =
-        listOf(File(path), File("../$path")).firstOrNull { it.exists() } ?: error("$path not found from ${File(".").absoluteFile}")
+    private fun projectFile(path: String): File = listOf(File(path), File("../$path")).firstOrNull { it.exists() } ?: error("$path not found from ${File(".").absoluteFile}")
 
     private val table: List<Row> by lazy {
         val lines = projectFile("IDEA.md").readLines()
@@ -64,8 +63,14 @@ class PreferenceDefaultsTest {
 
     private val screenKeys: List<ScreenKey> by lazy {
         val valueTags = setOf(
-            "SwitchPreferenceCompat", "CheckBoxPreference", "SwitchPreference", "ListPreference", "EditTextPreference",
-            "SeekBarPreference", "MultiSelectListPreference", "DropDownPreference"
+            "SwitchPreferenceCompat",
+            "CheckBoxPreference",
+            "SwitchPreference",
+            "ListPreference",
+            "EditTextPreference",
+            "SeekBarPreference",
+            "MultiSelectListPreference",
+            "DropDownPreference"
         )
         projectFile("app/src/main/res/xml").listFiles { f -> f.extension == "xml" && f.name.startsWith("preferences_") }!!.sortedBy { it.name }.flatMap { file ->
             val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(file)

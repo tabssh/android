@@ -1,8 +1,8 @@
 package io.github.tabssh.containers.registry
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One lock per container host, shared by everything that checks or applies updates on it. A check

@@ -28,34 +28,32 @@ object RegistryCredentialStore {
      * nothing is stored — caller decides whether to prompt (or, for
      * authType="anonymous", to skip auth entirely).
      */
-    suspend fun retrieve(context: Context, id: Long): String? =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication
-                ?: return@withContext null
-            try {
-                app.securePasswordManager.retrievePassword(aliasFor(id))
-            } catch (e: Exception) {
-                Logger.w(TAG, "retrieve($id) threw", e)
-                null
-            }
+    suspend fun retrieve(context: Context, id: Long): String? = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication
+            ?: return@withContext null
+        try {
+            app.securePasswordManager.retrievePassword(aliasFor(id))
+        } catch (e: Exception) {
+            Logger.w(TAG, "retrieve($id) threw", e)
+            null
         }
+    }
 
     /** Persist a (possibly new) secret for a registry credential. Returns Keystore-write success. */
-    suspend fun store(context: Context, id: Long, secret: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication
-                ?: return@withContext false
-            try {
-                app.securePasswordManager.storePassword(
-                    aliasFor(id),
-                    secret,
-                    SecurePasswordManager.StorageLevel.ENCRYPTED
-                )
-            } catch (e: Exception) {
-                Logger.w(TAG, "store($id) threw", e)
-                false
-            }
+    suspend fun store(context: Context, id: Long, secret: String): Boolean = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication
+            ?: return@withContext false
+        try {
+            app.securePasswordManager.storePassword(
+                aliasFor(id),
+                secret,
+                SecurePasswordManager.StorageLevel.ENCRYPTED
+            )
+        } catch (e: Exception) {
+            Logger.w(TAG, "store($id) threw", e)
+            false
         }
+    }
 
     /**
      * Delete the stored secret — call from every registry-credential delete

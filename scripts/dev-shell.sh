@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-##@Version 202612240001-git
+##@Version 202612271211-git
 # scripts/dev-shell.sh — enter an interactive development container shell.
 # Mounts the project source at /workspace with the build image.
 # Use this for one-off Gradle commands outside of `make`.
 
 set -euo pipefail
 
-VERSION="202612240001-git"
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
+VERSION="202612271211-git"
 
 ROOT="$(cd "${0%/*}/.." && pwd)"
+SCRIPT_DIR="$ROOT/scripts"
 
-PROJECT_TMP="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh"
+PROJECT_TMP="${PROJECT_TMP_DIR:-$(bash "$SCRIPT_DIR/project-temp-root.sh")}"
 mkdir -p "$PROJECT_TMP/android/gradle"
 NAME="tabssh-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
 

@@ -8,19 +8,19 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.setPadding
 import androidx.lifecycle.lifecycleScope
 import io.github.tabssh.R
 import io.github.tabssh.utils.ThrowableMapper
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Wave 3.5 — Read-only history view.
@@ -87,7 +87,7 @@ class ConnectionHistoryActivity : TabSSHActivity() {
                 throw e
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@ConnectionHistoryActivity, "ConnectionHistory", e, "Failed to load history")
-                Toast.makeText(this@ConnectionHistoryActivity, getString(R.string.conn_history_load_failed, mapped.message), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(message = getString(R.string.conn_history_load_failed, mapped.message))
             }
         }
     }
@@ -113,17 +113,25 @@ class ConnectionHistoryActivity : TabSSHActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
         }
-        text.addView(TextView(this).apply {
-            this.text = c.getDisplayName()
-            textSize = 15f
-        })
-        text.addView(TextView(this).apply {
-            this.text = getString(
-                R.string.conn_history_row_subtitle,
-                c.username, c.host, c.port, rowFormatter.format(Date(c.lastConnected)), c.connectionCount
-            )
-            textSize = 12f
-        })
+        text.addView(
+            TextView(this).apply {
+                this.text = c.getDisplayName()
+                textSize = 15f
+            }
+        )
+        text.addView(
+            TextView(this).apply {
+                this.text = getString(
+                    R.string.conn_history_row_subtitle,
+                    c.username,
+                    c.host,
+                    c.port,
+                    rowFormatter.format(Date(c.lastConnected)),
+                    c.connectionCount
+                )
+                textSize = 12f
+            }
+        )
         row.addView(text)
         row.setOnClickListener {
             startActivity(
@@ -135,8 +143,7 @@ class ConnectionHistoryActivity : TabSSHActivity() {
         return row
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT

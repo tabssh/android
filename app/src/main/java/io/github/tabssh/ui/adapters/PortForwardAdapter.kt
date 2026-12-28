@@ -102,12 +102,17 @@ class PortForwardAdapter(
         private fun bindStatus(pf: PortForward, running: Boolean) {
             val context = itemView.context
             val (labelRes, colorAttr) = when {
-                !pf.enabled -> R.string.port_forward_status_disabled to
-                    androidx.appcompat.R.attr.colorError
-                running -> R.string.port_forward_status_running to
-                    androidx.appcompat.R.attr.colorPrimary
-                else -> R.string.port_forward_status_stopped to
-                    android.R.attr.textColorSecondary
+                !pf.enabled ->
+                    R.string.port_forward_status_disabled to
+                        androidx.appcompat.R.attr.colorError
+
+                running ->
+                    R.string.port_forward_status_running to
+                        androidx.appcompat.R.attr.colorPrimary
+
+                else ->
+                    R.string.port_forward_status_stopped to
+                        android.R.attr.textColorSecondary
             }
             val color = if (colorAttr == android.R.attr.textColorSecondary) {
                 MaterialColors.getColor(itemView, android.R.attr.textColorSecondary)
@@ -117,25 +122,28 @@ class PortForwardAdapter(
             textStatus.text = context.getString(labelRes)
             textStatus.setTextColor(color)
             textStatus.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                R.drawable.pf_status_dot, 0, 0, 0
+                R.drawable.pf_status_dot,
+                0,
+                0,
+                0
             )
             TextViewCompat.setCompoundDrawableTintList(
-                textStatus, ColorStateList.valueOf(color)
+                textStatus,
+                ColorStateList.valueOf(color)
             )
         }
 
-        private fun endpointLabel(pf: PortForward): String {
-            return if (pf.usesSavedConnection) {
-                val name = connectionNames[pf.connectionId] ?: pf.connectionId.orEmpty()
-                itemView.context.getString(R.string.port_forward_endpoint_via, name)
-            } else {
-                val user = pf.sshUsername.orEmpty()
-                val host = pf.sshHost.orEmpty()
-                val userAtHost = if (user.isNotBlank()) "$user@$host" else host
-                itemView.context.getString(
-                    R.string.port_forward_endpoint_via, "$userAtHost:${pf.sshPort}"
-                )
-            }
+        private fun endpointLabel(pf: PortForward): String = if (pf.usesSavedConnection) {
+            val name = connectionNames[pf.connectionId] ?: pf.connectionId.orEmpty()
+            itemView.context.getString(R.string.port_forward_endpoint_via, name)
+        } else {
+            val user = pf.sshUsername.orEmpty()
+            val host = pf.sshHost.orEmpty()
+            val userAtHost = if (user.isNotBlank()) "$user@$host" else host
+            itemView.context.getString(
+                R.string.port_forward_endpoint_via,
+                "$userAtHost:${pf.sshPort}"
+            )
         }
 
         private fun showMenu(pf: PortForward) {
@@ -144,8 +152,16 @@ class PortForwardAdapter(
             popup.menu.add(0, MENU_DELETE, 1, R.string.port_forward_delete)
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
-                    MENU_EDIT -> { onEdit(pf); true }
-                    MENU_DELETE -> { onDelete(pf); true }
+                    MENU_EDIT -> {
+                        onEdit(pf)
+                        true
+                    }
+
+                    MENU_DELETE -> {
+                        onDelete(pf)
+                        true
+                    }
+
                     else -> false
                 }
             }
@@ -154,11 +170,9 @@ class PortForwardAdapter(
     }
 
     private class DiffCallback : DiffUtil.ItemCallback<PortForward>() {
-        override fun areItemsTheSame(oldItem: PortForward, newItem: PortForward) =
-            oldItem.id == newItem.id
+        override fun areItemsTheSame(oldItem: PortForward, newItem: PortForward) = oldItem.id == newItem.id
 
-        override fun areContentsTheSame(oldItem: PortForward, newItem: PortForward) =
-            oldItem == newItem
+        override fun areContentsTheSame(oldItem: PortForward, newItem: PortForward) = oldItem == newItem
     }
 
     private companion object {

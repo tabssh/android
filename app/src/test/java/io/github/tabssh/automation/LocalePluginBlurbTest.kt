@@ -1,8 +1,8 @@
 package io.github.tabssh.automation
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Tests for LocalePlugin.buildBlurb — the summary line shown in the
@@ -35,7 +35,10 @@ class LocalePluginBlurbTest {
     @Test
     fun `blurb is capped at 60 chars`() {
         val blurb = LocalePlugin.buildBlurb(
-            TaskerWorker.ACTION_SEND_COMMAND, "devbox", "x".repeat(200), null
+            TaskerWorker.ACTION_SEND_COMMAND,
+            "devbox",
+            "x".repeat(200),
+            null
         )
         assertTrue(blurb.length <= 60)
     }

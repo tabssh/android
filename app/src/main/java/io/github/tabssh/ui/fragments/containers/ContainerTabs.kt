@@ -75,6 +75,5 @@ object ContainerTabs {
     )
 
     /** The destinations [engine] actually has, in tab order. */
-    fun forEngine(engine: ContainerEngine): List<ContainerTabSpec> =
-        ALL.filter { engine.supports(it.capability) }
+    fun forEngine(engine: ContainerEngine): List<ContainerTabSpec> = ALL.filter { engine.supports(it.capability) }
 }

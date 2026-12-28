@@ -4,12 +4,14 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.tabssh.R
 import io.github.tabssh.crypto.tls.HypervisorTrustManagerFactory
 import io.github.tabssh.network.SharedHttpClient
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -22,8 +24,6 @@ import net.openid.appauth.ResponseTypeValues
 import okhttp3.FormBody
 import okhttp3.Request
 import org.json.JSONObject
-import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 /** Runs an external IdP authorization-code + PKCE login and exchanges its token at vCenter. */
 class VMwareOAuthActivity : AppCompatActivity() {
@@ -137,7 +137,12 @@ class VMwareOAuthActivity : AppCompatActivity() {
             .writeTimeout(30, TimeUnit.SECONDS)
             .callTimeout(60, TimeUnit.SECONDS)
         HypervisorTrustManagerFactory.installTrust(
-            builder, verifySsl, pin, HypervisorTrustManagerFactory.CapturedPin(), host, port
+            builder,
+            verifySsl,
+            pin,
+            HypervisorTrustManagerFactory.CapturedPin(),
+            host,
+            port
         )
         val form = FormBody.Builder()
             .add("grant_type", TOKEN_EXCHANGE_GRANT)

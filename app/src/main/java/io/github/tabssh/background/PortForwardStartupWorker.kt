@@ -53,7 +53,9 @@ class PortForwardStartupWorker(
                 .build()
 
             WorkManager.getInstance(context).enqueueUniqueWork(
-                WORK_NAME, ExistingWorkPolicy.REPLACE, request
+                WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                request
             )
         }
     }

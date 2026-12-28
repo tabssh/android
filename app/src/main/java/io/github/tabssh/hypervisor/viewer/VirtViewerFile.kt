@@ -118,7 +118,7 @@ object VirtViewerFile {
             enableUsbredir = bool(keys["enable-usbredir"]),
             releaseCursor = keys["release-cursor"]?.takeIf { it.isNotBlank() },
             secureAttention = keys["secure-attention"]?.takeIf { it.isNotBlank() },
-            toggleFullscreen = keys["toggle-fullscreen"]?.takeIf { it.isNotBlank() },
+            toggleFullscreen = keys["toggle-fullscreen"]?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -128,12 +128,11 @@ object VirtViewerFile {
      * connection file.
      */
     @JvmStatic
-    fun parseOrNull(content: String): VirtViewerConnection? =
-        try {
-            parse(content)
-        } catch (e: VirtViewerParseException) {
-            null
-        }
+    fun parseOrNull(content: String): VirtViewerConnection? = try {
+        parse(content)
+    } catch (e: VirtViewerParseException) {
+        null
+    }
 
     /**
      * Cheap sniff for whether a payload looks like a `.vv` file, used to
@@ -142,8 +141,7 @@ object VirtViewerFile {
      * scanned end to end.
      */
     @JvmStatic
-    fun looksLikeVirtViewerFile(content: String): Boolean =
-        content.take(4096).contains("[$SECTION]", ignoreCase = true)
+    fun looksLikeVirtViewerFile(content: String): Boolean = content.take(4096).contains("[$SECTION]", ignoreCase = true)
 
     /**
      * Collect the `key=value` pairs of the `[virt-viewer]` section.
@@ -233,9 +231,13 @@ object VirtViewerFile {
             }
             when (val next = value[i + 1]) {
                 'n' -> sb.append('\n')
+
                 'r' -> sb.append('\r')
+
                 't' -> sb.append('\t')
+
                 '\\' -> sb.append('\\')
+
                 else -> {
                     sb.append(c)
                     sb.append(next)
@@ -252,11 +254,10 @@ object VirtViewerFile {
      * that would let the value break out of the field it is later used in
      * (URI building, TLS subject comparison, log lines).
      */
-    private fun isPlausibleHost(host: String): Boolean =
-        host.none {
-            it.isWhitespace() || it.isISOControl() ||
-                it == '/' || it == '\\' || it == '@' || it == '"'
-        }
+    private fun isPlausibleHost(host: String): Boolean = host.none {
+        it.isWhitespace() || it.isISOControl() ||
+            it == '/' || it == '\\' || it == '@' || it == '"'
+    }
 
     internal fun httpProxy(value: String): String {
         if (value.length > MAX_VALUE_LEN) throw VirtViewerParseException(uiText(R.string.err_viewer_proxy_long))
@@ -280,6 +281,5 @@ object VirtViewerFile {
      * Strip control characters out of a value before it is quoted into an
      * error message shown to the user.
      */
-    private fun sanitize(value: String): String =
-        value.take(32).filter { !it.isISOControl() }
+    private fun sanitize(value: String): String = value.take(32).filter { !it.isISOControl() }
 }

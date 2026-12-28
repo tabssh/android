@@ -56,7 +56,9 @@ class ConsoleStrategyChain<T>(
     // progress for a single UI spinner (PLAN 14); never treat as an error.
     private val onAttempt: ((String) -> Unit)? = null
 ) {
-    companion object { private const val TAG = "ConsoleStrategyChain" }
+    companion object {
+        private const val TAG = "ConsoleStrategyChain"
+    }
 
     init {
         require(strategies.isNotEmpty()) { "ConsoleStrategyChain requires at least one strategy" }

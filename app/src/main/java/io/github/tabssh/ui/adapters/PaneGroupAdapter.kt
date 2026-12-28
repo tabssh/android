@@ -32,7 +32,8 @@ class PaneGroupAdapter(
         val context = holder.itemView.context
         holder.name.text = group.name
         holder.description.text = context.getString(
-            R.string.pane_group_member_count_fmt, group.resolvedWindows().size
+            R.string.pane_group_member_count_fmt,
+            group.resolvedWindows().size
         )
         holder.itemView.setOnClickListener { onLaunch(group) }
         holder.btnEdit.setOnClickListener { onEdit(group) }
@@ -47,12 +48,8 @@ class PaneGroupAdapter(
     }
 
     class DiffCallback : DiffUtil.ItemCallback<PaneGroup>() {
-        override fun areItemsTheSame(oldItem: PaneGroup, newItem: PaneGroup): Boolean {
-            return oldItem.id == newItem.id
-        }
+        override fun areItemsTheSame(oldItem: PaneGroup, newItem: PaneGroup): Boolean = oldItem.id == newItem.id
 
-        override fun areContentsTheSame(oldItem: PaneGroup, newItem: PaneGroup): Boolean {
-            return oldItem == newItem
-        }
+        override fun areContentsTheSame(oldItem: PaneGroup, newItem: PaneGroup): Boolean = oldItem == newItem
     }
 }

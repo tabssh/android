@@ -110,12 +110,15 @@ object ConnectableHostRegistry {
             val preview = when {
                 host.linksCloudInstance() ->
                     cloudPreviewById[host.linkedConnectionId] ?: return@mapNotNull null
+
                 host.linkedConnectionId != null -> {
                     val linked = profilesById[host.linkedConnectionId] ?: return@mapNotNull null
                     "${linked.username}@${linked.host}:${linked.port}"
                 }
+
                 host.usesCustomEndpoint() ->
                     "${host.customUsername ?: "root"}@${host.customHost}:${host.customPort ?: 22}"
+
                 else -> return@mapNotNull null
             }
             ConnectableHost(
@@ -243,6 +246,7 @@ object ConnectableHostRegistry {
      * before container hosts so a cloud-linked container host's preview
      * (read from the cached cloud rows) reflects the current instance data.
      */
+
     /** The database-only part of [refreshAll]: no provider API calls, so a picker can open at once. */
     suspend fun refreshLocal(db: TabSSHDatabase) {
         refreshConnectionProfiles(db)

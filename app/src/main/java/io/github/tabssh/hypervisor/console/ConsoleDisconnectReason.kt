@@ -30,7 +30,9 @@ object ConsoleDisconnectClassifier {
      * while a payload was in flight, and every other exception type (socket
      * reset, protocol desync, TLS failure) is an abnormal drop — all ERROR.
      */
-    fun classifyRfb(atMessageBoundary: Boolean, e: Throwable): ConsoleDisconnectReason =
-        if (atMessageBoundary && e is java.io.EOFException) ConsoleDisconnectReason.CLEAN
-        else ConsoleDisconnectReason.ERROR
+    fun classifyRfb(atMessageBoundary: Boolean, e: Throwable): ConsoleDisconnectReason = if (atMessageBoundary && e is java.io.EOFException) {
+        ConsoleDisconnectReason.CLEAN
+    } else {
+        ConsoleDisconnectReason.ERROR
+    }
 }

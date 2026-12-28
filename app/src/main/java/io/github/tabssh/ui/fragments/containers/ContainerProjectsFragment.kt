@@ -8,7 +8,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -47,9 +46,7 @@ class ContainerProjectsFragment : ContainerPageFragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_container_list, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_container_list, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         recyclerView = view.findViewById(R.id.recycler_list)
@@ -95,6 +92,7 @@ class ContainerProjectsFragment : ContainerPageFragment() {
                     recyclerView.visibility = if (empty) View.GONE else View.VISIBLE
                     emptyState.visibility = if (empty) View.VISIBLE else View.GONE
                 }
+
                 else -> {
                     recyclerView.visibility = View.GONE
                     emptyState.visibility = View.GONE
@@ -112,13 +110,15 @@ class ContainerProjectsFragment : ContainerPageFragment() {
         // would be a no-op action the user cannot tell apart from a failure.
         if (!project.active) {
             actions += ContainerActionSheet.Action(
-                R.drawable.ic_container_project, getString(R.string.container_project_select)
+                R.drawable.ic_container_project,
+                getString(R.string.container_project_select)
             ) {
                 selectProject(project)
             }
         }
         actions += ContainerActionSheet.Action(
-            R.drawable.ic_info, getString(R.string.container_option_inspect)
+            R.drawable.ic_info,
+            getString(R.string.container_option_inspect)
         ) {
             inspectProject(project)
         }
@@ -138,19 +138,20 @@ class ContainerProjectsFragment : ContainerPageFragment() {
                 when (result) {
                     is ContainerResult.Success -> {
                         // A bidi-override in a daemon-supplied name could make
-                        // the toast read as a different project than the one
+                        // the Snackbar read as a different project than the one
                         // now in scope.
-                        Toast.makeText(
-                            requireContext(),
+                        com.google.android.material.snackbar.Snackbar.make(
+                            requireView(),
                             getString(
                                 R.string.container_project_selected_fmt,
                                 ContainerText.display(project.name)
                             ),
-                            Toast.LENGTH_SHORT
+                            com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
                         ).show()
                         // Every other destination is now scoped differently.
                         manager.refreshFlow.tryEmit(Unit)
                     }
+
                     else -> ContainerErrorPresenter.present(requireContext(), result)
                 }
             } finally {
@@ -167,6 +168,7 @@ class ContainerProjectsFragment : ContainerPageFragment() {
             when (result) {
                 is ContainerResult.Success ->
                     ContainerInspectDialog.show(requireContext(), project.name, result.value)
+
                 else -> ContainerErrorPresenter.present(requireContext(), result)
             }
         }

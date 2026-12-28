@@ -3,14 +3,6 @@ package io.github.tabssh.ssh.connection
 import io.github.tabssh.network.NetworkAwareReconnector
 import io.github.tabssh.network.detection.NetworkDetector
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -19,6 +11,14 @@ import java.io.PipedOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * Wave 2.3 — Telnet (RFC 854) backend.
@@ -80,7 +80,9 @@ class TelnetConnection(
     // Assigned on the connecting coroutine, read by the pump thread and by
     // setWindowSize() on the UI thread — must be volatile.
     @Volatile private var socket: Socket? = null
+
     @Volatile private var rawIn: InputStream? = null
+
     @Volatile private var rawOut: OutputStream? = null
 
     // RFC 854 §"option negotiation": a party must only send a response when
@@ -100,6 +102,7 @@ class TelnetConnection(
     // each connect() rather than allocated once, which is what lets a
     // reconnected session hand the bridge a working pair of streams.
     @Volatile private var pipeOut = PipedOutputStream()
+
     @Volatile private var pipeIn = PipedInputStream(pipeOut, 64 * 1024)
     private val outFilter = EscapingOutputStream(writeLock) { socket?.getOutputStream() }
 
@@ -107,8 +110,11 @@ class TelnetConnection(
     val outputStream: OutputStream get() = outFilter
 
     private var pumpThread: Thread? = null
+
     @Volatile private var stopped = false
-    @Volatile var connected: Boolean = false; private set
+
+    @Volatile var connected: Boolean = false
+        private set
 
     // Telnet has no auth or channel phases, so this only ever carries
     // CONNECTING / CONNECTED / DISCONNECTED / ERROR. SSHTab collects it to
@@ -128,6 +134,7 @@ class TelnetConnection(
 
     /** NAWS — push window size. Safe to call any time after connect. */
     @Volatile private var lastCols = 80
+
     @Volatile private var lastRows = 24
     private val termType: String = "xterm-256color"
 
@@ -163,7 +170,11 @@ class TelnetConnection(
             // Ensure the freshly allocated socket is released even if it was
             // never assigned to the field (e.g. connect() threw before line
             // `socket = s` ran). closeTransport() only closes the field.
-            try { s.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TelnetConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                s.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("TelnetConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             closeTransport()
             _connectionState.value = ConnectionState.ERROR
             // A failed retry must schedule the next one; a failed first dial
@@ -190,7 +201,7 @@ class TelnetConnection(
             scope = scope,
             tag = "TelnetConnection/$host:$port",
             reconnect = { connect() },
-            enabled = { io.github.tabssh.TabSSHApplication.get().preferencesManager.isAutoReconnect() },
+            enabled = { io.github.tabssh.TabSSHApplication.get().preferencesManager.isAutoReconnect() }
         ).also { it.start() }
     }
 
@@ -213,9 +224,21 @@ class TelnetConnection(
     private fun closeTransport() {
         stopped = true
         connected = false
-        try { socket?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TelnetConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-        try { pipeOut.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TelnetConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-        try { pipeIn.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TelnetConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+        try {
+            socket?.close()
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("TelnetConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
+        try {
+            pipeOut.close()
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("TelnetConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
+        try {
+            pipeIn.close()
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("TelnetConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
         socket = null
         rawIn = null
         rawOut = null
@@ -255,7 +278,11 @@ class TelnetConnection(
             } finally {
                 val unexpected = !stopped
                 connected = false
-                try { sessionPipe.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TelnetConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    sessionPipe.close()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("TelnetConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 if (unexpected) {
                     // Peer closed the socket or the link dropped — this is the
                     // only place telnet learns it died, so it is where the
@@ -274,6 +301,7 @@ class TelnetConnection(
         when (cmd) {
             // escaped literal 0xFF
             IAC -> sessionPipe.write(IAC)
+
             WILL -> {
                 val opt = input.read().also { if (it < 0) return }
                 val desired = acceptWill(opt)
@@ -282,6 +310,7 @@ class TelnetConnection(
                     respond(if (desired) DO else DONT, opt)
                 }
             }
+
             WONT -> {
                 val opt = input.read().also { if (it < 0) return }
                 if (remoteOptionState[opt] != false) {
@@ -289,6 +318,7 @@ class TelnetConnection(
                     respond(DONT, opt)
                 }
             }
+
             DO -> {
                 val opt = input.read().also { if (it < 0) return }
                 val desired = acceptDo(opt)
@@ -299,6 +329,7 @@ class TelnetConnection(
                     if (desired && opt == OPT_NAWS) sendNaws(lastCols, lastRows)
                 }
             }
+
             DONT -> {
                 val opt = input.read().also { if (it < 0) return }
                 if (localOptionState[opt] != false) {
@@ -306,7 +337,9 @@ class TelnetConnection(
                     respond(WONT, opt)
                 }
             }
+
             SB -> handleSubneg(input)
+
             else -> {
                 // GA, NOP, EC, EL, etc. — silently ignore.
             }
@@ -333,7 +366,10 @@ class TelnetConnection(
                 val nxt = input.read()
                 if (nxt == SE) break
                 if (nxt < 0) return
-                if (nxt == IAC && len < buf.size) { buf[len++] = 0xFF.toByte(); continue }
+                if (nxt == IAC && len < buf.size) {
+                    buf[len++] = 0xFF.toByte()
+                    continue
+                }
                 // Other IAC mid-subneg — drop and bail to keep state sane.
                 return
             }
@@ -378,18 +414,27 @@ class TelnetConnection(
         pkt[i++] = SB.toByte()
         pkt[i++] = OPT_TERMINAL_TYPE.toByte()
         pkt[i++] = TT_IS.toByte()
-        System.arraycopy(name, 0, pkt, i, name.size); i += name.size
+        System.arraycopy(name, 0, pkt, i, name.size)
+        i += name.size
         pkt[i++] = IAC.toByte()
         pkt[i] = SE.toByte()
         try {
-            synchronized(writeLock) { out.write(pkt); out.flush() }
-        } catch (e: IOException) { Logger.d("TelnetConnection", "sendTerminalType failed: ${e.javaClass.simpleName}: ${e.message}") }
+            synchronized(writeLock) {
+                out.write(pkt)
+                out.flush()
+            }
+        } catch (e: IOException) {
+            Logger.d("TelnetConnection", "sendTerminalType failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
     }
 
     private fun sendNaws(cols: Int, rows: Int) {
         val out = rawOut ?: return
         try {
-            synchronized(writeLock) { out.write(buildNawsPacket(cols, rows)); out.flush() }
+            synchronized(writeLock) {
+                out.write(buildNawsPacket(cols, rows))
+                out.flush()
+            }
         } catch (e: IOException) {
             // Transport tearing down mid-write — expected on disconnect; NAWS is
             // best-effort so this is debug-level, never a warning.
@@ -447,7 +492,8 @@ class TelnetConnection(
             synchronized(lock) {
                 val out = target() ?: throw IOException("Telnet socket closed")
                 if ((b and 0xFF) == IAC) {
-                    out.write(IAC); out.write(IAC)
+                    out.write(IAC)
+                    out.write(IAC)
                 } else {
                     out.write(b)
                 }
@@ -463,7 +509,8 @@ class TelnetConnection(
                 while (i < end) {
                     if ((b[i].toInt() and 0xFF) == IAC) {
                         if (i > start) out.write(b, start, i - start)
-                        out.write(IAC); out.write(IAC)
+                        out.write(IAC)
+                        out.write(IAC)
                         start = i + 1
                     }
                     i++

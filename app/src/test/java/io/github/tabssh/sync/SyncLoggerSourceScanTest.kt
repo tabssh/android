@@ -1,9 +1,9 @@
 package io.github.tabssh.sync
 
 import java.io.File
-import org.junit.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import org.junit.Test
 
 /**
  * Static guard for the "conflict text never reaches Logger under the sync

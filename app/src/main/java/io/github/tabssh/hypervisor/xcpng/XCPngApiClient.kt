@@ -1,26 +1,30 @@
 package io.github.tabssh.hypervisor.xcpng
+
 import io.github.tabssh.R
 import io.github.tabssh.hypervisor.console.ConsoleProtocolException
 import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.logging.Logger
-
 import io.github.tabssh.utils.uiText
+import java.io.IOException
+import java.io.StringReader
+import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.*
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
-import java.io.IOException
-import java.io.StringReader
-import javax.net.ssl.*
 
 /**
  * XCP-ng/XenServer API Client
  * Uses XML-RPC based API
- * 
+ *
  * Supports both direct XCP-ng/XenServer connections and Xen Orchestra connections
  */
 class XCPngApiClient(
@@ -44,17 +48,43 @@ class XCPngApiClient(
         /**
          * Ensure an XAPI console URL carries the authenticated `session_id`.
          *
-         * `console.get_location` returns a bare `https://host/console?ref=…`
-         * with no credential; XAPI answers that with 401 unless the session is
-         * supplied, so every console opened from a server-provided location
-         * failed. Returns [url] untouched when it already carries a session or
-         * when there is no session to add.
+         * `console.get_location` returns a bare WebSocket location with no
+         * credential; XAPI answers that with 401 unless the session is supplied.
+         * Returns [url] untouched when it already carries a session or when
+         * there is no session to add.
          */
         internal fun consoleUrlWithSession(url: String, sessionId: String?): String {
             if (sessionId.isNullOrBlank()) return url
-            if (url.contains("session_id=")) return url
-            val separator = if (url.contains('?')) "&" else "?"
-            return "$url${separator}session_id=$sessionId"
+            val (parsed, scheme) = webSocketHttpUrl(url)
+            if (parsed.queryParameter("session_id") != null) return url
+            return restoreWebSocketScheme(
+                parsed.newBuilder().addQueryParameter("session_id", sessionId).build(),
+                scheme
+            )
+        }
+
+        internal fun consoleUrl(host: String, ref: String, sessionId: String?): String = restoreWebSocketScheme(
+            "https://$host/console".toHttpUrl().newBuilder()
+                .addQueryParameter("ref", ref)
+                .apply { sessionId?.takeIf(String::isNotBlank)?.let { addQueryParameter("session_id", it) } }
+                .build(),
+            "wss"
+        )
+
+        private fun webSocketHttpUrl(url: String): Pair<HttpUrl, String> {
+            val scheme = URI(url).scheme ?: throw IllegalArgumentException("WebSocket URL has no scheme")
+            val httpScheme = when {
+                scheme.equals("ws", ignoreCase = true) -> "http"
+                scheme.equals("wss", ignoreCase = true) -> "https"
+                else -> throw IllegalArgumentException("Unsupported WebSocket URL scheme: $scheme")
+            }
+            val httpUrl = url.replaceFirst(Regex("(?i)^${Regex.escape(scheme)}:"), "$httpScheme:").toHttpUrl()
+            return httpUrl to scheme
+        }
+
+        private fun restoreWebSocketScheme(url: HttpUrl, scheme: String): String {
+            val httpScheme = if (scheme.equals("wss", ignoreCase = true)) "https" else "http"
+            return url.toString().replaceFirst("$httpScheme:", "$scheme:")
         }
     }
 
@@ -99,7 +129,12 @@ class XCPngApiClient(
             .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .callTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         io.github.tabssh.crypto.tls.HypervisorTrustManagerFactory.installTrust(
-            builder, verifySsl, pinnedCertSha256, capturedPin, host, port,
+            builder,
+            verifySsl,
+            pinnedCertSha256,
+            capturedPin,
+            host,
+            port,
             onPinCaptured = onPinCaptured
         )
         client = builder.build()
@@ -107,13 +142,17 @@ class XCPngApiClient(
 
     /** Cancel any in-flight HTTP calls. Safe to call from Activity.onDestroy(). */
     fun cancelAll() {
-        try { client.dispatcher.cancelAll() } catch (e: Exception) { Logger.w("XCPngAPI", "cancelAll: ${e.message}") }
+        try {
+            client.dispatcher.cancelAll()
+        } catch (e: Exception) {
+            Logger.w("XCPngAPI", "cancelAll: ${e.message}")
+        }
     }
 
     suspend fun authenticate(): Boolean = withContext(Dispatchers.IO) {
         try {
             Logger.d("XCPngAPI", "Attempting authentication to $baseUrl")
-            
+
             val xmlRequest = """
                 <?xml version="1.0"?>
                 <methodCall>
@@ -165,10 +204,10 @@ class XCPngApiClient(
         try {
             // Get all VM references
             val vmsXml = xmlRpcCall(buildXmlRequest("VM.get_all", emptyList()))
-            val vmRefs = parseArrayResponse(vmsXml)
-            
+            val vmRefs = parseRequiredArrayResponse(vmsXml)
+
             val vms = mutableListOf<XenVM>()
-            
+
             // Get details for each VM
             vmRefs.forEach { vmRef ->
                 val nameXml = xmlRpcCall(buildXmlRequest("VM.get_name_label", listOf(vmRef)))
@@ -176,25 +215,22 @@ class XCPngApiClient(
                 val memoryXml = xmlRpcCall(buildXmlRequest("VM.get_memory_dynamic_max", listOf(vmRef)))
                 val vcpusXml = xmlRpcCall(buildXmlRequest("VM.get_VCPUs_max", listOf(vmRef)))
                 val templateXml = xmlRpcCall(buildXmlRequest("VM.get_is_a_template", listOf(vmRef)))
-                
+
                 val name = parseStringResponse(nameXml)
                 val powerState = parseStringResponse(powerXml)
                 val memory = parseIntResponse(memoryXml)
                 val vcpus = parseIntResponse(vcpusXml).toInt()
                 val isTemplate = parseBooleanResponse(templateXml)
-                
-                if (!isTemplate){
+
+                if (!isTemplate) {
                     vms.add(XenVM(vmRef, name, powerState, memory, vcpus, isTemplate))
                 }
             }
-            
+
             Logger.d("XCPngAPI", "Retrieved ${vms.size} VMs")
             vms
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Logger.e("XCPngAPI", "Failed to get VMs", e)
-            emptyList()
         }
     }
 
@@ -275,7 +311,7 @@ class XCPngApiClient(
             // string is truthy to the server-side boolean coercion.
             when (param) {
                 is Boolean -> "<param><value><boolean>${if (param) "1" else "0"}</boolean></value></param>"
-                else       -> "<param><value>${xmlEscape(param.toString())}</value></param>"
+                else -> "<param><value>${xmlEscape(param.toString())}</value></param>"
             }
         }
 
@@ -301,10 +337,10 @@ class XCPngApiClient(
         val sb = StringBuilder(s.length)
         for (ch in s) {
             when (ch) {
-                '&'  -> sb.append("&amp;")
-                '<'  -> sb.append("&lt;")
-                '>'  -> sb.append("&gt;")
-                '"'  -> sb.append("&quot;")
+                '&' -> sb.append("&amp;")
+                '<' -> sb.append("&lt;")
+                '>' -> sb.append("&gt;")
+                '"' -> sb.append("&quot;")
                 '\'' -> sb.append("&apos;")
                 else -> sb.append(ch)
             }
@@ -314,7 +350,7 @@ class XCPngApiClient(
 
     private fun xmlRpcCall(xml: String): String {
         val requestBody = xml.toRequestBody("text/xml".toMediaType())
-        
+
         val request = Request.Builder()
             .url(baseUrl)
             .post(requestBody)
@@ -386,6 +422,7 @@ class XCPngApiClient(
             if (event == XmlPullParser.START_TAG) {
                 when (parser.name) {
                     "fault" -> inFault = true
+
                     "value" -> {
                         val value = parseXmlRpcValue(parser)
                         if (inFault) {
@@ -409,6 +446,7 @@ class XCPngApiClient(
         while (true) {
             when (parser.next()) {
                 XmlPullParser.TEXT -> text.append(parser.text)
+
                 XmlPullParser.START_TAG -> {
                     when (parser.name) {
                         "string", "int", "i4", "i8", "double", "dateTime.iso8601", "base64" -> {
@@ -416,27 +454,33 @@ class XCPngApiClient(
                             skipToValueEnd(parser)
                             return scalar
                         }
+
                         "boolean" -> {
                             val raw = readElementText(parser).trim()
                             skipToValueEnd(parser)
                             return raw.isTruthy()
                         }
+
                         "array" -> {
                             val items = parseXmlRpcArray(parser)
                             skipToValueEnd(parser)
                             return items
                         }
+
                         "struct" -> {
                             val members = parseXmlRpcStruct(parser)
                             skipToValueEnd(parser)
                             return members
                         }
+
                         else -> throw IOException(uiText(R.string.err_xml_bad_type, parser.name))
                     }
                 }
+
                 XmlPullParser.END_TAG -> {
                     if (parser.name == "value") return text.toString()
                 }
+
                 XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_value))
             }
         }
@@ -449,10 +493,12 @@ class XCPngApiClient(
         while (true) {
             when (parser.next()) {
                 XmlPullParser.START_TAG -> depth++
+
                 XmlPullParser.END_TAG -> {
                     if (depth == 0 && parser.name == "value") return
                     depth--
                 }
+
                 XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_value))
             }
         }
@@ -465,9 +511,11 @@ class XCPngApiClient(
                 XmlPullParser.START_TAG -> {
                     if (parser.name == "value") items.add(parseXmlRpcValue(parser))
                 }
+
                 XmlPullParser.END_TAG -> {
                     if (parser.name == "array") return items
                 }
+
                 XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_array))
             }
         }
@@ -480,6 +528,7 @@ class XCPngApiClient(
             when (parser.next()) {
                 XmlPullParser.START_TAG -> when (parser.name) {
                     "name" -> name = readElementText(parser)
+
                     "value" -> {
                         val value = parseXmlRpcValue(parser)
                         if (name != null) {
@@ -488,9 +537,11 @@ class XCPngApiClient(
                         }
                     }
                 }
+
                 XmlPullParser.END_TAG -> {
                     if (parser.name == "struct") return members
                 }
+
                 XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_struct))
             }
         }
@@ -510,24 +561,19 @@ class XCPngApiClient(
         }
     }
 
-    private fun parseStringResponse(xml: String): String {
-        return xapiValue(xml).toString()
+    private fun parseStringResponse(xml: String): String = xapiValue(xml).toString()
+
+    private fun parseIntResponse(xml: String): Long = parseStringResponse(xml).toLongOrNull() ?: 0L
+
+    private fun parseBooleanResponse(xml: String): Boolean = when (val value = xapiValue(xml)) {
+        is Boolean -> value
+        else -> value.toString().isTruthy()
     }
 
-    private fun parseIntResponse(xml: String): Long {
-        return parseStringResponse(xml).toLongOrNull() ?: 0L
-    }
+    private fun parseArrayResponse(xml: String): List<String> = (xapiValue(xml) as? List<*>)?.map { it.toString() } ?: emptyList()
 
-    private fun parseBooleanResponse(xml: String): Boolean {
-        return when (val value = xapiValue(xml)) {
-            is Boolean -> value
-            else -> value.toString().isTruthy()
-        }
-    }
-
-    private fun parseArrayResponse(xml: String): List<String> {
-        return (xapiValue(xml) as? List<*>)?.map { it.toString() } ?: emptyList()
-    }
+    private fun parseRequiredArrayResponse(xml: String): List<String> = (xapiValue(xml) as? List<*>)?.map { it.toString() }
+        ?: throw IOException("XCP-ng returned an invalid VM reference list")
 
     /**
      * Get console URL for VM.
@@ -570,7 +616,7 @@ class XCPngApiClient(
                     withSessionId(location.replace("https://", "wss://"))
                 } else {
                     // Assume it's already a proper URL, construct WebSocket URL
-                    "wss://$host/console?ref=$consoleRef&session_id=$sessionId"
+                    consoleUrl(host, consoleRef, sessionId)
                 }
 
                 // Log scheme+host+path only — the query string carries the
@@ -579,7 +625,7 @@ class XCPngApiClient(
                 wsUrl
             } else {
                 // Fallback: construct console URL manually
-                val fallbackUrl = "wss://$host/console?ref=$consoleRef&session_id=$sessionId"
+                val fallbackUrl = consoleUrl(host, consoleRef, sessionId)
                 Logger.i("XCPngAPI", "Using fallback console URL: ${Logger.urlForLogging(fallbackUrl)}")
                 fallbackUrl
             }
@@ -627,10 +673,10 @@ class XCPngApiClient(
                     xmlRpcCall(buildXmlRequest("console.get_location", listOf(ref)))
                 )
                 val url = when {
-                    location.startsWith("http://")  -> withSessionId(location.replace("http://",  "ws://"))
+                    location.startsWith("http://") -> withSessionId(location.replace("http://", "ws://"))
                     location.startsWith("https://") -> withSessionId(location.replace("https://", "wss://"))
-                    location.isNotEmpty()           -> withSessionId(location)
-                    else                            -> "wss://$host/console?ref=$ref&session_id=$sessionId"
+                    location.isNotEmpty() -> withSessionId(location)
+                    else -> consoleUrl(host, ref, sessionId)
                 }
                 // Log scheme+host+path only — the query string carries the
                 // live session_id credential.

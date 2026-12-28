@@ -43,11 +43,15 @@ internal class CenteredContent(private val view: View, attrs: AttributeSet?) {
 
 /** A [NestedScrollView] whose content is limited to `contentWidth` and centered. */
 class ContentWidthNestedScrollView @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
 ) : NestedScrollView(context, attrs, defStyleAttr) {
     private val centered = CenteredContent(this, attrs)
 
-    init { clipToPadding = false }
+    init {
+        clipToPadding = false
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         centered.beforeMeasure(widthMeasureSpec)
@@ -57,11 +61,15 @@ class ContentWidthNestedScrollView @JvmOverloads constructor(
 
 /** A plain [android.widget.ScrollView] whose content is limited to `contentWidth` and centered. */
 class ContentWidthScrollView @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
 ) : android.widget.ScrollView(context, attrs, defStyleAttr) {
     private val centered = CenteredContent(this, attrs)
 
-    init { clipToPadding = false }
+    init {
+        clipToPadding = false
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         centered.beforeMeasure(widthMeasureSpec)
@@ -71,7 +79,9 @@ class ContentWidthScrollView @JvmOverloads constructor(
 
 /** A [android.widget.FrameLayout] (the host of a settings page, for one) limited to `contentWidth` and centered. */
 class ContentWidthFrameLayout @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
 ) : android.widget.FrameLayout(context, attrs, defStyleAttr) {
     private val centered = CenteredContent(this, attrs)
 
@@ -83,7 +93,9 @@ class ContentWidthFrameLayout @JvmOverloads constructor(
 
 /** A [android.widget.LinearLayout] (a whole screen laid out as one column, for one) limited to `contentWidth` and centered. */
 class ContentWidthLinearLayout @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
 ) : android.widget.LinearLayout(context, attrs, defStyleAttr) {
     private val centered = CenteredContent(this, attrs)
 
@@ -99,7 +111,9 @@ class ContentWidthLinearLayout @JvmOverloads constructor(
  * cards is one column on a phone and more on a wider window without each screen choosing.
  */
 class ContentWidthRecyclerView @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
 ) : RecyclerView(context, attrs, defStyleAttr) {
     private val centered = CenteredContent(this, attrs)
     private val columns: Int

@@ -1,10 +1,10 @@
 package io.github.tabssh.sync.merge
 
 import io.github.tabssh.storage.database.entities.ConnectionProfile
-import org.junit.Before
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Before
+import org.junit.Test
 
 /**
  * A row missing on one side is a clean delete when the other side never
@@ -20,8 +20,7 @@ class MergeEngineDeletionTest {
         engine = MergeEngine()
     }
 
-    private fun conn(id: String, host: String = "example.com", modifiedAt: Long = 1_000L) =
-        ConnectionProfile(id = id, name = "server", host = host, username = "root", createdAt = 1_000L, modifiedAt = modifiedAt)
+    private fun conn(id: String, host: String = "example.com", modifiedAt: Long = 1_000L) = ConnectionProfile(id = id, name = "server", host = host, username = "root", createdAt = 1_000L, modifiedAt = modifiedAt)
 
     @Test
     fun `local delete with unchanged remote is not a conflict`() {

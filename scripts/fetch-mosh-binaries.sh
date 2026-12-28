@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-##@Version 202608150001-git
+##@Version 202612271159-git
 # scripts/fetch-mosh-binaries.sh — pull the latest mosh-client binaries
 # from the GitHub release `mosh-<version>` and place them as native libs.
 #
-# Each ABI's binary is dropped as `app/src/main/jniLibs/<abi>/libmosh-client.so`
-# so Android's APK installer copies it to nativeLibraryDir on install
+# Each ABI's binary is staged under `$PROJECT_TMP_DIR/android/build/generated/nativeLibs/<abi>/libmosh-client.so`
+# and packaged as a native library so Android copies it to nativeLibraryDir
 # (the `lib*.so` filename trick — it's not actually a shared object).
 #
 # Triggered by `make build` before the APK packaging step. If binaries
@@ -14,11 +14,16 @@
 
 set -euo pipefail
 
-VERSION="202608150001-git"
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
+VERSION="202612271159-git"
 
 REPO="${TABSSH_REPO:-tabssh/android}"
 ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
-JNI_ROOT="$(cd "${0%/*}/.." && pwd)/app/src/main/jniLibs"
+SCRIPT_PATH="$(realpath -- "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="${SCRIPT_PATH%/*}"
+PROJECT_TMP_DIR="${PROJECT_TMP_DIR:-$(bash "$SCRIPT_DIR/project-temp-root.sh")}"
+JNI_ROOT="$PROJECT_TMP_DIR/android/build/generated/nativeLibs"
 
 FORCE=false
 [[ "${1:-}" == "--force" ]] && FORCE=true
@@ -33,7 +38,7 @@ if ! $FORCE; then
         fi
     done
     if $all_present; then
-        echo "✅ Mosh binaries already present in jniLibs/ — skipping fetch (use --force to refresh)"
+        echo "✅ Mosh binaries already present in the project build tree — skipping fetch (use --force to refresh)"
         exit 0
     fi
 fi

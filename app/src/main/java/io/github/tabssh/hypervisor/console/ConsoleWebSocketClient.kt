@@ -3,11 +3,21 @@ package io.github.tabssh.hypervisor.console
 import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
-import okhttp3.*
-import okio.ByteString
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
 
 /**
  * WebSocket client for hypervisor VM console connections.
@@ -69,6 +79,7 @@ class ConsoleWebSocketClient(
         // app-layer Proxmox keepalive every 5 s — see startKeepalive().
         private const val PING_INTERVAL_SECONDS = 10L
         private const val CONNECT_TIMEOUT_SECONDS = 30L
+
         // No timeout for console
         private const val READ_TIMEOUT_SECONDS = 0L
         private const val PROXMOX_KEEPALIVE_INTERVAL_MS = 5_000L
@@ -95,14 +106,19 @@ class ConsoleWebSocketClient(
     enum class ConsoleProtocol {
         // Proxmox termproxy - uses "0:LENGTH:MSG" format
         PROXMOX_TERM,
+
         // Proxmox vncproxy - RFB protocol
         PROXMOX_VNC,
+
         // XCP-ng console - raw bytes
         XCPNG,
+
         // Xen Orchestra - raw bytes
         XO,
+
         // VMware VMRC - raw bytes
         VMWARE,
+
         // Generic RFB tunnelled over a plain WebSocket (e.g. websockify,
         // noVNC-style ws://host:port/websockify, or any VNC server fronted
         // by a binary WS upgrader). Identical wire semantics to PROXMOX_VNC
@@ -127,6 +143,7 @@ class ConsoleWebSocketClient(
     // callback thread and the outbound pump thread, nulled on disconnect. A
     // stale non-null read here writes into a closed pipe or NPEs the pump.
     @Volatile private var inboundPipe: ByteStreamPipe? = null
+
     @Volatile private var outboundPipe: ByteStreamPipe? = null
 
     // Connection state.
@@ -135,12 +152,16 @@ class ConsoleWebSocketClient(
     // it the keepalive thread can observe a stale `true` after disconnect
     // and emit one extra send before noticing.
     @Volatile private var isConnected = false
-    private var connectionListener: ConsoleConnectionListener? = null
+
+    @Volatile private var connectionListener: ConsoleConnectionListener? = null
+
+    @Volatile private var connectionReady = CompletableDeferred<Unit>()
 
     // Terminal size for resize messages.
     // @Volatile: written from the UI thread via sendResize() and read by the
     // keepalive thread, which resends the most recent geometry.
     @Volatile private var terminalCols: Int = 80
+
     @Volatile private var terminalRows: Int = 24
 
     // App-layer keepalive thread (Issue #52). Proxmox's termproxy closes
@@ -218,7 +239,11 @@ class ConsoleWebSocketClient(
         } catch (e: Exception) {
             Logger.w(TAG, "Listener.onError threw", e)
         }
-        try { webSocket?.close(1011, "send rejected") } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("ConsoleWebSocketClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+        try {
+            webSocket?.close(1011, "send rejected")
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("ConsoleWebSocketClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
     }
 
     /**
@@ -243,7 +268,11 @@ class ConsoleWebSocketClient(
         } catch (e: Exception) {
             Logger.w(TAG, "Listener.onError threw", e)
         }
-        try { webSocket?.close(1011, "inbound pipe overflow") } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("ConsoleWebSocketClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+        try {
+            webSocket?.close(1011, "inbound pipe overflow")
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("ConsoleWebSocketClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
     }
 
     /** Legacy compatibility holder; no TLS pin is captured. */
@@ -258,7 +287,12 @@ class ConsoleWebSocketClient(
             .pingInterval(PING_INTERVAL_SECONDS, TimeUnit.SECONDS)
 
         io.github.tabssh.crypto.tls.HypervisorTrustManagerFactory.installTrust(
-            builder, verifySsl, pinnedCertSha256, capturedPin, displayHost, displayPort,
+            builder,
+            verifySsl,
+            pinnedCertSha256,
+            capturedPin,
+            displayHost,
+            displayPort,
             onPinCaptured = onPinCaptured
         )
 
@@ -278,6 +312,8 @@ class ConsoleWebSocketClient(
     ): Boolean {
         connectionListener = listener
         sendFailureFired = false
+        userInitiatedClose = false
+        connectionReady = CompletableDeferred()
 
         try {
             // Create the byte pipes for bidirectional communication
@@ -305,199 +341,236 @@ class ConsoleWebSocketClient(
             Logger.i(TAG, "Connecting to console: ${Logger.urlForLogging(url)}")
 
             // Create WebSocket connection
-            webSocket = client.newWebSocket(request, object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) {
-                    Logger.i(TAG, "Console WebSocket connected")
-                    isConnected = true
+            webSocket = client.newWebSocket(
+                request,
+                object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                        Logger.i(TAG, "Console WebSocket connected")
+                        isConnected = true
+                        connectionReady.complete(Unit)
 
-                    // Proxmox vncterm/termproxy expects the first WS frame
-                    // to be `<userid>:<termproxyTicket>\n`. Send it BEFORE
-                    // anything else (incl. keepalive) so the server accepts
-                    // the session.
-                    proxmoxAuthFrame?.let { authFrame ->
-                        // Don't go through attemptSend here — `webSocket`
-                        // is the local param, not our field; field is set
-                        // synchronously by newWebSocket() but we're
-                        // already inside its onOpen so the field assign
-                        // may not have happened yet on this thread. Use
-                        // the local handle and surface failure manually.
-                        val sent = webSocket.send(authFrame)
-                        Logger.d(TAG, "Sent Proxmox auth frame, accepted=$sent")
-                        if (!sent) handleSendFailure("auth", "${authFrame.length} chars")
+                        // Proxmox vncterm/termproxy expects the first WS frame
+                        // to be `<userid>:<termproxyTicket>\n`. Send it BEFORE
+                        // anything else (incl. keepalive) so the server accepts
+                        // the session.
+                        proxmoxAuthFrame?.let { authFrame ->
+                            // Don't go through attemptSend here — `webSocket`
+                            // is the local param, not our field; field is set
+                            // synchronously by newWebSocket() but we're
+                            // already inside its onOpen so the field assign
+                            // may not have happened yet on this thread. Use
+                            // the local handle and surface failure manually.
+                            val sent = webSocket.send(authFrame)
+                            Logger.d(TAG, "Sent Proxmox auth frame, accepted=$sent")
+                            if (!sent) handleSendFailure("auth", "${authFrame.length} chars")
+                        }
+
+                        connectionListener?.onConnected()
+                        if (userInitiatedClose || !isConnected) return
+
+                        // Start output reader thread (user input -> WebSocket)
+                        startOutputReader()
+
+                        // Start app-layer keepalive for Proxmox termproxy.
+                        if (protocol == ConsoleProtocol.PROXMOX_TERM) {
+                            startProxmoxKeepalive()
+                        }
                     }
 
-                    connectionListener?.onConnected()
-
-                    // Start output reader thread (user input -> WebSocket)
-                    startOutputReader()
-
-                    // Start app-layer keepalive for Proxmox termproxy.
-                    if (protocol == ConsoleProtocol.PROXMOX_TERM) {
-                        startProxmoxKeepalive()
-                    }
-                }
-
-                override fun onMessage(webSocket: WebSocket, text: String) {
-                    // Length only: an inbound frame is terminal content and can carry
-                    // whatever the remote shell echoes back, including a password prompt
-                    // echo or a printed token. Never log the payload itself.
-                    Logger.d(TAG, "Received text frame (${text.length} chars)")
-                    try {
-                        val actualData = when (protocol) {
-                            ConsoleProtocol.PROXMOX_TERM -> {
-                                // Parse Proxmox format: "0:LENGTH:MSG"
-                                if (text.startsWith("0:")) {
-                                    val parts = text.split(":", limit = 3)
-                                    if (parts.size == 3) {
-                                        val msg = parts[2]
-                                        Logger.d(TAG, "Proxmox data message: declared length=${parts[1]}, payload=${msg.length} chars")
-                                        // Proxmox sends "unable to find serial interface" as
-                                        // a data frame when the VM has no serial port
-                                        // configured. Treat it as a fatal error rather than
-                                        // writing garbage to the terminal. The caller should
-                                        // add a serial port (socket) and restart the VM, OR
-                                        // switch to VNC mode.
-                                        if (isProxmoxSerialError(msg)) {
-                                            // Log length/type only — the frame is terminal
-                                            // content and must never be written to logs.
-                                            Logger.w(TAG, "Proxmox serial console error (${msg.length} chars)")
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        // Length only: an inbound frame is terminal content and can carry
+                        // whatever the remote shell echoes back, including a password prompt
+                        // echo or a printed token. Never log the payload itself.
+                        Logger.d(TAG, "Received text frame (${text.length} chars)")
+                        try {
+                            val actualData = when (protocol) {
+                                ConsoleProtocol.PROXMOX_TERM -> {
+                                    // Parse Proxmox format: "0:LENGTH:MSG"
+                                    if (text.startsWith("0:")) {
+                                        val parts = text.split(":", limit = 3)
+                                        if (parts.size == 3) {
+                                            val msg = parts[2]
+                                            Logger.d(TAG, "Proxmox data message: declared length=${parts[1]}, payload=${msg.length} chars")
+                                            // Proxmox sends "unable to find serial interface" as
+                                            // a data frame when the VM has no serial port
+                                            // configured. Treat it as a fatal error rather than
+                                            // writing garbage to the terminal. The caller should
+                                            // add a serial port (socket) and restart the VM, OR
+                                            // switch to VNC mode.
+                                            if (isProxmoxSerialError(msg)) {
+                                                // Log length/type only — the frame is terminal
+                                                // content and must never be written to logs.
+                                                Logger.w(TAG, "Proxmox serial console error (${msg.length} chars)")
+                                                isConnected = false
+                                                connectionListener?.onSerialConsoleUnavailable()
+                                                return@onMessage
+                                            }
+                                            msg
+                                        } else {
+                                            Logger.w(TAG, "Malformed Proxmox message (${text.length} chars)")
+                                            text
+                                        }
+                                    } else {
+                                        // Might be a ping response or a plain-text error frame.
+                                        // Check for the serial error here too — some Proxmox
+                                        // versions send it without the "0:N:" envelope.
+                                        if (isProxmoxSerialError(text)) {
+                                            Logger.w(TAG, "Proxmox serial error, plain frame (${text.length} chars)")
                                             isConnected = false
                                             connectionListener?.onSerialConsoleUnavailable()
                                             return@onMessage
                                         }
-                                        msg
-                                    } else {
-                                        Logger.w(TAG, "Malformed Proxmox message (${text.length} chars)")
-                                        text
-                                    }
-                                } else {
-                                    // Might be a ping response or a plain-text error frame.
-                                    // Check for the serial error here too — some Proxmox
-                                    // versions send it without the "0:N:" envelope.
-                                    if (isProxmoxSerialError(text)) {
-                                        Logger.w(TAG, "Proxmox serial error, plain frame (${text.length} chars)")
-                                        isConnected = false
-                                        connectionListener?.onSerialConsoleUnavailable()
+                                        Logger.d(TAG, "Non-data Proxmox message (${text.length} chars)")
                                         return@onMessage
                                     }
-                                    Logger.d(TAG, "Non-data Proxmox message (${text.length} chars)")
+                                }
+
+                                ConsoleProtocol.PROXMOX_VNC, ConsoleProtocol.RFB_WSS -> {
+                                    // RFB is a binary-only protocol. Any text frame on an
+                                    // RFB-bearing WebSocket is protocol-level signalling
+                                    // (auth acknowledgements, websockify status, etc.) that
+                                    // must never enter the RFB byte stream — writing it to
+                                    // the pipe would corrupt the RFB handshake and produce
+                                    // a permanently black screen.
+                                    Logger.d(TAG, "$protocol: ignoring text frame, RFB is binary-only (${text.length} chars)")
                                     return@onMessage
                                 }
-                            }
-                            ConsoleProtocol.PROXMOX_VNC, ConsoleProtocol.RFB_WSS -> {
-                                // RFB is a binary-only protocol. Any text frame on an
-                                // RFB-bearing WebSocket is protocol-level signalling
-                                // (auth acknowledgements, websockify status, etc.) that
-                                // must never enter the RFB byte stream — writing it to
-                                // the pipe would corrupt the RFB handshake and produce
-                                // a permanently black screen.
-                                Logger.d(TAG, "$protocol: ignoring text frame, RFB is binary-only (${text.length} chars)")
-                                return@onMessage
-                            }
-                            // Raw text for other protocols
-                            else -> text
-                        }
 
-                        val bytesWritten = actualData.toByteArray(Charsets.UTF_8)
-                        inboundPipe?.sink?.write(bytesWritten)
-                        Logger.d(TAG, "Wrote ${bytesWritten.size} bytes to terminal")
-                    } catch (e: Exception) {
-                        Logger.e(TAG, "Error writing to input pipe", e)
-                    }
-                }
-
-                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                    Logger.d(TAG, "Received binary: ${bytes.size} bytes")
-                    try {
-                        // For Proxmox termproxy, check if the binary frame is a
-                        // serial-unavailable error before writing to the terminal.
-                        // Some Proxmox builds send this error as a binary frame
-                        // rather than a text frame, causing raw bytes like
-                        // "0KUnable to find a serial interface" to appear on-screen.
-                        // We check both the full payload and the payload with the
-                        // first byte (Proxmox frame-type byte) stripped.
-                        if (protocol == ConsoleProtocol.PROXMOX_TERM) {
-                            val text = bytes.utf8()
-                            val stripped = if (bytes.size > 1) text.drop(1) else text
-                            if (isProxmoxSerialError(text) || isProxmoxSerialError(stripped)) {
-                                // Log length only — this is raw terminal content.
-                                Logger.w(TAG, "Proxmox serial error, binary frame (${text.length} chars)")
-                                isConnected = false
-                                connectionListener?.onSerialConsoleUnavailable()
-                                return
+                                // Raw text for other protocols
+                                else -> text
                             }
-                        }
-                        // PROXMOX_VNC: binary frames are raw RFB protocol bytes.
-                        // They flow through the pipe to RfbClient unchanged;
-                        // RfbClient owns the protocol handshake and decode loop.
-                        inboundPipe?.sink?.write(bytes.toByteArray())
-                    } catch (e: Exception) {
-                        Logger.e(TAG, "Error writing binary to input pipe", e)
-                        // RFB is a framed byte stream with no resynchronisation
-                        // point: dropping one chunk (e.g. ByteStreamPipe's 8 MiB
-                        // cap while the reader stalls) makes every later rect
-                        // header parse at the wrong offset. Swallowing the
-                        // failure left the WebSocket open and silently corrupted
-                        // the framebuffer forever — fail the connection instead
-                        // so the session can be cleanly reconnected.
-                        if (protocol == ConsoleProtocol.PROXMOX_VNC ||
-                            protocol == ConsoleProtocol.RFB_WSS
-                        ) {
-                            handleInboundPipeFailure(e)
+
+                            val bytesWritten = actualData.toByteArray(Charsets.UTF_8)
+                            inboundPipe?.sink?.write(bytesWritten)
+                            Logger.d(TAG, "Wrote ${bytesWritten.size} bytes to terminal")
+                        } catch (e: Exception) {
+                            Logger.e(TAG, "Error writing to input pipe", e)
                         }
                     }
-                }
 
-                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                    Logger.w(TAG, "Console WebSocket closing: code=$code reason='$reason'")
-                    webSocket.close(1000, null)
-                }
+                    override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                        Logger.d(TAG, "Received binary: ${bytes.size} bytes")
+                        try {
+                            // For Proxmox termproxy, check if the binary frame is a
+                            // serial-unavailable error before writing to the terminal.
+                            // Some Proxmox builds send this error as a binary frame
+                            // rather than a text frame, causing raw bytes like
+                            // "0KUnable to find a serial interface" to appear on-screen.
+                            // We check both the full payload and the payload with the
+                            // first byte (Proxmox frame-type byte) stripped.
+                            if (protocol == ConsoleProtocol.PROXMOX_TERM) {
+                                val text = bytes.utf8()
+                                val stripped = if (bytes.size > 1) text.drop(1) else text
+                                if (isProxmoxSerialError(text) || isProxmoxSerialError(stripped)) {
+                                    // Log length only — this is raw terminal content.
+                                    Logger.w(TAG, "Proxmox serial error, binary frame (${text.length} chars)")
+                                    isConnected = false
+                                    connectionListener?.onSerialConsoleUnavailable()
+                                    return
+                                }
+                            }
+                            // PROXMOX_VNC: binary frames are raw RFB protocol bytes.
+                            // They flow through the pipe to RfbClient unchanged;
+                            // RfbClient owns the protocol handshake and decode loop.
+                            inboundPipe?.sink?.write(bytes.toByteArray())
+                        } catch (e: Exception) {
+                            Logger.e(TAG, "Error writing binary to input pipe", e)
+                            // RFB is a framed byte stream with no resynchronisation
+                            // point: dropping one chunk (e.g. ByteStreamPipe's 8 MiB
+                            // cap while the reader stalls) makes every later rect
+                            // header parse at the wrong offset. Swallowing the
+                            // failure left the WebSocket open and silently corrupted
+                            // the framebuffer forever — fail the connection instead
+                            // so the session can be cleanly reconnected.
+                            if (protocol == ConsoleProtocol.PROXMOX_VNC ||
+                                protocol == ConsoleProtocol.RFB_WSS
+                            ) {
+                                handleInboundPipeFailure(e)
+                            }
+                        }
+                    }
 
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    Logger.w(TAG, "Console WebSocket closed: code=$code reason='$reason'")
-                    isConnected = false
-                    if (userInitiatedClose) {
-                        // We initiated this — don't fire onDisconnected; the
-                        // activity is on its way down.
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        Logger.w(TAG, "Console WebSocket closing: code=$code reason='$reason'")
+                        webSocket.close(1000, null)
+                    }
+
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                        Logger.w(TAG, "Console WebSocket closed: code=$code reason='$reason'")
+                        isConnected = false
+                        val closeError = IOException(uiText(R.string.err_ws_closed_code, code))
+                        val closedBeforeOpen = connectionReady.completeExceptionally(closeError)
+                        if (userInitiatedClose) {
+                            // We initiated this — don't fire onDisconnected; the
+                            // activity is on its way down.
+                            cleanup()
+                            return
+                        }
+                        // Notify with detailed reason
+                        val detailedReason = if (reason.isBlank()) uiText(R.string.err_ws_closed_code, code) else reason
+                        if (closedBeforeOpen) {
+                            connectionListener?.onError(closeError)
+                        } else {
+                            connectionListener?.onDisconnected(detailedReason)
+                        }
                         cleanup()
-                        return
                     }
-                    // Notify with detailed reason
-                    val detailedReason = if (reason.isBlank()) uiText(R.string.err_ws_closed_code, code) else reason
-                    connectionListener?.onDisconnected(detailedReason)
-                    cleanup()
-                }
 
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    isConnected = false
-                    if (userInitiatedClose) {
-                        // EOFException after a local close is expected — OkHttp's
-                        // reader thread sees EOF when we tear down the socket.
-                        Logger.d(TAG, "WebSocket EOF after user-initiated disconnect (expected)")
+                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                        isConnected = false
+                        connectionReady.completeExceptionally(t)
+                        if (userInitiatedClose) {
+                            // EOFException after a local close is expected — OkHttp's
+                            // reader thread sees EOF when we tear down the socket.
+                            Logger.d(TAG, "WebSocket EOF after user-initiated disconnect (expected)")
+                            cleanup()
+                            return
+                        }
+                        val errorMsg = uiText(R.string.err_ws_failure, t.message) +
+                            if (response != null) " (HTTP ${response.code})" else ""
+                        Logger.e(TAG, errorMsg, t)
+                        connectionListener?.onError(t)
                         cleanup()
-                        return
                     }
-                    val errorMsg = uiText(R.string.err_ws_failure, t.message) +
-                        if (response != null) " (HTTP ${response.code})" else ""
-                    Logger.e(TAG, errorMsg, t)
-                    connectionListener?.onError(t)
-                    cleanup()
                 }
-            })
+            )
 
             return true
         } catch (e: Exception) {
+            connectionReady.completeExceptionally(e)
             Logger.e(TAG, "Failed to connect", e)
             // The pipes were allocated at the top of connect(); on this path the
             // caller only sees `false` and never gets a handle to close them, so
             // their buffers would sit around for the life of the process.
-            try { inboundPipe?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("ConsoleWebSocketClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { outboundPipe?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("ConsoleWebSocketClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                inboundPipe?.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("ConsoleWebSocketClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                outboundPipe?.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("ConsoleWebSocketClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             inboundPipe = null
             outboundPipe = null
             connectionListener?.onError(e)
             return false
         }
+    }
+
+    /** Wait for the HTTP upgrade instead of guessing readiness with a delay. */
+    suspend fun awaitConnected(timeoutMillis: Long = 15_000L): Boolean = try {
+        withTimeout(timeoutMillis) { connectionReady.await() }
+        true
+    } catch (e: TimeoutCancellationException) {
+        connectionListener?.onError(SocketTimeoutException(uiText(R.string.err_hv_ws_connect)))
+        disconnect()
+        false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 
     /**
@@ -585,6 +658,7 @@ class ConsoleWebSocketClient(
                 val sent = attemptSend(packet, "user-input")
                 Logger.d(TAG, "WebSocket send accepted=$sent")
             }
+
             else -> {
                 // Other protocols: send raw bytes
                 Logger.d(TAG, "Raw format: sending ${data.size} bytes")
@@ -663,6 +737,7 @@ class ConsoleWebSocketClient(
         inboundPipe = null
         outboundPipe = null
         webSocket = null
+        connectionListener = null
     }
 }
 
@@ -673,6 +748,7 @@ interface ConsoleConnectionListener {
     fun onConnected()
     fun onDisconnected(reason: String)
     fun onError(error: Throwable)
+
     /** Called when Proxmox termproxy reports the VM has no serial interface. */
     fun onSerialConsoleUnavailable() {}
 }

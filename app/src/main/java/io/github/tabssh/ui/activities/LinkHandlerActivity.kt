@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -29,15 +28,15 @@ import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.VncHost
 import io.github.tabssh.ui.tabs.ConsoleConnectParams
 import io.github.tabssh.ui.tabs.HypervisorConsoleType
-import io.github.tabssh.utils.TerminalLinkClassifier
 import io.github.tabssh.utils.BoundedTextReader
+import io.github.tabssh.utils.TerminalLinkClassifier
 import io.github.tabssh.utils.logging.Logger
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.UUID
 
 /**
  * System-wide entry point for ssh://, sftp://, spice://, spice+tls:// and
@@ -156,14 +155,15 @@ class LinkHandlerActivity : AppCompatActivity() {
         val rawUrl = intent?.dataString
         if (rawUrl.isNullOrBlank()) {
             Logger.w(TAG, "Launched with no intent data — nothing to handle")
-            Toast.makeText(this, getString(R.string.link_handler_invalid_link), Toast.LENGTH_SHORT).show()
-            finish()
+            showInvalidInput(R.string.link_handler_invalid_link)
             return
         }
 
         when (val action = TerminalLinkClassifier.classify(rawUrl)) {
             is TerminalLinkClassifier.LinkAction.Ssh -> showSshDialog(action)
+
             is TerminalLinkClassifier.LinkAction.Sftp -> showSftpDialog(action)
+
             else -> {
                 // classify() never returns Ssh/Sftp for a scheme this activity
                 // wasn't registered for, but a malformed ssh(s)://../sftp://
@@ -172,8 +172,7 @@ class LinkHandlerActivity : AppCompatActivity() {
                 // A malformed link can still carry userinfo (ssh://user:secret@…),
                 // so redact before logging it.
                 Logger.w(TAG, "Unhandled or malformed link: ${Logger.urlForLogging(rawUrl)}")
-                Toast.makeText(this, getString(R.string.link_handler_could_not_parse), Toast.LENGTH_SHORT).show()
-                finish()
+                showInvalidInput(R.string.link_handler_could_not_parse)
             }
         }
     }
@@ -231,12 +230,7 @@ class LinkHandlerActivity : AppCompatActivity() {
             if (spice) SpiceUri.parse(rawUrl) else VncUri.parse(rawUrl)
         } catch (e: VirtViewerParseException) {
             Logger.w(TAG, "Rejected display link: ${e.message}", e)
-            Toast.makeText(
-                this,
-                getString(R.string.virt_viewer_invalid_link, e.message.orEmpty()),
-                Toast.LENGTH_LONG
-            ).show()
-            finish()
+            showInvalidInput(R.string.virt_viewer_invalid_link)
             return
         }
         confirmVirtViewer(connection)
@@ -264,12 +258,7 @@ class LinkHandlerActivity : AppCompatActivity() {
             }
 
             if (content.isNullOrEmpty()) {
-                Toast.makeText(
-                    this@LinkHandlerActivity,
-                    R.string.virt_viewer_unreadable_file,
-                    Toast.LENGTH_LONG
-                ).show()
-                finish()
+                showInvalidInput(R.string.virt_viewer_unreadable_file)
                 return@launch
             }
 
@@ -277,12 +266,7 @@ class LinkHandlerActivity : AppCompatActivity() {
                 VirtViewerFile.parse(content)
             } catch (e: VirtViewerParseException) {
                 Logger.w(TAG, "Rejected .vv file: ${e.message}", e)
-                Toast.makeText(
-                    this@LinkHandlerActivity,
-                    getString(R.string.virt_viewer_invalid_link, e.message.orEmpty()),
-                    Toast.LENGTH_LONG
-                ).show()
-                finish()
+                showInvalidInput(R.string.virt_viewer_invalid_link)
                 return@launch
             }
 
@@ -298,18 +282,16 @@ class LinkHandlerActivity : AppCompatActivity() {
      * Read at most `maxBytes` of `uri` as UTF-8 text. Returns null when the
      * stream cannot be opened at all.
      */
-    private fun readBounded(uri: Uri, maxBytes: Int): String? =
-        contentResolver.openInputStream(uri)?.use { stream ->
-            BoundedTextReader.readUtf8(stream, maxBytes)
-        }
+    private fun readBounded(uri: Uri, maxBytes: Int): String? = contentResolver.openInputStream(uri)?.use { stream ->
+        BoundedTextReader.readUtf8(stream, maxBytes)
+    }
 
     /**
      * Last path segment of `uri`, lowercased, used only to decide which
      * connection-file parser a generic-MIME file goes to. Never trusted for
      * anything beyond that routing decision.
      */
-    private fun fileNameOf(uri: Uri): String =
-        (uri.lastPathSegment ?: uri.path.orEmpty()).substringAfterLast('/').lowercase()
+    private fun fileNameOf(uri: Uri): String = (uri.lastPathSegment ?: uri.path.orEmpty()).substringAfterLast('/').lowercase()
 
     /**
      * Best-effort deletion of a consumed `.vv`/`.jnlp` file. Most providers
@@ -355,8 +337,7 @@ class LinkHandlerActivity : AppCompatActivity() {
             }
 
             if (content.isNullOrEmpty()) {
-                Toast.makeText(this@LinkHandlerActivity, R.string.jnlp_unreadable_file, Toast.LENGTH_LONG).show()
-                finish()
+                showInvalidInput(R.string.jnlp_unreadable_file)
                 return@launch
             }
 
@@ -364,12 +345,7 @@ class LinkHandlerActivity : AppCompatActivity() {
                 JnlpFile.parse(content)
             } catch (e: JnlpParseException) {
                 Logger.w(TAG, "Rejected .jnlp file: ${e.message}", e)
-                Toast.makeText(
-                    this@LinkHandlerActivity,
-                    getString(R.string.jnlp_invalid_file, e.message.orEmpty()),
-                    Toast.LENGTH_LONG
-                ).show()
-                finish()
+                showInvalidInput(R.string.jnlp_invalid_file)
                 return@launch
             }
 
@@ -423,11 +399,11 @@ class LinkHandlerActivity : AppCompatActivity() {
                 val editedPort = portInput.text?.toString()?.trim()?.toIntOrNull()
 
                 if (editedHost.isEmpty()) {
-                    Toast.makeText(this, R.string.main_quick_connect_error_enter_hostname, Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.main_quick_connect_error_enter_hostname), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 if (editedPort == null || editedPort !in 1..65535) {
-                    Toast.makeText(this, R.string.jnlp_invalid_port, Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.jnlp_invalid_port), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
 
@@ -493,8 +469,7 @@ class LinkHandlerActivity : AppCompatActivity() {
                     } catch (e: Exception) {
                         Logger.d(TAG, "rfbClient.stop() suppressed after max-tabs reject: ${e.message}")
                     }
-                    Toast.makeText(this@LinkHandlerActivity, R.string.virt_viewer_max_tabs, Toast.LENGTH_SHORT).show()
-                    finish()
+                    showInvalidInput(R.string.virt_viewer_max_tabs)
                     return@launch
                 }
 
@@ -511,14 +486,21 @@ class LinkHandlerActivity : AppCompatActivity() {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "JNLP VNC connect failed for ${connection.host}", e)
-                Toast.makeText(
-                    this@LinkHandlerActivity,
-                    getString(R.string.jnlp_connect_failed, e.message.orEmpty()),
-                    Toast.LENGTH_LONG
-                ).show()
-                finish()
+                MaterialAlertDialogBuilder(this@LinkHandlerActivity)
+                    .setMessage(R.string.jnlp_connect_failed)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> finish() }
+                    .setOnCancelListener { finish() }
+                    .show()
             }
         }
+    }
+
+    private fun showInvalidInput(message: Int) {
+        MaterialAlertDialogBuilder(this)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok) { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
     }
 
     /**
@@ -536,8 +518,11 @@ class LinkHandlerActivity : AppCompatActivity() {
      */
     private fun confirmVirtViewer(connection: VirtViewerConnection) {
         val transport = getString(
-            if (connection.isTls) R.string.virt_viewer_encrypted_label
-            else R.string.virt_viewer_plain_label
+            if (connection.isTls) {
+                R.string.virt_viewer_encrypted_label
+            } else {
+                R.string.virt_viewer_plain_label
+            }
         )
         val target = "${connection.host}:${connection.effectivePort} ($transport)"
         val extra = if (connection.enableUsbredir) {
@@ -556,8 +541,11 @@ class LinkHandlerActivity : AppCompatActivity() {
 
         val builder = MaterialAlertDialogBuilder(this)
             .setTitle(
-                if (connection.type == VirtViewerType.SPICE) R.string.virt_viewer_spice_dialog_title
-                else R.string.virt_viewer_vnc_dialog_title
+                if (connection.type == VirtViewerType.SPICE) {
+                    R.string.virt_viewer_spice_dialog_title
+                } else {
+                    R.string.virt_viewer_vnc_dialog_title
+                }
             )
             .setMessage(getString(R.string.virt_viewer_dialog_message, target) + extra)
             .setPositiveButton(R.string.connect_button) { _, _ ->
@@ -608,8 +596,7 @@ class LinkHandlerActivity : AppCompatActivity() {
 
         val tab = app.tabManager.createConsoleTab(params)
         if (tab == null) {
-            Toast.makeText(this, R.string.virt_viewer_max_tabs, Toast.LENGTH_SHORT).show()
-            finish()
+            showInvalidInput(R.string.virt_viewer_max_tabs)
             return
         }
 
@@ -638,7 +625,7 @@ class LinkHandlerActivity : AppCompatActivity() {
      */
     private fun connectVirtViewerVnc(connection: VirtViewerConnection, saveAsVncHost: Boolean) {
         if (connection.port == 0) {
-            Toast.makeText(this, R.string.virt_viewer_vnc_tls_only, Toast.LENGTH_LONG).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.virt_viewer_vnc_tls_only), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
             finish()
             return
         }
@@ -692,7 +679,7 @@ class LinkHandlerActivity : AppCompatActivity() {
             .setPositiveButton(R.string.connect_button) { _, _ ->
                 val entered = passwordInput.text?.toString().orEmpty()
                 if (entered.isEmpty()) {
-                    Toast.makeText(this, R.string.virt_viewer_password_required, Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.virt_viewer_password_required), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     finish()
                 } else {
                     launchVncTab(connection, entered, saveAsVncHost)
@@ -712,11 +699,16 @@ class LinkHandlerActivity : AppCompatActivity() {
      * persisted first, mirroring [connectJnlp]'s save branch, and the tab is
      * opened against that saved row instead of an ephemeral one.
      */
-    private fun launchVncTab(connection: VirtViewerConnection, password: String?, saveAsVncHost: Boolean) {
+    private fun launchVncTab(
+        connection: VirtViewerConnection,
+        password: String?,
+        saveAsVncHost: Boolean,
+        hostToReuse: VncHost? = null
+    ) {
         val app = applicationContext as TabSSHApplication
         val name = connection.title?.takeIf { it.isNotBlank() } ?: connection.host
         val now = System.currentTimeMillis()
-        val host = VncHost(
+        val host = hostToReuse ?: VncHost(
             id = UUID.randomUUID().toString(),
             name = name,
             host = connection.host,
@@ -729,7 +721,7 @@ class LinkHandlerActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-                if (saveAsVncHost) {
+                if (saveAsVncHost && hostToReuse == null) {
                     app.database.vncHostDao().insert(host)
                     if (!password.isNullOrEmpty()) {
                         app.securePasswordManager.storePassword(
@@ -759,12 +751,7 @@ class LinkHandlerActivity : AppCompatActivity() {
                     } catch (e: Exception) {
                         Logger.d(TAG, "rfbClient.stop() suppressed after max-tabs reject: ${e.message}")
                     }
-                    Toast.makeText(
-                        this@LinkHandlerActivity,
-                        R.string.virt_viewer_max_tabs,
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    finish()
+                    showInvalidInput(R.string.virt_viewer_max_tabs)
                     return@launch
                 }
 
@@ -781,12 +768,14 @@ class LinkHandlerActivity : AppCompatActivity() {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "virt-viewer VNC connect failed for ${connection.host}", e)
-                Toast.makeText(
-                    this@LinkHandlerActivity,
-                    getString(R.string.virt_viewer_connect_failed, e.message.orEmpty()),
-                    Toast.LENGTH_LONG
-                ).show()
-                finish()
+                MaterialAlertDialogBuilder(this@LinkHandlerActivity)
+                    .setMessage(R.string.host_action_failed_retry)
+                    .setPositiveButton(R.string.retry) { _, _ ->
+                        launchVncTab(connection, password, saveAsVncHost, host)
+                    }
+                    .setNegativeButton(R.string.cancel) { _, _ -> finish() }
+                    .setOnCancelListener { finish() }
+                    .show()
             }
         }
     }
@@ -814,6 +803,5 @@ class LinkHandlerActivity : AppCompatActivity() {
         )
     }
 
-    private fun describe(username: String?, host: String, port: Int): String =
-        (username?.let { "$it@" } ?: "") + host + if (port != 22) ":$port" else ""
+    private fun describe(username: String?, host: String, port: Int): String = (username?.let { "$it@" } ?: "") + host + if (port != 22) ":$port" else ""
 }

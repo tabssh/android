@@ -193,7 +193,7 @@ object VideoRecordingStorage {
         val filename: String,
         val size: Long,
         val timestamp: Long,
-        val isCast: Boolean,
+        val isCast: Boolean
     )
 
     /**
@@ -211,14 +211,14 @@ object VideoRecordingStorage {
                 val projection = arrayOf(
                     MediaStore.MediaColumns.DISPLAY_NAME,
                     MediaStore.MediaColumns.SIZE,
-                    MediaStore.MediaColumns.DATE_MODIFIED,
+                    MediaStore.MediaColumns.DATE_MODIFIED
                 )
                 // RELATIVE_PATH is stored with a trailing slash ("Movies/TabSSH/").
                 val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?) AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
                 val args = arrayOf("$RELATIVE_PATH/", "$CAST_RELATIVE_PATH/")
                 val collections = listOf(
                     MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                    MediaStore.Files.getContentUri("external"),
+                    MediaStore.Files.getContentUri("external")
                 )
                 for (collection in collections) {
                     context.contentResolver.query(collection, projection, selection, args, null)?.use { cursor ->
@@ -238,7 +238,7 @@ object VideoRecordingStorage {
                                     filename = name,
                                     size = cursor.getLong(sizeIdx),
                                     timestamp = cursor.getLong(dateIdx) * 1000L,
-                                    isCast = isCast,
+                                    isCast = isCast
                                 )
                             )
                         }
@@ -255,7 +255,7 @@ object VideoRecordingStorage {
                             filename = file.name,
                             size = file.length(),
                             timestamp = file.lastModified(),
-                            isCast = file.name.endsWith(".cast"),
+                            isCast = file.name.endsWith(".cast")
                         )
                     )
                 }

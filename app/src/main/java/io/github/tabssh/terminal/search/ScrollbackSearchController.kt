@@ -45,12 +45,12 @@ class ScrollbackSearchController(
 ) {
 
     // ── Views ────────────────────────────────────────────────────────────────
-    private val searchInput   = overlayRoot.findViewById<EditText>(R.id.search_input)
-    private val matchCount    = overlayRoot.findViewById<TextView>(R.id.search_match_count)
-    private val prevButton    = overlayRoot.findViewById<ImageButton>(R.id.search_prev)
-    private val nextButton    = overlayRoot.findViewById<ImageButton>(R.id.search_next)
-    private val caseButton    = overlayRoot.findViewById<MaterialButton>(R.id.search_case_toggle)
-    private val closeButton   = overlayRoot.findViewById<ImageButton>(R.id.search_close)
+    private val searchInput = overlayRoot.findViewById<EditText>(R.id.search_input)
+    private val matchCount = overlayRoot.findViewById<TextView>(R.id.search_match_count)
+    private val prevButton = overlayRoot.findViewById<ImageButton>(R.id.search_prev)
+    private val nextButton = overlayRoot.findViewById<ImageButton>(R.id.search_next)
+    private val caseButton = overlayRoot.findViewById<MaterialButton>(R.id.search_case_toggle)
+    private val closeButton = overlayRoot.findViewById<ImageButton>(R.id.search_close)
 
     // ── State ────────────────────────────────────────────────────────────────
     private var matches: List<TerminalView.SearchMatch> = emptyList()
@@ -98,7 +98,9 @@ class ScrollbackSearchController(
             ) {
                 stepMatch(+1)
                 true
-            } else false
+            } else {
+                false
+            }
         }
     }
 
@@ -134,9 +136,9 @@ class ScrollbackSearchController(
         if (matches.isEmpty()) return
         currentIndex = (currentIndex + delta).let {
             when {
-                it < 0          -> matches.lastIndex
+                it < 0 -> matches.lastIndex
                 it > matches.lastIndex -> 0
-                else            -> it
+                else -> it
             }
         }
         terminalView.scrollToSearchMatch(currentIndex)
@@ -187,7 +189,8 @@ class ScrollbackSearchController(
     private fun updateCaseButtonAppearance() {
         val color = if (caseSensitive) {
             com.google.android.material.color.MaterialColors.getColor(
-                caseButton, androidx.appcompat.R.attr.colorPrimary
+                caseButton,
+                androidx.appcompat.R.attr.colorPrimary
             )
         } else {
             // Resolved from theme attribute colorOnSurfaceVariant
@@ -258,7 +261,7 @@ class ScrollbackSearchController(
     ) {
         if (out.size >= MAX_MATCHES) return
         val haystack = if (caseSensitive) line else line.lowercase()
-        val needle   = if (caseSensitive) query else query.lowercase()
+        val needle = if (caseSensitive) query else query.lowercase()
         var start = 0
         while (out.size < MAX_MATCHES) {
             val idx = haystack.indexOf(needle, start)

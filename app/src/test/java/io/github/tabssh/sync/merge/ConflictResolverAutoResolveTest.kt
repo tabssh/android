@@ -1,80 +1,41 @@
 package io.github.tabssh.sync.merge
 
-import android.content.Context
-import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.ConnectionProfile
-import io.github.tabssh.sync.log.SyncLogManager
-import io.github.tabssh.sync.models.Conflict
-import io.github.tabssh.sync.models.ConflictResolutionOption
-import io.github.tabssh.sync.models.ConflictType
-import org.junit.Before
-import org.junit.Test
-import org.mockito.kotlin.mock
+import io.github.tabssh.sync.models.SyncDataPackage
+import io.github.tabssh.sync.models.SyncItemCounts
+import io.github.tabssh.sync.models.SyncMetadata
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.junit.Test
 
-/** Newest-wins auto resolution, including ties and edit-versus-delete. */
+/** Timestamp order must not turn a divergent user row into an automatic choice. */
 class ConflictResolverAutoResolveTest {
 
-    private lateinit var resolver: ConflictResolver
-
-    @Before
-    fun setUp() {
-        resolver = ConflictResolver(mock<Context>(), mock<TabSSHDatabase>(), mock<SyncLogManager>())
-    }
-
-    private fun conn(id: String) = ConnectionProfile(id = id, name = "n", host = "h", username = "u")
-
-    private fun fieldConflict(local: Long, remote: Long, auto: Boolean = true) = Conflict(
-        entityType = "connection",
-        entityId = "c1",
-        conflictType = ConflictType.FIELD_MODIFIED_BOTH_SIDES,
-        localTimestamp = local,
-        remoteTimestamp = remote,
-        autoResolvable = auto
+    private fun pkg(vararg connections: ConnectionProfile) = SyncDataPackage(
+        connections = connections.toList(),
+        metadata = SyncMetadata("d", "device", "model", "version", 1L, 1L, itemCounts = SyncItemCounts())
     )
 
-    private fun only(c: Conflict) = resolver.autoResolveConflicts(listOf(c)).singleOrNull()?.resolution
+    private fun connection(host: String, modifiedAt: Long) = ConnectionProfile(
+        id = "c1",
+        name = "server",
+        host = host,
+        username = "root",
+        createdAt = 1L,
+        modifiedAt = modifiedAt
+    )
 
     @Test
-    fun `newer local wins`() {
-        assertEquals(ConflictResolutionOption.KEEP_LOCAL, only(fieldConflict(2_000L, 1_000L)))
-    }
-
-    @Test
-    fun `newer remote wins`() {
-        assertEquals(ConflictResolutionOption.KEEP_REMOTE, only(fieldConflict(1_000L, 2_000L)))
-    }
-
-    @Test
-    fun `exact tie keeps local instead of deferring`() {
-        assertEquals(ConflictResolutionOption.KEEP_LOCAL, only(fieldConflict(1_000L, 1_000L)))
-    }
-
-    @Test
-    fun `non auto-resolvable field conflict stays unresolved`() {
-        assertTrue(resolver.autoResolveConflicts(listOf(fieldConflict(2_000L, 1_000L, auto = false))).isEmpty())
-    }
-
-    @Test
-    fun `deleted remotely but edited locally keeps local`() {
-        val c = Conflict(
-            entityType = "connection",
-            entityId = "c1",
-            conflictType = ConflictType.DELETED_MODIFIED,
-            localEntity = conn("c1")
+    fun `newer remote still becomes an explicit conflict`() {
+        val baseRows = SyncEntityThreeWayMerge.snapshotRows(pkg(connection("base", 1L)))
+        val plan = SyncEntityThreeWayMerge.plan(
+            baseRows = baseRows,
+            baseEnabledScopes = setOf("connections"),
+            local = pkg(connection("local", 2L)),
+            remote = pkg(connection("remote", 3L)),
+            enabledScopes = setOf("connections")
         )
-        assertEquals(ConflictResolutionOption.KEEP_LOCAL, only(c))
-    }
 
-    @Test
-    fun `deleted locally but edited remotely keeps remote`() {
-        val c = Conflict(
-            entityType = "connection",
-            entityId = "c1",
-            conflictType = ConflictType.DELETED_MODIFIED,
-            remoteEntity = conn("c1")
-        )
-        assertEquals(ConflictResolutionOption.KEEP_REMOTE, only(c))
+        assertEquals(1, plan.conflicts.size)
+        assertEquals("base", (plan.conflicts.single().baseEntity as kotlinx.serialization.json.JsonObject)["host"]?.toString()?.trim('"'))
     }
 }

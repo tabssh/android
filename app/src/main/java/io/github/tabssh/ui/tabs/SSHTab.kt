@@ -5,27 +5,27 @@ import androidx.preference.PreferenceManager
 import com.jcraft.jsch.Channel
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.protocols.mosh.MoshNativeClient.Session
-import io.github.tabssh.storage.database.entities.ConnectionProfile
-import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.ssh.connection.ConnectionState
+import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.ssh.connection.TelnetConnection
+import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.terminal.TermuxBridgeListener
 import io.github.tabssh.terminal.recording.SessionRecorder
 import io.github.tabssh.utils.logging.Logger
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Represents a single SSH tab with its connection, terminal, and UI state.
@@ -243,7 +243,9 @@ class SSHTab(
                 // Back to auto: let the next probe decide, starting now.
                 if (connection?.isConnected() == true) detectMultiplexerViaExec()
             }
+
             "off" -> _activeMultiplexerType.value = null
+
             else -> _activeMultiplexerType.value = type
         }
     }
@@ -525,8 +527,10 @@ class SSHTab(
                         previousState != ConnectionState.CONNECTED
                     val isChannelAlive = ownChannel?.isConnected == true
                     if (state == ConnectionState.CONNECTED && wasDown && !isChannelAlive) {
-                        Logger.i("SSHTab",
-                            "Session reconnected — opening fresh shell channel for ${profile.getDisplayName()}")
+                        Logger.i(
+                            "SSHTab",
+                            "Session reconnected — opening fresh shell channel for ${profile.getDisplayName()}"
+                        )
                         try {
                             rewireShellChannel(sshConnection)
                         } catch (e: CancellationException) {
@@ -596,7 +600,6 @@ class SSHTab(
                 Logger.e("SSHTab", "CRITICAL: Failed to open shell channel for ${profile.getDisplayName()}")
                 false
             }
-
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -656,8 +659,10 @@ class SSHTab(
                 Logger.w("SSHTab", "post-connect script failed on rewire: ${e.message}")
             }
         }
-        Logger.i("SSHTab",
-            "=== TERMINAL REWIRED after reconnect for ${profile.getDisplayName()} ===")
+        Logger.i(
+            "SSHTab",
+            "=== TERMINAL REWIRED after reconnect for ${profile.getDisplayName()} ==="
+        )
     }
 
     /**
@@ -700,8 +705,10 @@ class SSHTab(
                     val wasDown = previousState != null &&
                         previousState != ConnectionState.CONNECTED
                     if (state == ConnectionState.CONNECTED && wasDown) {
-                        Logger.i("SSHTab",
-                            "Telnet reconnected — rewiring terminal for ${profile.getDisplayName()}")
+                        Logger.i(
+                            "SSHTab",
+                            "Telnet reconnected — rewiring terminal for ${profile.getDisplayName()}"
+                        )
                         try {
                             wireTelnetStreams(telnet)
                         } catch (e: CancellationException) {
@@ -876,9 +883,7 @@ class SSHTab(
         }
     }
 
-    /**
-     * Disconnect this tab
-     */
+    /** Disconnect this tab and release its transport resources. */
     fun disconnect() {
         Logger.d("SSHTab", "Disconnecting tab ${profile.getDisplayName()}")
 
@@ -898,11 +903,15 @@ class SSHTab(
         // references it, so tear it all the way down, not just its channel.
         moshX11BootstrapConnection?.let { disconnectBootstrapSession(it) }
         moshX11BootstrapConnection = null
-        try { telnetConnection?.disconnect() } catch (e: Exception) {
+        try {
+            telnetConnection?.disconnect()
+        } catch (e: Exception) {
             Logger.d("SSHTab", "telnetConnection.disconnect suppressed: ${e.message}")
         }
         telnetConnection = null
-        try { moshSession?.close() } catch (e: Exception) {
+        try {
+            moshSession?.close()
+        } catch (e: Exception) {
             Logger.d("SSHTab", "moshSession.close suppressed: ${e.message}")
         }
         moshSession = null
@@ -939,11 +948,9 @@ class SSHTab(
     /**
      * Get display title for tab bar
      */
-    fun getDisplayTitle(): String {
-        return when {
-            _title.value.isNotBlank() -> _title.value
-            else -> profile.getDisplayName()
-        }
+    fun getDisplayTitle(): String = when {
+        _title.value.isNotBlank() -> _title.value
+        else -> profile.getDisplayName()
     }
 
     /**
@@ -953,14 +960,17 @@ class SSHTab(
         val fullTitle = getDisplayTitle()
         return when {
             fullTitle.length <= 12 -> fullTitle
+
             fullTitle.contains("@") -> {
                 // For user@host format, show just host
                 fullTitle.substringAfter("@").take(12)
             }
+
             fullTitle.contains(" ") -> {
                 // Take first word if multiple words
                 fullTitle.substringBefore(" ").take(12)
             }
+
             else -> {
                 // Truncate long single words
                 fullTitle.take(10) + "…"
@@ -971,10 +981,8 @@ class SSHTab(
     /**
      * Check if tab can be closed safely
      */
-    fun canClose(): Boolean {
-        return _connectionState.value == ConnectionState.DISCONNECTED ||
-               _connectionState.value == ConnectionState.ERROR
-    }
+    fun canClose(): Boolean = _connectionState.value == ConnectionState.DISCONNECTED ||
+        _connectionState.value == ConnectionState.ERROR
 
     /**
      * Get connection statistics
@@ -982,7 +990,9 @@ class SSHTab(
     fun getConnectionStats(): TabStats {
         val duration = if (sessionStartTime > 0) {
             System.currentTimeMillis() - sessionStartTime
-        } else 0
+        } else {
+            0
+        }
 
         return TabStats(
             connectionProfile = profile,
@@ -1026,7 +1036,7 @@ class SSHTab(
         // what it thinks the terminal width is. `connection` may be null
         // briefly during initial setup; safe-call.
         connection?.resizePty(cols, rows)
-        Logger.d("SSHTab", "Resized tab ${profile.getDisplayName()} terminal to ${cols}x${rows}")
+        Logger.d("SSHTab", "Resized tab ${profile.getDisplayName()} terminal to ${cols}x$rows")
     }
 
     /**
@@ -1039,23 +1049,17 @@ class SSHTab(
     /**
      * Get terminal content for sharing/copying
      */
-    fun getTerminalContent(): String {
-        return termuxBridge.getScreenContent()
-    }
+    fun getTerminalContent(): String = termuxBridge.getScreenContent()
 
     /**
      * Get scrollback content
      */
-    fun getScrollbackContent(): String {
-        return termuxBridge.getScrollbackContent()
-    }
+    fun getScrollbackContent(): String = termuxBridge.getScrollbackContent()
 
     /**
      * Check if tab is connected
      */
-    fun isConnected(): Boolean {
-        return _connectionState.value == ConnectionState.CONNECTED && termuxBridge.isConnected.value
-    }
+    fun isConnected(): Boolean = _connectionState.value == ConnectionState.CONNECTED && termuxBridge.isConnected.value
 
     /**
      * Set custom title (user-defined)
@@ -1095,7 +1099,11 @@ class SSHTab(
         }
 
         if (profile.multiplexerMode != "OFF") {
-            val app = try { TabSSHApplication.get() } catch (_: Exception) { null }
+            val app = try {
+                TabSSHApplication.get()
+            } catch (_: Exception) {
+                null
+            }
             // A pinned per-connection type also drives auto-launch; "off"
             // only disables the PRE key, not the profile's auto-launch mode.
             val type = multiplexerOverride?.takeIf { it != "off" }
@@ -1282,10 +1290,11 @@ class SSHTab(
             if (multiplexerOverride != null) return detected
             if (detected != _activeMultiplexerType.value) {
                 _activeMultiplexerType.value = detected
-                if (detected != null)
+                if (detected != null) {
                     Logger.i("SSHTab", "Multiplexer attached: $detected")
-                else
+                } else {
                     Logger.i("SSHTab", "Multiplexer detached (none found in env)")
+                }
             }
             detected
         } catch (e: CancellationException) {
@@ -1404,25 +1413,29 @@ class SSHTab(
             return when (type) {
                 "tmux" -> when (mode) {
                     "AUTO_ATTACH", "ASK" -> "tmux new -A -s $safeName \\; set -q mouse on"
-                    "CREATE_NEW"         -> "tmux new -s $safeName \\; set -q mouse on"
-                    else                 -> null
+                    "CREATE_NEW" -> "tmux new -s $safeName \\; set -q mouse on"
+                    else -> null
                 }
+
                 "screen" -> when (mode) {
                     "AUTO_ATTACH", "ASK" -> "screen -RR $safeName"
-                    "CREATE_NEW"         -> "screen -S $safeName"
-                    else                 -> null
+                    "CREATE_NEW" -> "screen -S $safeName"
+                    else -> null
                 }
+
                 "zellij" -> when (mode) {
                     "AUTO_ATTACH", "ASK" -> "zellij attach --create $safeName"
-                    "CREATE_NEW"         -> "zellij --session $safeName"
-                    else                 -> null
+                    "CREATE_NEW" -> "zellij --session $safeName"
+                    else -> null
                 }
+
                 // Herdr's named-session launcher attaches when present and
                 // creates the session when absent.
                 "herdr" -> when (mode) {
                     "AUTO_ATTACH", "ASK", "CREATE_NEW" -> "herdr --session $safeName"
                     else -> null
                 }
+
                 else -> null
             }
         }
@@ -1437,8 +1450,7 @@ class SSHTab(
          * Escaping rather than stripping: a session genuinely named `dev'box`
          * must still attach, which a quote-stripping form silently breaks.
          */
-        internal fun shQuote(value: String): String =
-            "'" + value.replace("'", "'\\''") + "'"
+        internal fun shQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
         /**
          * Attach command for an existing session chosen in the ASK-mode
@@ -1449,11 +1461,11 @@ class SSHTab(
         internal fun buildAttachCommand(type: String, session: String): String? {
             val safe = shQuote(session)
             return when (type) {
-                "tmux"   -> "tmux attach -t $safe \\; set -q mouse on"
+                "tmux" -> "tmux attach -t $safe \\; set -q mouse on"
                 "screen" -> "screen -r $safe"
                 "zellij" -> "zellij attach $safe"
                 "herdr" -> "herdr session attach $safe"
-                else     -> null
+                else -> null
             }
         }
 
@@ -1468,10 +1480,12 @@ class SSHTab(
             val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
             return when (type) {
                 "tmux" -> lines
+
                 "screen" -> {
                     val token = Regex("([0-9]+\\.[^\\s(]+)")
                     lines.mapNotNull { token.find(it)?.groupValues?.get(1) }
                 }
+
                 "zellij" -> {
                     val ansi = Regex("\\u001B\\[[0-9;]*m")
                     lines.map { ansi.replace(it, "") }
@@ -1484,7 +1498,9 @@ class SSHTab(
                         .mapNotNull { it.split(Regex("\\s+")).firstOrNull() }
                         .filter { it.isNotBlank() }
                 }
+
                 "herdr" -> parseHerdrSessionNames(raw)
+
                 else -> emptyList()
             }
         }
@@ -1506,6 +1522,7 @@ class SSHTab(
                             }
                         }
                     }
+
                     is org.json.JSONArray -> {
                         for (index in 0 until value.length()) {
                             val child = value.opt(index)
@@ -1632,14 +1649,9 @@ class SSHTab(
         return tabId == other.tabId
     }
 
-    override fun hashCode(): Int {
-        return tabId.hashCode()
-    }
+    override fun hashCode(): Int = tabId.hashCode()
 
-    override fun toString(): String {
-        return "SSHTab(id=$tabId, profile=${profile.getDisplayName()}, state=${_connectionState.value})"
-    }
-
+    override fun toString(): String = "SSHTab(id=$tabId, profile=${profile.getDisplayName()}, state=${_connectionState.value})"
 }
 
 /**

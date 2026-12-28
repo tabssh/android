@@ -5,13 +5,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalOutput
 import io.github.tabssh.terminal.TermuxBridge
+import kotlin.test.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
 
 /**
  * Regression test: copying a soft-wrapped selection

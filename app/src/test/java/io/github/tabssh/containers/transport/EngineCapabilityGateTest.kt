@@ -2,13 +2,13 @@ package io.github.tabssh.containers.transport
 
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.containers.EngineCapability
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * [EngineCapabilityGate] — the transport-layer backstop that refuses a request

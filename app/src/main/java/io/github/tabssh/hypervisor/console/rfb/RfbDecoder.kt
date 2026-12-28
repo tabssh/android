@@ -32,8 +32,10 @@ class RfbDecoder(private val fmt: PixelFormat) {
 
     companion object {
         private const val TAG = "RfbDecoder"
+
         // ZRLE tile size in pixels
         private const val ZRLE_TILE = 64
+
         // Initial inflate buffer
         private const val ZRLE_BUF = 512 * 1024
 
@@ -101,21 +103,32 @@ class RfbDecoder(private val fmt: PixelFormat) {
         fb: IntArray,
         fbW: Int,
         fbH: Int,
-        x: Int, y: Int, w: Int, h: Int,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int,
         encoding: Int
     ) {
         validateRect(fb, fbW, fbH, x, y, w, h)
         clipW = fbW
         clipH = fbH
         when (encoding) {
-            RfbConstants.ENC_RAW       -> decodeRaw(din, fb, fbW, x, y, w, h)
+            RfbConstants.ENC_RAW -> decodeRaw(din, fb, fbW, x, y, w, h)
+
             RfbConstants.ENC_COPY_RECT -> decodeCopyRect(din, fb, fbW, x, y, w, h)
-            RfbConstants.ENC_RRE       -> decodeRre(din, fb, fbW, x, y, w, h)
-            RfbConstants.ENC_CORRE     -> decodeCorre(din, fb, fbW, x, y, w, h)
-            RfbConstants.ENC_HEXTILE   -> decodeHextile(din, fb, fbW, x, y, w, h)
-            RfbConstants.ENC_ZLIB      -> decodeZlib(din, fb, fbW, x, y, w, h)
-            RfbConstants.ENC_ZRLE      -> decodeZrle(din, fb, fbW, x, y, w, h)
-            RfbConstants.ENC_TIGHT     -> decodeTight(din, fb, fbW, x, y, w, h)
+
+            RfbConstants.ENC_RRE -> decodeRre(din, fb, fbW, x, y, w, h)
+
+            RfbConstants.ENC_CORRE -> decodeCorre(din, fb, fbW, x, y, w, h)
+
+            RfbConstants.ENC_HEXTILE -> decodeHextile(din, fb, fbW, x, y, w, h)
+
+            RfbConstants.ENC_ZLIB -> decodeZlib(din, fb, fbW, x, y, w, h)
+
+            RfbConstants.ENC_ZRLE -> decodeZrle(din, fb, fbW, x, y, w, h)
+
+            RfbConstants.ENC_TIGHT -> decodeTight(din, fb, fbW, x, y, w, h)
+
             else -> {
                 // This branch should never be reached: RfbClient guards all
                 // calls to decodeRect with the PIXEL_ENCODINGS set. If it is
@@ -125,7 +138,7 @@ class RfbDecoder(private val fmt: PixelFormat) {
                 // blocks the reader thread forever). Fail fast instead.
                 throw java.io.IOException(
                     "decodeRect called with unhandled encoding $encoding " +
-                    "at $x,$y ${w}×$h — stream state unknown, terminating"
+                        "at $x,$y $w×$h — stream state unknown, terminating"
                 )
             }
         }
@@ -146,16 +159,23 @@ class RfbDecoder(private val fmt: PixelFormat) {
             x >= 0 && y >= 0 && w >= 0 && h >= 0 &&
             x.toLong() + w.toLong() <= fbW.toLong() &&
             y.toLong() + h.toLong() <= fbH.toLong()
-        if (!fits) throw java.io.IOException(
-            "Rect ($x,$y) ${w}×$h does not fit framebuffer ${fbW}×$fbH (fb=${fb.size} px) — refusing to decode"
-        )
+        if (!fits) {
+            throw java.io.IOException(
+                "Rect ($x,$y) $w×$h does not fit framebuffer $fbW×$fbH (fb=${fb.size} px) — refusing to decode"
+            )
+        }
     }
 
     // ── Raw ─────────────────────────────────────────────────────────────────
 
     private fun decodeRaw(
-        din: DataInputStream, fb: IntArray, fbW: Int,
-        x: Int, y: Int, w: Int, h: Int
+        din: DataInputStream,
+        fb: IntArray,
+        fbW: Int,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int
     ) {
         val pixBuf = ByteArray(w * fmt.bytesPerPixel)
         for (row in 0 until h) {
@@ -170,8 +190,13 @@ class RfbDecoder(private val fmt: PixelFormat) {
     // ── CopyRect ────────────────────────────────────────────────────────────
 
     private fun decodeCopyRect(
-        din: DataInputStream, fb: IntArray, fbW: Int,
-        x: Int, y: Int, w: Int, h: Int
+        din: DataInputStream,
+        fb: IntArray,
+        fbW: Int,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int
     ) {
         val srcX = din.readUnsignedShort()
         val srcY = din.readUnsignedShort()
@@ -180,7 +205,7 @@ class RfbDecoder(private val fmt: PixelFormat) {
         // of bounds.  The 4-byte payload has already been consumed, so the
         // stream stays in sync and dropping the blit is safe.
         if (srcX + w > clipW || srcY + h > clipH) {
-            Logger.w(TAG, "CopyRect source ($srcX,$srcY) ${w}×$h outside framebuffer ${clipW}×$clipH — ignored")
+            Logger.w(TAG, "CopyRect source ($srcX,$srcY) $w×$h outside framebuffer $clipW×$clipH — ignored")
             return
         }
         // Copy row by row; handle overlap by choosing direction
@@ -202,8 +227,13 @@ class RfbDecoder(private val fmt: PixelFormat) {
     // ── RRE ─────────────────────────────────────────────────────────────────
 
     private fun decodeRre(
-        din: DataInputStream, fb: IntArray, fbW: Int,
-        x: Int, y: Int, w: Int, h: Int
+        din: DataInputStream,
+        fb: IntArray,
+        fbW: Int,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int
     ) {
         val numSubRects = checkedSubRectCount(din.readInt(), "RRE")
         val bgBuf = ByteArray(fmt.bytesPerPixel)
@@ -230,8 +260,13 @@ class RfbDecoder(private val fmt: PixelFormat) {
     // Pixel values use the full pixel format (not CPixel).
 
     private fun decodeCorre(
-        din: DataInputStream, fb: IntArray, fbW: Int,
-        x: Int, y: Int, w: Int, h: Int
+        din: DataInputStream,
+        fb: IntArray,
+        fbW: Int,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int
     ) {
         val numSubRects = checkedSubRectCount(din.readInt(), "CoRRE")
         val bgBuf = ByteArray(fmt.bytesPerPixel)
@@ -253,8 +288,13 @@ class RfbDecoder(private val fmt: PixelFormat) {
     // ── Hextile ─────────────────────────────────────────────────────────────
 
     private fun decodeHextile(
-        din: DataInputStream, fb: IntArray, fbW: Int,
-        x: Int, y: Int, w: Int, h: Int
+        din: DataInputStream,
+        fb: IntArray,
+        fbW: Int,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int
     ) {
         var bg = 0
         var fg = 0
@@ -271,21 +311,27 @@ class RfbDecoder(private val fmt: PixelFormat) {
 
                 if (sub and RfbConstants.HEXTILE_RAW != 0) {
                     decodeRaw(din, fb, fbW, tx, ty, tileW, tileH)
-                    tx += tileW; continue
+                    tx += tileW
+                    continue
                 }
                 if (sub and RfbConstants.HEXTILE_BG_SPECIFIED != 0) {
-                    din.readFully(bgBuf); bg = fmt.toArgb(bgBuf)
+                    din.readFully(bgBuf)
+                    bg = fmt.toArgb(bgBuf)
                 }
                 fillRect(fb, fbW, tx, ty, tileW, tileH, bg)
 
                 if (sub and RfbConstants.HEXTILE_FG_SPECIFIED != 0) {
-                    din.readFully(fgBuf); fg = fmt.toArgb(fgBuf)
+                    din.readFully(fgBuf)
+                    fg = fmt.toArgb(fgBuf)
                 }
                 if (sub and RfbConstants.HEXTILE_ANY_SUBRECTS != 0) {
                     val nSubs = din.readUnsignedByte()
                     repeat(nSubs) {
                         val coloured = sub and RfbConstants.HEXTILE_SUBRECTS_COLOURED != 0
-                        if (coloured) { din.readFully(fgBuf); fg = fmt.toArgb(fgBuf) }
+                        if (coloured) {
+                            din.readFully(fgBuf)
+                            fg = fmt.toArgb(fgBuf)
+                        }
                         val xy = din.readUnsignedByte()
                         val wh = din.readUnsignedByte()
                         val sx = tx + (xy shr 4)
@@ -311,14 +357,21 @@ class RfbDecoder(private val fmt: PixelFormat) {
     // Uses a separate Inflater from ZRLE so the two streams don't interfere.
 
     private fun decodeZlib(
-        din: DataInputStream, fb: IntArray, fbW: Int,
-        x: Int, y: Int, w: Int, h: Int
+        din: DataInputStream,
+        fb: IntArray,
+        fbW: Int,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int
     ) {
         val compLen = din.readInt() and 0x7FFFFFFF
         if (compLen <= 0) return
-        if (compLen > MAX_RECT_BYTES) throw java.io.IOException(
-            "ZLIB compLen $compLen exceeds ${MAX_RECT_BYTES}-byte safety limit — stream likely misaligned"
-        )
+        if (compLen > MAX_RECT_BYTES) {
+            throw java.io.IOException(
+                "ZLIB compLen $compLen exceeds ${MAX_RECT_BYTES}-byte safety limit — stream likely misaligned"
+            )
+        }
         val compData = ByteArray(compLen)
         din.readFully(compData)
 
@@ -359,17 +412,24 @@ class RfbDecoder(private val fmt: PixelFormat) {
     // length; we inflate that many bytes and feed the result tile by tile.
 
     private fun decodeZrle(
-        din: DataInputStream, fb: IntArray, fbW: Int,
-        x: Int, y: Int, w: Int, h: Int
+        din: DataInputStream,
+        fb: IntArray,
+        fbW: Int,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int
     ) {
         val compLen = din.readInt() and 0x7FFFFFFF
-        Logger.d(TAG, "ZRLE rect ${w}×${h} at ($x,$y) compLen=$compLen")
+        Logger.d(TAG, "ZRLE rect $w×$h at ($x,$y) compLen=$compLen")
         if (compLen <= 0) return
         // Guard against a corrupt or misaligned stream producing a huge compLen that
         // would cause an OutOfMemoryError before we even attempt decompression.
-        if (compLen > MAX_RECT_BYTES) throw java.io.IOException(
-            "ZRLE compLen $compLen exceeds ${MAX_RECT_BYTES}-byte safety limit — stream likely misaligned"
-        )
+        if (compLen > MAX_RECT_BYTES) {
+            throw java.io.IOException(
+                "ZRLE compLen $compLen exceeds ${MAX_RECT_BYTES}-byte safety limit — stream likely misaligned"
+            )
+        }
 
         val compBuf = ByteArray(compLen)
         din.readFully(compBuf)
@@ -412,17 +472,22 @@ class RfbDecoder(private val fmt: PixelFormat) {
                             }
                         }
                     }
+
                     sub == 1 -> {
                         // Solid tile: single CPixel
                         readFullyFrom(src, cpBuf)
                         fillRect(fb, fbW, tx, ty, tileW, tileH, fmt.cpixelToArgb(cpBuf))
                     }
+
                     sub in 2..16 -> {
                         // Packed palette
                         val paletteSize = sub
                         val palette = IntArray(paletteSize)
                         val pb = ByteArray(cp)
-                        for (i in 0 until paletteSize) { readFullyFrom(src, pb); palette[i] = fmt.cpixelToArgb(pb) }
+                        for (i in 0 until paletteSize) {
+                            readFullyFrom(src, pb)
+                            palette[i] = fmt.cpixelToArgb(pb)
+                        }
                         val bitsPerIdx = when {
                             paletteSize <= 2 -> 1
                             paletteSize <= 4 -> 2
@@ -446,6 +511,7 @@ class RfbDecoder(private val fmt: PixelFormat) {
                             }
                         }
                     }
+
                     sub == 128 -> {
                         // Plain RLE
                         var pixelsLeft = tileW * tileH
@@ -460,41 +526,55 @@ class RfbDecoder(private val fmt: PixelFormat) {
                                 runLen += rlb
                             } while (rlb == 255)
                             val pixels = minOf(runLen, pixelsLeft)
-                            writeRunToFb(fb, fbW, tx, ty, tileW, tileH,
-                                tileW * tileH - pixelsLeft, argb, pixels)
+                            writeRunToFb(
+                                fb, fbW, tx, ty, tileW, tileH,
+                                tileW * tileH - pixelsLeft, argb, pixels
+                            )
                             pixelsLeft -= pixels
                         }
                     }
+
                     sub in 130..255 -> {
                         // Palette RLE
                         val paletteSize = sub - 128
                         val palette = IntArray(paletteSize)
                         val pb = ByteArray(cp)
-                        for (i in 0 until paletteSize) { readFullyFrom(src, pb); palette[i] = fmt.cpixelToArgb(pb) }
+                        for (i in 0 until paletteSize) {
+                            readFullyFrom(src, pb)
+                            palette[i] = fmt.cpixelToArgb(pb)
+                        }
                         var pixelsLeft = tileW * tileH
                         while (pixelsLeft > 0) {
                             val idxByte = src.read()
                             if (idxByte < 0) throw java.io.EOFException("ZRLE palette-RLE index byte exhausted")
                             val paletteIdx = idxByte and 0x7F
-                            if (paletteIdx >= paletteSize) throw java.io.IOException(
-                                "ZRLE palette-RLE index $paletteIdx out of range (palette size $paletteSize)"
-                            )
+                            if (paletteIdx >= paletteSize) {
+                                throw java.io.IOException(
+                                    "ZRLE palette-RLE index $paletteIdx out of range (palette size $paletteSize)"
+                                )
+                            }
                             val argb = palette[paletteIdx]
                             val runLen = if (idxByte and 0x80 != 0) {
-                                var r = 1; var rlb: Int
+                                var r = 1
+                                var rlb: Int
                                 do {
                                     rlb = src.read()
                                     if (rlb < 0) throw java.io.EOFException("ZRLE palette-RLE run-length exhausted")
                                     r += rlb
                                 } while (rlb == 255)
                                 r
-                            } else 1
+                            } else {
+                                1
+                            }
                             val pixels = minOf(runLen, pixelsLeft)
-                            writeRunToFb(fb, fbW, tx, ty, tileW, tileH,
-                                tileW * tileH - pixelsLeft, argb, pixels)
+                            writeRunToFb(
+                                fb, fbW, tx, ty, tileW, tileH,
+                                tileW * tileH - pixelsLeft, argb, pixels
+                            )
                             pixelsLeft -= pixels
                         }
                     }
+
                     // 17..127, 129: undefined — solid black to stay in sync
                     else -> fillRect(fb, fbW, tx, ty, tileW, tileH, 0xFF000000.toInt())
                 }
@@ -528,8 +608,13 @@ class RfbDecoder(private val fmt: PixelFormat) {
     // causing stream desync for every QEMU copy rect.
 
     private fun decodeTight(
-        din: DataInputStream, fb: IntArray, fbW: Int,
-        x: Int, y: Int, w: Int, h: Int
+        din: DataInputStream,
+        fb: IntArray,
+        fbW: Int,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int
     ) {
         val cc = din.readUnsignedByte()
 
@@ -555,9 +640,11 @@ class RfbDecoder(private val fmt: PixelFormat) {
             RfbConstants.TIGHT_JPEG, RfbConstants.TIGHT_PNG -> {
                 // Entire rect as JPEG or PNG image data
                 val dataLen = readCompactLen(din)
-                if (dataLen < 0 || dataLen > MAX_RECT_BYTES) throw java.io.IOException(
-                    "Tight JPEG/PNG length $dataLen out of range at $x,$y ${w}×$h"
-                )
+                if (dataLen < 0 || dataLen > MAX_RECT_BYTES) {
+                    throw java.io.IOException(
+                        "Tight JPEG/PNG length $dataLen out of range at $x,$y $w×$h"
+                    )
+                }
                 val imageData = ByteArray(dataLen)
                 din.readFully(imageData)
                 // The image states its own size; decoding it unchecked would let a server request any allocation
@@ -573,7 +660,7 @@ class RfbDecoder(private val fmt: PixelFormat) {
                     // throw IllegalArgumentException and kill the reader thread
                     // with an opaque error.  The payload has been fully
                     // consumed, so dropping the rect keeps the stream in sync.
-                    Logger.w(TAG, "Tight image ${bmp.width}×${bmp.height} smaller than rect ${w}×$h — dropped")
+                    Logger.w(TAG, "Tight image ${bmp.width}×${bmp.height} smaller than rect $w×$h — dropped")
                     bmp.recycle()
                 } else {
                     val pixels = IntArray(w * h)
@@ -591,10 +678,12 @@ class RfbDecoder(private val fmt: PixelFormat) {
                 // variant.  Treating an undefined compType as BasicCompression
                 // reads a wrong-length payload and desyncs the zlib stream for
                 // the rest of the session, so fail fast instead.
-                if (compType > 0x07) throw java.io.IOException(
-                    "Reserved Tight compression type 0x${compType.toString(16)} at $x,$y ${w}×$h" +
-                    " — stream state unknown, terminating"
-                )
+                if (compType > 0x07) {
+                    throw java.io.IOException(
+                        "Reserved Tight compression type 0x${compType.toString(16)} at $x,$y $w×$h" +
+                            " — stream state unknown, terminating"
+                    )
+                }
 
                 // BasicCompression: stream index = compType & 3
                 val streamIdx = compType and 0x3
@@ -642,8 +731,11 @@ class RfbDecoder(private val fmt: PixelFormat) {
                                 palette[i] = fmt.tpixelToArgb(pbBuf)
                             }
                             // 2 colours → 1 bpp packed; >2 colours → 8 bpp indices
-                            val dataSize = if (numColors == 2) safeRectBytes((w + 7) / 8, h, 1)
-                                           else safeRectBytes(w, h, 1)
+                            val dataSize = if (numColors == 2) {
+                                safeRectBytes((w + 7) / 8, h, 1)
+                            } else {
+                                safeRectBytes(w, h, 1)
+                            }
                             val data = readTightData(din, streamIdx, dataSize)
 
                             if (numColors == 2) {
@@ -694,11 +786,14 @@ class RfbDecoder(private val fmt: PixelFormat) {
                                         val raw = data[srcOff + col * cp + c].toInt() and 0xFF
                                         val est = when {
                                             row == 0 && col == 0 -> 0
+
                                             row == 0 -> currRow[(col - 1) * cp + c].toInt() and 0xFF
+
                                             col == 0 -> prevRow[c].toInt() and 0xFF
+
                                             else -> {
-                                                val left      = currRow[(col - 1) * cp + c].toInt() and 0xFF
-                                                val above     = prevRow[col * cp + c].toInt() and 0xFF
+                                                val left = currRow[(col - 1) * cp + c].toInt() and 0xFF
+                                                val above = prevRow[col * cp + c].toInt() and 0xFF
                                                 val aboveLeft = prevRow[(col - 1) * cp + c].toInt() and 0xFF
                                                 (left + above - aboveLeft).coerceIn(0, 255)
                                             }
@@ -726,8 +821,11 @@ class RfbDecoder(private val fmt: PixelFormat) {
                                 din.readFully(pbBuf)
                                 palette[i] = fmt.tpixelToArgb(pbBuf)
                             }
-                            val dataSize = if (numColors == 2) safeRectBytes((w + 7) / 8, h, 1)
-                                           else safeRectBytes(w, h, 1)
+                            val dataSize = if (numColors == 2) {
+                                safeRectBytes((w + 7) / 8, h, 1)
+                            } else {
+                                safeRectBytes(w, h, 1)
+                            }
                             val data = readTightData(din, streamIdx, dataSize)
                             if (numColors == 2) {
                                 var di = 0
@@ -756,16 +854,19 @@ class RfbDecoder(private val fmt: PixelFormat) {
                                     }
                                 }
                             }
-                            Logger.d(TAG, "Old-style Tight palette filterId=0x${filterId.toString(16)} " +
-                                "($numColors colours) for rect $x,$y ${w}×$h")
+                            Logger.d(
+                                TAG,
+                                "Old-style Tight palette filterId=0x${filterId.toString(16)} " +
+                                    "($numColors colours) for rect $x,$y $w×$h"
+                            )
                         } else {
                             // filterId 0x03..0x7F: not defined in any known Tight variant.
                             // Returning without reading would desync the stream (the rect
                             // payload stays in the buffer and poisons subsequent reads).
                             // Throw to close the session cleanly with a meaningful error.
                             throw java.io.IOException(
-                                "Unknown Tight filter 0x${filterId.toString(16)} at $x,$y ${w}×$h" +
-                                " — stream state unknown, terminating"
+                                "Unknown Tight filter 0x${filterId.toString(16)} at $x,$y $w×$h" +
+                                    " — stream state unknown, terminating"
                             )
                         }
                     }
@@ -783,9 +884,11 @@ class RfbDecoder(private val fmt: PixelFormat) {
      */
     private fun safeRectBytes(w: Int, h: Int, bytesPerPixel: Int): Int {
         val size = w.toLong() * h.toLong() * bytesPerPixel.toLong()
-        if (size > MAX_RECT_BYTES) throw java.io.IOException(
-            "Rect ${w}×$h × $bytesPerPixel bpp = $size bytes exceeds ${MAX_RECT_BYTES}-byte safety limit"
-        )
+        if (size > MAX_RECT_BYTES) {
+            throw java.io.IOException(
+                "Rect $w×$h × $bytesPerPixel bpp = $size bytes exceeds ${MAX_RECT_BYTES}-byte safety limit"
+            )
+        }
         return size.toInt()
     }
 
@@ -798,9 +901,11 @@ class RfbDecoder(private val fmt: PixelFormat) {
      * session rather than be ignored.
      */
     private fun checkedSubRectCount(n: Int, what: String): Int {
-        if (n < 0) throw java.io.IOException(
-            "$what sub-rectangle count $n is negative — stream state unknown, terminating"
-        )
+        if (n < 0) {
+            throw java.io.IOException(
+                "$what sub-rectangle count $n is negative — stream state unknown, terminating"
+            )
+        }
         return n
     }
 
@@ -827,9 +932,15 @@ class RfbDecoder(private val fmt: PixelFormat) {
      * offset [startOff] within the tile (tile-local, not framebuffer-local).
      */
     private fun writeRunToFb(
-        fb: IntArray, fbW: Int,
-        tileX: Int, tileY: Int, tileW: Int, tileH: Int,
-        startOff: Int, argb: Int, count: Int
+        fb: IntArray,
+        fbW: Int,
+        tileX: Int,
+        tileY: Int,
+        tileW: Int,
+        tileH: Int,
+        startOff: Int,
+        argb: Int,
+        count: Int
     ) {
         var off = startOff
         val endOff = minOf(startOff + count, tileW * tileH)
@@ -857,9 +968,11 @@ class RfbDecoder(private val fmt: PixelFormat) {
         var off = 0
         while (off < buf.size) {
             val n = src.read(buf, off, buf.size - off)
-            if (n < 0) throw java.io.EOFException(
-                "ZRLE stream exhausted: need ${buf.size} bytes, got $off"
-            )
+            if (n < 0) {
+                throw java.io.EOFException(
+                    "ZRLE stream exhausted: need ${buf.size} bytes, got $off"
+                )
+            }
             off += n
         }
     }
@@ -894,9 +1007,11 @@ class RfbDecoder(private val fmt: PixelFormat) {
             return buf
         }
         val compLen = readCompactLen(din)
-        if (compLen < 0 || compLen > MAX_RECT_BYTES) throw java.io.IOException(
-            "Tight compact length $compLen out of range for dataSize=$dataSize"
-        )
+        if (compLen < 0 || compLen > MAX_RECT_BYTES) {
+            throw java.io.IOException(
+                "Tight compact length $compLen out of range for dataSize=$dataSize"
+            )
+        }
         val compData = ByteArray(compLen)
         din.readFully(compData)
         return try {
@@ -905,7 +1020,8 @@ class RfbDecoder(private val fmt: PixelFormat) {
             // Tight zlib stream is permanently corrupted — propagate so the
             // session terminates cleanly with a clear error message.
             throw java.io.IOException(
-                "Tight stream $streamIdx decompression error: ${e.message}", e
+                "Tight stream $streamIdx decompression error: ${e.message}",
+                e
             )
         }
     }
@@ -958,9 +1074,11 @@ class RfbDecoder(private val fmt: PixelFormat) {
                 // A hostile server can send a small compressed payload that
                 // inflates without bound (zlib bomb).  Cap the output at the
                 // same MAX_RECT_BYTES ceiling every other allocation uses.
-                if (outBuf.size.toLong() * 2 > MAX_RECT_BYTES) throw java.io.IOException(
-                    "ZRLE inflate output exceeds ${MAX_RECT_BYTES}-byte safety limit"
-                )
+                if (outBuf.size.toLong() * 2 > MAX_RECT_BYTES) {
+                    throw java.io.IOException(
+                        "ZRLE inflate output exceeds ${MAX_RECT_BYTES}-byte safety limit"
+                    )
+                }
                 outBuf = outBuf.copyOf(outBuf.size * 2)
             }
             val n = inflater.inflate(outBuf, totalOut, outBuf.size - totalOut)

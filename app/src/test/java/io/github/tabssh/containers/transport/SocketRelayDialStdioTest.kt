@@ -1,8 +1,8 @@
 package io.github.tabssh.containers.transport
 
 import io.github.tabssh.containers.ContainerEngine
-import org.junit.Test
 import kotlin.test.assertEquals
+import org.junit.Test
 
 /**
  * Pure decision logic for the api_stdio tier's `<cli> system dial-stdio`

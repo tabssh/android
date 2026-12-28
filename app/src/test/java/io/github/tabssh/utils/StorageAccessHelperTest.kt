@@ -3,13 +3,13 @@ package io.github.tabssh.utils
 import android.Manifest
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * Covers [StorageAccessHelper.hasFullAccess]'s per-API-level branching

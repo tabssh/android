@@ -1,6 +1,5 @@
 package io.github.tabssh.ui.fragments
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
@@ -11,7 +10,6 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.MenuProvider
@@ -22,28 +20,31 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
-import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.ConnectionGroup
+import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.Identity
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.ui.activities.ConnectionEditActivity
 import io.github.tabssh.ui.adapters.ConnectionAdapter
 import io.github.tabssh.ui.adapters.GroupedConnectionAdapter
 import io.github.tabssh.ui.models.ConnectionListItem
 import io.github.tabssh.ui.utils.HostContextActions
+import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.replaceAllWithDiff
-import androidx.room.withTransaction
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Hosts tab's SSH sub-tab — grouped list, sort, bulk edit, and multi-select
@@ -66,14 +67,20 @@ class SshHostsFragment : Fragment() {
     private val queryModel: io.github.tabssh.ui.filters.ListQueryViewModel by viewModels()
     private var currentSearchQuery: String
         get() = queryModel.query
-        set(value) { queryModel.query = value }
+        set(value) {
+            queryModel.query = value
+        }
     private val sortModel: io.github.tabssh.ui.filters.HostsSortViewModel by viewModels()
     private var currentSortOption: SortOption
         get() = SortOption.entries.find { it.name == sortModel.connections } ?: SortOption.NAME_ASC
-        set(value) { sortModel.connections = value.name }
+        set(value) {
+            sortModel.connections = value.name
+        }
     private var currentGroupSortOption: GroupSortOption
         get() = GroupSortOption.entries.find { it.name == sortModel.groups } ?: GroupSortOption.NAME_ASC
-        set(value) { sortModel.groups = value.name }
+        set(value) {
+            sortModel.groups = value.name
+        }
     private var ungroupedCollapsed = false
 
     // Sections the user collapsed: UI-local, kept across rotation and process death, never stored, backed up or synced
@@ -90,13 +97,16 @@ class SshHostsFragment : Fragment() {
         outState.putStringArrayList(STATE_COLLAPSED_GROUPS, ArrayList(collapsedGroupIds))
         outState.putBoolean(STATE_UNGROUPED_COLLAPSED, ungroupedCollapsed)
     }
+
     // Default to grouped view
     private var useGroupedView = true
 
     // Multi-select mode
     private var isSelectionMode = false
+
     // True while selection mode was entered for bulk delete (vs bulk edit)
     private var selectionDeleteMode = false
+
     // Connection IDs
     private val selectedConnections = mutableSetOf<String>()
 
@@ -121,15 +131,13 @@ class SshHostsFragment : Fragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_ssh_hosts, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_ssh_hosts, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        
+
         app = tabSSHApp
-        
+
         toolbar = view.findViewById(R.id.toolbar_connections)
         recyclerView = view.findViewById(R.id.recycler_connections)
         emptyLayout = view.findViewById(R.id.layout_empty_connections)
@@ -141,39 +149,43 @@ class SshHostsFragment : Fragment() {
         setupToolbar()
         setupRecyclerView()
         loadAllConnections()
-        
+
         Logger.d("SshHostsFragment", "Fragment created")
     }
 
     override fun onResume() {
         super.onResume()
         if (::recyclerView.isInitialized) {
-                if (useGroupedView) applyGroupedView() else applySortAndFilter()
+            if (useGroupedView) applyGroupedView() else applySortAndFilter()
         }
     }
-    
-    private fun setupToolbar() {
-        toolbar.addMenuProvider(object : MenuProvider {
-            override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
-                menuInflater.inflate(R.menu.menu_connections, menu)
-            }
 
-            override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-                return when (menuItem.itemId) {
+    private fun setupToolbar() {
+        toolbar.addMenuProvider(
+            object : MenuProvider {
+                override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+                    menuInflater.inflate(R.menu.menu_connections, menu)
+                }
+
+                override fun onMenuItemSelected(menuItem: MenuItem): Boolean = when (menuItem.itemId) {
                     R.id.action_sort -> {
                         showSortDialog()
                         true
                     }
+
                     R.id.action_bulk_edit -> {
                         showBulkEditOptions()
                         true
                     }
+
                     else -> false
                 }
-            }
-        }, viewLifecycleOwner, Lifecycle.State.RESUMED)
+            },
+            viewLifecycleOwner,
+            Lifecycle.State.RESUMED
+        )
     }
-    
+
     private fun showSortDialog() {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.connections_sort_dialog_title)
@@ -252,14 +264,14 @@ class SshHostsFragment : Fragment() {
             }
         }
     }
-    
+
     private fun openConnection(connection: ConnectionProfile) {
         Logger.d("SshHostsFragment", "Opening connection: ${connection.name}")
         // Prompt to reattach if a tab already exists for this profile —
         // ConnectionLauncher handles the dialog + the no-existing-tab fast path.
         io.github.tabssh.ui.utils.ConnectionLauncher.launch(requireContext(), connection)
     }
-    
+
     private fun showGroupMenu(groupHeader: ConnectionListItem.GroupHeader) {
         val items = arrayOf(
             getString(R.string.connections_group_menu_bulk_edit),
@@ -275,13 +287,16 @@ class SshHostsFragment : Fragment() {
                     0 -> {
                         val groupConnections = allConnections.filter { it.groupId == groupHeader.group.id }
                         if (groupConnections.isEmpty()) {
-                            Toast.makeText(requireContext(), R.string.connections_group_empty, Toast.LENGTH_SHORT).show()
+                            com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.connections_group_empty, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         } else {
                             showBulkEditDialog(groupConnections)
                         }
                     }
+
                     1 -> renameGroup(groupHeader.group)
+
                     2 -> deleteGroup(groupHeader.group)
+
                     3 -> collapseAllGroups()
                 }
             }
@@ -291,7 +306,9 @@ class SshHostsFragment : Fragment() {
     private fun renameGroup(group: io.github.tabssh.storage.database.entities.ConnectionGroup) {
         val form = io.github.tabssh.ui.dialogs.DialogFields.form(requireContext())
         val editText = io.github.tabssh.ui.dialogs.DialogFields.addText(
-            form, hint = getString(R.string.group_rename_hint), initial = group.name
+            form,
+            hint = getString(R.string.group_rename_hint),
+            initial = group.name
         )
 
         MaterialAlertDialogBuilder(requireContext())
@@ -307,11 +324,7 @@ class SshHostsFragment : Fragment() {
                             val existing = app.database.connectionGroupDao()
                                 .findByNaturalKey(newName, group.parentId, group.id)
                             if (existing != null) {
-                                Toast.makeText(
-                                    requireContext(),
-                                    getString(R.string.connections_group_name_taken_fmt, newName),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.connections_group_name_taken_fmt, newName), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                                 return@launch
                             }
                             app.database.connectionGroupDao().updateGroup(
@@ -320,11 +333,7 @@ class SshHostsFragment : Fragment() {
                                     modifiedAt = System.currentTimeMillis()
                                 )
                             )
-                            Toast.makeText(
-                                requireContext(),
-                                getString(R.string.connections_group_renamed_fmt, newName),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.connections_group_renamed_fmt, newName), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         } catch (e: Exception) {
                             Logger.e("SshHostsFragment", "Failed to rename group", e)
                         }
@@ -357,11 +366,7 @@ class SshHostsFragment : Fragment() {
                             // H6 — record the deletion so it propagates and is not resurrected.
                             TombstoneRecorder.record(app, TombstoneRecorder.GROUP, group.id)
                         }
-                        Toast.makeText(
-                            requireContext(),
-                            getString(R.string.connections_group_deleted_fmt, group.name),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.connections_group_deleted_fmt, group.name), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     } catch (e: Exception) {
                         Logger.e("SshHostsFragment", "Failed to delete group", e)
                     }
@@ -373,7 +378,7 @@ class SshHostsFragment : Fragment() {
 
     private fun collapseAllGroups() {
         groupedAdapter?.collapseAll()
-        Toast.makeText(requireContext(), R.string.connections_groups_collapsed, Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.connections_groups_collapsed, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
     }
 
     /**
@@ -408,7 +413,7 @@ class SshHostsFragment : Fragment() {
      */
     private fun showGroupSelectionForBulkEdit() {
         if (allGroups.isEmpty()) {
-            android.widget.Toast.makeText(requireContext(), R.string.connections_no_groups, android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.connections_no_groups, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
 
@@ -420,7 +425,7 @@ class SshHostsFragment : Fragment() {
                 val selectedGroup = allGroups[which]
                 val groupConnections = allConnections.filter { it.groupId == selectedGroup.id }
                 if (groupConnections.isEmpty()) {
-                    android.widget.Toast.makeText(requireContext(), R.string.connections_group_empty, android.widget.Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.connections_group_empty, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 } else {
                     showBulkEditDialog(groupConnections)
                 }
@@ -440,8 +445,11 @@ class SshHostsFragment : Fragment() {
         adapter.setSelection(true, selectedConnections)
         groupedAdapter?.setSelection(true, selectedConnections)
         toolbar.setTitle(
-            if (deleteMode) R.string.connections_selection_title_delete
-            else R.string.connections_selection_title_edit
+            if (deleteMode) {
+                R.string.connections_selection_title_delete
+            } else {
+                R.string.connections_selection_title_edit
+            }
         )
         toolbar.setNavigationIcon(R.drawable.ic_close)
         toolbar.setNavigationOnClickListener { exitSelectionMode() }
@@ -455,7 +463,7 @@ class SshHostsFragment : Fragment() {
         } else {
             R.string.connections_selection_hint_edit
         }
-        android.widget.Toast.makeText(requireContext(), hint, android.widget.Toast.LENGTH_LONG).show()
+        com.google.android.material.snackbar.Snackbar.make(requireView(), hint, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
 
         // Update adapter click behavior — long-press triggers the chosen action.
         adapter.setOnItemLongClickListener { _ ->
@@ -475,13 +483,17 @@ class SshHostsFragment : Fragment() {
         // the mode's instruction title while nothing is.
         toolbar.title = if (selectedConnections.isEmpty()) {
             getString(
-                if (selectionDeleteMode) R.string.connections_selection_title_delete
-                else R.string.connections_selection_title_edit
+                if (selectionDeleteMode) {
+                    R.string.connections_selection_title_delete
+                } else {
+                    R.string.connections_selection_title_edit
+                }
             )
         } else {
             resources.getQuantityString(
                 R.plurals.connections_bulk_selected_count,
-                selectedConnections.size, selectedConnections.size
+                selectedConnections.size,
+                selectedConnections.size
             )
         }
     }
@@ -489,7 +501,7 @@ class SshHostsFragment : Fragment() {
     /** Long-press in selection mode — run the bulk action chosen on entry. */
     private fun performSelectionAction() {
         if (selectedConnections.isEmpty()) {
-            android.widget.Toast.makeText(requireContext(), R.string.connections_selection_none, android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.connections_selection_none, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val selectedList = allConnections.filter { selectedConnections.contains(it.id) }
@@ -527,13 +539,19 @@ class SshHostsFragment : Fragment() {
         links: List<io.github.tabssh.storage.registry.HostLinkInspector.Link>
     ) {
         val baseMessage = getString(R.string.connections_bulk_delete_message)
-        val message = if (links.isEmpty()) baseMessage else baseMessage + "\n\n" +
-            getString(R.string.host_links_delete_header) + "\n" +
-            io.github.tabssh.storage.registry.HostLinkInspector.summary(requireContext(), links)
+        val message = if (links.isEmpty()) {
+            baseMessage
+        } else {
+            baseMessage + "\n\n" +
+                getString(R.string.host_links_delete_header) + "\n" +
+                io.github.tabssh.storage.registry.HostLinkInspector.summary(requireContext(), links)
+        }
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(
                 resources.getQuantityString(
-                    R.plurals.connections_bulk_delete_title, selected.size, selected.size
+                    R.plurals.connections_bulk_delete_title,
+                    selected.size,
+                    selected.size
                 )
             )
             .setMessage(message)
@@ -541,7 +559,7 @@ class SshHostsFragment : Fragment() {
                 val app = requireActivity().application as io.github.tabssh.TabSSHApplication
                 val appContext = requireContext().applicationContext
                 // Resolved via the application context — the fragment may be
-                // detached by the time the toast fires from the app scope.
+                // detached by the time the Snackbar fires from the app scope.
                 val quantityText = { n: Int ->
                     appContext.resources.getQuantityString(R.plurals.connections_bulk_deleted, n, n)
                 }
@@ -582,18 +600,22 @@ class SshHostsFragment : Fragment() {
                     // the transaction open.
                     if (deleted > 0) {
                         for (c in selected) {
-                            try { app.securePasswordManager.clearPassword(c.id) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SshHostsFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                            try {
+                                app.securePasswordManager.clearPassword(c.id)
+                            } catch (swallowed: Exception) {
+                                io.github.tabssh.utils.logging.Logger.d("SshHostsFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                            }
                         }
                     }
                     // Home-screen widgets pinned to a deleted connection otherwise keep the stale label and dead tap target.
                     io.github.tabssh.widget.ConnectionWidgetProvider.updateAllWidgets(appContext)
                     withContext(Dispatchers.Main) {
-                        android.widget.Toast.makeText(
-                            appContext, quantityText(deleted), android.widget.Toast.LENGTH_SHORT
-                        ).show()
                         // The fragment view may be gone by now — the delete
                         // itself already completed in the application scope.
-                        if (view != null) exitSelectionMode()
+                        view?.let { root ->
+                            com.google.android.material.snackbar.Snackbar.make(root, quantityText(deleted), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                            exitSelectionMode()
+                        }
                     }
                 }
             }
@@ -650,7 +672,7 @@ class SshHostsFragment : Fragment() {
      */
     private fun showBulkEditDialog(connections: List<ConnectionProfile>) {
         if (connections.isEmpty()) {
-            Toast.makeText(requireContext(), R.string.connections_bulk_no_connections, Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.connections_bulk_no_connections, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
 
@@ -662,7 +684,9 @@ class SshHostsFragment : Fragment() {
         val textApplySummary = dialogView.findViewById<TextView>(R.id.text_apply_summary)
         val buttonResetAll = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.button_reset_all)
         textSelectedCount.text = resources.getQuantityString(
-            R.plurals.connections_bulk_selected_count, connections.size, connections.size
+            R.plurals.connections_bulk_selected_count,
+            connections.size,
+            connections.size
         )
 
         // Forward-declared so all the listeners we wire below close over
@@ -687,7 +711,9 @@ class SshHostsFragment : Fragment() {
             input.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: android.text.Editable?) { refreshApplySummary() }
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    refreshApplySummary()
+                }
             })
         }
         // AutoCompleteTextView reports text-watcher changes too, but only
@@ -698,7 +724,9 @@ class SshHostsFragment : Fragment() {
             dd.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: android.text.Editable?) { refreshApplySummary() }
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    refreshApplySummary()
+                }
             })
             dd.setOnItemClickListener { _, _, _, _ -> refreshApplySummary() }
         }
@@ -883,7 +911,7 @@ class SshHostsFragment : Fragment() {
     ) {
         lifecycleScope.launch {
             try {
-                // Two parallel lists: localized names for the toast the user
+                // Two parallel lists: localized names for the Snackbar the user
                 // reads, stable English keys for the log lines.
                 val changes = mutableListOf<String>()
                 val changeKeys = mutableListOf<String>()
@@ -906,11 +934,7 @@ class SshHostsFragment : Fragment() {
                 if (newPostConnect != null) addChange(R.string.connections_field_post_connect, "postConnectScript")
 
                 if (changes.isEmpty()) {
-                    android.widget.Toast.makeText(
-                        requireContext(),
-                        R.string.connections_bulk_no_changes,
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.connections_bulk_no_changes, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@launch
                 }
 
@@ -925,17 +949,15 @@ class SshHostsFragment : Fragment() {
                         val match = app.database.connectionGroupDao().getAllGroups().first()
                             .find { it.name == newGroupSelection }
                         if (match == null) {
-                            android.widget.Toast.makeText(
-                                requireContext(),
-                                getString(R.string.connections_bulk_group_missing_fmt, newGroupSelection),
-                                android.widget.Toast.LENGTH_LONG
-                            ).show()
+                            com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.connections_bulk_group_missing_fmt, newGroupSelection), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                             Logger.w("SshHostsFragment", "Bulk edit: group '$newGroupSelection' did not resolve to a row")
                             return@launch
                         }
                         match.id
                     }
-                } else null
+                } else {
+                    null
+                }
 
                 val resolvedIdentityId: String? = if (newIdentitySelection != null) {
                     if (newIdentitySelection == getString(R.string.connections_bulk_clear_identity)) {
@@ -944,17 +966,15 @@ class SshHostsFragment : Fragment() {
                         val match = app.database.identityDao().getAllIdentitiesList()
                             .find { it.name == newIdentitySelection }
                         if (match == null) {
-                            android.widget.Toast.makeText(
-                                requireContext(),
-                                getString(R.string.connections_bulk_identity_missing_fmt, newIdentitySelection),
-                                android.widget.Toast.LENGTH_LONG
-                            ).show()
+                            com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.connections_bulk_identity_missing_fmt, newIdentitySelection), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                             Logger.w("SshHostsFragment", "Bulk edit: identity '$newIdentitySelection' did not resolve to a row")
                             return@launch
                         }
                         match.id
                     }
-                } else null
+                } else {
+                    null
+                }
 
                 Logger.d("SshHostsFragment", "Bulk edit: applying ${changeKeys.joinToString(", ")} to ${connections.size} connections")
 
@@ -1012,28 +1032,30 @@ class SshHostsFragment : Fragment() {
                 }
 
                 Logger.d("SshHostsFragment", "Bulk edit completed: $updatedCount connections updated (${changeKeys.joinToString(", ")})")
-                android.widget.Toast.makeText(
-                    requireContext(),
+                com.google.android.material.snackbar.Snackbar.make(
+                    requireView(),
                     resources.getQuantityString(
                         R.plurals.connections_bulk_updated,
                         updatedCount,
                         updatedCount,
                         changes.joinToString(getString(R.string.connections_list_separator))
                     ),
-                    android.widget.Toast.LENGTH_SHORT
+                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
                 ).show()
 
                 if (isSelectionMode) {
                     exitSelectionMode()
                 }
-
             } catch (e: Exception) {
-                Logger.e("SshHostsFragment", "Bulk edit failed", e)
-                android.widget.Toast.makeText(
+                val mapped = ThrowableMapper.map(
                     requireContext(),
-                    getString(R.string.connections_bulk_failed_fmt, e.message.orEmpty()),
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
+                    "SshHostsFragment",
+                    e,
+                    "Connection bulk edit failed"
+                )
+                showErrorSnackbar(
+                    message = getString(R.string.connections_bulk_failed_fmt, mapped.message)
+                )
             }
         }
     }
@@ -1096,20 +1118,24 @@ class SshHostsFragment : Fragment() {
             val groupConnections = allConnections.filter { it.groupId == group.id }
             if (groupConnections.isNotEmpty()) {
                 // Add group header
-                items.add(ConnectionListItem.GroupHeader(
-                    group = group,
-                    connectionCount = groupConnections.size,
-                    isExpanded = group.id !in collapsedGroupIds
-                ))
+                items.add(
+                    ConnectionListItem.GroupHeader(
+                        group = group,
+                        connectionCount = groupConnections.size,
+                        isExpanded = group.id !in collapsedGroupIds
+                    )
+                )
 
                 // Add connections if group is expanded
                 if (group.id !in collapsedGroupIds) {
                     groupConnections.forEach { connection ->
-                        items.add(ConnectionListItem.Connection(
-                            profile = connection,
-                            isInGroup = true,
-                            indentLevel = 1
-                        ))
+                        items.add(
+                            ConnectionListItem.Connection(
+                                profile = connection,
+                                isInGroup = true,
+                                indentLevel = 1
+                            )
+                        )
                     }
                 }
             }
@@ -1124,21 +1150,25 @@ class SshHostsFragment : Fragment() {
             (it.groupId == null || it.groupId !in existingGroupIds) && it.groupId !in cloudGroupIds
         }
         if (ungroupedConnections.isNotEmpty()) {
-            items.add(ConnectionListItem.UngroupedHeader(
-                connectionCount = ungroupedConnections.size,
-                isExpanded = !ungroupedCollapsed
-            ))
+            items.add(
+                ConnectionListItem.UngroupedHeader(
+                    connectionCount = ungroupedConnections.size,
+                    isExpanded = !ungroupedCollapsed
+                )
+            )
             if (!ungroupedCollapsed) {
                 ungroupedConnections.forEach { connection ->
-                    items.add(ConnectionListItem.Connection(
-                        profile = connection,
-                        isInGroup = false,
-                        indentLevel = 0
-                    ))
+                    items.add(
+                        ConnectionListItem.Connection(
+                            profile = connection,
+                            isInGroup = false,
+                            indentLevel = 0
+                        )
+                    )
                 }
             }
         }
-        
+
         // Update adapter
         if (groupedAdapter == null) {
             groupedAdapter = GroupedConnectionAdapter(
@@ -1149,8 +1179,11 @@ class SshHostsFragment : Fragment() {
                 },
                 onConnectionLongClick = { connection ->
                     // In selection mode long-press fires the chosen bulk action
-                    if (isSelectionMode) performSelectionAction()
-                    else HostContextActions.showSshConnectionMenu(this, app, connection)
+                    if (isSelectionMode) {
+                        performSelectionAction()
+                    } else {
+                        HostContextActions.showSshConnectionMenu(this, app, connection)
+                    }
                 },
                 onGroupClick = { groupHeader -> toggleGroupExpanded(groupHeader) },
                 onGroupLongClick = { groupHeader -> showGroupMenu(groupHeader) },
@@ -1168,11 +1201,14 @@ class SshHostsFragment : Fragment() {
                         a is io.github.tabssh.ui.models.ConnectionListItem.GroupHeader &&
                             b is io.github.tabssh.ui.models.ConnectionListItem.GroupHeader ->
                             a.group.id == b.group.id
+
                         a is io.github.tabssh.ui.models.ConnectionListItem.Connection &&
                             b is io.github.tabssh.ui.models.ConnectionListItem.Connection ->
                             a.profile.id == b.profile.id
+
                         a is io.github.tabssh.ui.models.ConnectionListItem.UngroupedHeader &&
                             b is io.github.tabssh.ui.models.ConnectionListItem.UngroupedHeader -> true
+
                         else -> false
                     }
                 }
@@ -1188,7 +1224,7 @@ class SshHostsFragment : Fragment() {
                 recyclerView.adapter = groupedAdapter
             }
         }
-        
+
         // Update empty state
         if (items.isEmpty()) {
             emptyLayout.visibility = View.VISIBLE
@@ -1198,7 +1234,7 @@ class SshHostsFragment : Fragment() {
             recyclerView.visibility = View.VISIBLE
         }
     }
-    
+
     private fun toggleGroupExpanded(groupHeader: ConnectionListItem.GroupHeader) {
         lifecycleScope.launch {
             try {
@@ -1215,7 +1251,7 @@ class SshHostsFragment : Fragment() {
         ungroupedCollapsed = !ungroupedCollapsed
         applyGroupedView()
     }
-    
+
     private fun applySortAndFilter() {
         filterConnections(currentSearchQuery)
     }
@@ -1237,9 +1273,9 @@ class SshHostsFragment : Fragment() {
 
         val filtered = allConnections.filter { connection ->
             query.isEmpty() ||
-            connection.name.contains(query, ignoreCase = true) ||
-            connection.host.contains(query, ignoreCase = true) ||
-            connection.username.contains(query, ignoreCase = true)
+                connection.name.contains(query, ignoreCase = true) ||
+                connection.host.contains(query, ignoreCase = true) ||
+                connection.username.contains(query, ignoreCase = true)
         }
 
         // Apply sort
@@ -1257,18 +1293,16 @@ class SshHostsFragment : Fragment() {
             adapter.submitList(sorted)
         }
     }
-    
-    private fun applySortToList(connections: List<ConnectionProfile>): List<ConnectionProfile> {
-        return when (currentSortOption) {
-            SortOption.NAME_ASC -> connections.sortedBy { it.name.lowercase() }
-            SortOption.NAME_DESC -> connections.sortedByDescending { it.name.lowercase() }
-            SortOption.HOST_ASC -> connections.sortedBy { it.host.lowercase() }
-            SortOption.HOST_DESC -> connections.sortedByDescending { it.host.lowercase() }
-            SortOption.MOST_USED -> connections.sortedByDescending { it.connectionCount }
-            SortOption.LEAST_USED -> connections.sortedBy { it.connectionCount }
-            SortOption.RECENTLY_CONNECTED -> connections.sortedByDescending { it.lastConnected }
-            SortOption.OLDEST_CONNECTED -> connections.sortedBy { if (it.lastConnected > 0) it.lastConnected else Long.MAX_VALUE }
-        }
+
+    private fun applySortToList(connections: List<ConnectionProfile>): List<ConnectionProfile> = when (currentSortOption) {
+        SortOption.NAME_ASC -> connections.sortedBy { it.name.lowercase() }
+        SortOption.NAME_DESC -> connections.sortedByDescending { it.name.lowercase() }
+        SortOption.HOST_ASC -> connections.sortedBy { it.host.lowercase() }
+        SortOption.HOST_DESC -> connections.sortedByDescending { it.host.lowercase() }
+        SortOption.MOST_USED -> connections.sortedByDescending { it.connectionCount }
+        SortOption.LEAST_USED -> connections.sortedBy { it.connectionCount }
+        SortOption.RECENTLY_CONNECTED -> connections.sortedByDescending { it.lastConnected }
+        SortOption.OLDEST_CONNECTED -> connections.sortedBy { if (it.lastConnected > 0) it.lastConnected else Long.MAX_VALUE }
     }
 
     companion object {

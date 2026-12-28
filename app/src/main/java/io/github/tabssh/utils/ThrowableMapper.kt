@@ -50,13 +50,19 @@ object ThrowableMapper {
         val msg = candidate.message.orEmpty()
         return when {
             candidate is SocketTimeoutException -> context.getString(R.string.error_connection_timeout)
+
             candidate is UnknownHostException -> context.getString(R.string.error_mapper_unknown_host)
+
             candidate is ConnectException || msg.contains("connection refused", ignoreCase = true) ->
                 context.getString(R.string.error_mapper_connection_refused)
+
             candidate is SSLException || msg.contains("ssl", ignoreCase = true) || msg.contains("certificate", ignoreCase = true) ->
                 context.getString(R.string.error_mapper_ssl)
+
             candidate is java.io.FileNotFoundException -> context.getString(R.string.error_mapper_not_found)
+
             candidate is IOException -> context.getString(R.string.error_mapper_io)
+
             else -> null
         }
     }

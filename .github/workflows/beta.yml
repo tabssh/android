@@ -28,8 +28,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  PROJECT_TMP_DIR: /tmp/${{ github.repository }}
 
 jobs:
   # Pull-only, fail-fast gate: the build runs inside this image, so if it is
@@ -90,6 +88,11 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
+    - name: Resolve project temp directories
+      env:
+        PROJECT_ORG: ${{ github.repository_owner }}
+        PROJECT_RUN_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+      run: bash scripts/resolve-project-temp.sh "$PROJECT_ORG" "$PROJECT_RUN_SUFFIX" "$GITHUB_ENV"
 
     - name: Trust the checked-out workspace inside the container
       # The container runs as a different UID than whatever created
@@ -102,17 +105,20 @@ jobs:
 
     - name: Install Gradle retry helper
       run: |
+        bash scripts/gradle-bootstrap.sh
         # Bounded retry (3 attempts) for transient plugin/dependency resolution
         # failures only; any other failure fails on the first attempt.
         mkdir -p "$RUNNER_TEMP/bin"
         cat > "$RUNNER_TEMP/bin/gw" << 'EOF'
         #!/usr/bin/env bash
         set -uo pipefail
-        log="$(mktemp)"
+        : "${RUN_DIR:?RUN_DIR must be resolved before Gradle}"
+        log="$(mktemp "$RUN_DIR/gradle-retry.XXXXXX")"
         trap 'rm -f "$log"' EXIT
         extra=()
         for attempt in 1 2 3; do
-          ./gradlew "$@" "${extra[@]}" 2>&1 | tee "$log"
+          bash scripts/gradle-bootstrap.sh || exit $?
+          ./gradlew --no-problems-report "$@" "${extra[@]}" 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
           [ "$rc" -eq 0 ] && exit 0
           if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
@@ -132,9 +138,7 @@ jobs:
     - name: Gradle cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ~/.gradle/caches
-          ~/.gradle/wrapper
+        path: ${{ env.GRADLE_USER_HOME }}
         key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
         restore-keys: |
           gradle-${{ runner.os }}-
@@ -156,7 +160,9 @@ jobs:
           echo "::error::KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD is missing. Add it under repo Settings > Secrets and Variables > Actions." >&2
           exit 78
         fi
-        printf '%s' "$KEYSTORE_B64" | base64 -d > keystore.jks
+        umask 077
+        printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUN_DIR/keystore.jks"
+        echo "KEYSTORE_PATH=$RUN_DIR/keystore.jks" >> "$GITHUB_ENV"
         echo "✅ Keystore decoded and ready"
 
     - name: Capture build identity
@@ -178,7 +184,7 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         # Pulls latest mosh-X.Y.Z release assets from this repo and drops
-        # them into app/src/main/jniLibs/<abi>/libmosh-client.so. Won't fail
+        # them into $PROJECT_TMP_DIR/android/build/generated/nativeLibs/<abi>/libmosh-client.so. Won't fail
         # the build if no release exists yet (workflow `mosh-binaries.yml`
         # publishes them on a monthly cadence).
         chmod +x scripts/fetch-mosh-binaries.sh
@@ -189,7 +195,7 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         # Pulls latest spice-libs-X.Y.Z release assets and drops them into
-        # app/src/main/jniLibs/<abi>/libtabssh_native.so. Won't fail the build
+        # $PROJECT_TMP_DIR/android/build/generated/nativeLibs/<abi>/libtabssh_native.so. Won't fail the build
         # if no release exists yet — SpiceLoader gates on load and falls back
         # to VNC (workflow `spice-libs.yml` publishes these manually).
         chmod +x scripts/fetch-spice-libs.sh
@@ -200,7 +206,7 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         # Pulls latest tor-X.Y.Z.W release assets and drops them into
-        # app/src/main/jniLibs/<abi>/libtor.so. Won't fail the build if no
+        # $PROJECT_TMP_DIR/android/build/generated/nativeLibs/<abi>/libtor.so. Won't fail the build if no
         # release exists yet — TorNativeClient.isAvailable() gates the built-in
         # Tor route out at runtime (workflow `tor-binaries.yml` publishes them
         # on a monthly cadence).
@@ -218,13 +224,13 @@ jobs:
       run: |
         for abi in arm64-v8a armeabi-v7a x86_64 x86; do
           for lib in libmosh-client.so libtabssh_native.so libtor.so; do
-            if [ ! -f "app/src/main/jniLibs/$abi/$lib" ]; then
+            if [ ! -f "${PROJECT_TMP_DIR}/android/build/generated/nativeLibs/$abi/$lib" ]; then
               echo "::error::$lib missing for $abi — every published build must bundle mosh, SPICE and Tor for all ABIs" >&2
               exit 1
             fi
           done
         done
-        FONTS=$(ls app/src/main/assets/fonts/*.ttf 2>/dev/null | wc -l)
+        FONTS=$(ls "${PROJECT_TMP_DIR}"/android/build/generated/assets/fonts/*.ttf 2>/dev/null | wc -l)
         if [ "$FONTS" -lt 9 ]; then
           echo "::error::Only $FONTS of 9 bundled Nerd Fonts present in assets/fonts" >&2
           exit 1
@@ -257,16 +263,16 @@ jobs:
         # Canonical channel flow (AI.md PART 13): stage APK splits +
         # mapping.txt -> version.txt -> source archive -> SBOM -> aggregate
         # sha256.txt/sha512.txt computed LAST over every staged asset.
-        mkdir -p dist
-        cp ${PROJECT_TMP_DIR}/android/build/app/outputs/apk/release/*-android-*.apk dist/
-        PROJECT_NAME="$(basename "$(ls dist/*-android-universal.apk | head -1)" -android-universal.apk)"
+        mkdir -p "$RELEASE_DIR"
+        cp "${PROJECT_TMP_DIR}/android/build/app/outputs/apk/release/"*-android-*.apk "$RELEASE_DIR/"
+        PROJECT_NAME="$(basename "$(ls "$RELEASE_DIR"/*-android-universal.apk | head -1)" -android-universal.apk)"
         echo "PROJECT_NAME=${PROJECT_NAME}" >> "$GITHUB_ENV"
-        cp ${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/release/mapping.txt dist/mapping.txt
+        cp "${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/release/mapping.txt" "$RELEASE_DIR/mapping.txt"
 
         printf 'version: %s\ncommit: %s\nbuild_epoch: %s\n' \
-          "${TAG_NAME#[vV]}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > dist/version.txt
+          "${TAG_NAME#[vV]}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > "$RELEASE_DIR"/version.txt
 
-        git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
+        git archive --format=tar.gz -o "$RELEASE_DIR/${PROJECT_NAME}-source.tar.gz" HEAD
 
         # Parenthesised: without them find parses this as
         # (-name '*.json' -a -path '*cyclonedx*') -o (-name 'bom.json'),
@@ -276,17 +282,23 @@ jobs:
           echo "::error::CycloneDX SBOM not found under $PROJECT_TMP_DIR/android/build/app" >&2
           exit 1
         fi
-        cp "$SBOM" dist/${PROJECT_NAME}-sbom.cdx.json
+        cp "$SBOM" "$RELEASE_DIR/${PROJECT_NAME}-sbom.cdx.json"
 
-        cd dist
-        sha256sum -- * > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt
-        sha512sum -- * | grep -v -- ' sha256.txt$' > sha512.txt.tmp && mv sha512.txt.tmp sha512.txt
+        cd "$RELEASE_DIR"
+        shopt -s nullglob
+        staged_assets=(*)
+        if [ "${#staged_assets[@]}" -eq 0 ]; then
+          echo "ERROR: no staged release assets were found" >&2
+          exit 1
+        fi
+        sha256sum -- "${staged_assets[@]}" > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt
+        sha512sum -- "${staged_assets[@]}" > sha512.txt.tmp && mv sha512.txt.tmp sha512.txt
         ls -lh
 
     - name: Attest build provenance
       uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
       with:
-        subject-path: dist/*
+        subject-path: ${{ env.RELEASE_DIR }}/*
 
     - name: Generate release notes
       env:
@@ -306,30 +318,25 @@ jobs:
           echo ""
           echo "Checksums: see \`sha256.txt\` / \`sha512.txt\` release assets."
           echo ""
-        } > RELEASE_NOTES_BETA.md
+        } > "$NOTES_FILE"
 
     - name: Check generated text
       run: |
-        if grep -nE '\$\{|\{\{|\{(project_name|project_org|version)\}' RELEASE_NOTES_BETA.md; then
-          echo "::error::RELEASE_NOTES_BETA.md still contains an unexpanded variable or placeholder. Build it with an unquoted heredoc or printf so shell variables expand." >&2
+        if grep -nE '\$\{|\{\{|\{(project_name|project_org|version)\}' "$NOTES_FILE"; then
+          echo "::error::Release notes still contain an unexpanded variable or placeholder. Build it with an unquoted heredoc or printf so shell variables expand." >&2
           exit 1
         fi
         for apk in universal arm64 arm amd64 x86; do
-          if [ ! -f "dist/${PROJECT_NAME}-android-${apk}.apk" ]; then
-            echo "::error::Release notes list ${PROJECT_NAME}-android-${apk}.apk but it is not among the staged assets in dist/. Check the APK splits the build produced." >&2
+          if [ ! -f "$RELEASE_DIR/${PROJECT_NAME}-android-${apk}.apk" ]; then
+            echo "::error::Release notes list ${PROJECT_NAME}-android-${apk}.apk but it is not among the staged assets in $RELEASE_DIR. Check the APK splits the build produced." >&2
             exit 1
           fi
         done
 
     - name: Append changelog section
       run: |
-        SECTION="$(awk 'index($0,"## [Unreleased]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md | awk -v max=100000 '{n+=length($0)+1} n>max{print "... trimmed to fit the release body limit; the full list is in CHANGELOG.md"; exit} {print}')"
-        {
-          echo ""
-          echo "## Changelog"
-          echo ""
-          printf '%s\n' "$SECTION"
-        } >> RELEASE_NOTES_BETA.md
+        TAG_NAME="${{ steps.version.outputs.TAG_NAME }}"
+        bash scripts/append-release-changelog.sh "$NOTES_FILE" unreleased "" "$TAG_NAME" "${{ github.server_url }}/${{ github.repository }}/blob/$TAG_NAME/CHANGELOG.md"
 
     - name: Create beta release
       env:
@@ -343,10 +350,10 @@ jobs:
         # deleting any partial release and retrying on failure.
         # The -beta tag that triggered this run already exists: it is never created, moved or deleted here.
         for attempt in 1 2 3; do
-          if gh release create "$TAG_NAME" dist/* \
+          if gh release create "$TAG_NAME" "$RELEASE_DIR"/* \
             --verify-tag \
             --title "$TAG_NAME" \
-            --notes-file RELEASE_NOTES_BETA.md \
+            --notes-file "$NOTES_FILE" \
             --prerelease; then
             echo "✅ Release created on attempt $attempt"
             exit 0
@@ -364,6 +371,13 @@ jobs:
     # hashFiles() walk for the Gradle cache key then fails with EACCES
     # ("Fail to hash files") and marks the job failed even when every
     # build step passed. Make the tree world-readable before post steps.
+    - name: Remove run-scoped release files
+      if: always()
+      run: |
+        if [ -n "${RUN_DIR:-}" ]; then
+          bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
+        fi
+
     - name: Fix workspace permissions for host post-steps
       if: always()
       run: chmod -R a+rX "$GITHUB_WORKSPACE"

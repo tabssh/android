@@ -6,6 +6,7 @@ import io.github.tabssh.containers.EngineCapability
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +20,6 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * REST transport for Incus and LXC/LXD over `http://127.0.0.1:{relayPort}`,
@@ -160,14 +160,16 @@ class IncusApiTransport(
     }
 
     /** Shared HTTP/operation status-code taxonomy. */
-    private fun statusToResult(context: String, code: Int, detail: String): ContainerResult<Nothing> =
-        when (code) {
-            404 -> ContainerResult.NotFound(context, detail)
-            401, 403 -> ContainerResult.PermissionDenied(
-                ContainerTransportMessages.socketPermission(engine), detail
-            )
-            else -> ContainerResult.Error("$context (HTTP $code)", detail)
-        }
+    private fun statusToResult(context: String, code: Int, detail: String): ContainerResult<Nothing> = when (code) {
+        404 -> ContainerResult.NotFound(context, detail)
+
+        401, 403 -> ContainerResult.PermissionDenied(
+            ContainerTransportMessages.socketPermission(engine),
+            detail
+        )
+
+        else -> ContainerResult.Error("$context (HTTP $code)", detail)
+    }
 
     /** Run one request, mapping transport errors and HTTP failures. */
     private suspend fun <T> call(
@@ -204,8 +206,7 @@ class IncusApiTransport(
         }
     }.logFailure(TAG, context)
 
-    private suspend fun <T> get(context: String, path: String, parse: (String) -> T): ContainerResult<T> =
-        call(context, { base -> Request.Builder().url("$base$path").get().build() }, parse)
+    private suspend fun <T> get(context: String, path: String, parse: (String) -> T): ContainerResult<T> = call(context, { base -> Request.Builder().url("$base$path").get().build() }, parse)
 
     /**
      * Append the active project to [path] so every listing and every mutation
@@ -283,27 +284,23 @@ class IncusApiTransport(
         return ContainerResult.Error(context, uiText(R.string.err_ct_operation_timeout))
     }
 
-    private fun urlEncode(value: String): String =
-        java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+    private fun urlEncode(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     /** The `metadata` half of a sync answer, as pretty JSON for inspect views. */
-    private fun metadataText(body: String): String =
-        IncusApiParsers.syncObject(body)?.toString(2) ?: body.trim()
+    private fun metadataText(body: String): String = IncusApiParsers.syncObject(body)?.toString(2) ?: body.trim()
 
     // ── Instances ────────────────────────────────────────────────────────────
 
-    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> =
-        get(uiText(R.string.err_ct_list_instances), scoped("$API_ROOT/instances?recursion=1")) {
-            val instances = IncusApiParsers.parseInstanceList(it)
-            // These engines list every instance regardless of state, so the
-            // "running only" view is filtered here rather than server-side.
-            if (all) instances else instances.filter { row -> row.state == "running" }
-        }
+    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> = get(uiText(R.string.err_ct_list_instances), scoped("$API_ROOT/instances?recursion=1")) {
+        val instances = IncusApiParsers.parseInstanceList(it)
+        // These engines list every instance regardless of state, so the
+        // "running only" view is filtered here rather than server-side.
+        if (all) instances else instances.filter { row -> row.state == "running" }
+    }
 
-    override suspend fun inspectContainer(id: String): ContainerResult<String> =
-        get(uiText(R.string.err_ct_inspect_instance), scoped("$API_ROOT/instances/${urlEncode(id)}")) {
-            metadataText(it)
-        }
+    override suspend fun inspectContainer(id: String): ContainerResult<String> = get(uiText(R.string.err_ct_inspect_instance), scoped("$API_ROOT/instances/${urlEncode(id)}")) {
+        metadataText(it)
+    }
 
     override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> {
         val body = JSONObject()
@@ -332,13 +329,12 @@ class IncusApiTransport(
         ContainerAction.KILL -> "stop"
     }
 
-    override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> =
-        mutate(
-            uiText(R.string.err_ct_rename_instance),
-            scoped("$API_ROOT/instances/${urlEncode(id)}"),
-            "POST",
-            JSONObject().put("name", newName)
-        )
+    override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> = mutate(
+        uiText(R.string.err_ct_rename_instance),
+        scoped("$API_ROOT/instances/${urlEncode(id)}"),
+        "POST",
+        JSONObject().put("name", newName)
+    )
 
     override suspend fun removeContainer(id: String, force: Boolean): ContainerResult<Unit> {
         // Unlike Docker, delete has no force flag: a running instance must be
@@ -460,15 +456,13 @@ class IncusApiTransport(
 
     // ── Images ───────────────────────────────────────────────────────────────
 
-    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> =
-        get(uiText(R.string.err_ct_list_images), scoped("$API_ROOT/images?recursion=1")) {
-            IncusApiParsers.parseImageList(it)
-        }
+    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> = get(uiText(R.string.err_ct_list_images), scoped("$API_ROOT/images?recursion=1")) {
+        IncusApiParsers.parseImageList(it)
+    }
 
-    override suspend fun inspectImage(ref: String): ContainerResult<String> =
-        get(uiText(R.string.err_ct_inspect_image), scoped("$API_ROOT/images/${urlEncode(ref)}")) {
-            metadataText(it)
-        }
+    override suspend fun inspectImage(ref: String): ContainerResult<String> = get(uiText(R.string.err_ct_inspect_image), scoped("$API_ROOT/images/${urlEncode(ref)}")) {
+        metadataText(it)
+    }
 
     /**
      * Copy a remote image into the local store, reporting the daemon's own
@@ -565,11 +559,9 @@ class IncusApiTransport(
         is ContainerResult.Error -> result.detail ?: result.message
     }
 
-    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> =
-        mutate(uiText(R.string.err_ct_remove_image), scoped("$API_ROOT/images/${urlEncode(ref)}"), "DELETE")
+    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> = mutate(uiText(R.string.err_ct_remove_image), scoped("$API_ROOT/images/${urlEncode(ref)}"), "DELETE")
 
-    override suspend fun pruneImages(): ContainerResult<Unit> =
-        gate.refusal(EngineCapability.DISK_USAGE).asResult()
+    override suspend fun pruneImages(): ContainerResult<Unit> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
     // ── Volumes ──────────────────────────────────────────────────────────────
 
@@ -584,6 +576,7 @@ class IncusApiTransport(
             ) { IncusApiParsers.parseVolumeList(it, pool, driver) }
             when (volumes) {
                 is ContainerResult.Success -> all += volumes.value
+
                 // A pool that is pending or unreachable on this cluster member
                 // must not blank the volumes of every healthy pool.
                 else -> Logger.w(TAG, "listVolumes: skipped pool (${failureDetail(volumes)})")
@@ -592,10 +585,9 @@ class IncusApiTransport(
         return ContainerResult.Success(all)
     }
 
-    private suspend fun storagePools(): ContainerResult<Map<String, String>> =
-        get(uiText(R.string.err_ct_list_storage_pools), scoped("$API_ROOT/storage-pools?recursion=1")) {
-            IncusApiParsers.parseStoragePools(it)
-        }
+    private suspend fun storagePools(): ContainerResult<Map<String, String>> = get(uiText(R.string.err_ct_list_storage_pools), scoped("$API_ROOT/storage-pools?recursion=1")) {
+        IncusApiParsers.parseStoragePools(it)
+    }
 
     override suspend fun inspectVolume(name: String): ContainerResult<String> {
         val (pool, volume) = splitVolumeRef(name)
@@ -634,8 +626,7 @@ class IncusApiTransport(
         )
     }
 
-    override suspend fun pruneVolumes(): ContainerResult<Unit> =
-        gate.refusal(EngineCapability.DISK_USAGE).asResult()
+    override suspend fun pruneVolumes(): ContainerResult<Unit> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
     /**
      * Split a pool-qualified volume name ("default/data"); null when the name
@@ -651,39 +642,33 @@ class IncusApiTransport(
 
     // ── Networks ─────────────────────────────────────────────────────────────
 
-    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> =
-        get(uiText(R.string.err_ct_list_networks), scoped("$API_ROOT/networks?recursion=1")) {
-            IncusApiParsers.parseNetworkList(it)
-        }
+    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> = get(uiText(R.string.err_ct_list_networks), scoped("$API_ROOT/networks?recursion=1")) {
+        IncusApiParsers.parseNetworkList(it)
+    }
 
-    override suspend fun inspectNetwork(id: String): ContainerResult<String> =
-        get(uiText(R.string.err_ct_inspect_network), scoped("$API_ROOT/networks/${urlEncode(id)}")) {
-            metadataText(it)
-        }
+    override suspend fun inspectNetwork(id: String): ContainerResult<String> = get(uiText(R.string.err_ct_inspect_network), scoped("$API_ROOT/networks/${urlEncode(id)}")) {
+        metadataText(it)
+    }
 
-    override suspend fun createNetwork(name: String, driver: String?): ContainerResult<Unit> =
-        mutate(
-            uiText(R.string.err_ct_create_network),
-            scoped("$API_ROOT/networks"),
-            "POST",
-            JSONObject()
-                .put("name", name)
-                .put("type", driver?.takeIf { it.isNotBlank() } ?: DEFAULT_NETWORK_TYPE)
-        )
+    override suspend fun createNetwork(name: String, driver: String?): ContainerResult<Unit> = mutate(
+        uiText(R.string.err_ct_create_network),
+        scoped("$API_ROOT/networks"),
+        "POST",
+        JSONObject()
+            .put("name", name)
+            .put("type", driver?.takeIf { it.isNotBlank() } ?: DEFAULT_NETWORK_TYPE)
+    )
 
-    override suspend fun removeNetwork(id: String): ContainerResult<Unit> =
-        mutate(uiText(R.string.err_ct_remove_network), scoped("$API_ROOT/networks/${urlEncode(id)}"), "DELETE")
+    override suspend fun removeNetwork(id: String): ContainerResult<Unit> = mutate(uiText(R.string.err_ct_remove_network), scoped("$API_ROOT/networks/${urlEncode(id)}"), "DELETE")
 
-    override suspend fun pruneNetworks(): ContainerResult<Unit> =
-        gate.refusal(EngineCapability.DISK_USAGE).asResult()
+    override suspend fun pruneNetworks(): ContainerResult<Unit> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
     // ── Snapshots ────────────────────────────────────────────────────────────
 
-    override suspend fun listSnapshots(instance: String): ContainerResult<List<ContainerSnapshotSummary>> =
-        gate.reject(EngineCapability.SNAPSHOTS) ?: get(
-            uiText(R.string.err_ct_list_snapshots),
-            scoped("$API_ROOT/instances/${urlEncode(instance)}/snapshots?recursion=1")
-        ) { IncusApiParsers.parseSnapshotList(it, instance) }
+    override suspend fun listSnapshots(instance: String): ContainerResult<List<ContainerSnapshotSummary>> = gate.reject(EngineCapability.SNAPSHOTS) ?: get(
+        uiText(R.string.err_ct_list_snapshots),
+        scoped("$API_ROOT/instances/${urlEncode(instance)}/snapshots?recursion=1")
+    ) { IncusApiParsers.parseSnapshotList(it, instance) }
 
     override suspend fun createSnapshot(
         instance: String,
@@ -696,48 +681,42 @@ class IncusApiTransport(
         JSONObject().put("name", name).put("stateful", stateful)
     )
 
-    override suspend fun restoreSnapshot(instance: String, name: String): ContainerResult<Unit> =
-        gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
-            uiText(R.string.err_ct_restore_snapshot),
-            scoped("$API_ROOT/instances/${urlEncode(instance)}"),
-            "PUT",
-            JSONObject().put("restore", name)
-        )
+    override suspend fun restoreSnapshot(instance: String, name: String): ContainerResult<Unit> = gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
+        uiText(R.string.err_ct_restore_snapshot),
+        scoped("$API_ROOT/instances/${urlEncode(instance)}"),
+        "PUT",
+        JSONObject().put("restore", name)
+    )
 
-    override suspend fun removeSnapshot(instance: String, name: String): ContainerResult<Unit> =
-        gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
-            uiText(R.string.err_ct_remove_snapshot),
-            scoped("$API_ROOT/instances/${urlEncode(instance)}/snapshots/${urlEncode(name)}"),
-            "DELETE"
-        )
+    override suspend fun removeSnapshot(instance: String, name: String): ContainerResult<Unit> = gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
+        uiText(R.string.err_ct_remove_snapshot),
+        scoped("$API_ROOT/instances/${urlEncode(instance)}/snapshots/${urlEncode(name)}"),
+        "DELETE"
+    )
 
     // ── Profiles ─────────────────────────────────────────────────────────────
 
-    override suspend fun listProfiles(): ContainerResult<List<ContainerProfileSummary>> =
-        gate.reject(EngineCapability.PROFILES) ?: get(
-            uiText(R.string.err_ct_list_profiles),
-            scoped("$API_ROOT/profiles?recursion=1")
-        ) { IncusApiParsers.parseProfileList(it) }
+    override suspend fun listProfiles(): ContainerResult<List<ContainerProfileSummary>> = gate.reject(EngineCapability.PROFILES) ?: get(
+        uiText(R.string.err_ct_list_profiles),
+        scoped("$API_ROOT/profiles?recursion=1")
+    ) { IncusApiParsers.parseProfileList(it) }
 
-    override suspend fun inspectProfile(name: String): ContainerResult<String> =
-        gate.reject(EngineCapability.PROFILES) ?: get(
-            uiText(R.string.err_ct_inspect_profile),
-            scoped("$API_ROOT/profiles/${urlEncode(name)}")
-        ) { metadataText(it) }
+    override suspend fun inspectProfile(name: String): ContainerResult<String> = gate.reject(EngineCapability.PROFILES) ?: get(
+        uiText(R.string.err_ct_inspect_profile),
+        scoped("$API_ROOT/profiles/${urlEncode(name)}")
+    ) { metadataText(it) }
 
     // ── Projects ─────────────────────────────────────────────────────────────
 
-    override suspend fun listProjects(): ContainerResult<List<ContainerProjectSummary>> =
-        gate.reject(EngineCapability.PROJECTS) ?: get(
-            uiText(R.string.err_ct_list_projects),
-            "$API_ROOT/projects?recursion=1"
-        ) { IncusApiParsers.parseProjectList(it, project) }
+    override suspend fun listProjects(): ContainerResult<List<ContainerProjectSummary>> = gate.reject(EngineCapability.PROJECTS) ?: get(
+        uiText(R.string.err_ct_list_projects),
+        "$API_ROOT/projects?recursion=1"
+    ) { IncusApiParsers.parseProjectList(it, project) }
 
-    override suspend fun inspectProject(name: String): ContainerResult<String> =
-        gate.reject(EngineCapability.PROJECTS) ?: get(
-            uiText(R.string.err_ct_inspect_project),
-            "$API_ROOT/projects/${urlEncode(name)}"
-        ) { metadataText(it) }
+    override suspend fun inspectProject(name: String): ContainerResult<String> = gate.reject(EngineCapability.PROJECTS) ?: get(
+        uiText(R.string.err_ct_inspect_project),
+        "$API_ROOT/projects/${urlEncode(name)}"
+    ) { metadataText(it) }
 
     override suspend fun selectProject(name: String): ContainerResult<Unit> {
         gate.reject(EngineCapability.PROJECTS)?.let { return it }
@@ -771,56 +750,40 @@ class IncusApiTransport(
 
     override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
 
-    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> =
-        get(uiText(R.string.err_ct_engine_version), API_ROOT) { IncusApiParsers.parseServerVersion(it) }
-            .flatMapNotNull(uiText(R.string.err_ct_engine_version_bad))
+    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = get(uiText(R.string.err_ct_engine_version), API_ROOT) { IncusApiParsers.parseServerVersion(it) }
+        .flatMapNotNull(uiText(R.string.err_ct_engine_version_bad))
 
-    override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> =
-        gate.refusal(EngineCapability.DISK_USAGE).asResult()
+    override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
     // ── Compose + remote files (SSH exec via shared RemoteExecOps) ───────────
 
-    override suspend fun composeUp(stackDir: String): ContainerResult<String> =
-        remoteOps.composeUp(stackDir)
+    override suspend fun composeUp(stackDir: String): ContainerResult<String> = remoteOps.composeUp(stackDir)
 
-    override suspend fun composeDown(stackDir: String): ContainerResult<String> =
-        remoteOps.composeDown(stackDir)
+    override suspend fun composeDown(stackDir: String): ContainerResult<String> = remoteOps.composeDown(stackDir)
 
-    override suspend fun composeDelete(stackDir: String, runDown: Boolean): ContainerResult<String> =
-        remoteOps.composeDelete(stackDir, runDown)
+    override suspend fun composeDelete(stackDir: String, runDown: Boolean): ContainerResult<String> = remoteOps.composeDelete(stackDir, runDown)
 
-    override suspend fun composePull(stackDir: String): ContainerResult<String> =
-        remoteOps.composePull(stackDir)
+    override suspend fun composePull(stackDir: String): ContainerResult<String> = remoteOps.composePull(stackDir)
 
-    override suspend fun composeRestart(stackDir: String): ContainerResult<String> =
-        remoteOps.composeRestart(stackDir)
+    override suspend fun composeRestart(stackDir: String): ContainerResult<String> = remoteOps.composeRestart(stackDir)
 
-    override suspend fun composeUpdate(stackDir: String, onOutput: ((String) -> Unit)?): ContainerResult<String> =
-        remoteOps.composeUpdate(stackDir, onOutput)
+    override suspend fun composeUpdate(stackDir: String, onOutput: ((String) -> Unit)?): ContainerResult<String> = remoteOps.composeUpdate(stackDir, onOutput)
 
-    override suspend fun composePs(stackDir: String): ContainerResult<String> =
-        remoteOps.composePs(stackDir)
+    override suspend fun composePs(stackDir: String): ContainerResult<String> = remoteOps.composePs(stackDir)
 
-    override fun composeLogs(stackDir: String, service: String?, tail: Int): Flow<String> =
-        remoteOps.composeLogs(stackDir, service, tail)
+    override fun composeLogs(stackDir: String, service: String?, tail: Int): Flow<String> = remoteOps.composeLogs(stackDir, service, tail)
 
-    override suspend fun composeLs(): ContainerResult<List<ComposeLsEntry>> =
-        remoteOps.composeLs()
+    override suspend fun composeLs(): ContainerResult<List<ComposeLsEntry>> = remoteOps.composeLs()
 
-    override suspend fun composeUpByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composeUpByProject(name, configFile)
+    override suspend fun composeUpByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composeUpByProject(name, configFile)
 
-    override suspend fun composeDownByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composeDownByProject(name, configFile)
+    override suspend fun composeDownByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composeDownByProject(name, configFile)
 
-    override suspend fun composePullByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composePullByProject(name, configFile)
+    override suspend fun composePullByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composePullByProject(name, configFile)
 
-    override suspend fun composeRestartByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composeRestartByProject(name, configFile)
+    override suspend fun composeRestartByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composeRestartByProject(name, configFile)
 
-    override suspend fun composePsByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composePsByProject(name, configFile)
+    override suspend fun composePsByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composePsByProject(name, configFile)
 
     override fun composeLogsByProject(
         name: String,
@@ -829,20 +792,15 @@ class IncusApiTransport(
         tail: Int
     ): Flow<String> = remoteOps.composeLogsByProject(name, configFile, service, tail)
 
-    override suspend fun detectComposeInvocation(): ContainerResult<ComposeInvocation> =
-        remoteOps.detectComposeInvocation()
+    override suspend fun detectComposeInvocation(): ContainerResult<ComposeInvocation> = remoteOps.detectComposeInvocation()
 
-    override suspend fun readRemoteFile(path: String): ContainerResult<String> =
-        remoteOps.readRemoteFile(path)
+    override suspend fun readRemoteFile(path: String): ContainerResult<String> = remoteOps.readRemoteFile(path)
 
-    override suspend fun writeRemoteFile(path: String, content: String): ContainerResult<Unit> =
-        remoteOps.writeRemoteFile(path, content)
+    override suspend fun writeRemoteFile(path: String, content: String): ContainerResult<Unit> = remoteOps.writeRemoteFile(path, content)
 
-    override suspend fun listRemoteDir(path: String): ContainerResult<List<RemoteDirEntry>> =
-        remoteOps.listRemoteDir(path)
+    override suspend fun listRemoteDir(path: String): ContainerResult<List<RemoteDirEntry>> = remoteOps.listRemoteDir(path)
 
-    override suspend fun expandRemotePath(path: String): ContainerResult<String> =
-        remoteOps.expandRemotePath(path)
+    override suspend fun expandRemotePath(path: String): ContainerResult<String> = remoteOps.expandRemotePath(path)
 
     // ── Lifecycle ────────────────────────────────────────────────────────────
 

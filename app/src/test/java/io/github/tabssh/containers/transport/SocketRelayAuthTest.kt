@@ -19,8 +19,7 @@ import org.junit.Test
  */
 class SocketRelayAuthTest {
 
-    private fun newRelay(): SocketRelay =
-        SocketRelay(ContainerHost(id = 1, name = "test"), SshExecRunner { null })
+    private fun newRelay(): SocketRelay = SocketRelay(ContainerHost(id = 1, name = "test"), SshExecRunner { null })
 
     @Test
     fun `correct token authenticates`() {
@@ -34,7 +33,10 @@ class SocketRelayAuthTest {
         serverThread.start()
 
         val client = Socket("127.0.0.1", server.localPort)
-        client.getOutputStream().apply { write(relay.token); flush() }
+        client.getOutputStream().apply {
+            write(relay.token)
+            flush()
+        }
         serverThread.join(10_000)
         server.close()
         client.close()
@@ -55,7 +57,10 @@ class SocketRelayAuthTest {
 
         val client = Socket("127.0.0.1", server.localPort)
         val wrongToken = ByteArray(relay.token.size).also { SecureRandom().nextBytes(it) }
-        client.getOutputStream().apply { write(wrongToken); flush() }
+        client.getOutputStream().apply {
+            write(wrongToken)
+            flush()
+        }
         serverThread.join(10_000)
         server.close()
         client.close()

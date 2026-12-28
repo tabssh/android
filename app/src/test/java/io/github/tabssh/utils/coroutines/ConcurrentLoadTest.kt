@@ -1,11 +1,11 @@
 package io.github.tabssh.utils.coroutines
 
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 /**
  * Proves [loadConcurrently] runs its three suspend functions in parallel
@@ -21,9 +21,18 @@ class ConcurrentLoadTest {
     fun `three calls run in parallel, not summed`() = runTest {
         val result = loadConcurrently(
             timeoutMs = 10_000L,
-            a = { delay(3_000L); "a" },
-            b = { delay(3_000L); "b" },
-            c = { delay(3_000L); "c" }
+            a = {
+                delay(3_000L)
+                "a"
+            },
+            b = {
+                delay(3_000L)
+                "b"
+            },
+            c = {
+                delay(3_000L)
+                "c"
+            }
         )
 
         assertEquals(Triple("a", "b", "c"), result)
@@ -37,7 +46,10 @@ class ConcurrentLoadTest {
         val result = loadConcurrently(
             timeoutMs = 5_000L,
             a = { "fast" },
-            b = { delay(Long.MAX_VALUE); "unreachable" },
+            b = {
+                delay(Long.MAX_VALUE)
+                "unreachable"
+            },
             c = { "also fast" }
         )
 

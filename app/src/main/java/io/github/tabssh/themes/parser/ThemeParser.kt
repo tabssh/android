@@ -3,35 +3,33 @@ package io.github.tabssh.themes.parser
 import io.github.tabssh.themes.definitions.Theme
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * Parses theme files and converts between formats
  * Supports JSON theme format and various terminal theme formats
  */
 class ThemeParser {
-    
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
         prettyPrint = true
     }
-    
+
     /**
      * Parse theme from JSON string
      */
-    fun parseThemeFromJson(jsonString: String): Theme? {
-        return try {
-            val themeData = json.decodeFromString<ThemeJsonData>(jsonString)
-            convertJsonDataToTheme(themeData)
-        } catch (e: Exception) {
-            Logger.e("ThemeParser", "Failed to parse theme from JSON", e)
-            null
-        }
+    fun parseThemeFromJson(jsonString: String): Theme? = try {
+        val themeData = json.decodeFromString<ThemeJsonData>(jsonString)
+        convertJsonDataToTheme(themeData)
+    } catch (e: Exception) {
+        Logger.e("ThemeParser", "Failed to parse theme from JSON", e)
+        null
     }
-    
+
     /**
      * Convert theme to JSON string
      */
@@ -60,13 +58,13 @@ class ThemeParser {
                 )
             }
         )
-        
+
         return json.encodeToString(themeData)
     }
-    
+
     private fun convertJsonDataToTheme(data: ThemeJsonData): Theme {
         val ansiColors = data.ansiColors.map { hexToColor(it) }.toIntArray()
-        
+
         return Theme(
             id = data.id ?: generateId(data.name),
             name = data.name,
@@ -89,7 +87,7 @@ class ThemeParser {
             onSurface = data.ui?.onSurface?.let { hexToColor(it) }
         )
     }
-    
+
     private fun colorToHex(color: Int): String {
         // Translucent colors (e.g. 0x44-alpha selections) must round-trip:
         // emit #AARRGGBB when alpha != 0xFF; opaque stays plain #RRGGBB.
@@ -100,12 +98,14 @@ class ThemeParser {
             "#${String.format("%06X", color and 0xFFFFFF)}"
         }
     }
-    
+
     private fun hexToColor(hex: String): Int {
         val cleanHex = hex.removePrefix("#").removePrefix("0x")
         return when (cleanHex.length) {
             6 -> (0xFF000000.toInt()) or cleanHex.toInt(16)
+
             8 -> cleanHex.toLong(16).toInt()
+
             3 -> {
                 // Short hex format #RGB -> #RRGGBB
                 val r = cleanHex[0]
@@ -113,11 +113,12 @@ class ThemeParser {
                 val b = cleanHex[2]
                 hexToColor("#$r$r$g$g$b$b")
             }
+
             // Default to black
             else -> 0xFF000000.toInt()
         }
     }
-    
+
     private fun guessIfDark(backgroundColor: Int): Boolean {
         val r = (backgroundColor shr 16) and 0xFF
         val g = (backgroundColor shr 8) and 0xFF
@@ -125,13 +126,11 @@ class ThemeParser {
         val brightness = (r + g + b) / 3
         return brightness < 128
     }
-    
-    private fun generateId(name: String): String {
-        return name.lowercase()
-            .replace(Regex("[^a-z0-9]"), "_")
-            .replace(Regex("_+"), "_")
-            .trim('_')
-    }
+
+    private fun generateId(name: String): String = name.lowercase()
+        .replace(Regex("[^a-z0-9]"), "_")
+        .replace(Regex("_+"), "_")
+        .trim('_')
 }
 
 // Data classes for JSON parsing

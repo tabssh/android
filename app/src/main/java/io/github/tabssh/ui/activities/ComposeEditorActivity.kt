@@ -9,12 +9,12 @@ import android.view.MenuItem
 import android.view.View
 import android.view.WindowManager
 import android.widget.ProgressBar
-import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import io.github.tabssh.R
@@ -25,11 +25,11 @@ import io.github.tabssh.storage.database.entities.ComposeStack
 import io.github.tabssh.ui.dialogs.ContainerErrorPresenter
 import io.github.tabssh.ui.dialogs.ContainerInspectDialog
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.utils.tabSSHApp
+import java.io.StringReader
 import kotlinx.coroutines.launch
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.nodes.MappingNode
-import java.io.StringReader
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Compose stack editor: paste-first new-stack flow —
@@ -46,7 +46,9 @@ import io.github.tabssh.utils.tabSSHApp
  *
  * FLAG_SECURE because .env content is typically secrets.
  */
-class ComposeEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecureScreen {
+class ComposeEditorActivity :
+    TabSSHActivity(),
+    io.github.tabssh.ui.utils.AlwaysSecureScreen {
 
     companion object {
         const val EXTRA_HOST_ID = "container_host_id"
@@ -129,8 +131,11 @@ class ComposeEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Always
 
         setSupportActionBar(toolbar)
         supportActionBar?.setTitle(
-            if (stackId == 0L && !isExternal) R.string.container_stack_new_title
-            else R.string.container_stack_edit_title
+            if (stackId == 0L && !isExternal) {
+                R.string.container_stack_new_title
+            } else {
+                R.string.container_stack_edit_title
+            }
         )
 
         if (isExternal) {
@@ -172,6 +177,7 @@ class ComposeEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Always
                         else -> progressBar.visibility = View.GONE
                     }
                 }
+
                 else -> {
                     progressBar.visibility = View.GONE
                     ContainerErrorPresenter.present(this@ComposeEditorActivity, result)
@@ -245,17 +251,17 @@ class ComposeEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Always
     /** Compose text must parse as YAML with a mapping at the root. */
     private fun validateYaml(text: String): Boolean {
         if (text.isBlank()) {
-            Toast.makeText(this, R.string.container_stack_empty_compose, Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.container_stack_empty_compose, Snackbar.LENGTH_SHORT).show()
             return false
         }
         val node = try {
             Yaml().compose(StringReader(text))
         } catch (_: Exception) {
-            Toast.makeText(this, R.string.container_stack_error_yaml, Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.container_stack_error_yaml, Snackbar.LENGTH_SHORT).show()
             return false
         }
         if (node !is MappingNode) {
-            Toast.makeText(this, R.string.container_stack_error_yaml_mapping, Toast.LENGTH_SHORT)
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.container_stack_error_yaml_mapping, Snackbar.LENGTH_SHORT)
                 .show()
             return false
         }
@@ -266,7 +272,7 @@ class ComposeEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Always
         val current = session ?: return
         val name = editName.text?.toString()?.trim().orEmpty()
         if (!isExternal && stackId == 0L && !NAME_REGEX.matches(name)) {
-            Toast.makeText(this, R.string.container_stack_error_name, Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.container_stack_error_name, Snackbar.LENGTH_SHORT).show()
             return
         }
         val compose = editCompose.text?.toString().orEmpty()
@@ -323,10 +329,7 @@ class ComposeEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Always
             if (!isAlive()) return@launch
             progressBar.visibility = View.GONE
             buttonSave.isEnabled = true
-            Toast.makeText(
-                this@ComposeEditorActivity,
-                getString(R.string.container_stack_saved, remotePath), Toast.LENGTH_SHORT
-            ).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.container_stack_saved, remotePath), Snackbar.LENGTH_SHORT).show()
             supportActionBar?.setTitle(R.string.container_stack_edit_title)
             editName.isEnabled = false
             resetDirtyBaseline()
@@ -352,10 +355,7 @@ class ComposeEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Always
                 ContainerErrorPresenter.present(this@ComposeEditorActivity, written)
                 return@launch
             }
-            Toast.makeText(
-                this@ComposeEditorActivity,
-                getString(R.string.container_stack_saved, path), Toast.LENGTH_SHORT
-            ).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.container_stack_saved, path), Snackbar.LENGTH_SHORT).show()
             resetDirtyBaseline()
         }
     }
@@ -381,28 +381,39 @@ class ComposeEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Always
             val file = externalConfigFile ?: return super.onOptionsItemSelected(item)
             return when (item.itemId) {
                 R.id.action_up -> runComposeAction { current.transport.composeUpByProject(name, file) }
+
                 R.id.action_down -> runComposeAction { current.transport.composeDownByProject(name, file) }
+
                 R.id.action_pull -> runComposeAction { current.transport.composePullByProject(name, file) }
+
                 R.id.action_restart -> runComposeAction {
                     current.transport.composeRestartByProject(name, file)
                 }
+
                 R.id.action_services -> runComposeAction {
                     current.transport.composePsByProject(name, file)
                 }
+
                 else -> super.onOptionsItemSelected(item)
             }
         }
         val path = stack?.remotePath ?: return super.onOptionsItemSelected(item)
         return when (item.itemId) {
             R.id.action_up -> runComposeAction { current.transport.composeUp(path) }
+
             R.id.action_down -> runComposeAction { current.transport.composeDown(path) }
+
             R.id.action_pull -> runComposeAction { current.transport.composePull(path) }
+
             R.id.action_restart -> runComposeAction { current.transport.composeRestart(path) }
+
             R.id.action_services -> runComposeAction { current.transport.composePs(path) }
+
             R.id.action_delete -> {
                 confirmDelete()
                 true
             }
+
             else -> super.onOptionsItemSelected(item)
         }
     }
@@ -445,6 +456,7 @@ class ComposeEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Always
                             getString(R.string.container_action_success)
                         }
                     )
+
                     else -> ContainerErrorPresenter.present(this@ComposeEditorActivity, result)
                 }
             } finally {
@@ -478,8 +490,10 @@ class ComposeEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Always
             current.transport.composeDown(existing.remotePath)
             app.database.composeStackDao().delete(existing)
             io.github.tabssh.sync.tombstone.TombstoneRecorder.record(
-                applicationContext, io.github.tabssh.sync.tombstone.TombstoneRecorder.COMPOSE_STACK,
-                io.github.tabssh.sync.tombstone.TombstoneRecorder.naturalKey(existing))
+                applicationContext,
+                io.github.tabssh.sync.tombstone.TombstoneRecorder.COMPOSE_STACK,
+                io.github.tabssh.sync.tombstone.TombstoneRecorder.naturalKey(existing)
+            )
             finish()
         }
     }

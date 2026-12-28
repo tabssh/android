@@ -1,9 +1,9 @@
 package io.github.tabssh.terminal.emulator
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Bounds, resize and scrollback tests for [TerminalBuffer].

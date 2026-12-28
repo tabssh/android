@@ -14,8 +14,7 @@ class TrackerExportFormatTest {
         expirationDate = 1_799_971_200_000L, createdAt = 1L, modifiedAt = 1L, linkedHost = host
     )
 
-    private fun conn(id: String, name: String, host: String) =
-        ConnectionProfile(id = id, name = name, host = host, username = "root", createdAt = 1L, modifiedAt = 1L)
+    private fun conn(id: String, name: String, host: String) = ConnectionProfile(id = id, name = name, host = host, username = "root", createdAt = 1L, modifiedAt = 1L)
 
     @Test
     fun `without links the domain csv is exactly the five column file`() {
@@ -29,8 +28,10 @@ class TrackerExportFormatTest {
     fun `with links the csv gains a Linked host column that re-imports to the same links`() {
         val connections = listOf(conn("c1", "web", "198.51.100.10"), conn("c2", "db", "db.example.com"))
         val domains = listOf(
-            domain("example.com", host = "c1"), domain("other.org", host = "c1"),
-            domain("third.io", host = ""), domain("plain.net")
+            domain("example.com", host = "c1"),
+            domain("other.org", host = "c1"),
+            domain("third.io", host = ""),
+            domain("plain.net")
         )
         val csv = DomainCsvImportExport.export(domains, connections.associate { it.id to it.host })
         val lines = csv.trimEnd().lines()

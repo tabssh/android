@@ -1,37 +1,33 @@
 package io.github.tabssh.ui.activities
 
-import io.github.tabssh.utils.recordConnection
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.projection.MediaProjectionManager
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.view.KeyEvent
-import android.view.Menu
-import android.view.MenuItem
-import android.view.View
-import android.widget.TextView
-import android.widget.Toast
-import android.annotation.SuppressLint
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.text.TextUtils
 import android.view.ActionMode
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuItem
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -40,114 +36,118 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.flowWithLifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.viewpager2.widget.ViewPager2
-import com.google.android.material.color.MaterialColors
-import com.google.android.material.snackbar.Snackbar
-import com.google.android.material.tabs.TabLayout
-import com.google.android.material.tabs.TabLayoutMediator
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.floatingactionbutton.FloatingActionButton
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
-import kotlin.math.abs
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.flowOn
-import io.github.tabssh.network.ConnectionDiagnostic
-import io.github.tabssh.hypervisor.vnc.VncBackgroundSessionStore
-import io.github.tabssh.services.VncKeepAliveService
-import io.github.tabssh.ssh.connection.SSHConnection
-import io.github.tabssh.ui.adapters.TerminalPagerAdapter
-import io.github.tabssh.ui.views.TerminalView
-import io.github.tabssh.ui.views.VncView
-import io.github.tabssh.ui.views.SpiceView
-import io.github.tabssh.ui.tabs.ConsoleTab
-import io.github.tabssh.ui.tabs.ConsoleDisplayMode
-import io.github.tabssh.ui.keyboard.ConsoleKeyMapper
-import io.github.tabssh.R
-import io.github.tabssh.TabSSHApplication
-import io.github.tabssh.databinding.ActivityTabTerminalBinding
-import io.github.tabssh.storage.database.entities.ConnectionProfile
-import io.github.tabssh.hypervisor.console.ConsoleDisconnectReason
-import io.github.tabssh.ssh.connection.ConnectionState
-import io.github.tabssh.ui.tabs.SSHTab
-import io.github.tabssh.ui.tabs.Tab
-import io.github.tabssh.ui.tabs.TabManager
-import io.github.tabssh.ui.tabs.TabManagerListener
-import io.github.tabssh.ui.tabs.connectionDisplayName
-import io.github.tabssh.ui.tabs.connectionState
-import io.github.tabssh.ui.tabs.shortTitle
-import io.github.tabssh.utils.logging.Logger
-import io.github.tabssh.utils.ThrowableMapper
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import io.github.tabssh.utils.showError
-import io.github.tabssh.utils.announceAccessibility
-import io.github.tabssh.ssh.auth.AuthType
-import io.github.tabssh.crypto.storage.SecurePasswordManager
-import io.github.tabssh.themes.definitions.BuiltInThemes
-import io.github.tabssh.terminal.search.ScrollbackSearchController
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.flowWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.tabs.TabLayout
+import com.google.android.material.tabs.TabLayoutMediator
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import io.github.tabssh.R
+import io.github.tabssh.TabSSHApplication
+import io.github.tabssh.crypto.storage.SecurePasswordManager
+import io.github.tabssh.databinding.ActivityTabTerminalBinding
+import io.github.tabssh.hypervisor.console.ConsoleDisconnectReason
+import io.github.tabssh.hypervisor.vnc.VncBackgroundSessionStore
 import io.github.tabssh.hypervisor.vnc.VncDirectConnector
+import io.github.tabssh.network.ConnectionDiagnostic
 import io.github.tabssh.protocols.mosh.MoshHandoff
 import io.github.tabssh.protocols.mosh.MoshNativeClient
 import io.github.tabssh.protocols.mosh.TermuxMoshLauncher
 import io.github.tabssh.services.SSHConnectionService
 import io.github.tabssh.services.SessionRecordingService
-import io.github.tabssh.terminal.recording.AsciinemaCastWriter
+import io.github.tabssh.services.VncKeepAliveService
 import io.github.tabssh.sftp.RemoteFileOpener
 import io.github.tabssh.sftp.SFTPManager
 import io.github.tabssh.ssh.HistoryFetcher
+import io.github.tabssh.ssh.auth.AuthType
+import io.github.tabssh.ssh.connection.ConnectionState
+import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.ssh.connection.SSHConnectionErrorInfo
 import io.github.tabssh.ssh.connection.SSHErrorClassifier
 import io.github.tabssh.ssh.connection.SSHErrorKind
 import io.github.tabssh.ssh.connection.TelnetConnection
+import io.github.tabssh.storage.database.entities.ConnectableHost
+import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.Macro
 import io.github.tabssh.storage.database.entities.Snippet
 import io.github.tabssh.storage.database.entities.Workspace
+import io.github.tabssh.storage.registry.ConnectableHostRegistry
+import io.github.tabssh.storage.registry.ConnectableHostResolver
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.terminal.gestures.PrefixParser
+import io.github.tabssh.terminal.recording.AsciinemaCastWriter
 import io.github.tabssh.terminal.recording.SessionRecorder
+import io.github.tabssh.terminal.search.ScrollbackSearchController
+import io.github.tabssh.themes.definitions.BuiltInThemes
+import io.github.tabssh.ui.adapters.TerminalPagerAdapter
 import io.github.tabssh.ui.dialogs.DialogFields
+import io.github.tabssh.ui.keyboard.ConsoleKeyMapper
 import io.github.tabssh.ui.keyboard.KeyboardKey
 import io.github.tabssh.ui.keyboard.KeyboardLayoutManager
 import io.github.tabssh.ui.keyboard.MultiRowKeyboardView
-import io.github.tabssh.ui.tabs.VncTab
-import io.github.tabssh.storage.database.entities.ConnectableHost
-import io.github.tabssh.storage.registry.ConnectableHostRegistry
-import io.github.tabssh.storage.registry.ConnectableHostResolver
+import io.github.tabssh.ui.tabs.ConsoleDisplayMode
+import io.github.tabssh.ui.tabs.ConsoleTab
 import io.github.tabssh.ui.tabs.PaneWindow
 import io.github.tabssh.ui.tabs.PanesTab
+import io.github.tabssh.ui.tabs.SSHTab
+import io.github.tabssh.ui.tabs.Tab
+import io.github.tabssh.ui.tabs.TabManager
+import io.github.tabssh.ui.tabs.TabManagerListener
+import io.github.tabssh.ui.tabs.VncTab
+import io.github.tabssh.ui.tabs.connectionDisplayName
+import io.github.tabssh.ui.tabs.connectionState
+import io.github.tabssh.ui.tabs.shortTitle
 import io.github.tabssh.ui.utils.ConnectableHostLabels
 import io.github.tabssh.ui.views.PaletteDialog
 import io.github.tabssh.ui.views.PerformanceOverlayView
+import io.github.tabssh.ui.views.SpiceView
+import io.github.tabssh.ui.views.TerminalView
+import io.github.tabssh.ui.views.VncView
 import io.github.tabssh.utils.ClipboardHelper
 import io.github.tabssh.utils.NotificationHelper
-import io.github.tabssh.utils.TerminalLinkClassifier
 import io.github.tabssh.utils.RecordingActions
 import io.github.tabssh.utils.ShellCommandEscaper
+import io.github.tabssh.utils.TerminalLinkClassifier
+import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.VideoRecordingStorage
+import io.github.tabssh.utils.announceAccessibility
+import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.recordConnection
+import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
 import java.util.Collections
 import java.util.UUID
-import io.github.tabssh.utils.tabSSHApp
+import kotlin.math.abs
+import kotlinx.coroutines.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 /**
  * Main terminal activity with tabbed SSH sessions
@@ -175,33 +175,44 @@ class TabTerminalActivity : TabSSHActivity() {
         const val EXTRA_CONNECTION_PROFILE = "connection_profile"
         const val EXTRA_PANE_GROUP_ID = "pane_group_id"
         const val EXTRA_AUTO_CONNECT = "auto_connect"
+
         // Issue #165 — used by the Connections-tab "Active Sessions" strip
         // to focus an already-running tab instead of (re)connecting. The
         // activity reads this in handleIntent(), looks up the tab in the
         // shared TabManager, and switches to its index.
         const val EXTRA_TAB_ID = "tab_id"
+
         // When true, bypass the reattach short-circuit in connectToProfile and always
         // open a brand-new tab. Set by ConnectionLauncher when the user explicitly
         // chooses "New connection" from the reattach dialog.
         const val EXTRA_FORCE_NEW = "force_new"
+
         // Preference key that persists whether the custom function-key bar is visible.
         const val PREF_KEY_BAR_VISIBLE = "key_bar_visible"
+
         // Set when the user explicitly shows the bar while a hardware keyboard is
         // attached. Auto-hiding on HW-keyboard attach is only a default guess, and
         // it guesses wrong on tablets whose cover/Bluetooth keyboard is reported
         // even when the user still wants the CTRL/ALT/ESC row. This flag records
         // that the user overruled the guess, so the bar stays put.
         const val PREF_KEY_BAR_SHOW_WITH_HW = "key_bar_show_with_hw"
+
         // Set by LinkHandlerActivity for a tapped sftp:// link: once the transient
         // quick-connect profile embedded in this intent finishes connecting, open
         // SFTPActivity at this remote path instead of just landing on the terminal.
         // Never set for normal (non-link) connects.
         const val EXTRA_OPEN_SFTP_PATH = "open_sftp_path"
+
         // Custom-keyboard-bar key ids handled as activity-level actions rather
         // than terminal/console input — handleCustomKeyPress() never routes
         // these to sendConsoleKeyPress() even on a graphical console tab.
         private val CONSOLE_BAR_ACTION_KEY_IDS = setOf(
-            "PASTE", "CLIPBOARD", "MENU", "TOGGLE", "STOP_RECORDING", "PREFIX"
+            "PASTE",
+            "CLIPBOARD",
+            "MENU",
+            "TOGGLE",
+            "STOP_RECORDING",
+            "PREFIX"
         )
 
         fun createIntent(
@@ -209,18 +220,18 @@ class TabTerminalActivity : TabSSHActivity() {
             profile: ConnectionProfile,
             autoConnect: Boolean = true,
             forceNew: Boolean = false
-        ): Intent {
-            return Intent(context, TabTerminalActivity::class.java).apply {
-                putExtra(EXTRA_CONNECTION_PROFILE_ID, profile.id)
-                // Also embed the full profile as JSON so unsaved (quick-connect) profiles work
-                putExtra(EXTRA_CONNECTION_PROFILE,
-                    Json.encodeToString(ConnectionProfile.serializer(), profile))
-                putExtra(EXTRA_AUTO_CONNECT, autoConnect)
-                if (forceNew) putExtra(EXTRA_FORCE_NEW, true)
-            }
+        ): Intent = Intent(context, TabTerminalActivity::class.java).apply {
+            putExtra(EXTRA_CONNECTION_PROFILE_ID, profile.id)
+            // Also embed the full profile as JSON so unsaved (quick-connect) profiles work
+            putExtra(
+                EXTRA_CONNECTION_PROFILE,
+                Json.encodeToString(ConnectionProfile.serializer(), profile)
+            )
+            putExtra(EXTRA_AUTO_CONNECT, autoConnect)
+            if (forceNew) putExtra(EXTRA_FORCE_NEW, true)
         }
     }
-    
+
     private lateinit var binding: ActivityTabTerminalBinding
     private lateinit var app: TabSSHApplication
     private lateinit var tabManager: TabManager
@@ -281,6 +292,7 @@ class TabTerminalActivity : TabSSHActivity() {
     // Held as a field so onDestroy can call tabManager.removeListener — see
     // setupTabManager() for the construction site and the leak rationale.
     private var tabManagerListener: TabManagerListener? = null
+    private var sessionWarningListener: io.github.tabssh.ssh.connection.SessionManagerListener? = null
 
     // Session video recorder — MediaProjection consent
     // flow + per-tab recording state. Registered as a field so the launcher
@@ -296,7 +308,7 @@ class TabTerminalActivity : TabSSHActivity() {
             pendingRecordingTab = null
             val projectionData = result.data
             if (result.resultCode != Activity.RESULT_OK || projectionData == null || tab == null) {
-                Toast.makeText(this, getString(R.string.video_recording_permission_denied), Toast.LENGTH_SHORT).show()
+                showErrorSnackbar(message = getString(R.string.video_recording_permission_denied))
                 return@registerForActivityResult
             }
             beginVideoRecording(tab, result.resultCode, projectionData, includeCast)
@@ -325,6 +337,7 @@ class TabTerminalActivity : TabSSHActivity() {
     private var pagerAdapter: TerminalPagerAdapter? = null
     private var tabLayoutMediator: TabLayoutMediator? = null
     private var swipeEnabled: Boolean = true
+
     // Edge-zone swipe: when > 0, a horizontal tab swipe only starts if the
     // finger goes down within this many pixels of the left or right edge;
     // touches that begin in the middle fall through to the terminal (so
@@ -332,9 +345,11 @@ class TabTerminalActivity : TabSSHActivity() {
     // disables the gate (swipe from anywhere, legacy behaviour). Set from
     // the "ui.swipe_edge_dp" preference in setupTerminalView().
     private var tabSwipeEdgePx: Int = 0
+
     // True only while text selection is active — fully suspends swipe
     // regardless of where the finger goes down (see edge-zone listener).
     private var swipeSuspendedForSelection: Boolean = false
+
     // Per-gesture state for the edge-zone reject feedback (haptic + glow) in
     // applyEdgeSwipeGate() — a mid-screen swipe that gets rejected by the
     // edge-zone check otherwise fails completely silently, which reads as
@@ -344,6 +359,7 @@ class TabTerminalActivity : TabSSHActivity() {
     private var edgeGateDownY: Float = 0f
     private var edgeGateRejectedForGesture: Boolean = false
     private var edgeGateFeedbackFiredForGesture: Boolean = false
+
     // Set to true while updateViewPagerAdapter() is swapping the adapter.
     // ViewPager2 fires onPageSelected(0) when a new adapter is assigned
     // (it resets to page 0), and setCurrentItem() fires onPageSelected for
@@ -351,15 +367,17 @@ class TabTerminalActivity : TabSSHActivity() {
     // fight each other and produce a bounce loop. Suppressing both during
     // the swap and re-syncing TabManager once manually breaks the cycle.
     private var isUpdatingAdapter = false
-    
+
     // Performance overlay
     private var performanceOverlay: PerformanceOverlayView? = null
     private var performanceUpdateJob: Job? = null
-    
+
     // Custom keyboard
     private var customKeyboardVisible: Boolean = true
+
     /** Coroutine that mirrors the active tab's multiplexer StateFlow to the PREFIX key visual state. */
     private var multiplexerObserverJob: Job? = null
+
     /**
      * True while the PREFIX key is "armed" — user tapped it once and is about
      * to tap the tmux/screen command key. A second tap on PRE cancels (disarms)
@@ -388,19 +406,20 @@ class TabTerminalActivity : TabSSHActivity() {
 
     // Find-in-scrollback
     private var searchController: ScrollbackSearchController? = null
-    
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+
         Logger.d("TabTerminalActivity", "onCreate")
         isRecreated = savedInstanceState != null
 
         app = tabSSHApp
         binding = ActivityTabTerminalBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        
+
         setupToolbar()
         setupTabManager()
+        setupSessionWarnings()
         setupTabLayout()
         setupTerminalView()
         // NEW: Edge tap gestures for menu/toolbar
@@ -445,7 +464,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 }
                 recordingSshTabRef = null
                 recordingTabId = null
-                Toast.makeText(this@TabTerminalActivity, getString(R.string.video_recording_stopped), Toast.LENGTH_SHORT).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.video_recording_stopped), Snackbar.LENGTH_SHORT).show()
                 offerShareForFinishedRecording()
             }
         }
@@ -475,12 +494,15 @@ class TabTerminalActivity : TabSSHActivity() {
         // OnGlobalLayoutListener that mirrored IME state into a field
         // was removed — the field was never read, and the listener fired
         // on every layout pass while the activity was alive.
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                Logger.i("TabTerminalActivity", "BACK pressed — handler invoked")
-                handleBackToMainActivity()
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    Logger.i("TabTerminalActivity", "BACK pressed — handler invoked")
+                    handleBackToMainActivity()
+                }
             }
-        })
+        )
     }
 
     /**
@@ -539,7 +561,7 @@ class TabTerminalActivity : TabSSHActivity() {
             title = getString(R.string.settings_terminal)
         }
     }
-    
+
     private fun setupTabManager() {
         // Use the Application-scoped TabManager so tabs survive activity
         // destruction. Back-button finishes the activity but the SSH
@@ -727,12 +749,26 @@ class TabTerminalActivity : TabSSHActivity() {
         }
     }
 
+    private fun setupSessionWarnings() {
+        val listener = object : io.github.tabssh.ssh.connection.SessionManagerListener {
+            override fun onConnectionWarning(profileId: String, message: String) {
+                Handler(Looper.getMainLooper()).post {
+                    if (!isFinishing && !isDestroyed && tabManager.isProfileInUse(profileId)) {
+                        Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        sessionWarningListener = listener
+        app.sshSessionManager.addListener(listener)
+    }
+
     private fun setupMenuFab() {
         binding.fabMenu.setOnClickListener {
             showTerminalMenu()
         }
     }
-    
+
     /**
      * Setup bottom action bar with slide-up functionality
      */
@@ -778,7 +814,7 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun setupTerminalGestures() {
         // Get the root view
         val rootView = binding.root
-        
+
         rootView.setOnTouchListener { v, event ->
             if (event.action == MotionEvent.ACTION_DOWN) {
                 val x = event.x
@@ -803,7 +839,7 @@ class TabTerminalActivity : TabSSHActivity() {
             false
         }
     }
-    
+
     private fun showMenuFabTemporarily() {
         // Fallback for users who've hidden the multi-row keyboard bar
         // (the primary menu entry is the ☰ key there). Edge tap on the
@@ -821,7 +857,7 @@ class TabTerminalActivity : TabSSHActivity() {
             }
         }, 3000)
     }
-    
+
     private fun toggleBottomActionBar() {
         if (binding.bottomActionBar.visibility == View.VISIBLE) {
             hideBottomActionBar()
@@ -829,7 +865,7 @@ class TabTerminalActivity : TabSSHActivity() {
             showBottomActionBar()
         }
     }
-    
+
     private fun showBottomActionBar() {
         binding.bottomActionBar.visibility = View.VISIBLE
 
@@ -839,11 +875,11 @@ class TabTerminalActivity : TabSSHActivity() {
             if (!isFinishing && !isDestroyed) hideBottomActionBar()
         }, 5000)
     }
-    
+
     private fun hideBottomActionBar() {
         binding.bottomActionBar.visibility = View.GONE
     }
-    
+
     private fun showTerminalMenu() {
         val bottomSheet = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_sheet_terminal_menu, null)
@@ -885,8 +921,7 @@ class TabTerminalActivity : TabSSHActivity() {
 
         val tabAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-            inner class TabRowHolder(val row: LinearLayout) :
-                RecyclerView.ViewHolder(row)
+            inner class TabRowHolder(val row: LinearLayout) : RecyclerView.ViewHolder(row)
 
             override fun onCreateViewHolder(
                 parent: ViewGroup,
@@ -994,6 +1029,7 @@ class TabTerminalActivity : TabSSHActivity() {
                         )
                         stateView.contentDescription = getString(R.string.status_connected)
                     }
+
                     ConnectionState.CONNECTING -> {
                         stateView.setImageResource(R.drawable.ic_connecting)
                         stateView.imageTintList = ColorStateList.valueOf(
@@ -1001,6 +1037,7 @@ class TabTerminalActivity : TabSSHActivity() {
                         )
                         stateView.contentDescription = getString(R.string.accessibility_connecting)
                     }
+
                     ConnectionState.AUTHENTICATING -> {
                         stateView.setImageResource(R.drawable.ic_connecting)
                         stateView.imageTintList = ColorStateList.valueOf(
@@ -1008,6 +1045,7 @@ class TabTerminalActivity : TabSSHActivity() {
                         )
                         stateView.contentDescription = getString(R.string.accessibility_authenticating)
                     }
+
                     ConnectionState.ERROR -> {
                         stateView.setImageResource(R.drawable.ic_error)
                         stateView.imageTintList = ColorStateList.valueOf(
@@ -1015,6 +1053,7 @@ class TabTerminalActivity : TabSSHActivity() {
                         )
                         stateView.contentDescription = getString(R.string.accessibility_connection_error)
                     }
+
                     ConnectionState.DISCONNECTED -> {
                         stateView.setImageResource(R.drawable.ic_disconnect)
                         val onSurfaceVariantAttrs = intArrayOf(com.google.android.material.R.attr.colorOnSurfaceVariant)
@@ -1086,8 +1125,11 @@ class TabTerminalActivity : TabSSHActivity() {
         val imeShowing = window.decorView.let { ViewCompat.getRootWindowInsets(it) }
             ?.isVisible(WindowInsetsCompat.Type.ime()) == true
         systemKeyboardBtn?.text = getString(
-            if (imeShowing) R.string.terminal_menu_hide_system_keyboard
-            else R.string.terminal_menu_show_system_keyboard
+            if (imeShowing) {
+                R.string.terminal_menu_hide_system_keyboard
+            } else {
+                R.string.terminal_menu_show_system_keyboard
+            }
         )
         systemKeyboardBtn?.setOnClickListener {
             bottomSheet.dismiss()
@@ -1219,8 +1261,11 @@ class TabTerminalActivity : TabSSHActivity() {
             if (mouseBridge == null) return@let
             mouseButton.visibility = View.VISIBLE
             mouseButton.text = getString(
-                if (mouseBridge.touchMouseMode) R.string.terminal_menu_mouse_disable
-                else R.string.terminal_menu_mouse_enable
+                if (mouseBridge.touchMouseMode) {
+                    R.string.terminal_menu_mouse_disable
+                } else {
+                    R.string.terminal_menu_mouse_enable
+                }
             )
             mouseButton.setOnClickListener {
                 bottomSheet.dismiss()
@@ -1272,7 +1317,7 @@ class TabTerminalActivity : TabSSHActivity() {
         bottomSheet.setContentView(view)
         bottomSheet.show()
     }
-    
+
     private fun setupTabLayout() {
         binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
@@ -1295,7 +1340,7 @@ class TabTerminalActivity : TabSSHActivity() {
             override fun onTabReselected(tab: TabLayout.Tab) {}
         })
     }
-    
+
     // Edge-zone swipe gate — evaluated at Activity dispatch level so it sees
     // EVERY touch event unconditionally. The previous implementation was a
     // RecyclerView.OnItemTouchListener on ViewPager2's inner RecyclerView,
@@ -1388,11 +1433,14 @@ class TabTerminalActivity : TabSSHActivity() {
                     !(x <= effectiveEdgePx || x >= pager.width - effectiveEdgePx)
                 val allowed = when {
                     swipeSuspendedForSelection -> false
+
                     // Touch began outside the pager (toolbar, tab bar, key
                     // bar) — the pager never sees this gesture, so leave
                     // input enabled and start the next gesture clean.
                     !insidePager -> true
+
                     effectiveEdgePx <= 0 -> true
+
                     else -> !rejectedByEdgeZone
                 }
                 pager.isUserInputEnabled = allowed
@@ -1402,6 +1450,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 edgeGateFeedbackFiredForGesture = false
                 Logger.d("TabTerminalActivity", "edgeSwipeGate ACTION_DOWN — swipeSuspendedForSelection=$swipeSuspendedForSelection, isUserInputEnabled=$allowed")
             }
+
             MotionEvent.ACTION_MOVE -> {
                 // Fire the reject-feedback cue at most once per gesture,
                 // and only once the touch has actually become a real
@@ -1419,6 +1468,7 @@ class TabTerminalActivity : TabSSHActivity() {
                     }
                 }
             }
+
             MotionEvent.ACTION_UP,
             MotionEvent.ACTION_CANCEL -> {
                 // Reset to enabled so programmatic paging and the next
@@ -1544,8 +1594,11 @@ class TabTerminalActivity : TabSSHActivity() {
                 onEdgeSwipe = { direction ->
                     val count = tabManager.getTabCount()
                     if (count > 1) {
-                        if (direction < 0) tabManager.switchToPreviousTab()
-                        else               tabManager.switchToNextTab()
+                        if (direction < 0) {
+                            tabManager.switchToPreviousTab()
+                        } else {
+                            tabManager.switchToNextTab()
+                        }
                         switchToTab(tabManager.getActiveTabIndex())
                     }
                 }
@@ -1577,12 +1630,15 @@ class TabTerminalActivity : TabSSHActivity() {
             theme = theme.copy(
                 background = 0xFF000000.toInt(),
                 foreground = 0xFFFFFFFF.toInt(),
-                cursor = 0xFFFFFFFF.toInt(),
+                cursor = 0xFFFFFFFF.toInt()
             )
         }
 
-        Logger.d("TabTerminalActivity", "Applying theme: ${theme.name}" +
-            if (app.preferencesManager.isHighContrastMode()) " (high contrast)" else "")
+        Logger.d(
+            "TabTerminalActivity",
+            "Applying theme: ${theme.name}" +
+                if (app.preferencesManager.isHighContrastMode()) " (high contrast)" else ""
+        )
 
         binding.terminalView.applyTheme(theme)
         pagerAdapter?.setTheme(theme)
@@ -1599,14 +1655,19 @@ class TabTerminalActivity : TabSSHActivity() {
         when (val action = TerminalLinkClassifier.classify(url)) {
             is TerminalLinkClassifier.LinkAction.Ssh ->
                 showSshLinkDialog(action)
+
             is TerminalLinkClassifier.LinkAction.Sftp ->
                 showSftpLinkDialog(action)
+
             is TerminalLinkClassifier.LinkAction.RemoteFile ->
                 showRemoteFileDialog(action)
+
             is TerminalLinkClassifier.LinkAction.ExternalScheme ->
                 showExternalSchemeDialog(action)
+
             is TerminalLinkClassifier.LinkAction.Browser ->
                 showBrowserLinkDialog(action.url)
+
             is TerminalLinkClassifier.LinkAction.NotALink ->
                 // Non-allowlisted remote-supplied scheme (intent:, javascript:,
                 // content:, …) — reject outright: no dialog, no Intent. Redact
@@ -1752,7 +1813,9 @@ class TabTerminalActivity : TabSSHActivity() {
                     // The Open entries are only in `items` when canBrowse is
                     // true, which already requires a non-null connected tab.
                     openLabel -> activeTab?.let { openRemoteFileExternally(it, action.path) }
+
                     openSftpLabel -> activeTab?.let { openSftpAtPath(it, action.path) }
+
                     copyPathLabel -> copyToClipboard(getString(R.string.terminal_clip_label_path), action.path)
                 }
             }
@@ -1770,14 +1833,14 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun openRemoteFileExternally(tab: SSHTab, path: String) {
         val ssh = app.sshSessionManager.getConnection(tab.profile.id)
         if (ssh == null) {
-            Toast.makeText(this, getString(R.string.sftp_error_connection_inactive), Toast.LENGTH_SHORT).show()
+            showErrorSnackbar(message = getString(R.string.sftp_error_connection_inactive))
             return
         }
         lifecycleScope.launch {
             val sftp = SFTPManager(ssh)
             val connected = withContext(Dispatchers.IO) { sftp.connect() }
             if (!connected) {
-                Toast.makeText(this@TabTerminalActivity, getString(R.string.remote_editor_sftp_failed), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(message = getString(R.string.remote_editor_sftp_failed))
                 return@launch
             }
             remoteFileOpener.open(sftp, path, path.substringAfterLast('/'), ownsManager = true)
@@ -1861,7 +1924,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // Terminal links aren't usually secret; mark non-sensitive so they
         // don't get hidden behind the system clipboard preview shield.
         ClipboardHelper.copy(this, label, text, sensitive = false)
-        Toast.makeText(this, getString(R.string.terminal_copied_to_clipboard_fmt, label), Toast.LENGTH_SHORT).show()
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_copied_to_clipboard_fmt, label), Snackbar.LENGTH_SHORT).show()
         // Log label + length only — the copied text may be a path or link
         // that reveals private infrastructure details, never the contents.
         Logger.d("TabTerminalActivity", "Copied $label to clipboard (${text.length} chars)")
@@ -1890,24 +1953,24 @@ class TabTerminalActivity : TabSSHActivity() {
         sshRetryFailureStreak[profile.id] = (sshRetryFailureStreak[profile.id] ?: 0) + 1
 
         val dialogView = layoutInflater.inflate(R.layout.dialog_ssh_connection_error, null)
-        
+
         // Populate connection details
-        dialogView.findViewById<TextView>(R.id.text_connection_name)?.text = 
+        dialogView.findViewById<TextView>(R.id.text_connection_name)?.text =
             getString(R.string.terminal_error_report_connection_fmt, profile.getDisplayName())
-        dialogView.findViewById<TextView>(R.id.text_connection_host)?.text = 
+        dialogView.findViewById<TextView>(R.id.text_connection_host)?.text =
             getString(R.string.terminal_error_report_host_fmt, profile.host, profile.port)
-        dialogView.findViewById<TextView>(R.id.text_connection_username)?.text = 
+        dialogView.findViewById<TextView>(R.id.text_connection_username)?.text =
             getString(R.string.terminal_error_report_username_fmt, profile.username)
-        dialogView.findViewById<TextView>(R.id.text_auth_type)?.text = 
+        dialogView.findViewById<TextView>(R.id.text_auth_type)?.text =
             getString(R.string.terminal_error_report_auth_fmt, profile.authType)
-        
+
         // Set error message
         dialogView.findViewById<TextView>(R.id.text_error_message)?.text = errorInfo.userMessage
-        
+
         // Set technical details
         val technicalDetails = dialogView.findViewById<TextView>(R.id.text_technical_details)
         technicalDetails?.text = errorInfo.technicalDetails
-        
+
         // Set solutions — drop the "enable debug logging" suggestion when
         // it's already on (mirrors Logger.kt:1005-1020's existing
         // debugMode-gated wording, applied here at the single display site
@@ -1926,7 +1989,7 @@ class TabTerminalActivity : TabSSHActivity() {
         }
         val solutionsText = solutions.joinToString("\n")
         dialogView.findViewById<TextView>(R.id.text_solutions)?.text = solutionsText
-        
+
         // Toggle technical details visibility — a real MaterialButton (not a
         // plain TextView) so TalkBack announces it as a button, gets the
         // standard ripple/48dp touch target for free, and its icon flips to
@@ -1943,7 +2006,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 showTechnicalButton.setIconResource(R.drawable.ic_expand_more)
             }
         }
-        
+
         // Inline credential re-entry — only offered for a rejected auth attempt,
         // since connectToProfile() only auto-prompts when no credential is
         // stored at all (an existing wrong stored password/passphrase is
@@ -1967,7 +2030,7 @@ class TabTerminalActivity : TabSSHActivity() {
             .setView(dialogView)
             .setOnCancelListener { finish() }
             .create()
-        
+
         // Copy Error button
         dialogView.findViewById<MaterialButton>(R.id.button_copy_error)
             ?.setOnClickListener {
@@ -1992,11 +2055,11 @@ class TabTerminalActivity : TabSSHActivity() {
                         appendLine(it)
                     }
                 }
-                
+
                 ClipboardHelper.copy(this, getString(R.string.terminal_clip_label_ssh_error), fullError, sensitive = false)
-                Toast.makeText(this, getString(R.string.terminal_error_details_copied), Toast.LENGTH_SHORT).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_error_details_copied), Snackbar.LENGTH_SHORT).show()
             }
-        
+
         // Edit Connection button
         dialogView.findViewById<MaterialButton>(R.id.button_edit_connection)
             ?.setOnClickListener {
@@ -2047,7 +2110,7 @@ class TabTerminalActivity : TabSSHActivity() {
                     }
                 }
             }
-        
+
         // Close button
         dialogView.findViewById<MaterialButton>(R.id.button_close)
             ?.setOnClickListener {
@@ -2055,10 +2118,10 @@ class TabTerminalActivity : TabSSHActivity() {
                 // Close TabTerminalActivity
                 finish()
             }
-        
+
         dialog.show()
     }
-    
+
     /**
      * Cluster broadcast — prompts for a command, then sends it (with a
      * trailing newline so it actually executes) to every open SSH tab
@@ -2068,7 +2131,7 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun showClusterBroadcastDialog() {
         val tabs = tabManager.getAllTabs()
         if (tabs.isEmpty()) {
-            Toast.makeText(this, getString(R.string.terminal_no_active_sessions), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_sessions), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         // setMessage and setView both occupy the dialog body — using both silently
@@ -2088,7 +2151,7 @@ class TabTerminalActivity : TabSSHActivity() {
             .setPositiveButton(R.string.next) { _, _ ->
                 val cmd = input.text.toString()
                 if (cmd.isBlank()) {
-                    Toast.makeText(this, getString(R.string.terminal_empty_command), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_empty_command), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 // Confirm step — the user explicitly asked for it. Lists
@@ -2116,7 +2179,7 @@ class TabTerminalActivity : TabSSHActivity() {
                                 Logger.w("TabTerminalActivity", "Cluster send to ${tab.profile.getDisplayName()} failed", e)
                             }
                         }
-                        Toast.makeText(this, getString(R.string.terminal_sent_to_fmt, sent, tabs.size), Toast.LENGTH_SHORT).show()
+                        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_sent_to_fmt, sent, tabs.size), Snackbar.LENGTH_SHORT).show()
                     }
                     .show()
             }
@@ -2162,7 +2225,7 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun togglePanesSyncInput(panesTab: io.github.tabssh.ui.tabs.PanesTab) {
         val windows = panesTab.currentEntries().filter { it.sshTab != null }
         if (windows.size < 2) {
-            Toast.makeText(this, getString(R.string.terminal_no_pane_windows), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_pane_windows), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val enabling = !panesTab.syncInputEnabled.value
@@ -2172,7 +2235,7 @@ class TabTerminalActivity : TabSSHActivity() {
         } else {
             getString(R.string.terminal_pane_sync_input_off)
         }
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), message, Snackbar.LENGTH_SHORT).show()
     }
 
     /**
@@ -2183,10 +2246,10 @@ class TabTerminalActivity : TabSSHActivity() {
         val overlayRoot = binding.searchOverlay.root
         val tv = getActiveTerminalView() ?: terminalView ?: return
         searchController = ScrollbackSearchController(
-            context         = this,
-            overlayRoot     = overlayRoot,
-            terminalView    = tv,
-            scope           = lifecycleScope,
+            context = this,
+            overlayRoot = overlayRoot,
+            terminalView = tv,
+            scope = lifecycleScope,
             activeTabProvider = { tabManager.getActiveTab() }
         )
     }
@@ -2198,7 +2261,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // a null controller. Re-attempt here against the live active view.
         if (searchController == null) setupSearchOverlay()
         val controller = searchController ?: run {
-            Toast.makeText(this, getString(R.string.terminal_no_active_session), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_session), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         controller.show()
@@ -2210,16 +2273,20 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun copyTerminalScreen() {
         val tab = tabManager.getActiveTab()
         if (tab == null) {
-            Toast.makeText(this, getString(R.string.terminal_no_active_session), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_session), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
-        val visible = try { tab.getTerminalContent() } catch (e: Exception) { "" }
+        val visible = try {
+            tab.getTerminalContent()
+        } catch (e: Exception) {
+            ""
+        }
         if (visible.isBlank()) {
-            Toast.makeText(this, getString(R.string.terminal_nothing_on_screen_to_copy), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_nothing_on_screen_to_copy), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         ClipboardHelper.copy(this, getString(R.string.settings_terminal), visible, sensitive = false)
-        Toast.makeText(this, getString(R.string.terminal_screen_copied), Toast.LENGTH_SHORT).show()
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_screen_copied), Snackbar.LENGTH_SHORT).show()
     }
 
     /**
@@ -2234,8 +2301,7 @@ class TabTerminalActivity : TabSSHActivity() {
     private var selectionActionMode: ActionMode? = null
 
     // The selection bar's switch between rectangular and run-of-text selection names the mode it would change to.
-    private fun blockToggleTitle(view: TerminalView): String =
-        getString(if (view.isBlockSelection()) R.string.terminal_select_lines else R.string.terminal_select_block)
+    private fun blockToggleTitle(view: TerminalView): String = getString(if (view.isBlockSelection()) R.string.terminal_select_lines else R.string.terminal_select_block)
 
     private fun startTerminalSelectionActionMode(view: TerminalView) {
         // Dismiss any stale bar first — guards against the user
@@ -2273,18 +2339,20 @@ class TabTerminalActivity : TabSSHActivity() {
                     1 -> {
                         val text = view.getSelectedText()
                         if (text.isNullOrEmpty()) {
-                            Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_nothing_selected), Toast.LENGTH_SHORT).show()
+                            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_nothing_selected), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         } else {
                             ClipboardHelper.copy(this@TabTerminalActivity, getString(R.string.terminal_clip_label_selection), text, sensitive = false)
-                            Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_copied_toast), Toast.LENGTH_SHORT).show()
+                            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_copied_toast), Snackbar.LENGTH_SHORT).show()
                         }
                         mode.finish()
                         return true
                     }
+
                     2 -> {
                         view.selectAll()
                         return true
                     }
+
                     3 -> {
                         // Paste directly to the captured `view` — do NOT use
                         // getActiveTerminalView() here. mode.finish() may trigger
@@ -2297,17 +2365,19 @@ class TabTerminalActivity : TabSSHActivity() {
                         val text = clipboard.primaryClip?.getItemAt(0)
                             ?.coerceToText(this@TabTerminalActivity)?.toString()
                         if (text.isNullOrEmpty()) {
-                            Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_clipboard_empty), Toast.LENGTH_SHORT).show()
+                            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_clipboard_empty), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         } else {
                             view.pasteText(text)
                         }
                         mode.finish()
                         return true
                     }
+
                     4 -> {
                         mode.finish()
                         return true
                     }
+
                     5 -> {
                         view.setBlockSelection(!view.isBlockSelection())
                         mode.invalidate()
@@ -2440,7 +2510,8 @@ class TabTerminalActivity : TabSSHActivity() {
         // Buttons / image buttons / FABs → bump min height + width.
         if (view is Button ||
             view is ImageButton ||
-            view is FloatingActionButton) {
+            view is FloatingActionButton
+        ) {
             view.minimumHeight = minPx
             view.minimumWidth = minPx
         }
@@ -2454,14 +2525,14 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun setupPerformanceOverlay() {
         // Check if performance overlay is enabled in settings
         val showOverlay = app.preferencesManager.isShowPerformanceOverlay()
-        
+
         if (showOverlay) {
             // Create overlay view
             performanceOverlay = PerformanceOverlayView(this)
-            
+
             // Add to root view
             binding.root.addView(performanceOverlay)
-            
+
             // Start updating metrics
             // lifecycleScope defaults to Main — withContext(Main) would be a redundant no-op.
             performanceUpdateJob = lifecycleScope.launch {
@@ -2469,11 +2540,11 @@ class TabTerminalActivity : TabSSHActivity() {
                     performanceOverlay?.updateMetrics(metrics)
                 }
             }
-            
+
             Logger.d("TabTerminalActivity", "Performance overlay enabled")
         }
     }
-    
+
     private fun setupFunctionKeys() {
         // Bottom action bar
         binding.btnKeyboard.setOnClickListener { toggleKeyboard() }
@@ -2481,7 +2552,7 @@ class TabTerminalActivity : TabSSHActivity() {
         binding.btnFiles.setOnClickListener { openFileManager() }
         binding.btnPaste.setOnClickListener { pasteFromClipboard() }
     }
-    
+
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
 
@@ -2529,7 +2600,7 @@ class TabTerminalActivity : TabSSHActivity() {
                     connectToProfile(profile)
                 } else {
                     Logger.w("TabTerminalActivity", "Widget connection profile not found: $widgetConnectionId")
-                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_connection_not_found), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_connection_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             }
             return
@@ -2610,14 +2681,14 @@ class TabTerminalActivity : TabSSHActivity() {
                     }
                 } else {
                     Logger.e("TabTerminalActivity", "Profile not found for ID: $connectionProfileId")
-                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_connection_profile_not_found), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_connection_profile_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             }
         } else {
             Logger.w("TabTerminalActivity", "No connection profile ID in intent")
         }
     }
-    
+
     private suspend fun connectToProfile(profile: ConnectionProfile, forceNew: Boolean = false) {
         try {
             // Reattach short-circuit: if the TabManager already has one or more live tabs
@@ -2648,11 +2719,7 @@ class TabTerminalActivity : TabSSHActivity() {
                                 if (idx >= 0) switchToTab(idx)
                             }
                             if (!isRecreated) {
-                                Toast.makeText(
-                                    this,
-                                    getString(R.string.terminal_reattached_to_fmt, profile.name),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_reattached_to_fmt, profile.name), Snackbar.LENGTH_SHORT).show()
                             }
                         }
                         return
@@ -2691,7 +2758,7 @@ class TabTerminalActivity : TabSSHActivity() {
 
             Logger.i("TabTerminalActivity", "🚀 Starting connection to ${profile.getDisplayName()}")
             runOnUiThread {
-                Toast.makeText(this, getString(R.string.xcpng_connecting_fmt, profile.name), Toast.LENGTH_SHORT).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.xcpng_connecting_fmt, profile.name), Snackbar.LENGTH_SHORT).show()
             }
 
             // Resolve linked identity if set (for effective credentials)
@@ -2706,7 +2773,9 @@ class TabTerminalActivity : TabSSHActivity() {
                         null
                     }
                 }
-            } else null
+            } else {
+                null
+            }
 
             // Use effective credentials: identity overrides profile
             val effectiveUsername = linkedIdentity?.username?.takeIf { it.isNotBlank() } ?: profile.username
@@ -2717,7 +2786,7 @@ class TabTerminalActivity : TabSSHActivity() {
             val hasStoredPassword = withContext(Dispatchers.IO) {
                 // Check identity password first, then profile password
                 val identityPw = linkedIdentity?.let {
-                    app.securePasswordManager.retrievePassword("identity_${it.id}") ?: it.password
+                    app.securePasswordManager.retrievePassword("identity_${it.id}")
                 }
                 identityPw != null || app.securePasswordManager.retrievePassword(profile.id) != null
             }
@@ -2729,10 +2798,14 @@ class TabTerminalActivity : TabSSHActivity() {
                     val jschBytes = app.keyStorage.retrieveJSchBytes(effectiveKeyId)
                     val privateKey = if (jschBytes == null) {
                         app.keyStorage.retrievePrivateKey(effectiveKeyId)
-                    } else null
+                    } else {
+                        null
+                    }
                     keyExists && (jschBytes != null || privateKey != null)
                 }
-            } else false
+            } else {
+                false
+            }
 
             // Determine if we need to prompt for password:
             // 1. KEYBOARD_INTERACTIVE with no password and no key
@@ -2740,11 +2813,14 @@ class TabTerminalActivity : TabSSHActivity() {
             // 3. PASSWORD auth with no stored password
             val needPasswordPrompt = when {
                 effectiveAuthType == AuthType.KEYBOARD_INTERACTIVE && !hasStoredPassword && !keyAvailable -> true
+
                 effectiveAuthType == AuthType.PUBLIC_KEY && !keyAvailable && !hasStoredPassword -> {
                     Logger.w("TabTerminalActivity", "SSH key not available (keyId=$effectiveKeyId), falling back to password")
                     true
                 }
+
                 effectiveAuthType == AuthType.PASSWORD && !hasStoredPassword -> true
+
                 else -> false
             }
 
@@ -2757,7 +2833,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 val enteredPassword = promptForPassword(promptMessage)
                 if (enteredPassword == null) {
                     Logger.i("TabTerminalActivity", "User cancelled password prompt - closing activity")
-                    Toast.makeText(this, getString(R.string.terminal_connection_cancelled), Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_connection_cancelled), Snackbar.LENGTH_SHORT).show()
                     if (!isFinishing && !isDestroyed && tabManager.getTabCount() == 0) {
                         finish()
                     }
@@ -2766,7 +2842,9 @@ class TabTerminalActivity : TabSSHActivity() {
                 withContext(Dispatchers.IO) {
                     // Store password for the profile (SSHConnection will look it up)
                     app.securePasswordManager.storePassword(
-                        profile.id, enteredPassword, SecurePasswordManager.StorageLevel.SESSION_ONLY
+                        profile.id,
+                        enteredPassword,
+                        SecurePasswordManager.StorageLevel.SESSION_ONLY
                     )
                 }
             }
@@ -2783,7 +2861,7 @@ class TabTerminalActivity : TabSSHActivity() {
 
             if (sshConnection != null) {
                 Logger.i("TabTerminalActivity", "SSH connection established, creating tab")
-                
+
                 // Create new tab with the connection (using user's preferred cursor style)
                 val cursorStyle = app.preferencesManager.getCursorStyleInt()
                 val tab = tabManager.createTab(profile, cursorStyle, app.preferencesManager.getTranscriptRows())
@@ -2827,18 +2905,26 @@ class TabTerminalActivity : TabSSHActivity() {
                         // Mosh path: init connection tracking, bootstrap, then decide.
                         tab.initConnectionForMosh(sshConnection)
                         val moshCmd = profile.advancedSettings?.let { raw ->
-                            try { org.json.JSONObject(raw).optString("moshServerCommand")
-                                .takeIf { it.isNotBlank() } }
-                            catch (_: Exception) { null }
+                            try {
+                                org.json.JSONObject(raw).optString("moshServerCommand")
+                                    .takeIf { it.isNotBlank() }
+                            } catch (_: Exception) {
+                                null
+                            }
                         }
                         showToast("Connecting… (trying Mosh)")
                         val handoff = MoshHandoff.bootstrap(
-                            sshConnection, profile.username, profile.host,
+                            sshConnection,
+                            profile.username,
+                            profile.host,
                             commandOverride = moshCmd
                         )
                         if (handoff is MoshHandoff.Result.Success) {
                             val moshOk = tab.connectMosh(
-                                this, handoff.info.host, handoff.info.port, handoff.info.keyBase64
+                                this,
+                                handoff.info.host,
+                                handoff.info.port,
+                                handoff.info.keyBase64
                             )
                             if (moshOk) {
                                 Logger.i("TabTerminalActivity", "✅ MOSH attached for ${profile.getDisplayName()}")
@@ -2852,19 +2938,26 @@ class TabTerminalActivity : TabSSHActivity() {
                                 // session is still open (best-effort).
                                 Logger.w("TabTerminalActivity", "Mosh attach failed; falling back to SSH")
                                 MoshHandoff.reapServer(
-                                    sshConnection, handoff.info.serverPid, handoff.info.port
+                                    sshConnection,
+                                    handoff.info.serverPid,
+                                    handoff.info.port
                                 )
                                 connected = tab.connect(sshConnection)
-                                showToast(if (moshMode == "on") getString(R.string.terminal_mosh_failed_using_ssh) else getString(R.string.terminal_connected_to_fmt, profile.getDisplayName()))
+                                if (moshMode == "on") {
+                                    showErrorSnackbar(message = getString(R.string.terminal_mosh_failed_using_ssh))
+                                } else {
+                                    showToast(getString(R.string.terminal_connected_to_fmt, profile.getDisplayName()))
+                                }
                             }
                         } else {
                             val errMsg = (handoff as? MoshHandoff.Result.Error)?.message
                             Logger.w("TabTerminalActivity", "Mosh bootstrap failed: $errMsg")
                             connected = tab.connect(sshConnection)
-                            showToast(when {
-                                moshMode == "on" -> getString(R.string.terminal_mosh_not_available_using_ssh)
-                                else -> getString(R.string.terminal_connected_to_fmt, profile.getDisplayName())
-                            })
+                            if (moshMode == "on") {
+                                showErrorSnackbar(message = getString(R.string.terminal_mosh_not_available_using_ssh))
+                            } else {
+                                showToast(getString(R.string.terminal_connected_to_fmt, profile.getDisplayName()))
+                            }
                         }
                     } else if (moshMode != "off" && !binaryAvailable) {
                         // Mosh mode requested but no native binary for this ABI.
@@ -2930,7 +3023,7 @@ class TabTerminalActivity : TabSSHActivity() {
                     } else {
                         Logger.e("TabTerminalActivity", "Failed to connect terminal to SSH for ${profile.getDisplayName()}")
                         showError(getString(R.string.terminal_error_failed_connect_terminal), getString(R.string.status_error))
-                        
+
                         // Check for detailed error info
                         val errorInfo = sshConnection.detailedError.value
                         if (errorInfo != null) {
@@ -2938,7 +3031,7 @@ class TabTerminalActivity : TabSSHActivity() {
                             runOnUiThread {
                                 showSSHConnectionErrorDialog(profile, errorInfo)
                             }
-                            
+
                             // Show error notification
                             NotificationHelper.showConnectionError(
                                 this,
@@ -2959,7 +3052,11 @@ class TabTerminalActivity : TabSSHActivity() {
                     )
                     // Tear down the SSH connection we just established — it can never
                     // be wired to a tab and would otherwise leak until process exit.
-                    try { sshConnection.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                    try {
+                        sshConnection.disconnect()
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
                     // No tab was created — no terminal to show; close the activity so
                     // the user isn't left on a blank screen with no way to recover,
                     // unless other tabs are still open (tab limit was hit *because*
@@ -3006,14 +3103,17 @@ class TabTerminalActivity : TabSSHActivity() {
                     }
                 }
             }
-            
         } catch (e: CancellationException) {
             // Activity is going away mid-connect. Make sure we don't leave a
             // half-authenticated SSH session orphan in SSHSessionManager —
             // closeConnection is idempotent. Re-throw cancellation so the
             // launching scope sees it correctly.
             Logger.i("TabTerminalActivity", "connectToProfile cancelled for ${profile.getDisplayName()} — closing any orphan SSH session")
-            try { app.sshSessionManager.closeConnection(profile.id) } catch (swallowed: Throwable) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                app.sshSessionManager.closeConnection(profile.id)
+            } catch (swallowed: Throwable) {
+                io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             throw e
         } catch (e: Exception) {
             Logger.e("TabTerminalActivity", "Error connecting to ${profile.getDisplayName()}", e)
@@ -3022,12 +3122,14 @@ class TabTerminalActivity : TabSSHActivity() {
             val errorInfo = SSHConnectionErrorInfo(
                 kind = SSHErrorKind.UNKNOWN,
                 errorType = getString(R.string.terminal_connection_error_title),
-                userMessage = e.message ?: getString(R.string.terminal_error_unknown_occurred),
+                userMessage = ThrowableMapper.map(
+                    this@TabTerminalActivity,
+                    "TabTerminalActivity",
+                    e,
+                    "SSH connection failed"
+                ).message,
                 technicalDetails = buildString {
                     appendLine(getString(R.string.terminal_error_exception_fmt, e.javaClass.simpleName))
-                    appendLine(getString(R.string.terminal_error_message_fmt, e.message))
-                    appendLine(getString(R.string.terminal_error_stack_trace_label))
-                    appendLine(e.stackTraceToString())
                 },
                 possibleSolutions = listOf(
                     getString(R.string.terminal_error_solution_restart_app),
@@ -3037,11 +3139,11 @@ class TabTerminalActivity : TabSSHActivity() {
                 ),
                 exception = e
             )
-            
+
             runOnUiThread {
                 showSSHConnectionErrorDialog(profile, errorInfo)
             }
-            
+
             // Show error notification
             NotificationHelper.showConnectionError(
                 this,
@@ -3050,7 +3152,7 @@ class TabTerminalActivity : TabSSHActivity() {
             )
         }
     }
-    
+
     /**
      * Wave 2.3 — Telnet connect path (no JSch, no auth).
      */
@@ -3084,7 +3186,9 @@ class TabTerminalActivity : TabSSHActivity() {
         } else {
             showError(getString(R.string.terminal_telnet_connection_failed_fmt, profile.host, profile.port), getString(R.string.terminal_connection_error_title))
             NotificationHelper.showConnectionError(
-                this, profile.getDisplayName(), getString(R.string.terminal_telnet_connect_failed_fmt, profile.host, profile.port.takeIf { it > 0 } ?: 23)
+                this,
+                profile.getDisplayName(),
+                getString(R.string.terminal_telnet_connect_failed_fmt, profile.host, profile.port.takeIf { it > 0 } ?: 23)
             )
             if (!isFinishing && !isDestroyed && tabManager.getTabCount() == 0) {
                 finish()
@@ -3394,10 +3498,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 } else {
                     // Re-prompt rather than clearing the request: a typo must not
                     // strand the user on a plain shell with no way back to the picker.
-                    Toast.makeText(
-                        this, getString(R.string.terminal_session_name_invalid),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_session_name_invalid), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     multiplexerCreateDialog = null
                     showMultiplexerCreateDialog(tab, req)
                 }
@@ -3438,20 +3539,29 @@ class TabTerminalActivity : TabSSHActivity() {
         //   3. No mux                         → default grey — nothing to send
         // The active=true solid fill is reserved for the armed state only so the user
         // can tell the difference between "mux running" and "about to send prefix".
-        val MUX_GREEN = ContextCompat.getColor(this, R.color.status_success)
+        val muxGreen = ContextCompat.getColor(this, R.color.status_success)
         val activeTab = resolveActiveSshTabForPrefixKey()
         val activeMultiplexerType = if (activeTab != null) activeTab.activeMultiplexerType else multiplexerType
         when {
             activeTab != null && !activeTab.isPrefixKeyEnabled ->
                 binding.multiRowKeyboard.setKeyState(
-                    "PREFIX", active = false, enabled = true, dimmed = true
+                    "PREFIX",
+                    active = false,
+                    enabled = true,
+                    dimmed = true
                 )
+
             prefixArmed ->
                 binding.multiRowKeyboard.setKeyState("PREFIX", active = true, enabled = true)
+
             activeMultiplexerType != null ->
                 binding.multiRowKeyboard.setKeyState(
-                    "PREFIX", active = false, enabled = true, accentColor = MUX_GREEN
+                    "PREFIX",
+                    active = false,
+                    enabled = true,
+                    accentColor = muxGreen
                 )
+
             else ->
                 binding.multiRowKeyboard.setKeyState("PREFIX", active = false, enabled = true)
         }
@@ -3472,11 +3582,11 @@ class TabTerminalActivity : TabSSHActivity() {
      */
     private fun resolvePrefixBinding(profile: ConnectionProfile?, type: String?): String {
         val override = when (type) {
-            "tmux"   -> profile?.multiplexerPrefixTmuxOverride
+            "tmux" -> profile?.multiplexerPrefixTmuxOverride
             "screen" -> profile?.multiplexerPrefixScreenOverride
             "zellij" -> profile?.multiplexerPrefixZellijOverride
             "herdr" -> null
-            else     -> null
+            else -> null
         }
         if (!override.isNullOrBlank() && PrefixParser.isValid(override)) {
             return override
@@ -3493,11 +3603,15 @@ class TabTerminalActivity : TabSSHActivity() {
         return when {
             t.matches(Regex("^(C-|\\^|Ctrl[-+])([a-zA-Z])$", RegexOption.IGNORE_CASE)) ->
                 "^${t.last().uppercaseChar()}"
+
             t.matches(Regex("^(C-|\\^|Ctrl[-+])Space$", RegexOption.IGNORE_CASE)) ->
                 "^Sp"
+
             t.matches(Regex("^(M-|Alt[-+])([a-zA-Z])$", RegexOption.IGNORE_CASE)) ->
                 "M-${t.last()}"
+
             t.length <= 4 -> t
+
             else -> t.take(4)
         }
     }
@@ -3516,7 +3630,7 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun showMultiplexerPickerDialog() {
         val prefs = app.preferencesManager
         val tab = resolveActiveSshTabForPrefixKey() ?: return
-        val tmuxLabel   = prefixToShortLabel(prefs.getMultiplexerPrefix("tmux"))
+        val tmuxLabel = prefixToShortLabel(prefs.getMultiplexerPrefix("tmux"))
         val zellijLabel = prefixToShortLabel(prefs.getMultiplexerPrefix("zellij"))
         val screenLabel = prefixToShortLabel(prefs.getMultiplexerPrefix("screen"))
         val herdrLabel = prefixToShortLabel(prefs.getMultiplexerPrefix("herdr"))
@@ -3527,8 +3641,11 @@ class TabTerminalActivity : TabSSHActivity() {
             getString(R.string.terminal_pre_key_picker_zellij, zellijLabel),
             getString(R.string.terminal_pre_key_picker_screen, screenLabel),
             getString(R.string.terminal_pre_key_picker_herdr, herdrLabel),
-            if (isEnabled) getString(R.string.terminal_pre_key_picker_disable)
-            else getString(R.string.terminal_pre_key_picker_enable)
+            if (isEnabled) {
+                getString(R.string.terminal_pre_key_picker_disable)
+            } else {
+                getString(R.string.terminal_pre_key_picker_enable)
+            }
         )
         val keys = arrayOf("auto", "tmux", "zellij", "screen", "herdr", "toggle_off")
         // setMessage and setItems both occupy the dialog body — using both silently
@@ -3660,10 +3777,10 @@ class TabTerminalActivity : TabSSHActivity() {
         // (Issue: console keyboard input silently dropped after a tab switch).
         getActiveInputView()?.requestFocus()
     }
-    
+
     private fun updateTabIcon(tab: SSHTab, state: ConnectionState) {
         val tabLayout = binding.tabLayout
-        
+
         // Find the tab by ID
         for (i in 0 until tabLayout.tabCount) {
             val tabLayoutTab = tabLayout.getTabAt(i)
@@ -3674,14 +3791,17 @@ class TabTerminalActivity : TabSSHActivity() {
                         // Green indicator or checkmark
                         tabLayoutTab.setIcon(R.drawable.ic_connected)
                     }
+
                     ConnectionState.CONNECTING -> {
                         // Orange/yellow indicator
                         tabLayoutTab.setIcon(R.drawable.ic_connecting)
                     }
+
                     ConnectionState.ERROR -> {
                         // Red error indicator
                         tabLayoutTab.setIcon(R.drawable.ic_error)
                     }
+
                     ConnectionState.DISCONNECTED -> {
                         // Gray or no icon
                         tabLayoutTab.icon = null
@@ -3704,8 +3824,10 @@ class TabTerminalActivity : TabSSHActivity() {
                         // Exit 0 = user explicitly exited; non-zero = unexpected.
                         val exitStatus = tab.connection?.getShellExitStatus()
                             ?: tab.termuxBridge.moshLastExitCode
-                        Logger.i("TabTerminalActivity",
-                            "Tab ${tab.tabId} disconnected (exit=$exitStatus)")
+                        Logger.i(
+                            "TabTerminalActivity",
+                            "Tab ${tab.tabId} disconnected (exit=$exitStatus)"
+                        )
                         if (exitStatus == 0) {
                             // closeTabById → SSHTab.cleanup() → disconnect() is
                             // blocking I/O (JSch socket teardown + termux bridge
@@ -3725,13 +3847,14 @@ class TabTerminalActivity : TabSSHActivity() {
                             showReconnectDialog(tab)
                         }
                     }
+
                     else -> {}
                 }
                 break
             }
         }
     }
-    
+
     /**
      * Wave 1.1 — when a tab's SSH session ends (server-side exit, timeout,
      * network blip), keep the tab and show a Reconnect / Close dialog
@@ -3758,8 +3881,10 @@ class TabTerminalActivity : TabSSHActivity() {
         // the user only sees a dialog if SSH *also* fails.
         if (isMoshFastFail && !moshFallbackAttempted.contains(profile.id)) {
             moshFallbackAttempted.add(profile.id)
-            Logger.i("TabTerminalActivity",
-                "Mosh failed fast for tab $tabId — silently falling back to SSH (UDP likely blocked)")
+            Logger.i(
+                "TabTerminalActivity",
+                "Mosh failed fast for tab $tabId — silently falling back to SSH (UDP likely blocked)"
+            )
             isReconnecting = true
             tabManager.closeTabById(tabId)
             lifecycleScope.launch {
@@ -3774,8 +3899,10 @@ class TabTerminalActivity : TabSSHActivity() {
                 } finally {
                     isReconnecting = false
                     if (!isFinishing && !isDestroyed && tabManager.getTabCount() == 0) {
-                        Logger.i("TabTerminalActivity",
-                            "Silent SSH fallback produced no tabs — finishing activity")
+                        Logger.i(
+                            "TabTerminalActivity",
+                            "Silent SSH fallback produced no tabs — finishing activity"
+                        )
                         finish()
                     }
                 }
@@ -3867,7 +3994,7 @@ class TabTerminalActivity : TabSSHActivity() {
             val result = ConnectionDiagnostic.diagnose(
                 host = profile.host,
                 sshPort = profile.port,
-                moshFailedFast = isMoshFastFail,
+                moshFailedFast = isMoshFastFail
             )
             if (!isFinishing && !isDestroyed && dialog.isShowing) {
                 dialog.setMessage(getString(R.string.terminal_disconnected_detail, profile.getDisplayName(), result.userMessage))
@@ -3902,8 +4029,11 @@ class TabTerminalActivity : TabSSHActivity() {
                     if (tab.tabId in consoleGateObservers) return@forEach
                     val stateFlow = when (tab) {
                         is Tab.Ssh -> return@forEach
+
                         is Tab.Vnc -> tab.vncTab.connectionState
+
                         is Tab.Console -> tab.consoleTab.connectionState
+
                         // Panes tabs have no single connection state to gate a
                         // close policy on — each pane's own SSHTab already goes
                         // through the SSH close-policy path independently.
@@ -3947,8 +4077,10 @@ class TabTerminalActivity : TabSSHActivity() {
             is Tab.Console -> Pair(tab.consoleTab.lastDisconnectReason, tab.consoleTab.lastDisconnectMessage)
             is Tab.Panes -> return
         }
-        Logger.i("TabTerminalActivity",
-            "Console tab ${tab.tabId} disconnected (reason=$reason, detail=$detail)")
+        Logger.i(
+            "TabTerminalActivity",
+            "Console tab ${tab.tabId} disconnected (reason=$reason, detail=$detail)"
+        )
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
             // User-initiated closes also pass DISCONNECTED on their way out —
@@ -4037,7 +4169,9 @@ class TabTerminalActivity : TabSSHActivity() {
                     if (hostPw != null) {
                         val identityUsername = if (identityId != null) {
                             app.database.vncIdentityDao().getById(identityId)?.username
-                        } else null
+                        } else {
+                            null
+                        }
                         Pair(hostPw, identityUsername)
                     } else if (identityId != null) {
                         val identity = app.database.vncIdentityDao().getById(identityId)
@@ -4053,8 +4187,7 @@ class TabTerminalActivity : TabSSHActivity() {
                     }
                 }
                 val (rfbClient, _) = withContext(Dispatchers.IO) {
-                    VncDirectConnector.connect(
-                        host, password, username, this@TabTerminalActivity)
+                    VncDirectConnector.connect(host, password, username, this@TabTerminalActivity)
                 }
                 // Drop whatever dead session is still parked under this tab's
                 // key so the rebind below can't reclaim the old client.
@@ -4074,10 +4207,13 @@ class TabTerminalActivity : TabSSHActivity() {
                 viewPager?.post { getActiveInputView()?.requestFocus() }
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(
-                    this@TabTerminalActivity, "TabTerminalActivity", e, "VNC reconnect failed for '${host.name}'"
+                    this@TabTerminalActivity,
+                    "TabTerminalActivity",
+                    e,
+                    "VNC reconnect failed for '${host.name}'"
                 )
                 if (!isFinishing && !isDestroyed) {
-                    showToast(getString(R.string.terminal_reconnect_failed_fmt, mapped.message))
+                    showErrorSnackbar(message = getString(R.string.terminal_reconnect_failed_fmt, mapped.message))
                     // Put the decision back in front of the user.
                     showConsoleReconnectDialog(Tab.Vnc(vncTab), mapped.message)
                 }
@@ -4089,7 +4225,7 @@ class TabTerminalActivity : TabSSHActivity() {
     // bottom sheet (`bottom_sheet_terminal_menu.xml`) is the terminal's only
     // menu. The old `terminal_menu.xml` was never inflated — every action it
     // declared is now either in the sheet or on a keyboard shortcut.
-    
+
     /**
      * Wave 2.10 — Per-tab cache of remote shell history. Lazy-fetched on
      * first Ctrl+R for that tab so we don't pay the round-trip until the
@@ -4100,12 +4236,12 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun showHistoryPalette() {
         val active = tabManager.getActiveTab()
         if (active == null) {
-            Toast.makeText(this, getString(R.string.terminal_no_active_tab), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_tab), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val ssh = active.connection
         if (ssh == null) {
-            Toast.makeText(this, getString(R.string.terminal_not_ssh_tab_history), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_not_ssh_tab_history), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val cached = historyCache[active.tabId]
@@ -4113,13 +4249,13 @@ class TabTerminalActivity : TabSSHActivity() {
             showHistoryDialog(cached)
             return
         }
-        Toast.makeText(this, getString(R.string.terminal_fetching_history), Toast.LENGTH_SHORT).show()
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_fetching_history), Snackbar.LENGTH_SHORT).show()
         lifecycleScope.launch {
             val hist = HistoryFetcher(ssh).fetch()
             historyCache[active.tabId] = hist
             runOnUiThread {
                 if (hist.isEmpty()) {
-                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_no_history_found), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_history_found), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 } else {
                     showHistoryDialog(hist)
                 }
@@ -4154,7 +4290,7 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun showBroadcastTargetsDialog() {
         val tabs = tabManager.getAllTabs()
         if (tabs.size < 2) {
-            Toast.makeText(this, getString(R.string.terminal_open_at_least_2_tabs), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_open_at_least_2_tabs), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val active = tabManager.getActiveTab()
@@ -4187,9 +4323,9 @@ class TabTerminalActivity : TabSSHActivity() {
         tabManager.getAllTabs().filter { it.tabId != active.tabId }
             .forEach { it.termuxBridge.broadcastTargets = emptyList() }
         if (targetSinks.isEmpty()) {
-            Toast.makeText(this, getString(R.string.terminal_broadcast_off), Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_broadcast_off), Snackbar.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(this, getString(R.string.terminal_broadcasting_to_tabs_fmt, targetSinks.size), Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_broadcasting_to_tabs_fmt, targetSinks.size), Snackbar.LENGTH_SHORT).show()
         }
     }
 
@@ -4202,12 +4338,13 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun showSaveWorkspaceDialog() {
         val tabs = tabManager.getAllTabs()
         if (tabs.isEmpty()) {
-            Toast.makeText(this, getString(R.string.terminal_no_open_tabs), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_open_tabs), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val form = DialogFields.form(this)
         val edit = DialogFields.addText(
-            form, hint = getString(R.string.save_workspace_name_hint)
+            form,
+            hint = getString(R.string.save_workspace_name_hint)
         )
         MaterialAlertDialogBuilder(this)
             .setTitle(resources.getQuantityString(R.plurals.terminal_save_workspace_title, tabs.size, tabs.size))
@@ -4227,7 +4364,7 @@ class TabTerminalActivity : TabSSHActivity() {
                             )
                         }
                         runOnUiThread {
-                            Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_saved_workspace_fmt, name), Toast.LENGTH_SHORT).show()
+                            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_saved_workspace_fmt, name), Snackbar.LENGTH_SHORT).show()
                         }
                     } catch (e: Exception) {
                         Logger.e("TabTerminalActivity", "Save workspace failed", e)
@@ -4248,11 +4385,15 @@ class TabTerminalActivity : TabSSHActivity() {
             }
             runOnUiThread {
                 if (all.isEmpty()) {
-                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_no_workspaces_saved), Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_no_workspaces_saved), Snackbar.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
                 val labels = all.map { ws ->
-                    val n = try { org.json.JSONArray(ws.connectionIdsJson).length() } catch (_: Exception) { 0 }
+                    val n = try {
+                        org.json.JSONArray(ws.connectionIdsJson).length()
+                    } catch (_: Exception) {
+                        0
+                    }
                     resources.getQuantityString(R.plurals.terminal_workspace_tab_count, n, ws.name, n)
                 }.toTypedArray()
                 MaterialAlertDialogBuilder(this@TabTerminalActivity)
@@ -4274,15 +4415,22 @@ class TabTerminalActivity : TabSSHActivity() {
             emptyList()
         }
         if (ids.isEmpty()) {
-            Toast.makeText(this, getString(R.string.terminal_workspace_empty), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_workspace_empty), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         lifecycleScope.launch {
             var opened = 0
             var skipped = 0
             for (id in ids) {
-                val profile = try { app.database.connectionDao().getConnectionById(id) } catch (_: Exception) { null }
-                if (profile == null) { skipped++; continue }
+                val profile = try {
+                    app.database.connectionDao().getConnectionById(id)
+                } catch (_: Exception) {
+                    null
+                }
+                if (profile == null) {
+                    skipped++
+                    continue
+                }
                 // forceNew=true: workspace restore always opens a fresh tab per entry.
                 connectToProfile(profile, forceNew = true)
                 opened++
@@ -4295,11 +4443,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 } else {
                     ""
                 }
-                Toast.makeText(
-                    this@TabTerminalActivity,
-                    getString(R.string.terminal_workspace_opened_fmt, opened, skippedSuffix),
-                    Toast.LENGTH_SHORT
-                ).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_workspace_opened_fmt, opened, skippedSuffix), Snackbar.LENGTH_SHORT).show()
             }
         }
     }
@@ -4332,7 +4476,7 @@ class TabTerminalActivity : TabSSHActivity() {
                             TombstoneRecorder.record(app, TombstoneRecorder.WORKSPACE, ws.id)
                         }
                         runOnUiThread {
-                            Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_deleted_workspace_fmt, ws.name), Toast.LENGTH_SHORT).show()
+                            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_deleted_workspace_fmt, ws.name), Snackbar.LENGTH_SHORT).show()
                         }
                     } catch (e: Exception) {
                         Logger.e("TabTerminalActivity", "Delete workspace failed", e)
@@ -4357,6 +4501,7 @@ class TabTerminalActivity : TabSSHActivity() {
      * problem and not in scope yet.
      */
     private var splitTab: SSHTab? = null
+
     // The quick split belongs to the terminal tab that opened it. The split
     // view lives beside the pager, so hide it for every other tab.
     private var splitOwnerTabId: String? = null
@@ -4376,7 +4521,7 @@ class TabTerminalActivity : TabSSHActivity() {
 
     private fun showSplitConnectionPicker() {
         if (splitTab != null || splitConnectJob?.isActive == true) {
-            Toast.makeText(this, getString(R.string.terminal_already_split), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_already_split), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         lifecycleScope.launch {
@@ -4391,7 +4536,7 @@ class TabTerminalActivity : TabSSHActivity() {
             }
             runOnUiThread {
                 if (recent.isEmpty()) {
-                    Toast.makeText(this@TabTerminalActivity, getString(R.string.dashboard_no_saved_connections), Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.dashboard_no_saved_connections), Snackbar.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
                 val labels = recent.map { it.getDisplayName() }.toTypedArray()
@@ -4407,7 +4552,7 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun openSplitWithProfile(profile: ConnectionProfile) {
         val ownerTabId = tabManager.getActiveTabSealed()?.tabId
         if (ownerTabId == null) {
-            Toast.makeText(this, getString(R.string.terminal_no_active_tab), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_tab), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         splitOwnerTabId = ownerTabId
@@ -4425,8 +4570,11 @@ class TabTerminalActivity : TabSSHActivity() {
 
         splitConnectJob = lifecycleScope.launch {
             val ssh = try {
-                if (profile.protocol.equals("telnet", ignoreCase = true)) null
-                else app.sshSessionManager.connectToServer(profile)
+                if (profile.protocol.equals("telnet", ignoreCase = true)) {
+                    null
+                } else {
+                    app.sshSessionManager.connectToServer(profile)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -4435,7 +4583,7 @@ class TabTerminalActivity : TabSSHActivity() {
                     pane.visibility = View.GONE
                     bottomTerminalView = null
                     setBottomPaneFocused(false, announce = false)
-                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_split_failed_ssh_fmt, profile.username, profile.host, profile.port), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_split_failed_ssh_fmt, profile.username, profile.host, profile.port), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 }
                 return@launch
             }
@@ -4458,22 +4606,30 @@ class TabTerminalActivity : TabSSHActivity() {
                         observeSplitDisconnect(newTab)
                         runOnUiThread {
                             setBottomPaneFocused(true)
-                            Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_split_telnet_ready), Toast.LENGTH_SHORT).show()
+                            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_split_telnet_ready), Snackbar.LENGTH_SHORT).show()
                         }
                     } else {
-                        try { newTab.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                        try {
+                            newTab.disconnect()
+                        } catch (swallowed: Exception) {
+                            io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                        }
                         runOnUiThread {
                             pane.visibility = View.GONE
                             bottomTerminalView = null
                             setBottomPaneFocused(false, announce = false)
-                            Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_split_failed_telnet_fmt, profile.host, profile.port.takeIf { it > 0 } ?: 23), Toast.LENGTH_LONG).show()
+                            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_split_failed_telnet_fmt, profile.host, profile.port.takeIf { it > 0 } ?: 23), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                         }
                     }
                 } catch (e: CancellationException) {
                     // Coroutine cancelled mid-attach (activity destroyed while waiting):
                     // disconnect the partial tab so the TelnetConnection socket is closed
                     // and the pane is not left visible with a stale bridge.
-                    try { newTab.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                    try {
+                        newTab.disconnect()
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
                     runOnUiThread {
                         pane.visibility = View.GONE
                         bottomTerminalView = null
@@ -4482,12 +4638,16 @@ class TabTerminalActivity : TabSSHActivity() {
                     throw e
                 } catch (e: Exception) {
                     Logger.e("TabTerminalActivity", "Split telnet failed for ${profile.getDisplayName()}", e)
-                    try { newTab.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                    try {
+                        newTab.disconnect()
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
                     runOnUiThread {
                         pane.visibility = View.GONE
                         bottomTerminalView = null
                         setBottomPaneFocused(false, announce = false)
-                        Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_split_failed_telnet_fmt, profile.host, profile.port.takeIf { it > 0 } ?: 23), Toast.LENGTH_LONG).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_split_failed_telnet_fmt, profile.host, profile.port.takeIf { it > 0 } ?: 23), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     }
                 }
                 return@launch
@@ -4497,17 +4657,17 @@ class TabTerminalActivity : TabSSHActivity() {
                     pane.visibility = View.GONE
                     bottomTerminalView = null
                     setBottomPaneFocused(false, announce = false)
-                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_split_failed_ssh_fmt, profile.username, profile.host, profile.port), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_split_failed_ssh_fmt, profile.username, profile.host, profile.port), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 }
                 return@launch
             }
             val newTab = SSHTab(
-                    profile,
-                    TermuxBridge(
-                        transcriptRows = app.preferencesManager.getTranscriptRows(),
-                        cursorStyle = app.preferencesManager.getCursorStyleInt()
-                    )
+                profile,
+                TermuxBridge(
+                    transcriptRows = app.preferencesManager.getTranscriptRows(),
+                    cursorStyle = app.preferencesManager.getCursorStyleInt()
                 )
+            )
             term.attachTerminalEmulator(newTab.termuxBridge)
             try {
                 delay(150)
@@ -4517,15 +4677,19 @@ class TabTerminalActivity : TabSSHActivity() {
                     observeSplitMultiplexer(newTab)
                     runOnUiThread {
                         setBottomPaneFocused(true)
-                        Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_split_display_fmt, profile.getDisplayName()), Toast.LENGTH_SHORT).show()
+                        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_split_display_fmt, profile.getDisplayName()), Snackbar.LENGTH_SHORT).show()
                     }
                 } else {
-                    try { newTab.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                    try {
+                        newTab.disconnect()
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
                     runOnUiThread {
                         pane.visibility = View.GONE
                         bottomTerminalView = null
                         setBottomPaneFocused(false, announce = false)
-                        Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_split_failed_ssh_fmt, profile.username, profile.host, profile.port), Toast.LENGTH_LONG).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_split_failed_ssh_fmt, profile.username, profile.host, profile.port), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     }
                 }
             } catch (e: CancellationException) {
@@ -4533,13 +4697,21 @@ class TabTerminalActivity : TabSSHActivity() {
                 // disconnect the SSH channel and release the session from
                 // sshSessionManager so the foreground-service session count stays
                 // accurate and the pane is not left visible with a stale bridge.
-                try { newTab.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    newTab.disconnect()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 // splitTab is never registered with tabManager, so
                 // isProfileInUse() only sees the main tab strip / Panes tabs
                 // here — still strictly safer than the previous unconditional
                 // closeConnection, which ignored those too.
                 if (!tabManager.isProfileInUse(profile.id)) {
-                    try { app.sshSessionManager.closeConnection(profile.id) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                    try {
+                        app.sshSessionManager.closeConnection(profile.id)
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
                 }
                 runOnUiThread {
                     pane.visibility = View.GONE
@@ -4549,15 +4721,23 @@ class TabTerminalActivity : TabSSHActivity() {
                 throw e
             } catch (e: Exception) {
                 Logger.e("TabTerminalActivity", "Split session failed for ${profile.getDisplayName()}", e)
-                try { newTab.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    newTab.disconnect()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 if (!tabManager.isProfileInUse(profile.id)) {
-                    try { app.sshSessionManager.closeConnection(profile.id) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                    try {
+                        app.sshSessionManager.closeConnection(profile.id)
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
                 }
                 runOnUiThread {
                     pane.visibility = View.GONE
                     bottomTerminalView = null
                     setBottomPaneFocused(false, announce = false)
-                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_split_failed_ssh_fmt, profile.username, profile.host, profile.port), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_split_failed_ssh_fmt, profile.username, profile.host, profile.port), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 }
             }
         }
@@ -4575,7 +4755,7 @@ class TabTerminalActivity : TabSSHActivity() {
             findViewById<View>(R.id.split_bottom_pane).visibility = View.GONE
             setBottomPaneFocused(false, announce = false)
             if (showToast) {
-                Toast.makeText(this, getString(R.string.terminal_split_pane_closed), Toast.LENGTH_SHORT).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_split_pane_closed), Snackbar.LENGTH_SHORT).show()
             }
             return
         }
@@ -4586,8 +4766,10 @@ class TabTerminalActivity : TabSSHActivity() {
         splitMultiplexerObserverJob?.cancel()
         splitMultiplexerObserverJob = null
         app.applicationScope.launch(Dispatchers.IO) {
-            try { tab.disconnect() } catch (e: Exception) {
-                Logger.w("TabTerminalActivity", "Split tab disconnect: ${e.message}")
+            try {
+                tab.cleanup()
+            } catch (e: Exception) {
+                Logger.w("TabTerminalActivity", "Split tab cleanup: ${e.javaClass.simpleName}")
             }
             // Was unconditional — closing the split pane released the
             // shared connection even if the main tab strip (or a Panes
@@ -4596,7 +4778,11 @@ class TabTerminalActivity : TabSSHActivity() {
             // with tabManager, so it can't ever be the reason this check
             // returns true.
             if (!tabManager.isProfileInUse(profileId)) {
-                try { app.sshSessionManager.closeConnection(profileId) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    app.sshSessionManager.closeConnection(profileId)
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
             }
         }
         splitTab = null
@@ -4605,7 +4791,7 @@ class TabTerminalActivity : TabSSHActivity() {
         setBottomPaneFocused(false, announce = false)
         findViewById<View>(R.id.split_bottom_pane).visibility = View.GONE
         if (showToast) {
-            Toast.makeText(this, getString(R.string.terminal_split_pane_closed), Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_split_pane_closed), Snackbar.LENGTH_SHORT).show()
         }
     }
 
@@ -4624,6 +4810,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 .collect { state ->
                     when (state) {
                         ConnectionState.CONNECTED -> hasBeenConnected = true
+
                         ConnectionState.DISCONNECTED -> {
                             if (!hasBeenConnected || splitTab !== tab) return@collect
                             val exitStatus = tab.connection?.getShellExitStatus()
@@ -4635,6 +4822,7 @@ class TabTerminalActivity : TabSSHActivity() {
                             splitDisconnectObserverJob = null
                             cancel()
                         }
+
                         else -> Unit
                     }
                 }
@@ -4648,7 +4836,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
                 .collect { type ->
                     if (bottomPaneFocused) updatePrefixKeyVisual(type)
-            }
+                }
         }
     }
 
@@ -4698,17 +4886,26 @@ class TabTerminalActivity : TabSSHActivity() {
                         cursorStyle = app.preferencesManager.getCursorStyleInt()
                     )
                 )
-                if (newTab.connect(telnet)) {
-                    newTab
-                } else {
-                    try { newTab.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-                    null
+                try {
+                    if (newTab.connect(telnet)) {
+                        newTab
+                    } else {
+                        withContext(Dispatchers.IO) { newTab.cleanup() }
+                        null
+                    }
+                } catch (e: CancellationException) {
+                    app.applicationScope.launch(Dispatchers.IO) { newTab.cleanup() }
+                    throw e
+                } catch (e: Exception) {
+                    withContext(Dispatchers.IO) { newTab.cleanup() }
+                    throw e
                 }
             } else {
                 val ssh = app.sshSessionManager.connectToServer(profile) ?: run {
                     val reason = app.sshSessionManager.getConnection(profile.id)?.detailedError?.value?.userMessage
                     paneMemberFailures += getString(
-                        R.string.pane_group_member_failed_fmt, profile.getDisplayName(),
+                        R.string.pane_group_member_failed_fmt,
+                        profile.getDisplayName(),
                         reason ?: getString(R.string.pane_group_member_failed_unknown)
                     )
                     return null
@@ -4721,24 +4918,36 @@ class TabTerminalActivity : TabSSHActivity() {
                         cursorStyle = app.preferencesManager.getCursorStyleInt()
                     )
                 )
-                if (attachPaneSession(newTab, ssh, profile)) {
-                    // Nothing releases sshSessionManager's pooled connection
-                    // when a pane's own session dies on its own (remote exit,
-                    // network drop) rather than via the tile's close button —
-                    // pane windows are never registered in tabManager.tabs, so
-                    // createTab's per-tab collector never runs for them.
-                    observePaneDisconnect(newTab, profile.id)
-                    newTab
-                } else {
-                    try { newTab.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-                    // newTab was never registered anywhere, so it can't be
-                    // the reason isProfileInUse returns true; still guard
-                    // against a sibling tab/pane on the same host losing its
-                    // connection out from under it.
-                    if (!tabManager.isProfileInUse(profile.id)) {
-                        try { app.sshSessionManager.closeConnection(profile.id) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    if (attachPaneSession(newTab, ssh, profile)) {
+                        // Nothing releases sshSessionManager's pooled connection
+                        // when a pane's own session dies on its own (remote exit,
+                        // network drop) rather than via the tile's close button —
+                        // pane windows are never registered in tabManager.tabs, so
+                        // createTab's per-tab collector never runs for them.
+                        observePaneDisconnect(newTab, profile.id)
+                        newTab
+                    } else {
+                        withContext(Dispatchers.IO) { newTab.cleanup() }
+                        // newTab was never registered anywhere, so it can't be
+                        // the reason isProfileInUse returns true; still guard
+                        // against a sibling tab/pane on the same host losing its
+                        // connection out from under it.
+                        if (!tabManager.isProfileInUse(profile.id)) {
+                            try {
+                                app.sshSessionManager.closeConnection(profile.id)
+                            } catch (e: Exception) {
+                                Logger.w("TabTerminalActivity", "Unowned pane connection close failed: ${e.javaClass.simpleName}")
+                            }
+                        }
+                        null
                     }
-                    null
+                } catch (e: CancellationException) {
+                    app.applicationScope.launch(Dispatchers.IO) { newTab.cleanup() }
+                    throw e
+                } catch (e: Exception) {
+                    withContext(Dispatchers.IO) { newTab.cleanup() }
+                    throw e
                 }
             }
         } catch (e: CancellationException) {
@@ -4780,7 +4989,10 @@ class TabTerminalActivity : TabSSHActivity() {
             }
         }
         val handoff = MoshHandoff.bootstrap(
-            ssh, profile.username, profile.host, commandOverride = moshCommand
+            ssh,
+            profile.username,
+            profile.host,
+            commandOverride = moshCommand
         )
         if (handoff !is MoshHandoff.Result.Success) {
             val error = (handoff as? MoshHandoff.Result.Error)?.message
@@ -4831,11 +5043,16 @@ class TabTerminalActivity : TabSSHActivity() {
             paneTab.connectionState.collect { state ->
                 when (state) {
                     ConnectionState.CONNECTED -> hasBeenConnected = true
+
                     ConnectionState.DISCONNECTED -> {
                         if (hasBeenConnected) {
                             if (!tabManager.isProfileInUse(profileId, exclude = paneTab)) {
                                 app.applicationScope.launch(Dispatchers.IO) {
-                                    try { app.sshSessionManager.closeConnection(profileId) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                                    try {
+                                        app.sshSessionManager.closeConnection(profileId)
+                                    } catch (swallowed: Exception) {
+                                        io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                                    }
                                 }
                             }
                             // Cancels this collector's own coroutine — the
@@ -4844,6 +5061,7 @@ class TabTerminalActivity : TabSSHActivity() {
                             cancel()
                         }
                     }
+
                     else -> {}
                 }
             }
@@ -4887,7 +5105,7 @@ class TabTerminalActivity : TabSSHActivity() {
             val group = withContext(Dispatchers.IO) { app.database.paneGroupDao().getById(groupId) }
             if (group == null) {
                 Logger.w("TabTerminalActivity", "openPaneGroup: group $groupId not found")
-                Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_connection_not_found), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_connection_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@launch
             }
             val windowConfigs = group.resolvedWindows()
@@ -4907,46 +5125,54 @@ class TabTerminalActivity : TabSSHActivity() {
             )
             if (hostsById.isEmpty()) {
                 Logger.w("TabTerminalActivity", "openPaneGroup: no resolvable members for group ${group.name}")
-                Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_connection_not_found), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_connection_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@launch
             }
             val entries = mutableListOf<PaneWindow>()
             paneMemberFailures.clear()
-            windowConfigs.forEachIndexed { index, windowConfig ->
-                val host = hostsById[windowConfig.hostId]
-                if (host == null) {
-                    Logger.w("TabTerminalActivity", "openPaneGroup: skipping unresolvable member ${windowConfig.hostId}")
-                    return@forEachIndexed
-                }
-                val sshTab = connectPaneMember(host, windowConfig.workingDir)
-                if (sshTab == null) {
-                    Logger.w("TabTerminalActivity", "openPaneGroup: skipping unresolvable/failed member ${host.name}")
-                } else {
-                    Logger.i("TabTerminalActivity", "openPaneGroup: window $index -> '${host.name}' connected")
-                    entries.add(
-                        PaneWindow(
-                            hostId = host.id,
-                            sshTab = sshTab,
-                            customTitle = windowConfig.customTitle,
-                            workingDir = windowConfig.workingDir,
-                            gridPosition = index
+            try {
+                windowConfigs.forEachIndexed { index, windowConfig ->
+                    val host = hostsById[windowConfig.hostId]
+                    if (host == null) {
+                        Logger.w("TabTerminalActivity", "openPaneGroup: skipping unresolvable member ${windowConfig.hostId}")
+                        return@forEachIndexed
+                    }
+                    val sshTab = connectPaneMember(host, windowConfig.workingDir)
+                    if (sshTab == null) {
+                        Logger.w("TabTerminalActivity", "openPaneGroup: skipping unresolvable/failed member ${host.name}")
+                    } else {
+                        Logger.i("TabTerminalActivity", "openPaneGroup: window $index -> '${host.name}' connected")
+                        entries.add(
+                            PaneWindow(
+                                hostId = host.id,
+                                sshTab = sshTab,
+                                customTitle = windowConfig.customTitle,
+                                workingDir = windowConfig.workingDir,
+                                gridPosition = index
+                            )
                         )
-                    )
+                    }
                 }
+            } catch (e: CancellationException) {
+                cleanupUnownedPaneEntries(entries)
+                throw e
+            } catch (e: Exception) {
+                cleanupUnownedPaneEntries(entries)
+                throw e
             }
             if (entries.isEmpty()) {
                 if (paneMemberFailures.isNotEmpty()) {
-                    Toast.makeText(this@TabTerminalActivity, paneFailureText(), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), paneFailureText(), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 } else {
-                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_connection_not_found), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_connection_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
                 return@launch
             }
             val created = tabManager.createPanesTab(group.id, group.name, entries, group.splitDirection)
             if (created == null) {
                 Logger.w("TabTerminalActivity", "openPaneGroup: createPanesTab returned null for group $groupId")
-                entries.forEach { entry -> try { entry.sshTab?.cleanup() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) } }
-                Toast.makeText(this@TabTerminalActivity, getString(R.string.virt_viewer_max_tabs), Toast.LENGTH_SHORT).show()
+                cleanupUnownedPaneEntries(entries)
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.virt_viewer_max_tabs), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@launch
             }
             Logger.i(
@@ -4957,7 +5183,19 @@ class TabTerminalActivity : TabSSHActivity() {
             updateViewPagerAdapter()
             // Some members opened and some did not: say which ones and why, rather than leaving a short grid unexplained.
             if (paneMemberFailures.isNotEmpty()) {
-                Toast.makeText(this@TabTerminalActivity, paneFailureText(), Toast.LENGTH_LONG).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), paneFailureText(), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun cleanupUnownedPaneEntries(entries: List<PaneWindow>) {
+        app.applicationScope.launch(Dispatchers.IO) {
+            entries.forEach { entry ->
+                try {
+                    entry.sshTab?.cleanup()
+                } catch (e: Exception) {
+                    Logger.w("TabTerminalActivity", "Unowned pane cleanup failed: ${e.javaClass.simpleName}")
+                }
             }
         }
     }
@@ -4977,25 +5215,13 @@ class TabTerminalActivity : TabSSHActivity() {
             }
             if (host == null) {
                 Logger.w("TabTerminalActivity", "reconnectPaneWindow: host ${window.hostId} not found")
-                Toast.makeText(
-                    this@TabTerminalActivity,
-                    getString(R.string.terminal_connection_not_found),
-                    Toast.LENGTH_SHORT
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_connection_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@launch
             }
-            Toast.makeText(
-                this@TabTerminalActivity,
-                getString(R.string.pane_window_reconnecting_fmt, host.name),
-                Toast.LENGTH_SHORT
-            ).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.pane_window_reconnecting_fmt, host.name), Snackbar.LENGTH_SHORT).show()
             val newTab = connectPaneMember(host, window.workingDir)
             if (newTab == null) {
-                Toast.makeText(
-                    this@TabTerminalActivity,
-                    getString(R.string.pane_window_reconnect_failed_fmt, host.name),
-                    Toast.LENGTH_SHORT
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.pane_window_reconnect_failed_fmt, host.name), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@launch
             }
             panesTab.replaceWindowSession(index, newTab)
@@ -5017,7 +5243,7 @@ class TabTerminalActivity : TabSSHActivity() {
         updatePrefixKeyVisual(resolveActiveSshTabForPrefixKey()?.activeMultiplexerType)
         if (changed && announce) {
             val msg = if (focus) getString(R.string.terminal_bottom_pane_focused) else getString(R.string.terminal_top_pane_focused)
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), msg, Snackbar.LENGTH_SHORT).show()
         }
     }
 
@@ -5039,23 +5265,24 @@ class TabTerminalActivity : TabSSHActivity() {
      */
     private fun toggleMacroRecording() {
         val active = tabManager.getActiveTab() ?: run {
-            Toast.makeText(this, getString(R.string.terminal_no_active_tab), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_tab), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val bridge = active.termuxBridge
         if (!bridge.isRecordingMacro()) {
             bridge.startMacroRecording()
-            Toast.makeText(this, getString(R.string.terminal_recording_macro), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_recording_macro), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val bytes = bridge.stopMacroRecording()
         if (bytes.isEmpty()) {
-            Toast.makeText(this, getString(R.string.terminal_no_keystrokes_recorded), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_keystrokes_recorded), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val form = DialogFields.form(this)
         val input = DialogFields.addText(
-            form, hint = getString(R.string.macro_name_hint)
+            form,
+            hint = getString(R.string.macro_name_hint)
         )
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.terminal_save_macro_title, bytes.size))
@@ -5069,12 +5296,21 @@ class TabTerminalActivity : TabSSHActivity() {
                                 Macro.fromBytes(name, bytes)
                             )
                         }
-                        Toast.makeText(this@TabTerminalActivity, getString(R.string.main_quick_connect_saved, name), Toast.LENGTH_SHORT).show()
+                        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.main_quick_connect_saved, name), Snackbar.LENGTH_SHORT).show()
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Logger.e("TabTerminalActivity", "Failed to save macro", e)
-                        showError(getString(R.string.terminal_error_failed_save_macro_fmt, e.message), getString(R.string.terminal_macro_error_title))
+                        val mapped = ThrowableMapper.map(
+                            this@TabTerminalActivity,
+                            "TabTerminalActivity",
+                            e,
+                            "Macro save failed"
+                        )
+                        showError(
+                            getString(R.string.terminal_error_failed_save_macro_fmt, mapped.message),
+                            getString(R.string.terminal_macro_error_title),
+                            copyText = mapped.technicalDetail
+                        )
                     }
                 }
             }
@@ -5089,17 +5325,18 @@ class TabTerminalActivity : TabSSHActivity() {
      */
     private fun showMacroPicker() {
         val active = tabManager.getActiveTab() ?: run {
-            Toast.makeText(this, getString(R.string.terminal_no_active_tab), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_tab), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         lifecycleScope.launch {
-            val macros = try { withContext(Dispatchers.IO) { app.database.macroDao().getAllMacrosList() } }
-                catch (e: Exception) {
-                    Logger.e("TabTerminalActivity", "Failed to load macros", e)
-                    emptyList()
-                }
+            val macros = try {
+                withContext(Dispatchers.IO) { app.database.macroDao().getAllMacrosList() }
+            } catch (e: Exception) {
+                Logger.e("TabTerminalActivity", "Failed to load macros", e)
+                emptyList()
+            }
             if (macros.isEmpty()) {
-                Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_no_saved_macros), Toast.LENGTH_LONG).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_no_saved_macros), Snackbar.LENGTH_LONG).show()
                 return@launch
             }
             val labels = macros.map { "${it.name} (${it.decodedSequence().size}b)" }.toTypedArray()
@@ -5112,8 +5349,11 @@ class TabTerminalActivity : TabSSHActivity() {
                     // any sibling code (broadcast input, etc.) sees it.
                     active.termuxBridge.write(bytes)
                     lifecycleScope.launch {
-                        try { withContext(Dispatchers.IO) { app.database.macroDao().incrementUsageCount(m.id) } }
-                        catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                        try {
+                            withContext(Dispatchers.IO) { app.database.macroDao().incrementUsageCount(m.id) }
+                        } catch (swallowed: Exception) {
+                            io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                        }
                     }
                 }
                 .setNegativeButton(R.string.cancel, null)
@@ -5130,15 +5370,15 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun showMoshHandoff() {
         val active = tabManager.getActiveTab()
         if (active == null) {
-            Toast.makeText(this, getString(R.string.terminal_no_active_tab), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_tab), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val ssh = active.connection
         if (ssh == null) {
-            Toast.makeText(this, getString(R.string.terminal_mosh_handoff_needs_ssh), Toast.LENGTH_LONG).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_mosh_handoff_needs_ssh), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
             return
         }
-        Toast.makeText(this, getString(R.string.terminal_bootstrapping_mosh_server), Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_bootstrapping_mosh_server), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
         lifecycleScope.launch {
             val res = MoshHandoff.bootstrap(
                 ssh,
@@ -5164,48 +5404,53 @@ class TabTerminalActivity : TabSSHActivity() {
                                         TermuxMoshLauncher.TERMUX_PROPS_HINT
                                     )
                                 )
-                                .setPositiveButton(R.string.terminal_open_in_termux) { _, _ ->
-                                    val ok = termuxLauncher.launch(
-                                        this@TabTerminalActivity,
-                                        info.host, info.port, info.keyBase64, info.username
-                                    )
-                                    if (!ok) {
-                                        Toast.makeText(this@TabTerminalActivity,
-                                            getString(R.string.terminal_termux_refused), Toast.LENGTH_LONG).show()
+                                    .setPositiveButton(R.string.terminal_open_in_termux) { _, _ ->
+                                        val ok = termuxLauncher.launch(
+                                            this@TabTerminalActivity,
+                                            info.host,
+                                            info.port,
+                                            info.keyBase64,
+                                            info.username
+                                        )
+                                        if (!ok) {
+                                            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_termux_refused), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
+                                        }
                                     }
-                                }
-                                .setNeutralButton(R.string.terminal_copy_command) { _, _ ->
-                                    ClipboardHelper.copy(this@TabTerminalActivity, getString(R.string.terminal_clip_label_mosh_handoff), cmd, sensitive = false)
-                                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_copied_toast), Toast.LENGTH_SHORT).show()
-                                }
-                                .setNegativeButton(R.string.close, null)
+                                    .setNeutralButton(R.string.terminal_copy_command) { _, _ ->
+                                        ClipboardHelper.copy(this@TabTerminalActivity, getString(R.string.terminal_clip_label_mosh_handoff), cmd, sensitive = false)
+                                        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_copied_toast), Snackbar.LENGTH_SHORT).show()
+                                    }
+                                    .setNegativeButton(R.string.close, null)
                             }
+
                             TermuxMoshLauncher.Status.MoshNotInstalled -> {
                                 builder.setMessage(
                                     getString(R.string.terminal_mosh_termux_no_mosh_message, info.port, cmd)
                                 )
-                                .setPositiveButton(R.string.terminal_copy_command) { _, _ ->
-                                    ClipboardHelper.copy(this@TabTerminalActivity, getString(R.string.terminal_clip_label_mosh_handoff), cmd, sensitive = false)
-                                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_copied_toast), Toast.LENGTH_SHORT).show()
-                                }
-                                .setNegativeButton(R.string.close, null)
+                                    .setPositiveButton(R.string.terminal_copy_command) { _, _ ->
+                                        ClipboardHelper.copy(this@TabTerminalActivity, getString(R.string.terminal_clip_label_mosh_handoff), cmd, sensitive = false)
+                                        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_copied_toast), Snackbar.LENGTH_SHORT).show()
+                                    }
+                                    .setNegativeButton(R.string.close, null)
                             }
+
                             TermuxMoshLauncher.Status.TermuxMissing -> {
                                 builder.setMessage(
                                     getString(R.string.terminal_mosh_no_termux_message, info.port, cmd)
                                 )
-                                .setPositiveButton(R.string.terminal_install_termux) { _, _ ->
-                                    termuxLauncher.openTermuxListing(this@TabTerminalActivity)
-                                }
-                                .setNeutralButton(R.string.terminal_copy_command) { _, _ ->
-                                    ClipboardHelper.copy(this@TabTerminalActivity, getString(R.string.terminal_clip_label_mosh_handoff), cmd, sensitive = false)
-                                    Toast.makeText(this@TabTerminalActivity, getString(R.string.terminal_copied_toast), Toast.LENGTH_SHORT).show()
-                                }
-                                .setNegativeButton(R.string.close, null)
+                                    .setPositiveButton(R.string.terminal_install_termux) { _, _ ->
+                                        termuxLauncher.openTermuxListing(this@TabTerminalActivity)
+                                    }
+                                    .setNeutralButton(R.string.terminal_copy_command) { _, _ ->
+                                        ClipboardHelper.copy(this@TabTerminalActivity, getString(R.string.terminal_clip_label_mosh_handoff), cmd, sensitive = false)
+                                        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_copied_toast), Snackbar.LENGTH_SHORT).show()
+                                    }
+                                    .setNegativeButton(R.string.close, null)
                             }
                         }
                         builder.show()
                     }
+
                     is MoshHandoff.Result.Error -> {
                         showError(res.message, getString(R.string.terminal_mosh_handoff_failed_title))
                     }
@@ -5217,15 +5462,15 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun openPortForwarding() {
         val activeTab = tabManager.getActiveTab()
         if (activeTab == null) {
-            Toast.makeText(this, getString(R.string.terminal_no_active_connection), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_connection), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
-        
+
         val intent = Intent(this, PortForwardingActivity::class.java)
         intent.putExtra("connection_id", activeTab.profile.id)
         startActivity(intent)
     }
-    
+
     private fun toggleRecording(menuItem: MenuItem? = null) {
         val activeTab = tabManager.getActiveTab() ?: return
 
@@ -5233,7 +5478,7 @@ class TabTerminalActivity : TabSSHActivity() {
             // Stop recording
             activeTab.sessionRecorder?.stopRecording()
             menuItem?.title = getString(R.string.terminal_menu_start_recording)
-            Toast.makeText(this, getString(R.string.terminal_recording_stopped), Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_recording_stopped), Snackbar.LENGTH_SHORT).show()
         } else {
             // Start recording
             if (activeTab.sessionRecorder == null) {
@@ -5244,24 +5489,17 @@ class TabTerminalActivity : TabSSHActivity() {
             }
             activeTab.sessionRecorder?.startRecording()
             menuItem?.title = getString(R.string.terminal_stop_recording)
-            Toast.makeText(this, getString(R.string.terminal_recording_started), Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_recording_started), Snackbar.LENGTH_SHORT).show()
         }
         updateRecordingKeyIndicator()
     }
 
     /**
-     * Mirror the active tab's recording state onto the custom keyboard's
-     * transient STOP_RECORDING key (far right of row 0) — visible only while
-     * the tab currently on screen is recording. Called after every toggle and
-     * whenever the active tab changes, since recording state is per-tab.
-     */
-    /**
      * True while any Record Video flow is capturing — mp4 (service running)
      * or a cast-only recording, which runs without the capture service and is
      * tracked purely by [recordingTabId].
      */
-    private fun isVideoRecordingActive(): Boolean =
-        SessionRecordingService.isRecording || recordingTabId != null
+    private fun isVideoRecordingActive(): Boolean = SessionRecordingService.isRecording || recordingTabId != null
 
     /**
      * Pauses the mp4 capture while a tab other than the recorded one is
@@ -5285,6 +5523,12 @@ class TabTerminalActivity : TabSSHActivity() {
         }
     }
 
+    /**
+     * Mirror the active tab's recording state onto the custom keyboard's
+     * transient STOP_RECORDING key (far right of row 0) — visible only while
+     * the tab currently on screen is recording. Called after every toggle and
+     * whenever the active tab changes, since recording state is per-tab.
+     */
     private fun updateRecordingKeyIndicator() {
         val recording = tabManager.getActiveTab()?.sessionRecorder?.isRecording() == true
         binding.multiRowKeyboard.setRecordingIndicatorVisible(recording)
@@ -5300,12 +5544,12 @@ class TabTerminalActivity : TabSSHActivity() {
      */
     private fun startVideoRecordingFlow() {
         if (isVideoRecordingActive()) {
-            Toast.makeText(this, getString(R.string.video_recording_already_active), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.video_recording_already_active), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val activeTabSealed = tabManager.getActiveTabSealed()
         if (activeTabSealed == null) {
-            Toast.makeText(this, getString(R.string.terminal_no_active_connection), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_connection), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         if (activeTabSealed is Tab.Ssh) {
@@ -5328,7 +5572,9 @@ class TabTerminalActivity : TabSSHActivity() {
                         // Cast-only captures the SSH byte stream, nothing on
                         // screen — no MediaProjection consent needed.
                         0 -> beginCastOnlyRecording(activeTabSealed)
+
                         1 -> requestScreenCaptureConsent(activeTabSealed, includeCast = false)
+
                         else -> requestScreenCaptureConsent(activeTabSealed, includeCast = true)
                     }
                 }
@@ -5365,7 +5611,7 @@ class TabTerminalActivity : TabSSHActivity() {
         startCastWriter(tab)
 
         recordingTabId = tab.tabId
-        Toast.makeText(this, getString(R.string.video_recording_started), Toast.LENGTH_SHORT).show()
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.video_recording_started), Snackbar.LENGTH_SHORT).show()
     }
 
     private fun requestScreenCaptureConsent(tab: Tab, includeCast: Boolean) {
@@ -5385,7 +5631,7 @@ class TabTerminalActivity : TabSSHActivity() {
         recordingTabId = tab.tabId
         recordingVideoFilename = filename
         SessionRecordingService.startRecording(this, resultCode, resultData, tabTitle, filename)
-        Toast.makeText(this, getString(R.string.video_recording_started), Toast.LENGTH_SHORT).show()
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.video_recording_started), Snackbar.LENGTH_SHORT).show()
     }
 
     /**
@@ -5409,7 +5655,7 @@ class TabTerminalActivity : TabSSHActivity() {
         } else {
             getString(R.string.video_recording_stopped)
         }
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
         offerShareForFinishedRecording()
     }
 
@@ -5461,13 +5707,28 @@ class TabTerminalActivity : TabSSHActivity() {
         val volumeAction = app.preferencesManager.getVolumeKeysAction()
         when (volumeAction) {
             "font_size" -> when (keyCode) {
-                KeyEvent.KEYCODE_VOLUME_UP   -> { adjustFontSize(+2, persist = true); return true }
-                KeyEvent.KEYCODE_VOLUME_DOWN -> { adjustFontSize(-2, persist = true); return true }
+                KeyEvent.KEYCODE_VOLUME_UP -> {
+                    adjustFontSize(+2, persist = true)
+                    return true
+                }
+
+                KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    adjustFontSize(-2, persist = true)
+                    return true
+                }
             }
+
             "scroll" -> when (keyCode) {
                 // Volume Up = page toward older content; Down = page toward newest.
-                KeyEvent.KEYCODE_VOLUME_UP   -> { getActiveTerminalView()?.scrollByPage(+1); return true }
-                KeyEvent.KEYCODE_VOLUME_DOWN -> { getActiveTerminalView()?.scrollByPage(-1); return true }
+                KeyEvent.KEYCODE_VOLUME_UP -> {
+                    getActiveTerminalView()?.scrollByPage(+1)
+                    return true
+                }
+
+                KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    getActiveTerminalView()?.scrollByPage(-1)
+                    return true
+                }
             }
             // "off" → fall through; system handles the volume event.
         }
@@ -5496,11 +5757,13 @@ class TabTerminalActivity : TabSSHActivity() {
                     }
                     return true
                 }
+
                 in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {
                     val tabNumber = keyCode - KeyEvent.KEYCODE_0
                     tabManager.switchToTabNumber(tabNumber)
                     return true
                 }
+
                 // Font-size zoom on bare Ctrl (browser/IDE/terminal
                 // convention: Ctrl+= / Ctrl+- / Ctrl+0). These are not
                 // printable control codes, so the remote shell loses
@@ -5510,10 +5773,12 @@ class TabTerminalActivity : TabSSHActivity() {
                     adjustFontSize(+2)
                     return true
                 }
+
                 KeyEvent.KEYCODE_MINUS -> {
                     adjustFontSize(-2)
                     return true
                 }
+
                 KeyEvent.KEYCODE_0 -> {
                     resetFontSize()
                     return true
@@ -5524,12 +5789,35 @@ class TabTerminalActivity : TabSSHActivity() {
             // control code (^T / ^W / ^K / ^J / ^R).
             if (event.isShiftPressed) {
                 when (keyCode) {
-                    KeyEvent.KEYCODE_T -> { showConnectionSelector(); return true }
-                    KeyEvent.KEYCODE_W -> { closeCurrentTab(); return true }
-                    KeyEvent.KEYCODE_K -> { showCommandPalette(); return true }
-                    KeyEvent.KEYCODE_J -> { showQuickSwitcher(); return true }
-                    KeyEvent.KEYCODE_R -> { showHistoryPalette(); return true }
-                    KeyEvent.KEYCODE_F -> { showSearchOverlay(); return true }
+                    KeyEvent.KEYCODE_T -> {
+                        showConnectionSelector()
+                        return true
+                    }
+
+                    KeyEvent.KEYCODE_W -> {
+                        closeCurrentTab()
+                        return true
+                    }
+
+                    KeyEvent.KEYCODE_K -> {
+                        showCommandPalette()
+                        return true
+                    }
+
+                    KeyEvent.KEYCODE_J -> {
+                        showQuickSwitcher()
+                        return true
+                    }
+
+                    KeyEvent.KEYCODE_R -> {
+                        showHistoryPalette()
+                        return true
+                    }
+
+                    KeyEvent.KEYCODE_F -> {
+                        showSearchOverlay()
+                        return true
+                    }
                 }
             }
         }
@@ -5579,13 +5867,17 @@ class TabTerminalActivity : TabSSHActivity() {
             ?.findViewHolderForAdapterPosition(currentItem)
         return when (holder) {
             is TerminalPagerAdapter.TerminalViewHolder -> holder.terminalView
+
             is TerminalPagerAdapter.VncViewHolder -> holder.vncView
+
             is TerminalPagerAdapter.ConsoleViewHolder -> when {
                 !holder.isGraphicalMode -> holder.terminalView
                 holder.isRfbMode -> holder.vncView
                 else -> holder.spiceView
             }
+
             is TerminalPagerAdapter.PanesViewHolder -> holder.focusedTerminalView()
+
             else -> null
         }
     }
@@ -5597,8 +5889,7 @@ class TabTerminalActivity : TabSSHActivity() {
      * through [activeGraphicalDisplayMode] instead, since that also covers
      * standalone [Tab.Vnc] tabs, which this narrower helper never matches.
      */
-    private fun getActiveConsoleTab(): ConsoleTab? =
-        (tabManager.getActiveTabSealed() as? Tab.Console)?.consoleTab
+    private fun getActiveConsoleTab(): ConsoleTab? = (tabManager.getActiveTabSealed() as? Tab.Console)?.consoleTab
 
     /**
      * The active tab's graphical display mode, or null when the active tab
@@ -5624,20 +5915,6 @@ class TabTerminalActivity : TabSSHActivity() {
     }
 
     /**
-     * Route a custom-keyboard-bar key press to the active tab's graphical
-     * (RFB or SPICE) session. Named keys ([ConsoleKeyMapper.RFB_KEYSYM_BY_ID] /
-     * [ConsoleKeyMapper.SPICE_SCANCODE_BY_ID]) are sent as a press+release
-     * pair through the resolved [VncView] / [SpiceView]; single printable
-     * characters go through the view's `sendChar`. Any modifier latched via
-     * [consolePendingModifier] brackets the key as modifier-down, key
-     * press/release, modifier-up, then is cleared (along with the bar's
-     * highlight) — mirroring TerminalView's pending-modifier contract. Keys
-     * with no console mapping are logged at debug and dropped; never crash.
-     * [mode] is the resolved display mode ([activeGraphicalDisplayMode]),
-     * not a [ConsoleTab] — this also serves standalone [Tab.Vnc] tabs,
-     * which are always RFB and have no [ConsoleTab] of their own.
-     */
-    /**
      * Push the bar's latched modifier down into the active graphical view, so
      * keys typed on the hardware keyboard and characters committed by the IME
      * get bracketed as well.
@@ -5654,6 +5931,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 view.setPendingModifierKeysym(modifier?.let { ConsoleKeyMapper.RFB_MODIFIER_KEYSYM[it] })
                 view.onModifierConsumed = { onConsoleModifierConsumed() }
             }
+
             is SpiceView -> {
                 view.setPendingModifierScancode(modifier?.let { ConsoleKeyMapper.SPICE_MODIFIER_SCANCODE[it] })
                 view.onModifierConsumed = { onConsoleModifierConsumed() }
@@ -5774,6 +6052,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 vncView.sendChar(chord.key)
                 if (modKeysym != null) vncView.sendKey(modKeysym, false)
             }
+
             ConsoleDisplayMode.SPICE -> {
                 val spiceView = inputView as? SpiceView
                 if (spiceView == null) {
@@ -5787,6 +6066,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 }
                 if (modScancode != null) spiceView.sendScancode(modScancode, false)
             }
+
             ConsoleDisplayMode.TEXT -> {
                 // Unreachable — callers resolve the mode through
                 // activeGraphicalDisplayMode(), which never returns TEXT.
@@ -5837,6 +6117,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 vncView.sendChar(ch)
                 if (modKeysym != null) vncView.sendKey(modKeysym, false)
             }
+
             ConsoleDisplayMode.SPICE -> {
                 val spiceView = inputView as? SpiceView
                 if (spiceView == null) {
@@ -5863,6 +6144,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 }
                 if (modScancode != null) spiceView.sendScancode(modScancode, false)
             }
+
             ConsoleDisplayMode.TEXT -> {
                 // Unreachable — callers only route here when isGraphicalMode is
                 // true, and a console tab's displayMode never falls back to
@@ -5871,9 +6153,6 @@ class TabTerminalActivity : TabSSHActivity() {
         }
     }
 
-    /**
-     * Adjust terminal font size by delta
-     */
     /**
      * Wave 2.6 — Command palette (Ctrl+Shift+K). Lists every navigable destination
      * + tab/connection actions; fuzzy-filterable from the search box.
@@ -5977,7 +6256,7 @@ class TabTerminalActivity : TabSSHActivity() {
             // Session-only unless asked to persist: a persisted change becomes the
             // Settings baseline, which is also what resetFontSize() returns to.
             if (persist) app.preferencesManager.setFontSize(newSize.toFloat())
-            Toast.makeText(this, getString(R.string.terminal_font_size_fmt, newSize), Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_font_size_fmt, newSize), Snackbar.LENGTH_SHORT).show()
 
             Logger.d("TabTerminalActivity", "Font size adjusted: $currentSize → $newSize")
         }
@@ -5990,10 +6269,10 @@ class TabTerminalActivity : TabSSHActivity() {
         // user never touched the slider.
         val baseline = app.preferencesManager.getFontSizeSp()
         view.setFontSize(baseline)
-        Toast.makeText(this, getString(R.string.terminal_font_size_default_fmt, baseline), Toast.LENGTH_SHORT).show()
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_font_size_default_fmt, baseline), Snackbar.LENGTH_SHORT).show()
         Logger.d("TabTerminalActivity", "Font size reset to baseline: $baseline")
     }
-    
+
     private fun setSystemKeyboardVisible(show: Boolean) {
         if (isFinishing || isDestroyed) return
         val inputView = getActiveInputView() ?: run {
@@ -6104,7 +6383,7 @@ class TabTerminalActivity : TabSSHActivity() {
             }
             startActivity(intent)
         } else {
-            showToast(getString(R.string.terminal_connect_to_server_first))
+            showErrorSnackbar(message = getString(R.string.terminal_connect_to_server_first))
         }
     }
 
@@ -6133,10 +6412,12 @@ class TabTerminalActivity : TabSSHActivity() {
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> pasteFromClipboard()
+
                     1 -> {
                         getActiveTerminalView()?.armSelectionForNextDrag()
-                        Toast.makeText(this, getString(R.string.terminal_drag_to_select_hint), Toast.LENGTH_LONG).show()
+                        Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.terminal_drag_to_select_hint), Snackbar.LENGTH_LONG).show()
                     }
+
                     2 -> copyTerminalScreen()
                 }
             }
@@ -6158,16 +6439,18 @@ class TabTerminalActivity : TabSSHActivity() {
         val text = clipboard.primaryClip?.getItemAt(0)
             ?.coerceToText(this)?.toString()
         if (text.isNullOrEmpty()) {
-            Toast.makeText(this, getString(R.string.terminal_clipboard_empty), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_clipboard_empty), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         if (activeGraphicalDisplayMode() != null) {
             when (val inputView = getActiveInputView()) {
                 is VncView -> inputView.pasteText(text)
+
                 is SpiceView -> inputView.pasteText(text)
+
                 else -> {
                     Logger.w("TabTerminalActivity", "pasteFromClipboard: no active console view")
-                    Toast.makeText(this, getString(R.string.terminal_no_active_session), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_session), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             }
             return
@@ -6175,12 +6458,12 @@ class TabTerminalActivity : TabSSHActivity() {
         val tv = getActiveTerminalView()
         if (tv == null) {
             Logger.w("TabTerminalActivity", "pasteFromClipboard: no active terminal view")
-            Toast.makeText(this, getString(R.string.terminal_no_active_session), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.terminal_no_active_session), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         tv.pasteText(text)
     }
-    
+
     private fun showConnectionSelector() {
         lifecycleScope.launch {
             // Same cache-first, background-refresh strategy as
@@ -6230,7 +6513,7 @@ class TabTerminalActivity : TabSSHActivity() {
                                 if (profile != null) {
                                     connectToProfile(profile, forceNew = true)
                                 } else {
-                                    showToast(getString(R.string.terminal_connection_not_found))
+                                    showErrorSnackbar(message = getString(R.string.terminal_connection_not_found))
                                 }
                             }
                         }
@@ -6251,7 +6534,7 @@ class TabTerminalActivity : TabSSHActivity() {
 
                 if (snippets.isEmpty()) {
                     // Show create snippet dialog if no snippets exist
-                    showToast(getString(R.string.snippets_empty_picker))
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.snippets_empty_picker), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     showCreateSnippetDialog()
                     return@launch
                 }
@@ -6342,19 +6625,28 @@ class TabTerminalActivity : TabSSHActivity() {
             // value — only the declared default is honoured (and even
             // that only because if the user wrote the default in
             // plaintext into the snippet, they've already opted in).
-            val recall = if (spec.isPassword) null
-                else recallPrefs.getString("${snippet.id}/${spec.name}", null)
+            val recall = if (spec.isPassword) {
+                null
+            } else {
+                recallPrefs.getString("${snippet.id}/${spec.name}", null)
+            }
             val initial = recall ?: spec.default
             // Floating label carries the variable name; the masking toggle on
             // secret fields replaces the old "(masked)" suffix in the label text.
             val helper = spec.hint ?: getString(R.string.snippet_variable_default_hint, spec.name)
             val input = if (spec.isPassword) {
                 DialogFields.addSecret(
-                    form, hint = spec.name, initial = initial, helper = helper
+                    form,
+                    hint = spec.name,
+                    initial = initial,
+                    helper = helper
                 )
             } else {
                 DialogFields.addText(
-                    form, hint = spec.name, initial = initial, helper = helper
+                    form,
+                    hint = spec.name,
+                    initial = initial,
+                    helper = helper
                 )
             }
             if (!initial.isNullOrEmpty()) {
@@ -6476,7 +6768,8 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun showSearchSnippetsDialog() {
         val form = DialogFields.form(this)
         val input = DialogFields.addText(
-            form, hint = getString(R.string.search_snippets_hint)
+            form,
+            hint = getString(R.string.search_snippets_hint)
         )
 
         MaterialAlertDialogBuilder(this)
@@ -6632,44 +6925,44 @@ class TabTerminalActivity : TabSSHActivity() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             ?.setTextColor(MaterialColors.getColor(dialog.context, androidx.appcompat.R.attr.colorError, Color.RED))
     }
-    
+
     private fun showToast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), message, Snackbar.LENGTH_SHORT).show()
     }
 
     /**
      * Show a password prompt dialog and suspend until the user responds.
      * Returns the entered password, or null if the user cancelled.
      */
-    private suspend fun promptForPassword(message: String): String? =
-        suspendCancellableCoroutine { cont ->
-            val form = DialogFields.form(this)
-            // setMessage and setView both own the dialog's content area — using both
-            // silently drops the message on most ROMs. Show the message as a TextView
-            // inside the same form column so both the prompt and the field are visible.
-            val promptLabel = TextView(this).apply {
-                text = message
-                setPadding(0, 0, 0, resources.getDimensionPixelSize(R.dimen.space_sm))
-            }
-            form.column.addView(promptLabel, 0)
-            val editText = DialogFields.addSecret(
-                form, hint = getString(R.string.password_hint)
-            )
-            val dialog = MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.terminal_auth_required_title)
-                .setView(form.root)
-                .setPositiveButton(R.string.connect_button) { _, _ ->
-                    if (cont.isActive) cont.resume(editText.text.toString()) { _, _, _ -> }
-                }
-                .setNegativeButton(R.string.cancel) { _, _ ->
-                    if (cont.isActive) cont.resume(null) { _, _, _ -> }
-                }
-                .setCancelable(false)
-                .create()
-            cont.invokeOnCancellation { dialog.dismiss() }
-            dialog.show()
+    private suspend fun promptForPassword(message: String): String? = suspendCancellableCoroutine { cont ->
+        val form = DialogFields.form(this)
+        // setMessage and setView both own the dialog's content area — using both
+        // silently drops the message on most ROMs. Show the message as a TextView
+        // inside the same form column so both the prompt and the field are visible.
+        val promptLabel = TextView(this).apply {
+            text = message
+            setPadding(0, 0, 0, resources.getDimensionPixelSize(R.dimen.space_sm))
         }
-    
+        form.column.addView(promptLabel, 0)
+        val editText = DialogFields.addSecret(
+            form,
+            hint = getString(R.string.password_hint)
+        )
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.terminal_auth_required_title)
+            .setView(form.root)
+            .setPositiveButton(R.string.connect_button) { _, _ ->
+                if (cont.isActive) cont.resume(editText.text.toString()) { _, _, _ -> }
+            }
+            .setNegativeButton(R.string.cancel) { _, _ ->
+                if (cont.isActive) cont.resume(null) { _, _, _ -> }
+            }
+            .setCancelable(false)
+            .create()
+        cont.invokeOnCancellation { dialog.dismiss() }
+        dialog.show()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         binding.multiRowKeyboard.notifyConfigurationChanged(newConfig)
@@ -6783,7 +7076,11 @@ class TabTerminalActivity : TabSSHActivity() {
         super.onDestroy()
 
         recordingStoppedReceiver?.let {
-            try { unregisterReceiver(it) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                unregisterReceiver(it)
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
         recordingStoppedReceiver = null
 
@@ -6795,6 +7092,8 @@ class TabTerminalActivity : TabSSHActivity() {
         // back-ref to `this` is broken (memory leak fix).
         tabManagerListener?.let { tabManager.removeListener(it) }
         tabManagerListener = null
+        sessionWarningListener?.let { app.sshSessionManager.removeListener(it) }
+        sessionWarningListener = null
 
         // Cancel the warnings collector so it doesn't outlive the Activity.
         warningsJob?.cancel()
@@ -6803,7 +7102,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // The ASK-mode multiplexer dialogs hold this window's token.
         dismissMultiplexerDialogs()
 
-        // Disconnect the split-pane tab if the user never tapped "Close split".
+        // Clean up the split-pane tab if the user never tapped "Close split".
         // The split tab is Activity-scoped (not in the Application TabManager)
         // so it would leak an open SSH channel if we don't clean it up here.
         val stab = splitTab
@@ -6815,10 +7114,16 @@ class TabTerminalActivity : TabSSHActivity() {
             val sshSessionManager = app.sshSessionManager
             val profileId = stab.profile.id
             app.applicationScope.launch(Dispatchers.IO) {
-                try { stab.disconnect() } catch (e: Exception) {
-                    Logger.w("TabTerminalActivity", "Split tab cleanup in onDestroy: ${e.message}")
+                try {
+                    stab.cleanup()
+                } catch (e: Exception) {
+                    Logger.w("TabTerminalActivity", "Split tab cleanup in onDestroy: ${e.javaClass.simpleName}")
                 }
-                try { sshSessionManager.closeConnection(profileId) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    sshSessionManager.closeConnection(profileId)
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("TabTerminalActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
             }
         }
         splitTab = null
@@ -6842,7 +7147,7 @@ class TabTerminalActivity : TabSSHActivity() {
         // SSHConnectionService), so staleness isn't an issue, and the
         // connections survive a back-out exactly as the user expects.
     }
-    
+
     private fun setupCustomKeyboard() {
         // Restore the user's bar-visibility preference (default: visible).
         val barVisible = app.preferencesManager.getBoolean(PREF_KEY_BAR_VISIBLE, true)
@@ -6933,7 +7238,7 @@ class TabTerminalActivity : TabSSHActivity() {
                 // Auto-migrate default layout when the built-in layout has been
                 // updated and the user has not explicitly customised their layout.
                 val storedVersion = app.preferencesManager.getKeyboardLayoutVersion()
-                val isCustomized  = app.preferencesManager.isKeyboardLayoutCustomized()
+                val isCustomized = app.preferencesManager.isKeyboardLayoutCustomized()
                 if (storedVersion < MultiRowKeyboardView.CURRENT_DEFAULT_LAYOUT_VERSION && !isCustomized) {
                     Logger.i("TabTerminalActivity", "Default layout updated (v$storedVersion → v${MultiRowKeyboardView.CURRENT_DEFAULT_LAYOUT_VERSION}); clearing saved layout")
                     app.preferencesManager.setKeyboardLayoutJson(null)
@@ -7001,22 +7306,27 @@ class TabTerminalActivity : TabSSHActivity() {
                 Logger.d("TabTerminalActivity", "Paste action (legacy key)")
                 pasteFromClipboard()
             }
+
             "CLIPBOARD" -> {
                 Logger.d("TabTerminalActivity", "Clipboard key — opening text operations menu")
                 showClipboardMenu()
             }
+
             "MENU" -> {
                 Logger.d("TabTerminalActivity", "Menu key — opening terminal bottom sheet")
                 showTerminalMenu()
             }
+
             "TOGGLE" -> {
                 Logger.d("TabTerminalActivity", "Toggle keyboard action")
                 toggleCustomKeyboard()
             }
+
             "STOP_RECORDING" -> {
                 Logger.d("TabTerminalActivity", "Stop recording key pressed")
                 toggleRecording()
             }
+
             "PREFIX" -> {
                 // Graphical tabs never reach the logic below: getActiveTab()
                 // only resolves Tab.Ssh, so `tab` is null, every branch that
@@ -7057,8 +7367,10 @@ class TabTerminalActivity : TabSSHActivity() {
                             if (detected == null) {
                                 showMultiplexerPickerDialog()
                             } else {
-                                Logger.i("TabTerminalActivity",
-                                    "PREFIX key: on-demand probe detected $detected")
+                                Logger.i(
+                                    "TabTerminalActivity",
+                                    "PREFIX key: on-demand probe detected $detected"
+                                )
                             }
                         }
                     } else {
@@ -7100,6 +7412,7 @@ class TabTerminalActivity : TabSSHActivity() {
                     Logger.d("TabTerminalActivity", "PREFIX key: sent $type ($prefixStr)")
                 }
             }
+
             else -> {
                 // If the PREFIX latch is armed, the bytes were already sent to
                 // the terminal at PRE-tap time — this only clears the armed
@@ -7138,50 +7451,52 @@ class TabTerminalActivity : TabSSHActivity() {
                     val shiftActive = terminal?.isPendingShift() == true
                     val seq: String = if (shiftActive) {
                         when (key.id) {
-                            "UP"    -> "\u001b[1;2A"
-                            "DOWN"  -> "\u001b[1;2B"
+                            "UP" -> "\u001b[1;2A"
+                            "DOWN" -> "\u001b[1;2B"
                             "RIGHT" -> "\u001b[1;2C"
-                            "LEFT"  -> "\u001b[1;2D"
-                            "TAB"   -> "\u001b[Z"
-                            "HOME"  -> "\u001b[1;2H"
-                            "END"   -> "\u001b[1;2F"
-                            "PGUP"  -> "\u001b[5;2~"
-                            "PGDN"  -> "\u001b[6;2~"
-                            "F1"    -> "\u001b[1;2P"
-                            "F2"    -> "\u001b[1;2Q"
-                            "F3"    -> "\u001b[1;2R"
-                            "F4"    -> "\u001b[1;2S"
-                            "F5"    -> "\u001b[15;2~"
-                            "F6"    -> "\u001b[17;2~"
-                            "F7"    -> "\u001b[18;2~"
-                            "F8"    -> "\u001b[19;2~"
-                            "F9"    -> "\u001b[20;2~"
-                            "F10"   -> "\u001b[21;2~"
-                            "F11"   -> "\u001b[23;2~"
-                            "F12"   -> "\u001b[24;2~"
-                            else    -> key.keySequence
+                            "LEFT" -> "\u001b[1;2D"
+                            "TAB" -> "\u001b[Z"
+                            "HOME" -> "\u001b[1;2H"
+                            "END" -> "\u001b[1;2F"
+                            "PGUP" -> "\u001b[5;2~"
+                            "PGDN" -> "\u001b[6;2~"
+                            "F1" -> "\u001b[1;2P"
+                            "F2" -> "\u001b[1;2Q"
+                            "F3" -> "\u001b[1;2R"
+                            "F4" -> "\u001b[1;2S"
+                            "F5" -> "\u001b[15;2~"
+                            "F6" -> "\u001b[17;2~"
+                            "F7" -> "\u001b[18;2~"
+                            "F8" -> "\u001b[19;2~"
+                            "F9" -> "\u001b[20;2~"
+                            "F10" -> "\u001b[21;2~"
+                            "F11" -> "\u001b[23;2~"
+                            "F12" -> "\u001b[24;2~"
+                            else -> key.keySequence
                         }
                     } else if (terminal?.isApplicationCursorKeysMode() == true &&
-                        (key.id == "HOME" || key.id == "END")) {
+                        (key.id == "HOME" || key.id == "END")
+                    ) {
                         // HOME/END must respect DECCKM just like the arrows: the
                         // xterm-256color terminfo defines khome=\EOH / kend=\EOF
                         // (SS3), so vim/less only recognise the SS3 form when they
                         // have enabled application cursor keys (\033[?1h).
                         when (key.id) {
                             "HOME" -> "\u001bOH"
-                            "END"  -> "\u001bOF"
-                            else   -> key.keySequence
+                            "END" -> "\u001bOF"
+                            else -> key.keySequence
                         }
                     } else if (key.category == KeyboardKey.KeyCategory.ARROW &&
                         // ARROW keys must respect DECCKM: when application cursor key mode
                         // is active (\033[?1h), arrows use SS3 (\033OA) not CSI (\033[A).
-                        terminal?.isApplicationCursorKeysMode() == true) {
+                        terminal?.isApplicationCursorKeysMode() == true
+                    ) {
                         when (key.id) {
-                            "UP"    -> "\u001bOA"
-                            "DOWN"  -> "\u001bOB"
+                            "UP" -> "\u001bOA"
+                            "DOWN" -> "\u001bOB"
                             "RIGHT" -> "\u001bOC"
-                            "LEFT"  -> "\u001bOD"
-                            else    -> key.keySequence
+                            "LEFT" -> "\u001bOD"
+                            else -> key.keySequence
                         }
                     } else {
                         key.keySequence
@@ -7207,7 +7522,7 @@ class TabTerminalActivity : TabSSHActivity() {
             }
         }
     }
-    
+
     private fun toggleCustomKeyboard() {
         // Toggle the system soft keyboard when user taps keyboard icon
         // This lets users show/hide the main keyboard while keeping custom bar visible
@@ -7236,5 +7551,4 @@ class TabTerminalActivity : TabSSHActivity() {
             app.preferencesManager.setBoolean(PREF_KEY_BAR_SHOW_WITH_HW, true)
         }
     }
-
 }

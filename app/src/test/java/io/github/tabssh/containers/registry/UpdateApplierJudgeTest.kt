@@ -3,13 +3,13 @@ package io.github.tabssh.containers.registry
 import android.app.Application
 import io.github.tabssh.containers.registry.UpdateApplier.Judgement
 import io.github.tabssh.containers.runconfig.RecreateContainer
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)

@@ -1,10 +1,10 @@
 package io.github.tabssh.containers.transport
 
-import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.StringReader
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Hostile-input behavior of the Engine API stream helpers: frame lengths that

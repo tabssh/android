@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import io.github.tabssh.R
+import io.github.tabssh.sftp.CancelTransferReceiver
 import io.github.tabssh.storage.preferences.PreferenceManager
 import io.github.tabssh.ui.activities.MainActivity
 import io.github.tabssh.utils.localized
@@ -57,9 +58,7 @@ object NotificationHelper {
     // right notification without a separate lookup table). Keyed by tab
     // — not profile — so N tabs to the same host get N notifications.
     // Keeps the value positive and outside the constant ids above.
-    fun perTabNotificationId(tabId: String): Int {
-        return 10_000 + ((tabId.hashCode().toLong() and 0x7FFFFFFFL) % 90_000).toInt()
-    }
+    fun perTabNotificationId(tabId: String): Int = 10_000 + ((tabId.hashCode().toLong() and 0x7FFFFFFFL) % 90_000).toInt()
 
     // ── Notification group keys ───────────────────────────────────────────────
 
@@ -68,7 +67,7 @@ object NotificationHelper {
     // The OS collapses children under the summary in the notification shade
     // when there are 4+ children (behaviour varies by launcher).
     private const val GROUP_SSH_SESSIONS = "tabssh_ssh_sessions"
-    private const val GROUP_MONITORING   = "tabssh_monitoring"
+    private const val GROUP_MONITORING = "tabssh_monitoring"
     private const val GROUP_RENEWAL_REMINDERS = "tabssh_renewal_reminders"
 
     // ── Notification channel IDs ──────────────────────────────────────────────
@@ -81,17 +80,17 @@ object NotificationHelper {
     internal const val CHANNEL_SERVICE = "ssh_service_v2"
 
     private const val CHANNEL_FILE_TRANSFER = "file_transfer_v2"
-    private const val CHANNEL_ERROR       = "errors_v2"
+    private const val CHANNEL_ERROR = "errors_v2"
 
     // Per-tab status (persistent, silent). Default channel for the
     // ongoing per-session notification — never beeps or vibrates.
-    private const val CHANNEL_SSH_SILENT  = "ssh_silent_v3"
+    private const val CHANNEL_SSH_SILENT = "ssh_silent_v3"
 
     // Per-host alert (one-shot, audible). Used only when the connection
     // profile's notif_sound_mode / notif_vibrate_mode allow it. The
     // posted notification carries setTimeoutAfter so the OS auto-clears
     // it after a brief window.
-    private const val CHANNEL_SSH_ALERTS  = "ssh_alerts_v3"
+    private const val CHANNEL_SSH_ALERTS = "ssh_alerts_v3"
 
     // Background host monitoring — down/recovery alerts.
     internal const val CHANNEL_HOST_MONITORING = "host_monitoring_v1"
@@ -329,20 +328,22 @@ object NotificationHelper {
             // the dead entry from Android Settings → App notifications.
             notificationManager.deleteNotificationChannel("ssh_connection_v2")
 
-            notificationManager.createNotificationChannels(listOf(
-                serviceChannel,
-                fileTransferChannel,
-                errorChannel,
-                sshSilent,
-                sshAlerts,
-                hostMonitoring,
-                hostMetrics,
-                containerUpdates,
-                syncConflicts,
-                renewalReminders,
-                appUpdates,
-                sessionRecording
-            ))
+            notificationManager.createNotificationChannels(
+                listOf(
+                    serviceChannel,
+                    fileTransferChannel,
+                    errorChannel,
+                    sshSilent,
+                    sshAlerts,
+                    hostMonitoring,
+                    hostMetrics,
+                    containerUpdates,
+                    syncConflicts,
+                    renewalReminders,
+                    appUpdates,
+                    sessionRecording
+                )
+            )
 
             Logger.d("NotificationHelper", "Registered 11 notification channels: Session Service, Active Sessions, Session Alerts, File Transfers, Connection Errors, Host Monitoring Alerts, Performance Alerts, Container Update Alerts, Renewal Reminders, App Updates, Session Recording")
         }
@@ -399,14 +400,18 @@ object NotificationHelper {
                 // Show the shell title (OSC 0/2) when available so the user
                 // sees e.g. "prod server — bash" after a title-setting shell.
                 displayName to (if (title != null) "$title ($protocol)" else protocol)
+
             io.github.tabssh.ssh.connection.ConnectionState.CONNECTING ->
                 displayName to context.localized(R.string.notif_status_connecting)
+
             io.github.tabssh.ssh.connection.ConnectionState.ERROR ->
                 displayName to context.localized(R.string.notif_status_error)
+
             io.github.tabssh.ssh.connection.ConnectionState.DISCONNECTED ->
                 displayName to context.localized(
                     if (cleanExit) R.string.notif_status_disconnected else R.string.notif_status_disconnected_error
                 )
+
             else ->
                 displayName to protocol
         }
@@ -452,18 +457,26 @@ object NotificationHelper {
             // All SSH session notifications share one Android notification group
             // so they collapse together under the group summary.
             .setGroup(GROUP_SSH_SESSIONS)
-            .setOngoing(state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED ||
-                        state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING)
+            .setOngoing(
+                state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED ||
+                    state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING
+            )
 
-        // "Disconnect" action — only shown for live CONNECTED sessions.
-        // Launches ConfirmDisconnectActivity (transparent dialog) so the
-        // user gets an explicit confirmation before the tab is torn down.
-        if (state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED) {
+        // A connected session can disconnect; a connecting session can be cancelled.
+        if (state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED ||
+            state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING
+        ) {
             val disconnectPi = buildDisconnectPendingIntent(context, tabId)
             builder.addAction(
                 NotificationCompat.Action.Builder(
                     R.drawable.ic_disconnect,
-                    context.localized(R.string.notif_action_disconnect),
+                    context.localized(
+                        if (state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING) {
+                            R.string.cancel
+                        } else {
+                            R.string.notif_action_disconnect
+                        }
+                    ),
                     disconnectPi
                 ).build()
             )
@@ -484,7 +497,8 @@ object NotificationHelper {
         // actually gone. 20 minutes is ~40 missed heartbeats — ample margin
         // while still not forcing users to manually dismiss stale entries.
         if (state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED ||
-            state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING) {
+            state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING
+        ) {
             builder.setTimeoutAfter(20 * 60 * 1000L)
         }
 
@@ -514,12 +528,16 @@ object NotificationHelper {
         val (contentTitle, contentText) = when (state) {
             io.github.tabssh.ssh.connection.ConnectionState.CONNECTED ->
                 displayTitle to protocolLabel
+
             io.github.tabssh.ssh.connection.ConnectionState.CONNECTING ->
                 displayTitle to context.localized(R.string.notif_status_connecting)
+
             io.github.tabssh.ssh.connection.ConnectionState.ERROR ->
                 displayTitle to context.localized(R.string.notif_status_error)
+
             io.github.tabssh.ssh.connection.ConnectionState.DISCONNECTED ->
                 displayTitle to context.localized(R.string.notif_status_disconnected)
+
             else ->
                 displayTitle to protocolLabel
         }
@@ -555,14 +573,24 @@ object NotificationHelper {
             .setSilent(true)
             .setShowWhen(false)
             .setGroup(GROUP_SSH_SESSIONS)
-            .setOngoing(state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED ||
-                        state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING)
+            .setOngoing(
+                state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED ||
+                    state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING
+            )
 
-        if (state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED) {
+        if (state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED ||
+            state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING
+        ) {
             builder.addAction(
                 NotificationCompat.Action.Builder(
                     R.drawable.ic_disconnect,
-                    context.localized(R.string.notif_action_disconnect),
+                    context.localized(
+                        if (state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING) {
+                            R.string.cancel
+                        } else {
+                            R.string.notif_action_disconnect
+                        }
+                    ),
                     buildDisconnectPendingIntent(context, tabId)
                 ).build()
             )
@@ -576,7 +604,8 @@ object NotificationHelper {
         // Same OOM-kill safety net as the SSH variant — the service
         // heartbeat re-posts every 30s, resetting this clock.
         if (state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTED ||
-            state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING) {
+            state == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING
+        ) {
             builder.setTimeoutAfter(20 * 60 * 1000L)
         }
 
@@ -602,6 +631,19 @@ object NotificationHelper {
         return PendingIntent.getActivity(
             context,
             tabId.hashCode() xor 0x1000,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun buildDisconnectAllPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, io.github.tabssh.ui.activities.ConfirmDisconnectActivity::class.java).apply {
+            putExtra(io.github.tabssh.ui.activities.ConfirmDisconnectActivity.EXTRA_DISCONNECT_ALL, true)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID_SSH_GROUP,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -638,7 +680,9 @@ object NotificationHelper {
         val tapIntent = Intent(context, io.github.tabssh.ui.activities.MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(
-            context, 0, tapIntent,
+            context,
+            0,
+            tapIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         // "active session(s)" — the count now includes graphical (VNC/
@@ -652,6 +696,11 @@ object NotificationHelper {
             .setContentIntent(pi)
             .setGroup(GROUP_SSH_SESSIONS)
             .setGroupSummary(true)
+            .addAction(
+                R.drawable.ic_disconnect,
+                context.localized(R.string.terminal_menu_disconnect_all),
+                buildDisconnectAllPendingIntent(context)
+            )
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -667,7 +716,11 @@ object NotificationHelper {
      * Per-profile alert mode. Mirrors the int values stored on
      * `ConnectionProfile.notifSoundMode` / `notifVibrateMode`.
      */
-    enum class AlertMode { NEVER, ALWAYS, ON_ERROR;
+    enum class AlertMode {
+        NEVER,
+        ALWAYS,
+        ON_ERROR;
+
         companion object {
             fun fromInt(v: Int): AlertMode = when (v) {
                 1 -> ALWAYS
@@ -767,7 +820,7 @@ object NotificationHelper {
         val alertId = 500_000 + ((profile.id.hashCode().toLong() and 0x7FFFFFFFL) % 90_000).toInt()
         nm.notify(alertId, builder.build())
     }
-    
+
     /**
      * Post a single "monitoring suspended — no network" informational notification.
      *
@@ -784,7 +837,9 @@ object NotificationHelper {
         val tapIntent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(
-            context, 0, tapIntent,
+            context,
+            0,
+            tapIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notif = NotificationCompat.Builder(context, CHANNEL_SERVICE)
@@ -815,7 +870,9 @@ object NotificationHelper {
         val tapIntent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(
-            context, 0, tapIntent,
+            context,
+            0,
+            tapIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notif = NotificationCompat.Builder(context, CHANNEL_SERVICE)
@@ -883,7 +940,7 @@ object NotificationHelper {
         notificationManager.notify(NOTIFICATION_ID_ERROR, notification)
         Logger.d("NotificationHelper", "Showed connection error notification")
     }
-    
+
     /**
      * Show file transfer progress notification
      */
@@ -893,7 +950,8 @@ object NotificationHelper {
         fileName: String,
         bytesTransferred: Long,
         totalBytes: Long,
-        isUpload: Boolean = true
+        isUpload: Boolean = true,
+        transferId: String
     ): Notification? {
         // Check if file transfer notifications are enabled
         val prefManager = PreferenceManager(context)
@@ -904,7 +962,19 @@ object NotificationHelper {
 
         val progress = if (totalBytes > 0) {
             ((bytesTransferred * 100) / totalBytes).toInt().coerceIn(0, 100)
-        } else 0
+        } else {
+            0
+        }
+        val cancelIntent = Intent(context, CancelTransferReceiver::class.java).apply {
+            putExtra(CancelTransferReceiver.EXTRA_TRANSFER_ID, transferId)
+            data = android.net.Uri.parse("tabssh://transfer/cancel/$transferId")
+        }
+        val cancelPendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId,
+            cancelIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_FILE_TRANSFER)
             .setContentTitle(
@@ -923,6 +993,7 @@ object NotificationHelper {
             )
             .setSmallIcon(if (isUpload) R.drawable.ic_upload else R.drawable.ic_download)
             .setProgress(100, progress, false)
+            .addAction(0, context.getString(R.string.cancel), cancelPendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -934,7 +1005,7 @@ object NotificationHelper {
 
         return notification
     }
-    
+
     /**
      * Show file transfer complete notification
      */
@@ -975,7 +1046,7 @@ object NotificationHelper {
         notificationManager.notify(notificationId, notification)
         Logger.d("NotificationHelper", "Showed file transfer complete notification: $fileName")
     }
-    
+
     /**
      * Cancel a specific notification
      */
@@ -1154,7 +1225,10 @@ object NotificationHelper {
         val intent = Intent(context, io.github.tabssh.ui.activities.SyncSettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(
-            context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val n = NotificationCompat.Builder(context, CHANNEL_SYNC_CONFLICTS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -1228,7 +1302,9 @@ object NotificationHelper {
         val intent = Intent(context, io.github.tabssh.ui.activities.UpdatesOverviewActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(
-            context, 0, intent,
+            context,
+            0,
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
@@ -1269,7 +1345,9 @@ object NotificationHelper {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val open = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(releaseUrl))
         val pi = PendingIntent.getActivity(
-            context, APP_UPDATE_NOTIFICATION_ID, open,
+            context,
+            APP_UPDATE_NOTIFICATION_ID,
+            open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val text = context.localized(R.string.notif_app_update_text, version)
@@ -1323,8 +1401,7 @@ object NotificationHelper {
     }
 
     /** A reminder names the saved SSH connections that belong to the domain or VPS, so it says which servers are affected. */
-    private fun withSshNames(context: Context, text: String, sshNames: List<String>): String =
-        if (sshNames.isEmpty()) text else text + context.localized(R.string.renewal_reminder_ssh_suffix_fmt, sshNames.joinToString(", "))
+    private fun withSshNames(context: Context, text: String, sshNames: List<String>): String = if (sshNames.isEmpty()) text else text + context.localized(R.string.renewal_reminder_ssh_suffix_fmt, sshNames.joinToString(", "))
 
     /** Stable notification ID for a given entity type + id pair. */
     private fun renewalReminderNotificationId(type: String, id: String): Int {
@@ -1357,7 +1434,9 @@ object NotificationHelper {
         val intent = Intent(context, target)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(
-            context, 0, intent,
+            context,
+            0,
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
@@ -1366,7 +1445,9 @@ object NotificationHelper {
         val intent = Intent(context, io.github.tabssh.ui.activities.MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(
-            context, 0, intent,
+            context,
+            0,
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
@@ -1375,7 +1456,9 @@ object NotificationHelper {
         val intent = Intent(context, io.github.tabssh.ui.activities.MultiHostDashboardActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(
-            context, 0, intent,
+            context,
+            0,
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }

@@ -15,9 +15,8 @@ plugins {
     id 'org.cyclonedx.bom' version '3.6.1'
 }
 
-// Termux terminal-emulator version — single source shared by the runtime
-// dependency (see dependencies{}) and the TERMINAL_EMULATOR_VERSION BuildConfig
-// field the About dialog reports. Change in one place.
+// Termux terminal-emulator version — single source shared by its vendored
+// sources and the TERMINAL_EMULATOR_VERSION BuildConfig field shown in About.
 def termuxTerminalVersion = 'v0.118.1'
 
 // Resolve a build-time identifier for the current source. Preference:
@@ -54,6 +53,19 @@ def resolveGitCommit = {
 // the F-Droid recipe passes the tag commit's epoch (git log -1 --format=%ct {tag}).
 def isFdroidFlavorBuild = (findProperty('fdroidBuild') ?: 'false').toString().toBoolean() ||
         gradle.startParameter.taskNames.any { it.toLowerCase().contains('fdroidrelease') }
+def fdroidProguardRules = file('proguard-fdroid.pro')
+if (isFdroidFlavorBuild) {
+    def outputDirectory = layout.buildDirectory.get().asFile
+    def generatedRules = new File(outputDirectory, 'generated/proguard-fdroid.pro')
+    def mappingDirectory = new File(outputDirectory, 'outputs/mapping/fdroidRelease')
+    generatedRules.parentFile.mkdirs()
+    generatedRules.text = file('proguard-fdroid.pro').getText('UTF-8') + "\n" + [
+            "-printseeds ${new File(mappingDirectory, 'seeds.txt').absolutePath}",
+            "-printusage ${new File(mappingDirectory, 'usage.txt').absolutePath}",
+            "-printmapping ${new File(mappingDirectory, 'mapping.txt').absolutePath}"
+    ].join('\n') + "\n"
+    fdroidProguardRules = generatedRules
+}
 def computeBuildEpochSeconds = {
     def be = System.getenv("BUILD_EPOCH")
     if (be != null && be.isLong() && be.toLong() > 0L) return be.toLong()
@@ -107,13 +119,21 @@ androidComponents {
 
 android {
     namespace 'io.github.tabssh'
-    compileSdk 36
+    compileSdk 37
+    compileSdkMinor 2
+    ndkVersion '27.3.13750724'
 
     // Pinned to a version baked into the toolchain image (AI.md PART 4):
     // leaving it to the AGP default lets a Gradle/AGP bump silently trigger a
     // mid-build sdkmanager download, which is nondeterministic and a known CI
     // flake. Bump this when the toolchain image's baked-in build-tools bumps.
     buildToolsVersion '35.0.0'
+
+    externalNativeBuild {
+        ndkBuild {
+            path file('src/main/jni/Android.mk')
+        }
+    }
 
     // F-Droid builder detection. The recipe in metadata/io.github.tabssh.yml
     // writes `org.gradle.project.fdroidBuild=true` into gradle.properties in
@@ -133,7 +153,7 @@ android {
         // unguarded under minSdk 21 and would throw NoSuchMethodError on
         // Android 5.0-6.0. minSdk 24 still covers ~96% of active devices.
         minSdk 24
-        targetSdk 34
+        targetSdk 37
         versionCode resolveVersionCode()
         versionName resolveVersionName()
 
@@ -142,17 +162,18 @@ android {
         // Enable vector drawables
         vectorDrawables.useSupportLibrary = true
 
-        // Multi-architecture support for all Android devices. This also
-        // scopes which per-ABI jniLibs are packaged — including the SPICE
-        // native library `libtabssh_native.so`, which is cross-compiled
-        // out-of-tree (see deps/prereqs/spice/Dockerfile + deps/prereqs/spice/build-android.sh) and
-        // fetched into app/src/main/jniLibs/<abi>/ by
-        // scripts/fetch-spice-libs.sh at build time, exactly like the mosh
-        // client. The APK build itself runs no native toolchain; when the
-        // prebuilt is absent the SpiceLoader gate disables SPICE at runtime
-        // and falls back to VNC.
+        // Multi-architecture support for all Android devices. The Termux PTY
+        // JNI library is built from app/src/main/jni; optional Mosh, SPICE and
+        // Tor binaries are staged outside the checkout under PROJECT_TMP_DIR.
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
+        }
+
+        externalNativeBuild {
+            ndkBuild {
+                cFlags '-std=c11', '-Wall', '-Wextra', '-Werror', '-Os',
+                    '-fno-stack-protector', '-Wl,--gc-sections'
+            }
         }
 
         // Build information - version, commit ID, and build date
@@ -251,7 +272,7 @@ android {
             debuggable false
             
             // Use deterministic build settings for reproducible builds
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-fdroid.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', fdroidProguardRules
 
             // On the F-Droid builder there is no keystore.jks — produce an
             // unsigned APK and let F-Droid sign with its own key. Local/CI
@@ -275,7 +296,7 @@ android {
 
     packaging {
         jniLibs {
-            // The mosh client ships as app/src/main/jniLibs/*/libmosh-client.so
+            // The mosh client ships as a generated native library under PROJECT_TMP_DIR.
             // and is exec()'d from applicationInfo.nativeLibraryDir at runtime
             // (MoshNativeClient.resolveBinary). With AGP 8 + minSdk 24,
             // android:extractNativeLibs defaults to false, so .so files stay
@@ -292,7 +313,7 @@ android {
             // channels, which F-Droid's build recipe never runs. Excluding
             // them here too means the fdroidRelease flavor can never ship a
             // prebuilt binary even if a local/CI smoke build already
-            // populated jniLibs/ before assembling this flavor. Each feature
+            // populated the generated native-library directory. Each feature
             // gates gracefully at runtime when its .so is absent — SpiceLoader
             // falls back to VNC, MoshNativeClient falls back to the
             // install-termux/mosh handoff, TorNativeClient.isAvailable()
@@ -331,6 +352,10 @@ android {
     // this the helper fails every test with FileNotFoundException on
     // TabSSHDatabase/<version>.json.
     sourceSets {
+        main {
+            assets.srcDir file("${System.getenv('PROJECT_TMP_DIR')}/android/build/generated/assets")
+            jniLibs.srcDir file("${System.getenv('PROJECT_TMP_DIR')}/android/build/generated/nativeLibs")
+        }
         androidTest {
             assets.srcDirs += files("$projectDir/schemas")
         }
@@ -397,6 +422,8 @@ android {
     testOptions {
         unitTests.includeAndroidResources = true
         unitTests.all {
+            // Robolectric Android 16+ requires Java 21; the maintained image uses Java 17.
+            systemProperty 'robolectric.enabledSdks', '33,34,35'
             // Argon2id derivations in the sync/backup tests each claim 64 MiB of
             // Java heap; the default fork heap is too small to run them
             // The one fork also keeps a Robolectric SDK sandbox for the whole suite;
@@ -558,12 +585,9 @@ dependencies {
     // Coroutines
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
 
-    // Terminal Emulator - Termux (Apache-2.0, full emoji/256-color support)
-    // Using only terminal-emulator (not terminal-view)
-    // We render using our own TerminalView, just need the emulation engine
-    // Built from the pinned upstream source in deps/termux-terminal-emulator
-    // so its JNI library can ship with 16 KB ELF page alignment.
-    implementation project(':termux-terminal-emulator')
+    // Termux's Apache-2.0 terminal emulator sources live under app/src/main/java
+    // and its PTY JNI source under app/src/main/jni, keeping this a single-module
+    // Android build while preserving the pinned API and 16 KB alignment.
 
     // Provides ListenableFuture + AbstractResolvableFuture required by profileinstaller and WorkManager.
     // The empty guava stub (9999.0-empty-to-avoid-conflict-with-guava) has no implementation and
@@ -579,7 +603,7 @@ dependencies {
     // Works with Google Drive app, Dropbox, OneDrive, Nextcloud, or any DocumentsProvider
 
     // OkHttp - used by hypervisor console WebSocket client
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.okhttp3:okhttp:5.5.1'
 
     // QR Pairing (see AI.md §18). ZXing chosen over ML Kit Barcode so we
     // don't pull in any Google Play Services dependency — TabSSH targets

@@ -3,10 +3,10 @@ package io.github.tabssh.sync.merge
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.HostKeyEntry
 import io.github.tabssh.sync.models.ConflictType
-import org.junit.Before
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Before
+import org.junit.Test
 
 /**
  * Pure three-way merge tests (§9.6) — no Android dependencies.
@@ -177,7 +177,9 @@ class MergeEngineThreeWayTest {
         val base = hostKey("old")
 
         val result = engine.mergeHostKeys(
-            mapOf(base.id to base), listOf(hostKey("mine")), listOf(hostKey("theirs"))
+            mapOf(base.id to base),
+            listOf(hostKey("mine")),
+            listOf(hostKey("theirs"))
         )
 
         assertEquals(ConflictType.FIELD_MODIFIED_BOTH_SIDES, result.conflicts.single().conflictType)
@@ -188,7 +190,9 @@ class MergeEngineThreeWayTest {
         val base = hostKey("old")
 
         val result = engine.mergeHostKeys(
-            mapOf(base.id to base), listOf(base), listOf(hostKey("theirs", modifiedAt = 2_000L))
+            mapOf(base.id to base),
+            listOf(base),
+            listOf(hostKey("theirs", modifiedAt = 2_000L))
         )
 
         assertEquals(1, result.conflicts.size)

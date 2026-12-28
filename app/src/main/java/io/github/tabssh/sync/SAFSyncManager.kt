@@ -10,15 +10,15 @@ import io.github.tabssh.sync.models.SyncDataPackage
 import io.github.tabssh.utils.BoundedTextReader
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.io.ByteArrayOutputStream
-import java.io.IOException
-import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
 
 /**
  * Storage Access Framework (SAF) based sync manager
@@ -43,6 +43,7 @@ class SAFSyncManager(private val context: Context) {
         private const val SYNC_FILE_NAME = "tabssh_sync.dat"
         private const val SYNC_FILE_MIME = "application/octet-stream"
         private const val SYNC_PASSWORD_KEY = "sync_encryption_password"
+
         // Local journal of the encrypted payload currently being written to the
         // SAF document. A single-document SAF grant has no parent access, so a
         // sibling temp-then-rename is impossible; instead the payload is kept
@@ -117,8 +118,7 @@ class SAFSyncManager(private val context: Context) {
      * uses it to tell the user their sync password must be re-entered after a
      * restart instead of letting sync silently fail later.
      */
-    fun isPasswordMemoryOnly(): Boolean =
-        inMemoryPassword != null && !prefs.getBoolean(KEY_SYNC_PASSWORD_SET, false)
+    fun isPasswordMemoryOnly(): Boolean = inMemoryPassword != null && !prefs.getBoolean(KEY_SYNC_PASSWORD_SET, false)
 
     /**
      * Public accessor for the sync password so the three-way merge coordinator
@@ -171,23 +171,19 @@ class SAFSyncManager(private val context: Context) {
     /**
      * Get intent to create a new sync file
      */
-    fun getCreateFileIntent(): Intent {
-        return Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = SYNC_FILE_MIME
-            putExtra(Intent.EXTRA_TITLE, SYNC_FILE_NAME)
-        }
+    fun getCreateFileIntent(): Intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = SYNC_FILE_MIME
+        putExtra(Intent.EXTRA_TITLE, SYNC_FILE_NAME)
     }
 
     /**
      * Get intent to open an existing sync file
      */
-    fun getOpenFileIntent(): Intent {
-        return Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            // Allow any file type since cloud providers may change mime
-            type = "*/*"
-        }
+    fun getOpenFileIntent(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        // Allow any file type since cloud providers may change mime
+        type = "*/*"
     }
 
     /**
@@ -218,9 +214,7 @@ class SAFSyncManager(private val context: Context) {
     /**
      * Check if sync is configured (has URI and password)
      */
-    fun isConfigured(): Boolean {
-        return getSyncUri() != null && hasPassword()
-    }
+    fun isConfigured(): Boolean = getSyncUri() != null && hasPassword()
 
     /**
      * Get sync location display name
@@ -429,9 +423,7 @@ class SAFSyncManager(private val context: Context) {
         }
     }
 
-    private fun pendingUploadFile(): java.io.File {
-        return java.io.File(context.filesDir, PENDING_UPLOAD_FILE)
-    }
+    private fun pendingUploadFile(): java.io.File = java.io.File(context.filesDir, PENDING_UPLOAD_FILE)
 
     /**
      * Atomically journal the encrypted payload about to be written to SAF.
@@ -582,9 +574,7 @@ class SAFSyncManager(private val context: Context) {
     /**
      * Get last sync time
      */
-    fun getLastSyncTime(): Long {
-        return prefs.getLong("sync_last_time", 0L)
-    }
+    fun getLastSyncTime(): Long = prefs.getLong("sync_last_time", 0L)
 
     private fun compress(data: ByteArray): ByteArray {
         val baos = ByteArrayOutputStream()
@@ -592,10 +582,8 @@ class SAFSyncManager(private val context: Context) {
         return baos.toByteArray()
     }
 
-    private fun decompress(data: ByteArray): ByteArray {
-        return GZIPInputStream(data.inputStream()).use {
-            BoundedTextReader.readBytes(it, MAX_SYNC_PLAINTEXT_BYTES)
-        }
+    private fun decompress(data: ByteArray): ByteArray = GZIPInputStream(data.inputStream()).use {
+        BoundedTextReader.readBytes(it, MAX_SYNC_PLAINTEXT_BYTES)
     }
 }
 

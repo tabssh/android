@@ -1,8 +1,8 @@
 package io.github.tabssh.protocols.mosh
 
-import org.junit.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Transport-audit regression tests for the two validators that stand between

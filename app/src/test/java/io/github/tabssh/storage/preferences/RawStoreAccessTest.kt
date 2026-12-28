@@ -1,8 +1,8 @@
 package io.github.tabssh.storage.preferences
 
-import org.junit.Test
 import java.io.File
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * AI.md PART 5, "Preferences": no raw store access outside the wrapper. The platform calls that open a
@@ -11,8 +11,7 @@ import kotlin.test.assertTrue
  */
 class RawStoreAccessTest {
 
-    private fun projectFile(path: String): File =
-        listOf(File(path), File("../$path")).firstOrNull { it.exists() } ?: error("$path not found")
+    private fun projectFile(path: String): File = listOf(File(path), File("../$path")).firstOrNull { it.exists() } ?: error("$path not found")
 
     @Test
     fun `only the preferences package opens a SharedPreferences file`() {

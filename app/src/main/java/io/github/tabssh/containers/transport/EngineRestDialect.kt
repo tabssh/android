@@ -3,10 +3,10 @@ package io.github.tabssh.containers.transport
 import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import io.github.tabssh.utils.logging.Logger
 
 /**
  * The seam between the transport ladder and one engine's REST dialect.
@@ -153,6 +153,5 @@ object EngineRestDialects {
      * The dialect for [engine]. Every supported engine has one: the Docker
      * family speaks the Docker Engine API, Incus and LXC/LXD speak `/1.0`.
      */
-    fun forEngine(engine: ContainerEngine): EngineRestDialect =
-        if (engine.speaksDockerApi) DockerRestDialect(engine) else IncusRestDialect(engine)
+    fun forEngine(engine: ContainerEngine): EngineRestDialect = if (engine.speaksDockerApi) DockerRestDialect(engine) else IncusRestDialect(engine)
 }

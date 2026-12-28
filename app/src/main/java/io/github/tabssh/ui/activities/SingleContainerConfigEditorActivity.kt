@@ -8,7 +8,6 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -28,9 +27,12 @@ import io.github.tabssh.containers.transport.SshExecRunner
 import io.github.tabssh.storage.database.entities.SingleContainerConfig
 import io.github.tabssh.ui.dialogs.ContainerErrorPresenter
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Single-container run.yml editor: a structured form
@@ -39,7 +41,9 @@ import io.github.tabssh.utils.tabSSHApp
  * translates the config to docker run argv and executes it over the
  * transport's exec runner. FLAG_SECURE because env values are secrets.
  */
-class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecureScreen {
+class SingleContainerConfigEditorActivity :
+    TabSSHActivity(),
+    io.github.tabssh.ui.utils.AlwaysSecureScreen {
 
     companion object {
         const val EXTRA_HOST_ID = "container_host_id"
@@ -141,10 +145,12 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
                         progressBar.visibility = View.GONE
                     }
                 }
+
                 else -> {
                     progressBar.visibility = View.GONE
                     ContainerErrorPresenter.present(
-                        this@SingleContainerConfigEditorActivity, result
+                        this@SingleContainerConfigEditorActivity,
+                        result
                     )
                 }
             }
@@ -209,10 +215,10 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
                 try {
                     fillForm(RunConfigParser.parse(text))
                 } catch (e: RunConfigException) {
-                    Toast.makeText(
-                        this, getString(R.string.container_run_parse_error, e.message),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    showError(
+                        getString(R.string.container_run_parse_error, getString(R.string.error_mapper_generic)),
+                        copyText = e.message
+                    )
                     switchAdvanced.isChecked = true
                     return
                 }
@@ -222,14 +228,13 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
         }
     }
 
-    private fun linesOf(edit: TextInputEditText): List<String> =
-        edit.text?.toString().orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
+    private fun linesOf(edit: TextInputEditText): List<String> = edit.text?.toString().orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
 
     /** Build a RunConfig from the form; null (with a toast) when invalid. */
     private fun buildConfigFromForm(): RunConfig? {
         val image = editImage.text?.toString()?.trim().orEmpty()
         if (image.isEmpty()) {
-            Toast.makeText(this, R.string.container_run_error_image, Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.container_run_error_image), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return null
         }
         val env = linkedMapOf<String, String>()
@@ -253,29 +258,27 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
     }
 
     /** Current editor state as run.yml text; null when invalid. */
-    private fun currentYaml(): String? {
-        return if (switchAdvanced.isChecked) {
-            val text = editRaw.text?.toString().orEmpty()
-            try {
-                RunConfigParser.parse(text)
-                text
-            } catch (e: RunConfigException) {
-                Toast.makeText(
-                    this, getString(R.string.container_run_parse_error, e.message),
-                    Toast.LENGTH_LONG
-                ).show()
-                null
-            }
-        } else {
-            buildConfigFromForm()?.let { RunConfigWriter.write(it) }
+    private fun currentYaml(): String? = if (switchAdvanced.isChecked) {
+        val text = editRaw.text?.toString().orEmpty()
+        try {
+            RunConfigParser.parse(text)
+            text
+        } catch (e: RunConfigException) {
+            showError(
+                getString(R.string.container_run_parse_error, getString(R.string.error_mapper_generic)),
+                copyText = e.message
+            )
+            null
         }
+    } else {
+        buildConfigFromForm()?.let { RunConfigWriter.write(it) }
     }
 
     private fun save() {
         val current = session ?: return
         val name = editName.text?.toString()?.trim().orEmpty()
         if (configId == 0L && !NAME_REGEX.matches(name)) {
-            Toast.makeText(this, R.string.container_run_error_name, Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.container_run_error_name), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         val yaml = currentYaml() ?: return
@@ -298,14 +301,17 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
                 progressBar.visibility = View.GONE
                 buttonSave.isEnabled = true
                 ContainerErrorPresenter.present(
-                    this@SingleContainerConfigEditorActivity, written
+                    this@SingleContainerConfigEditorActivity,
+                    written
                 )
                 return@launch
             }
             if (existing == null) {
                 configId = dao.insert(
                     SingleContainerConfig(
-                        containerHostId = hostId, name = name, remotePath = remotePath,
+                        containerHostId = hostId,
+                        name = name,
+                        remotePath = remotePath,
                         modifiedAt = System.currentTimeMillis()
                     )
                 )
@@ -317,10 +323,7 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
             if (!isAlive()) return@launch
             progressBar.visibility = View.GONE
             buttonSave.isEnabled = true
-            Toast.makeText(
-                this@SingleContainerConfigEditorActivity,
-                getString(R.string.container_run_saved, remotePath), Toast.LENGTH_SHORT
-            ).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.container_run_saved, remotePath), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             supportActionBar?.setTitle(R.string.container_run_edit_title)
             editName.isEnabled = false
             invalidateOptionsMenu()
@@ -336,14 +339,13 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_logs -> {
-                openLogs()
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_logs -> {
+            openLogs()
+            true
         }
+
+        else -> super.onOptionsItemSelected(item)
     }
 
     /**
@@ -378,10 +380,7 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
                 val containerId = result.stdout.trim().lineSequence()
                     .firstOrNull { it.isNotBlank() }
                 if (containerId.isNullOrBlank()) {
-                    Toast.makeText(
-                        this@SingleContainerConfigEditorActivity,
-                        R.string.container_run_container_not_found, Toast.LENGTH_SHORT
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.container_run_container_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@launch
                 }
                 val intent = Intent(
@@ -401,13 +400,15 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
             } catch (e: Exception) {
                 if (!isAlive()) return@launch
                 progressBar.visibility = View.GONE
+                val mapped = ThrowableMapper.map(
+                    this@SingleContainerConfigEditorActivity,
+                    "SingleContainerConfigEditor",
+                    e,
+                    "Container logs failed to open"
+                )
                 ContainerErrorPresenter.present(
                     this@SingleContainerConfigEditorActivity,
-                    ContainerResult.Error(
-                        ContainerText.display(e.message).ifEmpty {
-                            getString(R.string.container_error_title)
-                        }
-                    )
+                    ContainerResult.Error(mapped.message)
                 )
             } finally {
                 lookingUpLogs = false
@@ -422,9 +423,10 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
         val parsed = try {
             RunConfigParser.parse(yaml)
         } catch (e: RunConfigException) {
-            Toast.makeText(
-                this, getString(R.string.container_run_parse_error, e.message), Toast.LENGTH_LONG
-            ).show()
+            showError(
+                getString(R.string.container_run_parse_error, getString(R.string.error_mapper_generic)),
+                copyText = e.message
+            )
             return
         }
         progressBar.visibility = View.VISIBLE
@@ -439,35 +441,38 @@ class SingleContainerConfigEditorActivity : TabSSHActivity(), io.github.tabssh.u
                 val result = current.runner.run(command, timeoutMs = 120000)
                 if (!isAlive()) return@launch
                 if (result.isSuccess) {
-                    Toast.makeText(
-                        this@SingleContainerConfigEditorActivity,
+                    com.google.android.material.snackbar.Snackbar.make(
+                        findViewById(android.R.id.content),
                         getString(
                             R.string.container_run_started,
                             ContainerText.display(result.stdout.trim().take(12))
                         ),
-                        Toast.LENGTH_SHORT
+                        com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
                     ).show()
                 } else {
-                    // stderr/stdout are remote-controlled — sanitize before display.
-                    Toast.makeText(
-                        this@SingleContainerConfigEditorActivity,
-                        ContainerText.display(
-                            result.stderr.trim().ifEmpty { result.stdout.trim() }
-                        ).ifEmpty { getString(R.string.container_error_title) },
-                        Toast.LENGTH_LONG
+                    Logger.e(
+                        "SingleContainerConfigEditor",
+                        "Container run command failed with exit code ${result.exitStatus}"
+                    )
+                    com.google.android.material.snackbar.Snackbar.make(
+                        findViewById(android.R.id.content),
+                        R.string.error_mapper_generic,
+                        com.google.android.material.snackbar.Snackbar.LENGTH_LONG
                     ).show()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (!isAlive()) return@launch
+                val mapped = ThrowableMapper.map(
+                    this@SingleContainerConfigEditorActivity,
+                    "SingleContainerConfigEditor",
+                    e,
+                    "Container run failed"
+                )
                 ContainerErrorPresenter.present(
                     this@SingleContainerConfigEditorActivity,
-                    ContainerResult.Error(
-                        ContainerText.display(e.message).ifEmpty {
-                            getString(R.string.container_error_title)
-                        }
-                    )
+                    ContainerResult.Error(mapped.message)
                 )
             } finally {
                 // A throw would otherwise leave Run permanently disabled.

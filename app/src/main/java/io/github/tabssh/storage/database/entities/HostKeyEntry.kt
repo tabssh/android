@@ -28,27 +28,27 @@ data class HostKeyEntry(
     // host:port format
     @PrimaryKey
     val id: String,
-    
+
     @ColumnInfo(name = "hostname")
     val hostname: String,
-    
+
     @ColumnInfo(name = "port")
     val port: Int,
-    
+
     // ssh-rsa, ssh-ed25519, etc.
     @ColumnInfo(name = "key_type")
     val keyType: String,
-    
+
     // Base64 encoded public key
     @ColumnInfo(name = "public_key")
     val publicKey: String,
-    
+
     @ColumnInfo(name = "fingerprint")
     val fingerprint: String,
-    
+
     @ColumnInfo(name = "first_seen")
     val firstSeen: Long = System.currentTimeMillis(),
-    
+
     @ColumnInfo(name = "last_verified")
     val lastVerified: Long = System.currentTimeMillis(),
 
@@ -70,16 +70,12 @@ data class HostKeyEntry(
     val syncDeviceId: String = ""
 ) {
     companion object {
-        fun createId(hostname: String, port: Int): String {
-            return "$hostname:$port"
-        }
+        fun createId(hostname: String, port: Int): String = "$hostname:$port"
     }
-    
-    fun getShortFingerprint(): String {
-        return if (fingerprint.length > 20) {
-            "${fingerprint.take(8)}...${fingerprint.takeLast(8)}"
-        } else {
-            fingerprint
-        }
+
+    fun getShortFingerprint(): String = if (fingerprint.length > 20) {
+        "${fingerprint.take(8)}...${fingerprint.takeLast(8)}"
+    } else {
+        fingerprint
     }
 }

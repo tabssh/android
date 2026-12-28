@@ -103,7 +103,6 @@ object PreferenceKeys {
         "show_performance_overlay" to "terminal.performance_overlay",
         "strict_host_key_checking" to "security.strict_host_key",
         "swipe_between_tabs" to "ui.swipe_tabs",
-        "sync_auto_resolve" to "sync.auto_resolve",
         "sync_certificates" to "sync.items.certificates",
         "sync_cloud_accounts" to "sync.items.cloud_accounts",
         "sync_connections" to "sync.items.connections",
@@ -169,7 +168,7 @@ object PreferenceKeys {
         "video_recording_quality" to "rec.video_quality",
         "volume_keys_action" to "terminal.volume_keys",
         "volume_keys_font_size" to "terminal.volume_keys_font_size",
-        "x11_forwarding_default" to "ssh.x11_forwarding",
+        "x11_forwarding_default" to "ssh.x11_forwarding"
     )
 
     /** The current name of [key]: the same key when it already follows the scheme or was never renamed. */

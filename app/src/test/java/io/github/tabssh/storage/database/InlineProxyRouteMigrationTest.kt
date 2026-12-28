@@ -5,6 +5,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.NetworkRouteType
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -12,10 +16,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * Coverage for the Routing & Forwarding data migration
@@ -49,8 +49,12 @@ class InlineProxyRouteMigrationTest {
         val routeDao = db.networkRouteDao()
 
         val socks = ConnectionProfile(
-            name = "socks", host = "target.example.com", username = "me",
-            proxyType = "SOCKS5", proxyHost = "proxy.example.com", proxyPort = 1080,
+            name = "socks",
+            host = "target.example.com",
+            username = "me",
+            proxyType = "SOCKS5",
+            proxyHost = "proxy.example.com",
+            proxyPort = 1080,
             proxyUsername = "puser"
         )
         val jump = ConnectionProfile(
@@ -59,7 +63,9 @@ class InlineProxyRouteMigrationTest {
             proxyUsername = "jumpuser", proxyAuthType = "KEY", proxyKeyId = "key-123"
         )
         val direct = ConnectionProfile(
-            name = "direct", host = "plain.example.com", username = "me"
+            name = "direct",
+            host = "plain.example.com",
+            username = "me"
         )
         connDao.insertConnection(socks)
         connDao.insertConnection(jump)

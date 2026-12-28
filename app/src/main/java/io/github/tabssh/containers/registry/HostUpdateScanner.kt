@@ -4,11 +4,11 @@ import io.github.tabssh.R
 import io.github.tabssh.containers.runconfig.RecreateContainer
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.ContainerTransport
+import io.github.tabssh.containers.transport.failureSummary
 import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.utils.logging.Logger
-import io.github.tabssh.containers.transport.failureSummary
 import io.github.tabssh.utils.uiText
 
 /**

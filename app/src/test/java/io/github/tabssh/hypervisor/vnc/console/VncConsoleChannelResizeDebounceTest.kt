@@ -1,12 +1,12 @@
 package io.github.tabssh.hypervisor.vnc.console
 
 import io.github.tabssh.hypervisor.console.rfb.RfbClient
+import kotlin.test.assertEquals
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.timeout
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoMoreInteractions
-import kotlin.test.assertEquals
 
 /**
  * Regression coverage for the Item 11 VNC keyboard-toggle padding fix:

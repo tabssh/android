@@ -22,11 +22,15 @@ import io.github.tabssh.ui.dialogs.FilterSheetFragment
 class ListFilterViewModel(private val state: SavedStateHandle) : ViewModel() {
     var filter: Int
         get() = state[KEY_FILTER] ?: 0
-        set(value) { state[KEY_FILTER] = value }
+        set(value) {
+            state[KEY_FILTER] = value
+        }
 
     var sort: Int
         get() = state[KEY_SORT] ?: 0
-        set(value) { state[KEY_SORT] = value }
+        set(value) {
+            state[KEY_SORT] = value
+        }
 
     /** How many choices differ from the defaults: shown on the "Filters" button. */
     fun activeCount(): Int = (if (filter != 0) 1 else 0) + (if (sort != 0) 1 else 0)

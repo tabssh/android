@@ -19,10 +19,10 @@ import io.github.tabssh.ui.activities.ConnectionEditActivity
 import io.github.tabssh.ui.adapters.ConnectionAdapter
 import io.github.tabssh.utils.FrequencyScore
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Fragment showing top 10 most frequently used connections
@@ -39,9 +39,7 @@ class FrequentConnectionsFragment : Fragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_frequent_connections, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_frequent_connections, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -125,15 +123,18 @@ class FrequentConnectionsFragment : Fragment() {
 
     private fun openSftpBrowser(connection: ConnectionProfile) {
         Logger.d("FrequentConnectionsFragment", "Opening SFTP browser for ${connection.name}")
-        startActivity(io.github.tabssh.ui.activities.SFTPActivity.createIntent(
-            requireContext(), connection.id
-        ))
+        startActivity(
+            io.github.tabssh.ui.activities.SFTPActivity.createIntent(
+                requireContext(),
+                connection.id
+            )
+        )
     }
 
     private fun editConnection(connection: ConnectionProfile) {
         startActivity(ConnectionEditActivity.createIntent(requireContext(), connection.id))
     }
-    
+
     private fun loadFrequentConnections() {
         // Bound to view lifecycle: touches recyclerView/adapter after IO,
         // which would NPE/leak if the view was destroyed while the fragment
@@ -154,9 +155,8 @@ class FrequentConnectionsFragment : Fragment() {
                     emptyLayout.visibility = View.GONE
                     adapter.submitList(connections)
                 }
-                
+
                 Logger.d("FrequentConnectionsFragment", "Loaded ${connections.size} frequent connections")
-                
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

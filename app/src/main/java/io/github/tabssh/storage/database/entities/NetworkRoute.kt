@@ -4,8 +4,8 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import kotlinx.serialization.Serializable
 import java.util.UUID
+import kotlinx.serialization.Serializable
 
 /**
  * NetworkRoute — a saved, reusable "how to reach the server" definition.
@@ -114,21 +114,29 @@ data class NetworkRoute(
     /**
      * Human-readable one-line summary for the routes list.
      */
-    fun getSummary(): String {
-        return when (routeType) {
-            NetworkRouteType.JUMP_HOST ->
-                if (usesSavedConnection) "SSH jump via saved connection"
-                else "SSH jump → ${username?.let { "$it@" } ?: ""}${host ?: "?"}:$port"
-            NetworkRouteType.PROXY_HTTP -> "HTTP proxy → ${host ?: "?"}:$port"
-            NetworkRouteType.PROXY_SOCKS4 -> "SOCKS4 proxy → ${host ?: "?"}:$port"
-            NetworkRouteType.PROXY_SOCKS5 ->
-                // Legacy rows: a route saved before the dedicated TOR type
-                // existed is still typed PROXY_SOCKS5 with built_in_tor=true
-                // until it's next re-saved through the edit screen.
-                if (builtInTor) "Tor (built-in)"
-                else "SOCKS5 proxy → ${host ?: "?"}:$port"
-            NetworkRouteType.TOR -> "Tor (built-in)"
-        }
+    fun getSummary(): String = when (routeType) {
+        NetworkRouteType.JUMP_HOST ->
+            if (usesSavedConnection) {
+                "SSH jump via saved connection"
+            } else {
+                "SSH jump → ${username?.let { "$it@" } ?: ""}${host ?: "?"}:$port"
+            }
+
+        NetworkRouteType.PROXY_HTTP -> "HTTP proxy → ${host ?: "?"}:$port"
+
+        NetworkRouteType.PROXY_SOCKS4 -> "SOCKS4 proxy → ${host ?: "?"}:$port"
+
+        NetworkRouteType.PROXY_SOCKS5 ->
+            // Legacy rows: a route saved before the dedicated TOR type
+            // existed is still typed PROXY_SOCKS5 with built_in_tor=true
+            // until it's next re-saved through the edit screen.
+            if (builtInTor) {
+                "Tor (built-in)"
+            } else {
+                "SOCKS5 proxy → ${host ?: "?"}:$port"
+            }
+
+        NetworkRouteType.TOR -> "Tor (built-in)"
     }
 
     companion object {
@@ -186,20 +194,18 @@ enum class NetworkRouteType(val displayName: String) {
         get() = this != JUMP_HOST
 
     companion object {
-        fun fromString(value: String): NetworkRouteType =
-            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: PROXY_SOCKS5
+        fun fromString(value: String): NetworkRouteType = entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: PROXY_SOCKS5
 
         /**
          * Map a legacy `connections.proxy_type` value ("HTTP" / "SOCKS4" /
          * "SOCKS5" / "SSH") to a route type.
          */
-        fun fromLegacyProxyType(value: String?): NetworkRouteType =
-            when (value?.trim()?.uppercase()) {
-                "HTTP" -> PROXY_HTTP
-                "SOCKS4" -> PROXY_SOCKS4
-                "SOCKS5" -> PROXY_SOCKS5
-                "SSH" -> JUMP_HOST
-                else -> PROXY_SOCKS5
-            }
+        fun fromLegacyProxyType(value: String?): NetworkRouteType = when (value?.trim()?.uppercase()) {
+            "HTTP" -> PROXY_HTTP
+            "SOCKS4" -> PROXY_SOCKS4
+            "SOCKS5" -> PROXY_SOCKS5
+            "SSH" -> JUMP_HOST
+            else -> PROXY_SOCKS5
+        }
     }
 }

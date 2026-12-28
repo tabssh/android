@@ -52,33 +52,33 @@ class OciCloudClient : CloudProvider {
     var onPinCaptured: (() -> Unit)? = null
 
     private fun buildApiClient(creds: JSONObject): OciApiClient {
-        val tenancy     = creds.getString("tenancy")
-        val user        = creds.getString("user")
+        val tenancy = creds.getString("tenancy")
+        val user = creds.getString("user")
         val fingerprint = creds.getString("fingerprint")
-        val region      = creds.getString("region")
-        val pem         = creds.getString("pem")
-        val passphrase  = creds.optString("passphrase").takeIf { it.isNotBlank() }
-        val pinnedSha   = creds.optString("tls_pin").takeIf { it.isNotBlank() }
+        val region = creds.getString("region")
+        val pem = creds.getString("pem")
+        val passphrase = creds.optString("passphrase").takeIf { it.isNotBlank() }
+        val pinnedSha = creds.optString("tls_pin").takeIf { it.isNotBlank() }
         val keyMaterial = OciKeyMaterial.fromPem(pem, passphrase?.toCharArray())
         return OciApiClient(
-            tenancyOcid      = tenancy,
-            userOcid         = user,
-            fingerprint      = fingerprint,
-            region           = region,
-            keyMaterial      = keyMaterial,
+            tenancyOcid = tenancy,
+            userOcid = user,
+            fingerprint = fingerprint,
+            region = region,
+            keyMaterial = keyMaterial,
             pinnedCertSha256 = pinnedSha,
-            onPinCaptured    = { onPinCaptured?.invoke() }
+            onPinCaptured = { onPinCaptured?.invoke() }
         ).also { lastApiClient = it }
     }
 
     override suspend fun fetchInventory(bearerToken: String, accountName: String): List<ImportCandidate> {
-        val creds       = JSONObject(bearerToken)
+        val creds = JSONObject(bearerToken)
         val compartment = creds.optString("compartment").takeIf { it.isNotBlank() }
             ?: creds.getString("tenancy")
-        val apiClient   = buildApiClient(creds)
+        val apiClient = buildApiClient(creds)
 
         val instances = apiClient.listInstances(compartment)
-        val results   = mutableListOf<ImportCandidate>()
+        val results = mutableListOf<ImportCandidate>()
 
         for (inst in instances) {
             if (inst.lifecycleState != "RUNNING") continue
@@ -91,14 +91,14 @@ class OciCloudClient : CloudProvider {
                 .toString()
 
             val profile = ConnectionProfile(
-                name             = inst.displayName,
-                host             = ip,
-                port             = 22,
-                username         = "opc",
+                name = inst.displayName,
+                host = ip,
+                port = 22,
+                username = "opc",
                 advancedSettings = advancedSettings
             )
             results += ImportCandidate(
-                profile     = profile,
+                profile = profile,
                 sourceLabel = "OCI / ${inst.availabilityDomain}"
             )
         }
@@ -106,10 +106,10 @@ class OciCloudClient : CloudProvider {
     }
 
     override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> {
-        val creds       = JSONObject(bearerToken)
+        val creds = JSONObject(bearerToken)
         val compartment = creds.optString("compartment").takeIf { it.isNotBlank() }
             ?: creds.getString("tenancy")
-        val apiClient   = buildApiClient(creds)
+        val apiClient = buildApiClient(creds)
 
         val instances = apiClient.listInstances(compartment)
         val out = mutableListOf<CloudInstanceState>()
@@ -119,62 +119,56 @@ class OciCloudClient : CloudProvider {
             // invites doomed start attempts, so skip them entirely.
             if (rawStatus == "TERMINATED" || rawStatus == "TERMINATING") continue
             val normStatus = when (rawStatus) {
-                "RUNNING"                       -> "running"
-                "STOPPED"                       -> "stopped"
-                "STARTING", "PROVISIONING"      -> "starting"
-                "STOPPING"                      -> "stopping"
-                else                            -> "unknown"
+                "RUNNING" -> "running"
+                "STOPPED" -> "stopped"
+                "STARTING", "PROVISIONING" -> "starting"
+                "STOPPING" -> "stopping"
+                else -> "unknown"
             }
             val (publicIp, privateIp) = apiClient.getInstancePublicIp(inst.id, compartment)
             out += CloudInstanceState(
-                id         = inst.id,
-                name       = inst.displayName,
-                ip         = publicIp,
-                privateIp  = privateIp,
-                status     = normStatus,
-                rawStatus  = rawStatus,
-                region     = inst.region,
-                metadata   = mapOf("compartment" to compartment)
+                id = inst.id,
+                name = inst.displayName,
+                ip = publicIp,
+                privateIp = privateIp,
+                status = normStatus,
+                rawStatus = rawStatus,
+                region = inst.region,
+                metadata = mapOf("compartment" to compartment)
             )
         }
         return out
     }
 
-    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean =
-        ociAction(bearerToken, instanceId, OciInstanceAction.START)
+    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean = ociAction(bearerToken, instanceId, OciInstanceAction.START)
 
     /**
      * OCI SOFTSTOP sends a shutdown command to the guest OS and powers the
      * instance off after 15 minutes. `STOP` is the immediate power cut, which
      * the graceful-stop contract rules out here.
      */
-    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean =
-        ociAction(bearerToken, instanceId, OciInstanceAction.SOFTSTOP)
+    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean = ociAction(bearerToken, instanceId, OciInstanceAction.SOFTSTOP)
 
     /** OCI SOFTRESET sends a graceful reboot signal to the guest OS. */
-    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean =
-        ociAction(bearerToken, instanceId, OciInstanceAction.SOFTRESET)
+    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean = ociAction(bearerToken, instanceId, OciInstanceAction.SOFTRESET)
 
     /** OCI RESET is a hard power cycle with no guest OS notification. */
-    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean =
-        ociAction(bearerToken, instanceId, OciInstanceAction.RESET)
+    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean = ociAction(bearerToken, instanceId, OciInstanceAction.RESET)
 
     private suspend fun ociAction(
         bearerToken: String,
         instanceId: String,
         action: OciInstanceAction
-    ): Boolean {
-        return try {
-            val creds     = JSONObject(bearerToken)
-            val apiClient = buildApiClient(creds)
-            apiClient.instanceAction(instanceId, action)
-        } catch (e: CancellationException) {
-            // Never report a cancelled coroutine as a failed power action —
-            // callers must see the cancellation, not a bogus "false".
-            throw e
-        } catch (e: Exception) {
-            Logger.e(TAG, "ociAction(${action.wireValue}, $instanceId) failed", e)
-            false
-        }
+    ): Boolean = try {
+        val creds = JSONObject(bearerToken)
+        val apiClient = buildApiClient(creds)
+        apiClient.instanceAction(instanceId, action)
+    } catch (e: CancellationException) {
+        // Never report a cancelled coroutine as a failed power action —
+        // callers must see the cancellation, not a bogus "false".
+        throw e
+    } catch (e: Exception) {
+        Logger.e(TAG, "ociAction(${action.wireValue}, $instanceId) failed", e)
+        false
     }
 }

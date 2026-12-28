@@ -1,18 +1,27 @@
 #!/usr/bin/env bash
-##@Version 202608142059-git
+##@Version 202612271159-git
 # scripts/clean-build.sh — full clean of build artefacts then rebuild.
 
 # Not `set -e`: the build's exit status is inspected explicitly below.
 set -uo pipefail
 
-VERSION="202608142059-git"
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
+VERSION="202612271159-git"
 
 # Every rm -rf below is a relative path, so anchor to the repo root instead
 # of trusting the caller's working directory.
 cd -- "${BASH_SOURCE[0]%/*}/.." || exit 1
 
 # The build output and the Gradle cache live under the project temp root, never in the checkout
-PROJECT_TMP_DIR="${PROJECT_TMP_DIR:-${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh}"
+SCRIPT_PATH="$(realpath -- "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="${SCRIPT_PATH%/*}"
+EXPECTED_PROJECT_TMP_DIR="$(bash "$SCRIPT_DIR/project-temp-root.sh")"
+PROJECT_TMP_DIR="${PROJECT_TMP_DIR:-$EXPECTED_PROJECT_TMP_DIR}"
+if [[ -L "$PROJECT_TMP_DIR" || "$(realpath -m -- "$PROJECT_TMP_DIR")" != "$(realpath -m -- "$EXPECTED_PROJECT_TMP_DIR")" ]]; then
+    echo "Refusing unexpected project temp root: $PROJECT_TMP_DIR" >&2
+    exit 65
+fi
 
 echo "🧹 TabSSH Clean Build"
 echo "====================="
@@ -47,7 +56,7 @@ if [ $BUILD_EXIT -eq 0 ]; then
     echo -e "${GREEN}✅ Clean build completed successfully!${NC}"
     echo ""
     echo "APKs available in: $PROJECT_TMP_DIR/android/build/app/outputs/apk/"
-    ls -lh "$PROJECT_TMP_DIR"/android/build/app/outputs/apk/debug/*.apk 2>/dev/null | awk '{print "  " $9 " (" $5 ")"}'
+    find "$PROJECT_TMP_DIR/android/build/app/outputs/apk/debug" -maxdepth 1 -type f -name '*.apk' -printf '  %f (%k KB)\n' 2>/dev/null
 else
     echo -e "\033[0;31m❌ Clean build failed${NC}" >&2
     exit 1

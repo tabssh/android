@@ -23,13 +23,13 @@ import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.ui.adapters.NetworkRouteAdapter
 import io.github.tabssh.ui.adapters.PortForwardAdapter
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Unified "Routing & Forwarding" hub.
@@ -126,7 +126,7 @@ class PortForwardingActivity : TabSSHActivity() {
             is io.github.tabssh.protocols.tor.TorStatus.Connected -> getString(R.string.route_tor_status_connected)
             is io.github.tabssh.protocols.tor.TorStatus.Starting -> getString(R.string.route_tor_status_starting)
             is io.github.tabssh.protocols.tor.TorStatus.Bootstrapping -> getString(R.string.route_tor_status_bootstrapping, st.percent)
-            is io.github.tabssh.protocols.tor.TorStatus.Failed -> getString(R.string.route_tor_status_failed, st.reason)
+            is io.github.tabssh.protocols.tor.TorStatus.Failed -> getString(R.string.route_tor_status_failed, getString(R.string.error_mapper_generic))
             else -> getString(R.string.route_tor_status_stopped)
         }
         val dialog = MaterialAlertDialogBuilder(this)
@@ -150,8 +150,7 @@ class PortForwardingActivity : TabSSHActivity() {
                     delay(TOR_CHECK_SUCCESS_CLOSE_MS)
                     if (dialog.isShowing) dialog.dismiss()
                 } else {
-                    val reason = error.message?.takeIf { it.isNotBlank() }
-                        ?: getString(R.string.route_tor_check_failed_unknown)
+                    val reason = getString(R.string.error_mapper_generic)
                     dialog.setMessage(getString(R.string.route_tor_check_failed, reason))
                     checkButton.isEnabled = true
                 }
@@ -196,8 +195,11 @@ class PortForwardingActivity : TabSSHActivity() {
         labels += shownRoutes.map { it.name }
 
         val currentId = app.preferencesManager.getDefaultRouteId()
-        val checked = if (currentId == null) 0
-        else shownRoutes.indexOfFirst { it.id == currentId }.let { if (it >= 0) it + 1 else 0 }
+        val checked = if (currentId == null) {
+            0
+        } else {
+            shownRoutes.indexOfFirst { it.id == currentId }.let { if (it >= 0) it + 1 else 0 }
+        }
 
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.route_default_choose_title)
@@ -241,7 +243,9 @@ class PortForwardingActivity : TabSSHActivity() {
             withContext(Dispatchers.IO) {
                 app.database.networkRouteDao().delete(route)
                 TombstoneRecorder.record(
-                    this@PortForwardingActivity, TombstoneRecorder.NETWORK_ROUTE, route.id
+                    this@PortForwardingActivity,
+                    TombstoneRecorder.NETWORK_ROUTE,
+                    route.id
                 )
                 // If it was the global default, clear the dangling reference.
                 if (app.preferencesManager.getDefaultRouteId() == route.id) {
@@ -260,8 +264,7 @@ class PortForwardingActivity : TabSSHActivity() {
         routeEditorLauncher.launch(intent)
     }
 
-    private fun routeName(route: NetworkRoute): String =
-        route.name.ifBlank { route.getSummary() }
+    private fun routeName(route: NetworkRoute): String = route.name.ifBlank { route.getSummary() }
 
     // -------------------------------------------------------------------------
     // Port Forwards
@@ -353,11 +356,10 @@ class PortForwardingActivity : TabSSHActivity() {
         }
     }
 
-    private fun currentRunningIds(): Set<String> =
-        adapter.currentList.asSequence()
-            .map { it.id }
-            .filter { app.portForwardCoordinator.isRunning(it) }
-            .toSet()
+    private fun currentRunningIds(): Set<String> = adapter.currentList.asSequence()
+        .map { it.id }
+        .filter { app.portForwardCoordinator.isRunning(it) }
+        .toSet()
 
     private fun confirmDelete(pf: PortForward) {
         MaterialAlertDialogBuilder(this)
@@ -377,7 +379,9 @@ class PortForwardingActivity : TabSSHActivity() {
             withContext(Dispatchers.IO) {
                 app.database.portForwardDao().delete(pf)
                 TombstoneRecorder.record(
-                    this@PortForwardingActivity, TombstoneRecorder.PORT_FORWARD, pf.id
+                    this@PortForwardingActivity,
+                    TombstoneRecorder.PORT_FORWARD,
+                    pf.id
                 )
             }
         }
@@ -393,8 +397,7 @@ class PortForwardingActivity : TabSSHActivity() {
         startActivity(intent)
     }
 
-    private fun displayName(pf: PortForward): String =
-        pf.name.ifBlank { pf.getSummary() }
+    private fun displayName(pf: PortForward): String = pf.name.ifBlank { pf.getSummary() }
 
     private fun showMessage(message: String) {
         Snackbar.make(recyclerView, message, Snackbar.LENGTH_SHORT).show()

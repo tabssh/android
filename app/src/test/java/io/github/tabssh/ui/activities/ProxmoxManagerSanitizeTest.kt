@@ -1,11 +1,11 @@
 package io.github.tabssh.ui.activities
 
 import android.app.Application
+import kotlin.test.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
 
 /**
  * Tests for the Proxmox manager's server-string redactors.

@@ -8,6 +8,8 @@
 
 set -euo pipefail
 
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
 VERSION="202608150001-git"
 
 OUT="${1:-keystore.jks}"

@@ -1,9 +1,9 @@
 package io.github.tabssh.containers.transport
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * NDJSON pull-progress parsing for `POST /images/create`.

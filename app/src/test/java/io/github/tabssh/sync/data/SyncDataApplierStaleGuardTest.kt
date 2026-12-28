@@ -6,8 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Regression tests for the two pure helpers that guard `SyncDataApplier.applyAll`:
- * the stale-revision check applied to every non-merge-tracked table, and the
+ * Regression tests for the pure helpers that guard `SyncDataApplier.applyAll`:
+ * stale-revision rejection for ordinary input, explicit selected-row apply, and the
  * secret-alias rewrite that follows hypervisor-account id remapping.
  *
  * Both fail against the pre-fix behaviour: the applier had no staleness check
@@ -33,6 +33,27 @@ class SyncDataApplierStaleGuardTest {
     @Test
     fun `row absent locally is never stale`() {
         assertFalse(SyncDataApplier.remoteIsStale(localModifiedAt = null, remoteModifiedAt = 0L))
+    }
+
+    @Test
+    fun `explicit three-way choice bypasses timestamp skew`() {
+        assertFalse(SyncDataApplier.shouldSkipRemote(9_000L, 1_000L, forceSelectedRemote = true))
+    }
+
+    @Test
+    fun `ordinary apply still rejects a stale revision`() {
+        assertTrue(SyncDataApplier.shouldSkipRemote(9_000L, 1_000L, forceSelectedRemote = false))
+    }
+
+    @Test
+    fun `selected remote rows bypass disabled scope gates`() {
+        assertTrue(SyncDataApplier.shouldApplyScope(forceSelectedRemote = true, scopeEnabled = false))
+    }
+
+    @Test
+    fun `ordinary remote rows respect disabled scope gates`() {
+        assertFalse(SyncDataApplier.shouldApplyScope(forceSelectedRemote = false, scopeEnabled = false))
+        assertTrue(SyncDataApplier.shouldApplyScope(forceSelectedRemote = false, scopeEnabled = true))
     }
 
     @Test

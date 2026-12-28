@@ -17,6 +17,7 @@ object BillingCycleText {
                 }
                 res.getQuantityString(plural, cycle.count, cycle.count)
             }
+
             BillingCycle.Mode.EVERY -> if (cycle.count == 1) {
                 context.getString(
                     when (cycle.period) {

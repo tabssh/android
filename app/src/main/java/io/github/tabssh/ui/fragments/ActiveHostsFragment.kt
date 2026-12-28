@@ -22,13 +22,13 @@ import io.github.tabssh.ui.tabs.connectedAt
 import io.github.tabssh.ui.tabs.connectionDetail
 import io.github.tabssh.ui.tabs.connectionDisplayName
 import io.github.tabssh.ui.tabs.connectionState
+import io.github.tabssh.ui.tabs.isLive
 import io.github.tabssh.ui.utils.HostContextActions
+import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import io.github.tabssh.ui.tabs.isLive
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Hosts tab's Active sub-tab — every live [Tab] (SSH, VNC,

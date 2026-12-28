@@ -4,11 +4,11 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalOutput
+import kotlin.test.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
 
 /**
  * A full-screen program (vim, neovim, tmux, herdr) puts panes side by side, so selecting inside the

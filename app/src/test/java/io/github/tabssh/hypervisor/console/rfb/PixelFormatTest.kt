@@ -1,7 +1,7 @@
 package io.github.tabssh.hypervisor.console.rfb
 
-import org.junit.Test
 import kotlin.test.assertEquals
+import org.junit.Test
 
 /**
  * Regression tests for [PixelFormat]'s wire-pixel conversion.

@@ -1,12 +1,12 @@
 package io.github.tabssh.ui.activities
 
-import androidx.activity.viewModels
 import android.os.Bundle
 import android.view.View
-import android.widget.Toast
+import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.databinding.ActivityRecordingsBinding
 import io.github.tabssh.terminal.recording.TranscriptManager
@@ -52,7 +52,8 @@ class RecordingsActivity : TabSSHActivity() {
         binding.recyclerView.adapter = adapter
 
         filterSurface = io.github.tabssh.ui.filters.FilterSurface(
-            this, filterModel,
+            this,
+            filterModel,
             listOf(R.string.recordings_filter_all, R.string.recordings_filter_videos, R.string.recordings_filter_casts, R.string.recordings_filter_transcripts),
             emptyList()
         ) { applyFilter() }
@@ -72,8 +73,7 @@ class RecordingsActivity : TabSSHActivity() {
         return super.onPrepareOptionsMenu(menu)
     }
 
-    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean =
-        filterSurface.handle(item) || super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean = filterSurface.handle(item) || super.onOptionsItemSelected(item)
 
     private fun loadRecordings() {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -82,7 +82,7 @@ class RecordingsActivity : TabSSHActivity() {
                     kind = if (it.isCast) RecordingKind.CAST else RecordingKind.VIDEO,
                     name = it.filename,
                     size = it.size,
-                    timestamp = it.timestamp,
+                    timestamp = it.timestamp
                 )
             }
             val transcripts = TranscriptManager.getAllTranscripts(this@RecordingsActivity).map {
@@ -91,7 +91,7 @@ class RecordingsActivity : TabSSHActivity() {
                     name = it.name,
                     size = it.size,
                     timestamp = it.timestamp,
-                    transcript = it,
+                    transcript = it
                 )
             }
             val items = (recordings + transcripts).sortedByDescending { it.timestamp }
@@ -120,17 +120,19 @@ class RecordingsActivity : TabSSHActivity() {
             RecordingKind.VIDEO -> {
                 val actions = listOf(
                     getString(R.string.recordings_action_play) to { RecordingActions.play(this, item.name) },
-                    getString(R.string.video_recording_share_video) to { RecordingActions.share(this, item.name, "video/mp4") },
+                    getString(R.string.video_recording_share_video) to { RecordingActions.share(this, item.name, "video/mp4") }
                 )
                 showActionsDialog(item.name, actions)
             }
+
             RecordingKind.CAST -> {
                 val actions = listOf(
                     getString(R.string.video_recording_upload_cast) to { RecordingActions.uploadCast(this, item.name) },
-                    getString(R.string.video_recording_share_cast) to { RecordingActions.share(this, item.name, "application/json") },
+                    getString(R.string.video_recording_share_cast) to { RecordingActions.share(this, item.name, "application/json") }
                 )
                 showActionsDialog(item.name, actions)
             }
+
             RecordingKind.TRANSCRIPT -> viewTranscript(item)
         }
     }
@@ -169,8 +171,10 @@ class RecordingsActivity : TabSSHActivity() {
                 // MediaStore delete can block on slow storage.
                 lifecycleScope.launch(Dispatchers.IO) {
                     val ok = when (item.kind) {
-                        RecordingKind.TRANSCRIPT -> item.transcript != null &&
-                            TranscriptManager.deleteTranscript(item.transcript)
+                        RecordingKind.TRANSCRIPT ->
+                            item.transcript != null &&
+                                TranscriptManager.deleteTranscript(item.transcript)
+
                         else -> VideoRecordingStorage.deleteRecording(
                             this@RecordingsActivity,
                             item.name,
@@ -179,18 +183,10 @@ class RecordingsActivity : TabSSHActivity() {
                     }
                     withContext(Dispatchers.Main) {
                         if (ok) {
-                            Toast.makeText(
-                                this@RecordingsActivity,
-                                getString(R.string.recordings_deleted_toast),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.recordings_deleted_toast), Snackbar.LENGTH_SHORT).show()
                             loadRecordings()
                         } else {
-                            Toast.makeText(
-                                this@RecordingsActivity,
-                                getString(R.string.recordings_delete_failed_toast),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.recordings_delete_failed_toast), Snackbar.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -198,5 +194,4 @@ class RecordingsActivity : TabSSHActivity() {
             .setNegativeButton(getString(R.string.cancel), null)
             .show()
     }
-
 }

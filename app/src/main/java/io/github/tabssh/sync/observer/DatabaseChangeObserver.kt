@@ -15,6 +15,7 @@ class DatabaseChangeObserver(private val context: Context) {
 
     companion object {
         private const val TAG = "DatabaseChangeObserver"
+
         // 30 seconds
         private const val DEBOUNCE_DELAY = 30_000L
 
@@ -147,7 +148,5 @@ class DatabaseChangeObserver(private val context: Context) {
     /**
      * Check if observer is running
      */
-    fun isObserving(): Boolean {
-        return observerJob?.isActive == true
-    }
+    fun isObserving(): Boolean = observerJob?.isActive == true
 }

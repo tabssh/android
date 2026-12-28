@@ -142,7 +142,7 @@ make logs
 1. Open Android Studio
 2. File → Open → Select `android/` directory
 3. Wait for Gradle sync to complete
-4. Configure SDK: Tools → SDK Manager → Install Android SDK 34
+4. Configure SDK: Tools → SDK Manager → Install Android SDK 37
 5. Configure JDK: File → Project Structure → SDK Location → JDK 17
 
 **IntelliJ IDEA**

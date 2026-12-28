@@ -14,7 +14,6 @@ import android.widget.AutoCompleteTextView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.ViewModel
@@ -23,16 +22,17 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import io.github.tabssh.BuildConfig
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.paste.PasteProviderFactory
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Bottom sheet that lets the user:
@@ -46,24 +46,24 @@ import io.github.tabssh.utils.tabSSHApp
 class ReportIssueDialog : BottomSheetDialogFragment() {
 
     companion object {
-        private const val ARG_LOG_TYPE    = "log_type"
+        private const val ARG_LOG_TYPE = "log_type"
+
         // First upload attempt; a service that answers HTTP 413 gets half as much, newest lines first.
         private const val MAX_UPLOAD_BYTES = 1024 * 1024
 
-        private val SERVICE_IDS     = io.github.tabssh.utils.paste.PasteServices.IDS
+        private val SERVICE_IDS = io.github.tabssh.utils.paste.PasteServices.IDS
 
         /**
          * Open the dialog pre-loaded with [logContent] (typically a debug or app log).
          * [logType] is "debug", "app", "error", "audit", or "host".
          */
-        fun create(logContent: String, logType: String = "app"): ReportIssueDialog =
-            ReportIssueDialog().apply {
-                // The log never goes into the fragment arguments: they are saved through Binder when
-                // the activity stops, and a log of a few hundred KB made that transaction fail and
-                // crashed the app. It is handed to the dialog's ViewModel instead, which stays in memory.
-                staged = logContent
-                arguments = Bundle().apply { putString(ARG_LOG_TYPE, logType) }
-            }
+        fun create(logContent: String, logType: String = "app"): ReportIssueDialog = ReportIssueDialog().apply {
+            // The log never goes into the fragment arguments: they are saved through Binder when
+            // the activity stops, and a log of a few hundred KB made that transaction fail and
+            // crashed the app. It is handed to the dialog's ViewModel instead, which stays in memory.
+            staged = logContent
+            arguments = Bundle().apply { putString(ARG_LOG_TYPE, logType) }
+        }
 
         // The log of the dialog being opened; the dialog's ViewModel takes it on first use
         @Volatile private var staged: String? = null
@@ -85,16 +85,16 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        val ctx         = requireContext()
+        val ctx = requireContext()
         if (!content.loaded) {
             content.text = staged ?: ""
             staged = null
             content.loaded = true
         }
-        val logContent  = content.text
-        val logType     = arguments?.getString(ARG_LOG_TYPE) ?: "app"
+        val logContent = content.text
+        val logType = arguments?.getString(ARG_LOG_TYPE) ?: "app"
 
-        val app   = tabSSHApp
+        val app = tabSSHApp
         val prefs = app.preferencesManager
 
         // ── dimension helpers ────────────────────────────────────────────────
@@ -114,11 +114,14 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
         ) = LinearLayout.LayoutParams(w, h).also { it.bottomMargin = bottomMargin }
 
         // ── heading ──────────────────────────────────────────────────────────
-        root.addView(TextView(ctx).apply {
-            text = ctx.getString(io.github.tabssh.R.string.report_issue_heading)
-            textSize = 20f
-            setTypeface(null, Typeface.BOLD)
-        }, lp(bottomMargin = dp(16)))
+        root.addView(
+            TextView(ctx).apply {
+                text = ctx.getString(io.github.tabssh.R.string.report_issue_heading)
+                textSize = 20f
+                setTypeface(null, Typeface.BOLD)
+            },
+            lp(bottomMargin = dp(16))
+        )
 
         // ── service picker ───────────────────────────────────────────────────
         var selectedServiceId = prefs.getPasteService().let {
@@ -183,7 +186,7 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
         }
         val titleEdit = TextInputEditText(ctx).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                    android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             maxLines = 1
             setSingleLine(true)
         }
@@ -201,8 +204,8 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
         }
         val descEdit = TextInputEditText(ctx).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                    android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                    android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             minLines = 4
             maxLines = 7
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
@@ -212,15 +215,18 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
 
         // ── progress ─────────────────────────────────────────────────────────
         val progress = ProgressBar(ctx).apply { visibility = View.GONE }
-        root.addView(progress, lp(
-            w = LinearLayout.LayoutParams.WRAP_CONTENT,
-            bottomMargin = dp(8)
-        ).also { it.gravity = android.view.Gravity.CENTER_HORIZONTAL })
+        root.addView(
+            progress,
+            lp(
+                w = LinearLayout.LayoutParams.WRAP_CONTENT,
+                bottomMargin = dp(8)
+            ).also { it.gravity = android.view.Gravity.CENTER_HORIZONTAL }
+        )
 
         // ── result row (URL + Copy) — hidden until upload succeeds ────────────
         val resultRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            visibility  = View.GONE
+            visibility = View.GONE
         }
         // The link wraps over as many lines as it needs and the Copy button sits under it, so nothing is cut off
         val resultUrl = TextView(ctx).apply {
@@ -241,7 +247,10 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).also { it.topMargin = dp(8); it.gravity = android.view.Gravity.END }
+            ).also {
+                it.topMargin = dp(8)
+                it.gravity = android.view.Gravity.END
+            }
         }
         resultRow.addView(resultUrl)
         resultRow.addView(copyBtn)
@@ -271,8 +280,8 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
 
         fun setUploading(uploading: Boolean) {
             progress.visibility = if (uploading) View.VISIBLE else View.GONE
-            pasteBtn.isEnabled  = !uploading
-            issueBtn.isEnabled  = !uploading
+            pasteBtn.isEnabled = !uploading
+            issueBtn.isEnabled = !uploading
         }
 
         fun showResult(url: String) {
@@ -280,7 +289,11 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
             resultRow.visibility = View.VISIBLE
             copyBtn.setOnClickListener {
                 io.github.tabssh.utils.ClipboardHelper.copy(ctx, ctx.getString(io.github.tabssh.R.string.report_issue_clipboard_label), url, sensitive = false)
-                Toast.makeText(ctx, ctx.getString(io.github.tabssh.R.string.report_issue_url_copied_toast), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(
+                    root,
+                    io.github.tabssh.R.string.report_issue_url_copied_toast,
+                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                ).show()
             }
         }
 
@@ -313,7 +326,9 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
                             } catch (e: Exception) {
                                 val next = if (io.github.tabssh.utils.paste.LogUploadFit.isTooLarge(e)) {
                                     io.github.tabssh.utils.paste.LogUploadFit.smaller(limit)
-                                } else null
+                                } else {
+                                    null
+                                }
                                 if (next == null) throw e
                                 io.github.tabssh.utils.logging.Logger.w("ReportIssueDialog", "Paste service refused $limit bytes as too large; retrying with $next")
                                 limit = next
@@ -332,7 +347,9 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
                     throw e
                 } catch (e: Exception) {
                     setUploading(false)
-                    Toast.makeText(ctx, ctx.getString(io.github.tabssh.R.string.report_submit_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                    Snackbar.make(root, ctx.getString(io.github.tabssh.R.string.error_mapper_generic), Snackbar.LENGTH_LONG)
+                        .setAction(io.github.tabssh.R.string.retry) { upload(onSuccess) }
+                        .show()
                 }
             }
         }
@@ -387,9 +404,9 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
                     append(deviceInfo)
                 }
                 val githubUrl = "https://github.com/tabssh/android/issues/new" +
-                        "?title=${Uri.encode(issueTitle)}" +
-                        "&body=${Uri.encode(body)}" +
-                        "&labels=bug"
+                    "?title=${Uri.encode(issueTitle)}" +
+                    "&body=${Uri.encode(body)}" +
+                    "&labels=bug"
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(githubUrl)))
                 dismiss()
             }

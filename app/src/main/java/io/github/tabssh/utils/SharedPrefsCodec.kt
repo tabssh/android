@@ -1,6 +1,7 @@
 package io.github.tabssh.utils
 
 import android.content.SharedPreferences
+import io.github.tabssh.utils.logging.Logger
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -8,7 +9,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
-import io.github.tabssh.utils.logging.Logger
 
 /**
  * Type-preserving encode/decode for whole SharedPreferences files.
@@ -49,8 +49,7 @@ object SharedPrefsCodec {
     }
 
     /** Encode every key in [prefs] into a `key → tagged value` map. */
-    fun encodeAll(prefs: SharedPreferences): Map<String, JsonObject> =
-        prefs.all.mapValues { (_, v) -> encodeValue(v) }
+    fun encodeAll(prefs: SharedPreferences): Map<String, JsonObject> = prefs.all.mapValues { (_, v) -> encodeValue(v) }
 
     /**
      * Write one tagged value into [editor] under [key].
@@ -69,14 +68,20 @@ object SharedPrefsCodec {
                     if (!text.isTruthy() && !text.isFalsey()) return false
                     editor.putBoolean(key, text.isTruthy())
                 }
+
                 T_INT -> editor.putInt(key, raw.jsonPrimitive.content.toInt())
+
                 T_LONG -> editor.putLong(key, raw.jsonPrimitive.content.toLong())
+
                 T_FLOAT -> editor.putFloat(key, raw.jsonPrimitive.content.toFloat())
+
                 T_SET -> editor.putStringSet(
                     key,
                     raw.jsonArray.map { it.jsonPrimitive.content }.toSet()
                 )
+
                 T_STRING -> editor.putString(key, raw.jsonPrimitive.content)
+
                 else -> return false
             }
             true

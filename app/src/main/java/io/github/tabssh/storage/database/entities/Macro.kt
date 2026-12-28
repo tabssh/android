@@ -46,8 +46,7 @@ data class Macro(
     @ColumnInfo(name = "usage_count")
     val usageCount: Int = 0
 ) {
-    fun decodedSequence(): ByteArray =
-        android.util.Base64.decode(sequenceB64, android.util.Base64.NO_WRAP)
+    fun decodedSequence(): ByteArray = android.util.Base64.decode(sequenceB64, android.util.Base64.NO_WRAP)
 
     companion object {
         fun fromBytes(name: String, bytes: ByteArray): Macro = Macro(

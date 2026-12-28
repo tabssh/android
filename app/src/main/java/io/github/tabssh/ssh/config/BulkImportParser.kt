@@ -3,9 +3,9 @@ package io.github.tabssh.ssh.config
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.UUID
 
 /**
  * Wave 1.6 — Bulk import from CSV / JSON / PuTTY .reg / Terraform .tf.
@@ -45,10 +45,9 @@ object BulkImportParser {
      * malformed row is dropped with a warning instead of becoming a broken
      * (or injectable) connection profile.
      */
-    internal fun isValidHostValue(host: String): Boolean =
-        host.isNotBlank() &&
-            host.length <= MAX_HOST_LENGTH &&
-            HOST_REGEX.matches(host)
+    internal fun isValidHostValue(host: String): Boolean = host.isNotBlank() &&
+        host.length <= MAX_HOST_LENGTH &&
+        HOST_REGEX.matches(host)
 
     /**
      * Clamp an imported port to the valid TCP range.
@@ -57,8 +56,7 @@ object BulkImportParser {
      * 65535; those only fail much later at `Socket.connect`, after the bad row
      * has already been written to the database.
      */
-    internal fun sanitisePort(raw: Int?): Int =
-        raw?.takeIf { it in 1..65535 } ?: DEFAULT_PORT
+    internal fun sanitisePort(raw: Int?): Int = raw?.takeIf { it in 1..65535 } ?: DEFAULT_PORT
 
     enum class Format { CSV, JSON, PUTTY_REG, TERRAFORM, UNKNOWN }
 
@@ -111,13 +109,17 @@ object BulkImportParser {
         val sample = text.take(2048).trimStart()
         return when {
             sample.startsWith("[") || sample.startsWith("{") -> Format.JSON
+
             sample.contains("Windows Registry Editor", ignoreCase = true) ||
                 sample.contains("[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY", ignoreCase = true) -> Format.PUTTY_REG
+
             Regex("""resource\s+"(aws_instance|digitalocean_droplet|google_compute_instance|hcloud_server|linode_instance|vsphere_virtual_machine)"""")
                 .containsMatchIn(sample) -> Format.TERRAFORM
+
             sample.contains(",") && sample.lineSequence().firstOrNull()?.let { line ->
                 line.split(",").any { it.trim().equals("host", true) || it.trim().equals("hostname", true) }
             } == true -> Format.CSV
+
             else -> Format.UNKNOWN
         }
     }
@@ -127,11 +129,18 @@ object BulkImportParser {
         return try {
             when (format) {
                 Format.CSV -> parseCsv(text)
+
                 Format.JSON -> parseJson(text)
+
                 Format.PUTTY_REG -> parsePuttyReg(text)
+
                 Format.TERRAFORM -> parseTerraform(text)
-                Format.UNKNOWN -> ParseResult(Format.UNKNOWN, emptyList(),
-                    listOf("Could not detect format. Supported: CSV (header row), JSON array, PuTTY .reg, Terraform .tf"))
+
+                Format.UNKNOWN -> ParseResult(
+                    Format.UNKNOWN,
+                    emptyList(),
+                    listOf("Could not detect format. Supported: CSV (header row), JSON array, PuTTY .reg, Terraform .tf")
+                )
             }
         } catch (e: Exception) {
             // BulkImportParser has no Context of its own; TabSSHApplication.get()
@@ -140,7 +149,10 @@ object BulkImportParser {
             // error-message mapping. ThrowableMapper.map() logs the throwable
             // itself, so no separate Logger.e call.
             val friendly = io.github.tabssh.utils.ThrowableMapper.map(
-                io.github.tabssh.TabSSHApplication.get(), TAG, e, "parse failed for format=$format"
+                io.github.tabssh.TabSSHApplication.get(),
+                TAG,
+                e,
+                "parse failed for format=$format"
             ).message
             ParseResult(format, emptyList(), listOf("Parse error: $friendly"))
         }
@@ -161,8 +173,13 @@ object BulkImportParser {
         val keyIdx = header.indexOfFirst { it == "identity" || it == "identityfile" || it == "key" || it == "keyfile" }
         val groupIdx = header.indexOfFirst { it == "group" || it == "folder" || it == "tag" }
 
-        if (hostIdx < 0) return ParseResult(Format.CSV, emptyList(),
-            listOf("CSV header must include 'host' (or 'hostname'/'address'/'ip')"))
+        if (hostIdx < 0) {
+            return ParseResult(
+                Format.CSV,
+                emptyList(),
+                listOf("CSV header must include 'host' (or 'hostname'/'address'/'ip')")
+            )
+        }
 
         val hosts = lines.drop(1).mapIndexedNotNull { i, line ->
             val cols = splitCsvLine(line)
@@ -196,9 +213,18 @@ object BulkImportParser {
         while (i < line.length) {
             val c = line[i]
             when {
-                c == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> { sb.append('"'); i++ }
+                c == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> {
+                    sb.append('"')
+                    i++
+                }
+
                 c == '"' -> inQuotes = !inQuotes
-                c == ',' && !inQuotes -> { out.add(sb.toString()); sb.setLength(0) }
+
+                c == ',' && !inQuotes -> {
+                    out.add(sb.toString())
+                    sb.setLength(0)
+                }
+
                 else -> sb.append(c)
             }
             i++
@@ -211,8 +237,11 @@ object BulkImportParser {
     private fun parseJson(text: String): ParseResult {
         val warnings = mutableListOf<String>()
         val trimmed = text.trim()
-        val arr: JSONArray = if (trimmed.startsWith("[")) JSONArray(trimmed)
-            else JSONArray().put(JSONObject(trimmed))
+        val arr: JSONArray = if (trimmed.startsWith("[")) {
+            JSONArray(trimmed)
+        } else {
+            JSONArray().put(JSONObject(trimmed))
+        }
 
         val hosts = mutableListOf<ParsedHost>()
         for (i in 0 until arr.length()) {
@@ -246,6 +275,7 @@ object BulkImportParser {
     }
 
     // ---------- PuTTY .reg ----------
+
     /**
      * PuTTY exports sessions via `regedit /e file.reg HKCU\Software\SimonTatham\PuTTY\Sessions`.
      * Each block looks like:
@@ -312,14 +342,20 @@ object BulkImportParser {
             if (c == '%' && i + 2 < s.length) {
                 val hex = s.substring(i + 1, i + 3)
                 val v = hex.toIntOrNull(16)
-                if (v != null) { out.append(v.toChar()); i += 3; continue }
+                if (v != null) {
+                    out.append(v.toChar())
+                    i += 3
+                    continue
+                }
             }
-            out.append(c); i++
+            out.append(c)
+            i++
         }
         return out.toString()
     }
 
     // ---------- Terraform ----------
+
     /**
      * Pragmatic regex match for resource blocks with a `connection { ... }` block
      * or top-level `host`/`user`/`port`. Supports the common cases:

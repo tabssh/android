@@ -42,9 +42,7 @@
 
     <!-- Foreground service permissions (Android 14+) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <!-- specialUse (not dataSync): dataSync FGS gets a hard 6-hour cap when
-         targeting API 35+, which would kill persistent SSH/VNC sessions -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
 <!-- Wave 9.1 — Termux integration for real Mosh.
@@ -609,31 +607,39 @@
             android:taskAffinity=""
             android:launchMode="singleInstance" />
 
-        <!-- Background service for persistent connections. specialUse (not
-             dataSync): dataSync is hard-capped at 6 hours when targeting
-             API 35+, which would silently kill long-lived SSH sessions -->
+        <activity
+            android:name=".ui.activities.ConfirmVncKeepAliveStopActivity"
+            android:exported="false"
+            android:theme="@style/Theme.TabSSH.Transparent"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance" />
+
+        <activity
+            android:name=".ui.activities.ConfirmSshServiceStopActivity"
+            android:exported="false"
+            android:theme="@style/Theme.TabSSH.Transparent"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance" />
+
+        <receiver
+            android:name=".sftp.CancelTransferReceiver"
+            android:exported="false" />
+
+        <!-- Keeps active SSH connections and port forwards alive while backgrounded. -->
         <service
             android:name=".services.SSHConnectionService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps interactive SSH terminal sessions and their port forwards connected while the app is backgrounded" />
-        </service>
+            android:foregroundServiceType="dataSync" />
 
-        <!-- Keeps the process alive while VNC sessions opted into
-             "keep alive in background" are parked in VncBackgroundSessionStore.
-             specialUse for the same 6-hour-cap reason as SSHConnectionService -->
+        <!-- Keeps opted-in VNC sessions connected while backgrounded. -->
         <service
             android:name=".services.VncKeepAliveService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps live VNC remote-desktop sessions connected while the app is backgrounded" />
-        </service>
+            android:foregroundServiceType="dataSync" />
 
         <!-- Captures the on-screen tab region to mp4 via MediaProjection while a
              session video recording is active -->

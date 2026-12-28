@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.ConnectionProfile
@@ -125,7 +126,11 @@ object HostContextActions {
                             io.github.tabssh.storage.registry.ConnectableHostRegistry
                                 .removeConnectionProfile(app.database, connection.id)
                             // clearPassword is suspend + IO-dispatched (KeyStore HAL round-trip).
-                            try { app.securePasswordManager.clearPassword(connection.id) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("HostContextActions", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                            try {
+                                app.securePasswordManager.clearPassword(connection.id)
+                            } catch (swallowed: Exception) {
+                                io.github.tabssh.utils.logging.Logger.d("HostContextActions", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                            }
                             // Home-screen widgets pinned to this connection otherwise keep the stale label and dead tap target.
                             io.github.tabssh.widget.ConnectionWidgetProvider.updateAllWidgets(app)
                             Logger.d(TAG_SSH, "Connection deleted: ${connection.name}")
@@ -133,6 +138,11 @@ object HostContextActions {
                             throw e
                         } catch (e: Exception) {
                             Logger.e(TAG_SSH, "Failed to delete connection", e)
+                            fragment.lifecycleScope.launch(Dispatchers.Main.immediate) {
+                                showRetrySnackbar(fragment) {
+                                    confirmDeleteSshConnection(fragment, app, connection)
+                                }
+                            }
                         }
                     }
                 }
@@ -181,11 +191,7 @@ object HostContextActions {
                     } catch (e: Exception) {
                         Logger.e(TAG_VNC, "Failed to delete VNC host", e)
                         if (!isFragmentAlive(fragment)) return@launch
-                        android.widget.Toast.makeText(
-                            fragment.requireContext(),
-                            fragment.getString(R.string.domain_delete_failed_fmt, e.message),
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
+                        showRetrySnackbar(fragment) { confirmDeleteVncHost(fragment, app, host) }
                     }
                 }
             }
@@ -224,7 +230,9 @@ object HostContextActions {
                     if (hostPw != null) {
                         val identityUsername = if (identityId != null) {
                             app.database.vncIdentityDao().getById(identityId)?.username
-                        } else null
+                        } else {
+                            null
+                        }
                         Pair(hostPw, identityUsername)
                     } else if (identityId != null) {
                         val identity = app.database.vncIdentityDao().getById(identityId)
@@ -246,11 +254,13 @@ object HostContextActions {
                 }
                 val tab = app.tabManager.createVncTab(host)
                 if (tab == null) {
-                    try { rfbClient.stop() } catch (e: Exception) {
+                    try {
+                        rfbClient.stop()
+                    } catch (e: Exception) {
                         Logger.d(TAG_VNC, "rfbClient.stop() suppressed after max-tabs reject: ${e.message}")
                     }
                     if (!isFragmentAlive(fragment)) return@launch
-                    android.widget.Toast.makeText(fragment.requireContext(), R.string.virt_viewer_max_tabs, android.widget.Toast.LENGTH_SHORT).show()
+                    Snackbar.make(fragment.requireView(), R.string.virt_viewer_max_tabs, Snackbar.LENGTH_SHORT).show()
                     return@launch
                 }
                 tab.rfbClient = rfbClient
@@ -269,11 +279,9 @@ object HostContextActions {
             } catch (e: Exception) {
                 Logger.e(TAG_VNC, "Failed to connect to VNC host '${host.name}'", e)
                 if (isFragmentAlive(fragment)) {
-                    android.widget.Toast.makeText(
-                        fragment.requireContext(),
-                        fragment.getString(R.string.virt_viewer_connect_failed, e.message),
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
+                    showRetrySnackbar(fragment) {
+                        connectToVncHost(fragment, app, host, isConnecting, setConnecting)
+                    }
                 }
             } finally {
                 setConnecting(false)
@@ -335,11 +343,7 @@ object HostContextActions {
                     } catch (e: Exception) {
                         Logger.e(TAG_TELNET, "Failed to delete Telnet host", e)
                         if (!isFragmentAlive(fragment)) return@launch
-                        android.widget.Toast.makeText(
-                            fragment.requireContext(),
-                            fragment.getString(R.string.domain_delete_failed_fmt, e.message),
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
+                        showRetrySnackbar(fragment) { confirmDeleteTelnetHost(fragment, app, host) }
                     }
                 }
             }
@@ -377,6 +381,12 @@ object HostContextActions {
         )
     }
 
-    private fun isFragmentAlive(fragment: Fragment): Boolean =
-        fragment.isAdded && !fragment.requireActivity().isFinishing && !fragment.requireActivity().isDestroyed
+    private fun isFragmentAlive(fragment: Fragment): Boolean = fragment.isAdded && !fragment.requireActivity().isFinishing && !fragment.requireActivity().isDestroyed
+
+    private fun showRetrySnackbar(fragment: Fragment, retry: () -> Unit) {
+        if (!isFragmentAlive(fragment) || fragment.view == null) return
+        Snackbar.make(fragment.requireView(), R.string.host_action_failed_retry, Snackbar.LENGTH_LONG)
+            .setAction(R.string.retry) { retry() }
+            .show()
+    }
 }

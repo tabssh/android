@@ -1,8 +1,8 @@
 package io.github.tabssh.ui.dialogs
 
+import android.app.AlertDialog
 import android.content.Context
 import android.view.LayoutInflater
-import android.widget.Toast
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import io.github.tabssh.R
@@ -24,24 +24,32 @@ object ContainerRenameDialog {
         val safeCurrent = ContainerText.display(currentName, ContainerNames.MAX_NAME_LENGTH)
         editName.setText(safeCurrent)
         editName.setSelection(safeCurrent.length)
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.container_rename_title)
             .setView(view)
-            .setPositiveButton(R.string.container_action_rename) { _, _ ->
-                val newName = editName.text?.toString()?.trim().orEmpty()
-                // The new name becomes a `docker rename` argument — enforce the
-                // daemon's own grammar before it reaches the transport.
-                if (newName.isEmpty() || newName == safeCurrent) {
-                    Toast.makeText(context, R.string.container_rename_error, Toast.LENGTH_SHORT)
-                        .show()
-                } else if (!ContainerNames.isValidResourceName(newName)) {
-                    Toast.makeText(context, R.string.container_error_name_format, Toast.LENGTH_LONG)
-                        .show()
-                } else {
-                    onRename(newName)
-                }
-            }
+            .setPositiveButton(R.string.container_action_rename, null)
             .setNegativeButton(R.string.cancel, null)
-            .show()
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val newName = editName.text?.toString()?.trim().orEmpty()
+            // The new name becomes a `docker rename` argument — enforce the
+            // daemon's own grammar before it reaches the transport.
+            val error = when {
+                newName.isEmpty() || newName == safeCurrent -> R.string.container_rename_error
+                !ContainerNames.isValidResourceName(newName) -> R.string.container_error_name_format
+                else -> null
+            }
+            if (error != null) {
+                com.google.android.material.snackbar.Snackbar.make(
+                    view,
+                    error,
+                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+                ).show()
+            } else {
+                dialog.dismiss()
+                onRename(newName)
+            }
+        }
     }
 }

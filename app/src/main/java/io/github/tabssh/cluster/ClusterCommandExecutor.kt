@@ -70,13 +70,12 @@ class ClusterCommandExecutor(private val app: TabSSHApplication) {
         timeoutMs: Long = 60000L,
         maxConcurrent: Int = 10
     ): List<ExecutionResult> = withContext(Dispatchers.IO) {
-        
         // Log the program name + shape only — full command lines can carry
         // secrets passed as arguments.
         Logger.i("ClusterCommand", "Executing on ${connections.size} servers: ${Logger.commandForLogging(command)}")
-        
+
         val results = mutableListOf<ExecutionResult>()
-        
+
         _live.value = emptyMap()
         _progress.value = ExecutionProgress(
             total = connections.size,
@@ -143,7 +142,7 @@ class ClusterCommandExecutor(private val app: TabSSHApplication) {
             Logger.w("ClusterCommand", "Could not reload ${selected.name}: ${e.message}")
             selected
         }
-        
+
         // Hoist connection + scope so the finally{} block guarantees teardown
         // even if connect()/executeCommand() throws (network error, auth, timeout).
         // Previously a throw from connect() leaked the JSch Session and the
@@ -229,7 +228,7 @@ class ClusterCommandExecutor(private val app: TabSSHApplication) {
         } catch (e: Exception) {
             val executionTime = System.currentTimeMillis() - startTime
             Logger.e("ClusterCommand", "Failed on ${profile.name}", e)
-            
+
             ExecutionResult(
                 profile = profile,
                 success = false,

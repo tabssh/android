@@ -11,6 +11,9 @@ import io.github.tabssh.performance.MetricsCollector
 import io.github.tabssh.utils.NotificationHelper
 import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,9 +21,6 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.net.InetSocketAddress
-import java.net.Socket
-import java.util.concurrent.TimeUnit
 
 /**
  * Battery-aware background host availability monitor.
@@ -94,7 +94,8 @@ class HostAvailabilityWorker(
                 .build()
 
             val request = PeriodicWorkRequestBuilder<HostAvailabilityWorker>(
-                15, TimeUnit.MINUTES
+                15,
+                TimeUnit.MINUTES
             )
                 .setConstraints(constraints)
                 .setBackoffCriteria(
@@ -299,6 +300,7 @@ class HostAvailabilityWorker(
                             Logger.i(TAG, "${profile.host}: went down (first failure)")
                             NotificationHelper.notifyHostDown(appContext, profile)
                         }
+
                         cooldownExpired -> {
                             val failures = slot.consecutiveFailures + 1
                             Logger.i(TAG, "${profile.host}: still down ($failures failures)")
@@ -329,11 +331,16 @@ class HostAvailabilityWorker(
                 // SSH command I/O (doWork itself runs on Dispatchers.Default).
                 if (slot.enablePerformanceChecks) {
                     withContext(Dispatchers.IO) {
-                        checkMetrics(app, slot.copy(
-                            lastCheckedAt = probeTime,
-                            isCurrentlyDown = false,
-                            consecutiveFailures = 0
-                        ), profile, globalNotificationsEnabled)
+                        checkMetrics(
+                            app,
+                            slot.copy(
+                                lastCheckedAt = probeTime,
+                                isCurrentlyDown = false,
+                                consecutiveFailures = 0
+                            ),
+                            profile,
+                            globalNotificationsEnabled
+                        )
                     }
                 }
             }
@@ -381,14 +388,14 @@ class HostAvailabilityWorker(
 
         // Resolve effective thresholds: per-host value when set; global Settings default otherwise.
         val preferencesManager = app.preferencesManager
-        val effectiveCpu  = slot.cpuThreshold  ?: preferencesManager.getMonitoringDefaultCpuThreshold()
-        val effectiveMem  = slot.memoryThreshold ?: preferencesManager.getMonitoringDefaultMemoryThreshold()
-        val effectiveDisk = slot.diskThreshold  ?: preferencesManager.getMonitoringDefaultDiskThreshold()
+        val effectiveCpu = slot.cpuThreshold ?: preferencesManager.getMonitoringDefaultCpuThreshold()
+        val effectiveMem = slot.memoryThreshold ?: preferencesManager.getMonitoringDefaultMemoryThreshold()
+        val effectiveDisk = slot.diskThreshold ?: preferencesManager.getMonitoringDefaultDiskThreshold()
 
         // CPU threshold — uses 5-minute load average normalised by core count so
         // momentary spikes don't trigger alerts. load5min / coreCount × 100 gives
         // "what fraction of total CPU capacity was busy on average over 5 minutes."
-        val cores    = metrics.cpuUsage.coreCount.coerceAtLeast(1)
+        val cores = metrics.cpuUsage.coreCount.coerceAtLeast(1)
         val cpuValue = (metrics.loadAverage.load5min / cores) * 100f
         if (cpuValue > effectiveCpu) {
             NotificationHelper.notifyMetricThreshold(

@@ -1,11 +1,9 @@
 package io.github.tabssh.ui.fragments
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -18,13 +16,14 @@ import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.HypervisorPasswordStore
 import io.github.tabssh.storage.database.entities.HypervisorAccount
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.ui.adapters.HypervisorAccountAdapter
 import io.github.tabssh.ui.fragments.AuthConstants.PASSWORD_MASK
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /** Auth tab — VMs sub-tab: hypervisor login credentials (Proxmox / VMware / XCP-ng). */
 class AuthVmsFragment : Fragment() {
@@ -92,10 +91,10 @@ class AuthVmsFragment : Fragment() {
         val dialogView = LayoutInflater.from(requireContext())
             .inflate(R.layout.dialog_edit_virt_identity, null)
 
-        val editName     = dialogView.findViewById<TextInputEditText>(R.id.edit_name)
+        val editName = dialogView.findViewById<TextInputEditText>(R.id.edit_name)
         val editUsername = dialogView.findViewById<TextInputEditText>(R.id.edit_username)
         val editPassword = dialogView.findViewById<TextInputEditText>(R.id.edit_password)
-        val editRealm    = dialogView.findViewById<TextInputEditText>(R.id.edit_realm)
+        val editRealm = dialogView.findViewById<TextInputEditText>(R.id.edit_realm)
         val dropdownAuthType = dialogView.findViewById<com.google.android.material.textfield.MaterialAutoCompleteTextView>(R.id.dropdown_account_auth_type)
         val usernameLayout = dialogView.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.layout_account_username)
         val secretLayout = dialogView.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.layout_account_secret)
@@ -105,9 +104,13 @@ class AuthVmsFragment : Fragment() {
             "proxmox_api_token" to getString(R.string.hypervisor_auth_proxmox_token),
             "xo_api_token" to getString(R.string.hypervisor_auth_xo_token)
         )
-        dropdownAuthType.setAdapter(android.widget.ArrayAdapter(
-            requireContext(), android.R.layout.simple_dropdown_item_1line, authTypes.map { it.second }
-        ))
+        dropdownAuthType.setAdapter(
+            android.widget.ArrayAdapter(
+                requireContext(),
+                android.R.layout.simple_dropdown_item_1line,
+                authTypes.map { it.second }
+            )
+        )
         var selectedAuthType = existing?.authType?.takeIf { type -> authTypes.any { it.first == type } } ?: "password"
         dropdownAuthType.setText(authTypes.first { it.first == selectedAuthType }.second, false)
         dropdownAuthType.setOnItemClickListener { _, _, position, _ ->
@@ -115,8 +118,11 @@ class AuthVmsFragment : Fragment() {
             if (nextAuthType != selectedAuthType) editPassword.setText("")
             selectedAuthType = nextAuthType
             usernameLayout.hint = getString(
-                if (selectedAuthType == "proxmox_api_token") R.string.hypervisor_auth_proxmox_token_user_hint
-                else R.string.username_hint
+                if (selectedAuthType == "proxmox_api_token") {
+                    R.string.hypervisor_auth_proxmox_token_user_hint
+                } else {
+                    R.string.username_hint
+                }
             )
             secretLayout.hint = getString(
                 if (selectedAuthType == "password") R.string.password_hint else R.string.hypervisor_auth_token_secret_hint
@@ -124,8 +130,11 @@ class AuthVmsFragment : Fragment() {
             realmLayout.visibility = if (selectedAuthType == "xo_api_token") View.GONE else View.VISIBLE
         }
         usernameLayout.hint = getString(
-            if (selectedAuthType == "proxmox_api_token") R.string.hypervisor_auth_proxmox_token_user_hint
-            else R.string.username_hint
+            if (selectedAuthType == "proxmox_api_token") {
+                R.string.hypervisor_auth_proxmox_token_user_hint
+            } else {
+                R.string.username_hint
+            }
         )
         secretLayout.hint = getString(
             if (selectedAuthType == "password") R.string.password_hint else R.string.hypervisor_auth_token_secret_hint
@@ -154,7 +163,7 @@ class AuthVmsFragment : Fragment() {
             .setPositiveButton(getString(R.string.save)) { _, _ ->
                 val name = editName.text?.toString()?.trim().orEmpty()
                 if (name.isBlank()) {
-                    Toast.makeText(requireContext(), getString(R.string.xcpng_name_required), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.xcpng_name_required), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 saveVirtAccount(existing, name, selectedAuthType, editUsername, editPassword, editRealm)
@@ -178,21 +187,24 @@ class AuthVmsFragment : Fragment() {
         // Accept the token as Proxmox shows it: user@realm!tokenid:secret in either field.
         if (authType == "proxmox_api_token" && password != PASSWORD_MASK) {
             io.github.tabssh.hypervisor.proxmox.ProxmoxTokenParser.normalise(username, password)
-                .let { (u, pw) -> username = u; password = pw }
+                .let { (u, pw) ->
+                    username = u
+                    password = pw
+                }
         }
 
         if (username.isBlank() && authType != "xo_api_token") {
-            Toast.makeText(requireContext(), getString(R.string.identity_username_required), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.identity_username_required), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         if (password.isBlank() && existing == null) {
-            Toast.makeText(requireContext(), getString(R.string.hypervisor_auth_secret_required), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.hypervisor_auth_secret_required), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         if (existing != null && existing.authType != authType &&
             (password.isBlank() || password == PASSWORD_MASK)
         ) {
-            Toast.makeText(requireContext(), getString(R.string.hypervisor_auth_secret_required), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.hypervisor_auth_secret_required), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
 
@@ -218,18 +230,27 @@ class AuthVmsFragment : Fragment() {
             val shouldSavePassword = when {
                 // user left the mask unchanged
                 password == PASSWORD_MASK -> false
+
                 // new account
-                existing == null          -> true
+                existing == null -> true
+
                 // user typed a replacement
-                password.isNotEmpty()     -> true
+                password.isNotEmpty() -> true
+
                 // edit + blank → keep existing
-                else                      -> false
+                else -> false
             }
             if (shouldSavePassword) {
                 HypervisorPasswordStore.storeAccountPassword(requireContext(), savedId, password)
             }
-            Logger.i(TAG, if (existing == null) "Created virt identity id=$savedId ($name)"
-                          else "Updated virt identity id=$savedId ($name)")
+            Logger.i(
+                TAG,
+                if (existing == null) {
+                    "Created virt identity id=$savedId ($name)"
+                } else {
+                    "Updated virt identity id=$savedId ($name)"
+                }
+            )
         }
     }
 
@@ -237,7 +258,9 @@ class AuthVmsFragment : Fragment() {
         lifecycleScope.launch {
             val linked = try {
                 app.database.hypervisorDao().getAllList().count { it.accountId == account.id }
-            } catch (_: Exception) { 0 }
+            } catch (_: Exception) {
+                0
+            }
 
             val message = if (linked > 0) {
                 resources.getQuantityString(R.plurals.identity_vm_cred_linked_hypervisors, linked, linked, account.name)
@@ -252,10 +275,10 @@ class AuthVmsFragment : Fragment() {
                     if (linked > 0) {
                         // Still-linked credentials cannot be deleted — say so
                         // instead of silently doing nothing on the Delete tap.
-                        Toast.makeText(
-                            requireContext(),
+                        com.google.android.material.snackbar.Snackbar.make(
+                            requireView(),
                             resources.getQuantityString(R.plurals.identity_vm_cred_linked_hypervisors, linked, linked, account.name),
-                            Toast.LENGTH_LONG
+                            com.google.android.material.snackbar.Snackbar.LENGTH_LONG
                         ).show()
                         return@setPositiveButton
                     }

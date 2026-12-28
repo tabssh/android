@@ -1,13 +1,13 @@
 package io.github.tabssh.network
 
 import java.io.IOException
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 
 class BoundedResponseBodyTest {
     @Test

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-##@Version 202608210120-git
+##@Version 202612271215-git
+# Named tests and EXIT cleanup are dispatched indirectly by this runner.
+# shellcheck disable=SC2329
 # scripts/ui-test.sh — scriptable UI test runner for TabSSH on a live emulator/device.
 #
 # Resolves __adb the same way android-emulator.sh does.  Each named test is a
@@ -52,7 +54,7 @@
 #   --enter                       Press Enter / Confirm
 #   --key       <keycode>         Any Android keycode (e.g. KEYCODE_TAB)
 #   --sleep     <seconds>         Pause
-#   --screenshot [label]          Pull a screenshot to $TMPDIR/tabssh/tabssh/uitest/
+#   --screenshot [label]          Pull a screenshot to a project-scoped run directory
 #   --wait-for  <text> [timeout]  Wait up to N sec (default 8) for text to appear
 #   --wait-gone <text> [timeout]  Wait up to N sec for text to disappear
 #   --present   <text>            Assert text is visible on screen
@@ -94,7 +96,9 @@
 
 set -euo pipefail
 
-VERSION="202608210120-git"
+VERSION="202612271215-git"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+PROJECT_TMP_DIR="${PROJECT_TMP_DIR:-$(bash "$SCRIPT_DIR/project-temp-root.sh")}"
 
 # ── colour ───────────────────────────────────────────────────────────────────
 __colour_on() {
@@ -230,21 +234,17 @@ APP_LABEL="TabSSH"
 
 if [[ $INSTALL -eq 1 ]]; then
     if [[ -z "$APK" ]]; then
-        # ${0%/*} is $0 unchanged when the script was found on PATH with no
-        # slash in it, so fall back to the current directory in that case.
-        _self_dir="${0%/*}"
-        [[ "$_self_dir" == "$0" ]] && _self_dir="."
-        REPO_ROOT="$(cd "$_self_dir/.." && pwd)"
         # Pick the APK that matches the device ABI; fall back to universal.
         _abi=$("$_ADB_BIN" ${SERIAL:+-s "$SERIAL"} shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r')
+        APK_DIR="$PROJECT_TMP_DIR/android/build/app/outputs/apk/debug"
         case "$_abi" in
-            x86_64)   APK="$REPO_ROOT/binaries/tabssh-android-amd64.apk" ;;
-            arm64-v8a) APK="$REPO_ROOT/binaries/tabssh-android-arm64.apk" ;;
-            armeabi-v7a) APK="$REPO_ROOT/binaries/tabssh-android-arm.apk" ;;
-            x86)      APK="$REPO_ROOT/binaries/tabssh-android-x86.apk" ;;
-            *)        APK="$REPO_ROOT/binaries/tabssh-android-universal.apk" ;;
+            x86_64)   APK="$APK_DIR/tabssh-android-amd64.apk" ;;
+            arm64-v8a) APK="$APK_DIR/tabssh-android-arm64.apk" ;;
+            armeabi-v7a) APK="$APK_DIR/tabssh-android-arm.apk" ;;
+            x86)      APK="$APK_DIR/tabssh-android-x86.apk" ;;
+            *)        APK="$APK_DIR/tabssh-android-universal.apk" ;;
         esac
-        [[ -f "$APK" ]] || APK="$REPO_ROOT/binaries/tabssh-android-universal.apk"
+        [[ -f "$APK" ]] || APK="$APK_DIR/tabssh-android-universal.apk"
     fi
     [[ -f "$APK" ]] || { echo "❌ APK not found: $APK  (run 'make build' first)" >&2; exit 66; }
     __info "Installing ${APK##*/}…"
@@ -272,10 +272,29 @@ if [[ $INSTALL -eq 1 ]]; then
 fi
 
 # ── temp dir ─────────────────────────────────────────────────────────────────
-UITEST_TMP="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh/uitest"
-mkdir -p "$UITEST_TMP"
+if [[ -L "$PROJECT_TMP_DIR/runs" ]]; then
+    echo "Refusing symlinked project runs directory: $PROJECT_TMP_DIR/runs" >&2
+    exit 65
+fi
+mkdir -p "$PROJECT_TMP_DIR/runs"
+UITEST_TMP="$(mktemp -d "$PROJECT_TMP_DIR/runs/tabssh-XXXXXX")"
 UI_XML="$UITEST_TMP/ui.xml"
 SCREENSHOT_N=0
+
+__cleanup_ui_test_temp() {
+    if [[ -f "$UI_XML" ]]; then
+        rm -- "$UI_XML"
+    fi
+    if [[ -f "$UITEST_TMP/ui_test_cap.png" ]]; then
+        rm -- "$UITEST_TMP/ui_test_cap.png"
+    fi
+    if [[ "$SCREENSHOT_N" -eq 0 ]]; then
+        bash "$SCRIPT_DIR/cleanup-project-temp-run.sh" "$PROJECT_TMP_DIR" "$UITEST_TMP"
+    else
+        echo "UI screenshots saved under $UITEST_TMP"
+    fi
+}
+trap __cleanup_ui_test_temp EXIT
 
 # ── core: UI tree ─────────────────────────────────────────────────────────────
 
@@ -332,7 +351,7 @@ __ui_dismiss_anr() {
         fi
         [[ -n "$coords" ]] || return 0
         __debug "ANR dialog detected — tapping $button (attempt $i)"
-        __adb shell input tap $coords
+        __ui_tap_coords "$coords"
         sleep 6
     done
     __ui_dump
@@ -396,6 +415,16 @@ except ET.ParseError:
     sys.exit(0)
 find_clickable(root, sys.argv[2])
 PY
+}
+
+# Tap coordinates emitted by the UI hierarchy parser after validating both values.
+__ui_tap_coords() {
+    local coords="$1"
+    if [[ ! "$coords" =~ ^([0-9]+)[[:space:]]+([0-9]+)$ ]]; then
+        __warn "Invalid UI coordinates: $coords"
+        return 1
+    fi
+    __adb shell input tap "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
 }
 
 # Get a named attribute from the node (or its clickable ancestor) matching text.
@@ -490,7 +519,7 @@ __ui_swipe() {
         down)  y1=$((cy-dist/2)); y2=$((cy+dist/2)) ;;
         left)  x1=$((cx+dist/2)); x2=$((cx-dist/2)) ;;
         right) x1=$((cx-dist/2)); x2=$((cx+dist/2)) ;;
-        *) __warn "Unknown swipe direction: $dir"; return ;;
+        *) __warn "Unknown swipe direction: $dir"; return 1 ;;
     esac
     __debug "swipe $dir (${x1},${y1})→(${x2},${y2})"
     __adb shell input swipe "$x1" "$y1" "$x2" "$y2" "$ms"
@@ -573,7 +602,7 @@ __ui_dismiss_permission() {
         coords=$(__ui_find_xy "Allow") || true
         [[ -n "$coords" ]] || return 0
         __debug "Permission dialog detected — tapping Allow (attempt $i)"
-        __adb shell input tap $coords
+        __ui_tap_coords "$coords"
         sleep 2
     done
 }
@@ -635,7 +664,7 @@ __ui_tap() {
         local coords
         coords=$(__ui_find_xy "$text") || true
         if [[ -n "$coords" ]]; then
-            __adb shell input tap $coords
+            __ui_tap_coords "$coords"
             sleep 1
             __ui_dump
             return 0
@@ -702,7 +731,7 @@ PY
         __warn "__ui_tap_desc: \"$desc\" not found"
         return 1
     fi
-    __adb shell input tap $coords
+    __ui_tap_coords "$coords"
     sleep 1
     __ui_dump
 }
@@ -830,7 +859,7 @@ __ui_drawer_visit() {
     # emulator timing property, not an app defect. Re-checking the destination
     # inside the loop self-heals that, while a genuinely broken entry still
     # fails loudly because no attempt ever reaches "$expect".
-    for attempt in 1 2 3; do
+    for ((attempt = 1; attempt <= 3; attempt++)); do
         __ui_ensure_main
         __ui_open_drawer || { sleep 2; continue; }
         # Tap from the same dump the scroll ended on. Handing the label to
@@ -840,7 +869,7 @@ __ui_drawer_visit() {
         local coords
         coords=$(__ui_find_xy "$item") || true
         [[ -n "$coords" ]] || { sleep 2; continue; }
-        __adb shell input tap $coords
+        __ui_tap_coords "$coords"
         sleep 1
         if __ui_wait_contains "$expect" 15; then
             arrived=1
@@ -1424,10 +1453,6 @@ while [[ $i -lt ${#TESTS[@]} ]]; do
         fi
     fi
 done
-
-# ── cleanup ───────────────────────────────────────────────────────────────────
-# Keep screenshots (they're in UITEST_TMP but named); remove only the XML tmp.
-rm -f "$UI_XML" "$UITEST_TMP/ui_test_cap.png" 2>/dev/null || true
 
 # ── summary ───────────────────────────────────────────────────────────────────
 echo ""

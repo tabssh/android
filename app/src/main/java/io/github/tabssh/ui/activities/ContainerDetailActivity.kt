@@ -8,7 +8,6 @@ import android.view.WindowManager
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -18,16 +17,18 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.containers.ContainerSessionManager
 import io.github.tabssh.containers.transport.ContainerAction
 import io.github.tabssh.containers.transport.ContainerResult
-import io.github.tabssh.ui.dialogs.ContainerRenameDialog
 import io.github.tabssh.ui.dialogs.ContainerErrorPresenter
+import io.github.tabssh.ui.dialogs.ContainerRenameDialog
 import io.github.tabssh.ui.utils.ContainerExecLauncher
 import io.github.tabssh.ui.utils.ContainerText
 import io.github.tabssh.ui.views.SparklineView
 import io.github.tabssh.utils.TerminalText
+import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Container detail screen: inspect, env/mounts/ports,
@@ -35,12 +36,15 @@ import io.github.tabssh.utils.tabSSHApp
  * full lifecycle action menu and the docker-exec terminal entry point.
  * FLAG_SECURE keeps env values and logs out of screenshots and recents.
  */
-class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecureScreen {
+class ContainerDetailActivity :
+    TabSSHActivity(),
+    io.github.tabssh.ui.utils.AlwaysSecureScreen {
 
     companion object {
         const val EXTRA_HOST_ID = "container_host_id"
         const val EXTRA_CONTAINER_ID = "container_id"
         const val EXTRA_CONTAINER_NAME = "container_name"
+
         /** Which tab to open on ([TAB_INSPECT] et al.) — defaults to inspect. */
         const val EXTRA_INITIAL_TAB = "initial_tab"
         const val TAB_INSPECT = 0
@@ -48,6 +52,7 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
         const val TAB_LOGS = 2
         const val TAB_STATS = 3
         private const val MAX_LOG_LINES = 2000
+
         // A single daemon log line is untrusted remote data — cap it so one
         // pathological line cannot blow up the TextView layout pass.
         private const val MAX_LOG_LINE_LENGTH = 1024
@@ -194,6 +199,7 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
                     // it off now that session is available.
                     showSection(tabLayout.selectedTabPosition)
                 }
+
                 else -> {
                     progressBar.visibility = View.GONE
                     ContainerErrorPresenter.present(this@ContainerDetailActivity, result)
@@ -216,6 +222,7 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
                     textInspect.text = ContainerText.block(prettyJson(result.value))
                     textConfig.text = ContainerText.block(buildConfigSummary(result.value))
                 }
+
                 else -> ContainerErrorPresenter.present(this@ContainerDetailActivity, result)
             }
         }
@@ -323,9 +330,13 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
                 throw e
             } catch (e: Exception) {
                 if (!isAlive) return@launch
-                textLogs.text = getString(
-                    R.string.container_error_detail_fmt, ContainerText.display(e.message)
+                val mapped = ThrowableMapper.map(
+                    this@ContainerDetailActivity,
+                    "ContainerDetailActivity",
+                    e,
+                    "Container log stream failed"
                 )
+                textLogs.text = getString(R.string.container_error_detail_fmt, mapped.message)
             }
         }
     }
@@ -349,7 +360,8 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
                     sparklineMem.addSample(stats.memPercent.toFloat())
                     val ctx = this@ContainerDetailActivity
                     textStatsCpu.text = getString(
-                        R.string.container_stats_cpu_fmt, String.format("%.1f", stats.cpuPercent)
+                        R.string.container_stats_cpu_fmt,
+                        String.format("%.1f", stats.cpuPercent)
                     )
                     textStatsMem.text = getString(
                         R.string.container_stats_mem_fmt,
@@ -373,9 +385,13 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
                 throw e
             } catch (e: Exception) {
                 if (!isAlive) return@launch
-                textStatsCpu.text = getString(
-                    R.string.container_error_detail_fmt, ContainerText.display(e.message)
+                val mapped = ThrowableMapper.map(
+                    this@ContainerDetailActivity,
+                    "ContainerDetailActivity",
+                    e,
+                    "Container stats request failed"
                 )
+                textStatsCpu.text = getString(R.string.container_error_detail_fmt, mapped.message)
             }
         }
     }
@@ -390,37 +406,45 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_refresh -> {
-                loadInspect()
-                true
-            }
-            R.id.action_terminal -> {
-                enterTerminal()
-                true
-            }
-            R.id.action_start -> runAction(ContainerAction.START)
-            R.id.action_stop -> runAction(ContainerAction.STOP)
-            R.id.action_restart -> runAction(ContainerAction.RESTART)
-            R.id.action_pause -> runAction(ContainerAction.PAUSE)
-            R.id.action_unpause -> runAction(ContainerAction.UNPAUSE)
-            R.id.action_kill -> {
-                // KILL sends SIGKILL — no graceful shutdown, so gate it behind
-                // the same confirmation the container list applies.
-                confirmKill()
-                true
-            }
-            R.id.action_rename -> {
-                showRenameDialog()
-                true
-            }
-            R.id.action_remove -> {
-                confirmRemove()
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_refresh -> {
+            loadInspect()
+            true
         }
+
+        R.id.action_terminal -> {
+            enterTerminal()
+            true
+        }
+
+        R.id.action_start -> runAction(ContainerAction.START)
+
+        R.id.action_stop -> runAction(ContainerAction.STOP)
+
+        R.id.action_restart -> runAction(ContainerAction.RESTART)
+
+        R.id.action_pause -> runAction(ContainerAction.PAUSE)
+
+        R.id.action_unpause -> runAction(ContainerAction.UNPAUSE)
+
+        R.id.action_kill -> {
+            // KILL sends SIGKILL — no graceful shutdown, so gate it behind
+            // the same confirmation the container list applies.
+            confirmKill()
+            true
+        }
+
+        R.id.action_rename -> {
+            showRenameDialog()
+            true
+        }
+
+        R.id.action_remove -> {
+            confirmRemove()
+            true
+        }
+
+        else -> super.onOptionsItemSelected(item)
     }
 
     /** SIGKILL confirmation — the container name is the subject of the prompt. */
@@ -447,12 +471,10 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
                 progressBar.visibility = View.GONE
                 when (result) {
                     is ContainerResult.Success -> {
-                        Toast.makeText(
-                            this@ContainerDetailActivity,
-                            R.string.container_action_success, Toast.LENGTH_SHORT
-                        ).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.container_action_success, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         loadInspect()
                     }
+
                     else -> ContainerErrorPresenter.present(this@ContainerDetailActivity, result)
                 }
             } finally {
@@ -479,6 +501,7 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
                             supportActionBar?.title = containerName
                             loadInspect()
                         }
+
                         else -> ContainerErrorPresenter.present(this@ContainerDetailActivity, result)
                     }
                 } finally {
@@ -526,13 +549,17 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
         if (actionInFlight) return
         actionInFlight = true
         progressBar.visibility = View.VISIBLE
-        Toast.makeText(this, R.string.container_terminal_probing, Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.container_terminal_probing, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
         lifecycleScope.launch {
             try {
                 // buildExecIntent runs a shell probe over the session runner,
                 // which throws when the SSH session died since acquisition.
                 val intent = ContainerExecLauncher.buildExecIntent(
-                    this@ContainerDetailActivity, current, hostId, containerId, containerName
+                    this@ContainerDetailActivity,
+                    current,
+                    hostId,
+                    containerId,
+                    containerName
                 )
                 if (!isAlive) return@launch
                 progressBar.visibility = View.GONE
@@ -542,11 +569,13 @@ class ContainerDetailActivity : TabSSHActivity(), io.github.tabssh.ui.utils.Alwa
             } catch (e: Exception) {
                 if (!isAlive) return@launch
                 progressBar.visibility = View.GONE
-                Toast.makeText(
+                val mapped = ThrowableMapper.map(
                     this@ContainerDetailActivity,
-                    getString(R.string.container_error_detail_fmt, ContainerText.display(e.message)),
-                    Toast.LENGTH_LONG
-                ).show()
+                    "ContainerDetailActivity",
+                    e,
+                    "Container terminal launch failed"
+                )
+                showErrorSnackbar(message = getString(R.string.container_error_detail_fmt, mapped.message))
             } finally {
                 actionInFlight = false
             }

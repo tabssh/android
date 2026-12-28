@@ -6,14 +6,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Coverage for MIGRATION_12_13: the eight blind-upsert entities that were
@@ -131,8 +131,14 @@ class Migration12To13Test {
         )
         assertEquals(
             listOf(
-                "id", "timestamp", "device_id", "device_name", "entity_type",
-                "entity_id", "description", "resolution"
+                "id",
+                "timestamp",
+                "device_id",
+                "device_name",
+                "entity_type",
+                "entity_id",
+                "description",
+                "resolution"
             ),
             columnNames("sync_log")
         )

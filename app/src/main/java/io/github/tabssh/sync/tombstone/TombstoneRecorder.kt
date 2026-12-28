@@ -65,6 +65,8 @@ object TombstoneRecorder {
     const val DOMAIN = "domain"
     const val VPS_HOST = "vps_host"
     const val TELNET_HOST = "telnet_host"
+    const val DASHBOARD = "dashboard"
+    const val NAMED_PREFERENCE = "named_preference"
 
     /**
      * Keystore/KeyStorage secrets, keyed by their sync wire alias. A removed
@@ -84,23 +86,20 @@ object TombstoneRecorder {
      * auth-style discriminator, and `username` together identify the account
      * without relying on the local autoincrement id.
      */
-    fun naturalKey(account: HypervisorAccount): String =
-        "${account.name}|${account.authType}|${account.username}"
+    fun naturalKey(account: HypervisorAccount): String = "${account.name}|${account.authType}|${account.username}"
 
     /**
      * Stable cross-device key for the Long-PK [ContainerHost]: the user-facing
      * `name` plus whichever endpoint identifier is set, since two devices'
      * autoincrement ids for the same host are unrelated.
      */
-    fun naturalKey(host: ContainerHost): String =
-        "${host.name}|${host.linkedConnectionId ?: ""}|${host.customHost ?: ""}"
+    fun naturalKey(host: ContainerHost): String = "${host.name}|${host.linkedConnectionId ?: ""}|${host.customHost ?: ""}"
 
     /**
      * Stable cross-device key for the Long-PK [RegistryCredential]: a registry
      * host plus username together identify one credential entry.
      */
-    fun naturalKey(credential: RegistryCredential): String =
-        "${credential.registryHost}|${credential.username}"
+    fun naturalKey(credential: RegistryCredential): String = "${credential.registryHost}|${credential.username}"
 
     /**
      * Stable cross-device key for the Long-PK [ComposeStack]: scoped by its
@@ -120,8 +119,7 @@ object TombstoneRecorder {
      * scoped by its parent [ContainerHost.id] plus the container/stack name and
      * scope discriminator, which together are unique per host.
      */
-    fun naturalKey(policy: ContainerAutoUpdatePolicy): String =
-        "${policy.containerHostId}|${policy.containerNameOrStackName}|${policy.scope}"
+    fun naturalKey(policy: ContainerAutoUpdatePolicy): String = "${policy.containerHostId}|${policy.containerNameOrStackName}|${policy.scope}"
 
     /**
      * Record a tombstone for a just-deleted synced entity. Best-effort — never

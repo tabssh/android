@@ -11,9 +11,8 @@
 #
 #   abi ∈ {arm64-v8a, x86_64, armeabi-v7a, x86}
 #
-# Output: /work/out/<abi>/mosh-client (statically linked).
-# To bundle into the APK the host moves it to:
-#   app/src/main/jniLibs/<abi>/libmosh-client.so
+# Output: $OUT_DIR/<abi>/mosh-client (statically linked), outside the checkout.
+# Gradle packages it from the generated native-library source directory.
 # (the `lib*.so` filename is required for Android's APK installer to copy
 #  the file to nativeLibraryDir; the file is not actually a shared object.)
 
@@ -69,7 +68,8 @@ export STRIP="$NDK_STRIP"
 PREFIX="/tmp/build-${ABI}/prefix"
 SRC_CACHE="/opt/sources"
 BUILD="/tmp/build-${ABI}"
-OUT="/work/out/${ABI}"
+OUT_ROOT="${OUT_DIR:?Set OUT_DIR to a project-scoped temporary directory}"
+OUT="${OUT_ROOT}/${ABI}"
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD" "$PREFIX/lib" "$PREFIX/include" "$OUT"

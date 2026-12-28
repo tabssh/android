@@ -110,6 +110,7 @@ class MergeEngine {
                         updated.add(mergedConn)
                     }
                 }
+
                 localConn != null && remoteConn == null -> {
                     if (baseConn != null) {
                         if (syncedView(localConn) == syncedView(baseConn)) {
@@ -123,6 +124,7 @@ class MergeEngine {
                         added.add(localConn)
                     }
                 }
+
                 localConn == null && remoteConn != null -> {
                     if (baseConn != null) {
                         if (syncedView(remoteConn) != syncedView(baseConn)) {
@@ -134,6 +136,7 @@ class MergeEngine {
                         added.add(remoteConn)
                     }
                 }
+
                 else -> {
                     if (baseConn != null) {
                         deleted.add(id)
@@ -233,28 +236,68 @@ class MergeEngine {
         val conflicts = mutableListOf<FieldConflict>()
 
         if (base.name != local.name && base.name != remote.name && local.name != remote.name) {
-            conflicts.add(FieldConflict("name", base.name, local.name, remote.name,
-                local.modifiedAt, remote.modifiedAt))
+            conflicts.add(
+                FieldConflict(
+                    "name",
+                    base.name,
+                    local.name,
+                    remote.name,
+                    local.modifiedAt,
+                    remote.modifiedAt
+                )
+            )
         }
 
         if (base.host != local.host && base.host != remote.host && local.host != remote.host) {
-            conflicts.add(FieldConflict("host", base.host, local.host, remote.host,
-                local.modifiedAt, remote.modifiedAt))
+            conflicts.add(
+                FieldConflict(
+                    "host",
+                    base.host,
+                    local.host,
+                    remote.host,
+                    local.modifiedAt,
+                    remote.modifiedAt
+                )
+            )
         }
 
         if (base.port != local.port && base.port != remote.port && local.port != remote.port) {
-            conflicts.add(FieldConflict("port", base.port, local.port, remote.port,
-                local.modifiedAt, remote.modifiedAt))
+            conflicts.add(
+                FieldConflict(
+                    "port",
+                    base.port,
+                    local.port,
+                    remote.port,
+                    local.modifiedAt,
+                    remote.modifiedAt
+                )
+            )
         }
 
         if (base.username != local.username && base.username != remote.username && local.username != remote.username) {
-            conflicts.add(FieldConflict("username", base.username, local.username, remote.username,
-                local.modifiedAt, remote.modifiedAt))
+            conflicts.add(
+                FieldConflict(
+                    "username",
+                    base.username,
+                    local.username,
+                    remote.username,
+                    local.modifiedAt,
+                    remote.modifiedAt
+                )
+            )
         }
 
         if (base.authType != local.authType && base.authType != remote.authType && local.authType != remote.authType) {
-            conflicts.add(FieldConflict("authType", base.authType, local.authType, remote.authType,
-                local.modifiedAt, remote.modifiedAt))
+            conflicts.add(
+                FieldConflict(
+                    "authType",
+                    base.authType,
+                    local.authType,
+                    remote.authType,
+                    local.modifiedAt,
+                    remote.modifiedAt
+                )
+            )
         }
 
         return conflicts
@@ -274,14 +317,12 @@ class MergeEngine {
         winner: ConnectionProfile,
         local: ConnectionProfile,
         remote: ConnectionProfile
-    ): ConnectionProfile {
-        return winner.copy(
-            connectionCount = local.connectionCount,
-            lastConnected = maxOf(local.lastConnected, remote.lastConnected),
-            modifiedAt = maxOf(local.modifiedAt, remote.modifiedAt),
-            syncVersion = maxOf(local.syncVersion, remote.syncVersion)
-        )
-    }
+    ): ConnectionProfile = winner.copy(
+        connectionCount = local.connectionCount,
+        lastConnected = maxOf(local.lastConnected, remote.lastConnected),
+        modifiedAt = maxOf(local.modifiedAt, remote.modifiedAt),
+        syncVersion = maxOf(local.syncVersion, remote.syncVersion)
+    )
 
     /**
      * Merge SSH keys
@@ -316,6 +357,7 @@ class MergeEngine {
                         updated.add(mergedKey)
                     }
                 }
+
                 localKey != null && remoteKey == null -> {
                     if (baseKey != null && syncedView(localKey) == syncedView(baseKey)) {
                         deleted.add(id)
@@ -327,6 +369,7 @@ class MergeEngine {
                         if (baseKey == null) added.add(localKey)
                     }
                 }
+
                 localKey == null && remoteKey != null -> {
                     if (baseKey != null && syncedView(remoteKey) == syncedView(baseKey)) {
                         Unit
@@ -338,6 +381,7 @@ class MergeEngine {
                         if (baseKey == null) added.add(remoteKey)
                     }
                 }
+
                 else -> {
                     if (baseKey != null) deleted.add(id)
                 }
@@ -435,16 +479,25 @@ class MergeEngine {
                         updated.add(mergedTheme)
                     }
                 }
+
                 localTheme != null && remoteTheme == null -> {
                     merged.add(localTheme)
-                    if (baseTheme == null) added.add(localTheme)
-                    else if (syncedView(baseTheme) != syncedView(localTheme)) updated.add(localTheme)
+                    if (baseTheme == null) {
+                        added.add(localTheme)
+                    } else if (syncedView(baseTheme) != syncedView(localTheme)) {
+                        updated.add(localTheme)
+                    }
                 }
+
                 localTheme == null && remoteTheme != null -> {
                     merged.add(remoteTheme)
-                    if (baseTheme == null) added.add(remoteTheme)
-                    else if (syncedView(baseTheme) != syncedView(remoteTheme)) updated.add(remoteTheme)
+                    if (baseTheme == null) {
+                        added.add(remoteTheme)
+                    } else if (syncedView(baseTheme) != syncedView(remoteTheme)) {
+                        updated.add(remoteTheme)
+                    }
                 }
+
                 else -> {
                     if (baseTheme != null) deleted.add(id)
                 }
@@ -488,7 +541,9 @@ class MergeEngine {
         )
         val winner = when (decision) {
             ThreeWay.TAKE_LOCAL -> local
+
             ThreeWay.TAKE_REMOTE -> remote
+
             ThreeWay.CONFLICT -> {
                 // A theme edited on both devices is user-authored data, so it
                 // cannot be resolved by silent last-write-wins (AI.md:1059).
@@ -552,14 +607,17 @@ class MergeEngine {
                         updated.add(mergedHostKey)
                     }
                 }
+
                 localHostKey != null && remoteHostKey == null -> {
                     merged.add(localHostKey)
                     if (baseHostKey == null) added.add(localHostKey)
                 }
+
                 localHostKey == null && remoteHostKey != null -> {
                     merged.add(remoteHostKey)
                     if (baseHostKey == null) added.add(remoteHostKey)
                 }
+
                 else -> {
                     if (baseHostKey != null) deleted.add(id)
                 }
@@ -686,7 +744,9 @@ class MergeEngine {
                         merged[key] = remoteValue
                     }
                 }
+
                 localValue != null -> merged[key] = localValue
+
                 remoteValue != null -> merged[key] = remoteValue
             }
         }
@@ -703,23 +763,21 @@ class MergeEngine {
         entityId: String,
         entity: T,
         deletedRemotely: Boolean
-    ): Conflict {
-        return Conflict(
-            entityType = entityType,
-            entityId = entityId,
-            conflictType = ConflictType.DELETED_MODIFIED,
-            localValue = if (deletedRemotely) entity else null,
-            remoteValue = if (deletedRemotely) null else entity,
-            localEntity = if (deletedRemotely) entity else null,
-            remoteEntity = if (deletedRemotely) null else entity,
-            autoResolvable = false,
-            description = if (deletedRemotely) {
-                "Deleted on remote but modified locally"
-            } else {
-                "Deleted locally but modified on remote"
-            }
-        )
-    }
+    ): Conflict = Conflict(
+        entityType = entityType,
+        entityId = entityId,
+        conflictType = ConflictType.DELETED_MODIFIED,
+        localValue = if (deletedRemotely) entity else null,
+        remoteValue = if (deletedRemotely) null else entity,
+        localEntity = if (deletedRemotely) entity else null,
+        remoteEntity = if (deletedRemotely) null else entity,
+        autoResolvable = false,
+        description = if (deletedRemotely) {
+            "Deleted on remote but modified locally"
+        } else {
+            "Deleted locally but modified on remote"
+        }
+    )
 
     /**
      * Calculate hash for entity

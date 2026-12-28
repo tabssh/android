@@ -2,23 +2,23 @@ package io.github.tabssh.protocols.tor
 
 import android.content.Context
 import io.github.tabssh.utils.logging.Logger
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * In-app native Tor client — a zero-configuration, bundled Tor proxy.
  *
- * Spawns the bundled `tor` binary (cross-compiled per ABI under
- * `app/src/main/jniLibs/<abi>/libtor.so` — the `lib*.so` naming trick is what
- * makes Android's installer copy the file into
+ * Spawns the bundled `tor` binary (cross-compiled per ABI and staged under
+ * the project temp build tree — the `lib*.so` naming trick is what makes
+ * Android's installer copy the file into
  * `Context.applicationInfo.nativeLibraryDir` AND mark it executable; the file
  * is a real ELF executable, not a shared object — identical to how the mosh
  * client is bundled).
@@ -59,7 +59,11 @@ object TorNativeClient {
             return null
         }
         if (!candidate.canExecute()) {
-            try { candidate.setExecutable(true) } catch (e: Exception) { Logger.d("TorNativeClient", "resolveBinary failed: ${e.javaClass.simpleName}: ${e.message}") }
+            try {
+                candidate.setExecutable(true)
+            } catch (e: Exception) {
+                Logger.d("TorNativeClient", "resolveBinary failed: ${e.javaClass.simpleName}: ${e.message}")
+            }
             if (!candidate.canExecute()) {
                 Logger.w(TAG, "tor at ${candidate.absolutePath} is not executable")
                 return null
@@ -110,9 +114,12 @@ object TorNativeClient {
             // dormant state and would restart dormant, never fetching a consensus, while the caller
             // waits for bootstrap before sending any traffic; DormantCanceledByStartup wakes it.
             args += listOf(
-                "--DormantClientTimeout", "10 minutes",
-                "--DormantCanceledByStartup", "1",
-                "--ReducedConnectionPadding", "1"
+                "--DormantClientTimeout",
+                "10 minutes",
+                "--DormantCanceledByStartup",
+                "1",
+                "--ReducedConnectionPadding",
+                "1"
             )
         }
         val pb = ProcessBuilder(args).apply {
@@ -183,11 +190,31 @@ object TorNativeClient {
         }
 
         fun close() {
-            try { logJob.cancel() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { logScope.cancel() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { process.inputStream.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { process.outputStream.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { process.errorStream.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                logJob.cancel()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                logScope.cancel()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                process.inputStream.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                process.outputStream.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                process.errorStream.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             // Wait for the process to be gone: a replacement started while this one still holds the
             // data directory lock sits waiting on it and never bootstraps.
             try {
@@ -200,7 +227,9 @@ object TorNativeClient {
                         waitUntilGone(2_000)
                     }
                 }
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("TorNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
 
         private fun waitUntilGone(timeoutMs: Long): Boolean {

@@ -6,10 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.backup.export.BackupExporter
 import io.github.tabssh.storage.preferences.PreferenceManager
 import io.github.tabssh.utils.paste.PasteServices
-import kotlinx.coroutines.runBlocking
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayInputStream
 import java.io.File
 import kotlin.test.assertEquals
@@ -17,6 +13,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * End-to-end backup behaviour over the ZIP wire format.

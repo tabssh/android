@@ -16,28 +16,28 @@ private const val AUDIT_ENTRY_SIZE_SQL = "128 + length(CAST(" +
  */
 @Dao
 interface AuditLogDao {
-    
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entry: AuditLogEntry)
-    
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(entries: List<AuditLogEntry>)
-    
+
     @Update
     suspend fun update(entry: AuditLogEntry)
-    
+
     @Delete
     suspend fun delete(entry: AuditLogEntry)
-    
+
     @Query("SELECT * FROM audit_log WHERE id = :id")
     suspend fun getById(id: String): AuditLogEntry?
-    
+
     @Query("SELECT * FROM audit_log WHERE connection_id = :connectionId ORDER BY timestamp DESC")
     fun getByConnectionId(connectionId: String): Flow<List<AuditLogEntry>>
-    
+
     @Query("SELECT * FROM audit_log WHERE session_id = :sessionId ORDER BY timestamp ASC")
     suspend fun getBySessionId(sessionId: String): List<AuditLogEntry>
-    
+
     @Query("SELECT * FROM audit_log ORDER BY timestamp DESC LIMIT :limit")
     suspend fun getRecent(limit: Int = 100): List<AuditLogEntry>
 
@@ -46,11 +46,13 @@ interface AuditLogDao {
      * column. Use this for list and filter views to avoid loading large output
      * blobs into memory. Fetch the full entry via [getById] on demand.
      */
-    @Query("""
+    @Query(
+        """
         SELECT id, connection_id, session_id, timestamp, event_type, command,
                exit_code, user, host, port, size_bytes, metadata
         FROM audit_log ORDER BY timestamp DESC LIMIT :limit
-    """)
+    """
+    )
     suspend fun getRecentSummary(limit: Int = 100): List<AuditLogSummary>
 
     /**
@@ -69,10 +71,10 @@ interface AuditLogDao {
      */
     @Query("SELECT * FROM audit_log ORDER BY timestamp DESC LIMIT :limit")
     fun getRecentAsFlow(limit: Int = 100): Flow<List<AuditLogEntry>>
-    
+
     @Query("SELECT * FROM audit_log WHERE timestamp >= :startTime AND timestamp <= :endTime ORDER BY timestamp DESC")
     suspend fun getByTimeRange(startTime: Long, endTime: Long): List<AuditLogEntry>
-    
+
     @Query("SELECT * FROM audit_log WHERE event_type LIKE :eventType ORDER BY timestamp DESC")
     suspend fun getByEventType(eventType: String): List<AuditLogEntry>
 
@@ -80,37 +82,39 @@ interface AuditLogDao {
      * Summary-only version of [getByEventType]. Use for filter display to avoid
      * loading [output] blobs. [eventType] supports SQL LIKE wildcards (e.g. "AUTH%").
      */
-    @Query("""
+    @Query(
+        """
         SELECT id, connection_id, session_id, timestamp, event_type, command,
                exit_code, user, host, port, size_bytes, metadata
         FROM audit_log WHERE event_type LIKE :eventType ORDER BY timestamp DESC
-    """)
+    """
+    )
     suspend fun getByEventTypeSummary(eventType: String): List<AuditLogSummary>
-    
+
     @Query("SELECT SUM(" + AUDIT_ENTRY_SIZE_SQL + ") FROM audit_log")
     suspend fun getTotalSize(): Long?
-    
+
     @Query("SELECT SUM(" + AUDIT_ENTRY_SIZE_SQL + ") FROM audit_log WHERE connection_id = :connectionId")
     suspend fun getTotalSizeForConnection(connectionId: String): Long?
-    
+
     @Query("SELECT COUNT(*) FROM audit_log")
     suspend fun getCount(): Int
-    
+
     @Query("SELECT COUNT(*) FROM audit_log WHERE connection_id = :connectionId")
     suspend fun getCountForConnection(connectionId: String): Int
-    
+
     @Query("DELETE FROM audit_log WHERE connection_id = :connectionId")
     suspend fun deleteByConnectionId(connectionId: String)
-    
+
     @Query("DELETE FROM audit_log WHERE timestamp < :beforeTime")
     suspend fun deleteOlderThan(beforeTime: Long): Int
-    
+
     @Query("DELETE FROM audit_log WHERE id IN (SELECT id FROM audit_log ORDER BY timestamp ASC LIMIT :count)")
     suspend fun deleteOldest(count: Int): Int
-    
+
     @Query("DELETE FROM audit_log")
     suspend fun deleteAll()
-    
+
     @Query("SELECT * FROM audit_log WHERE connection_id = :connectionId AND event_type = :eventType ORDER BY timestamp DESC LIMIT 1")
     suspend fun getLastEventForConnection(connectionId: String, eventType: String): AuditLogEntry?
 }

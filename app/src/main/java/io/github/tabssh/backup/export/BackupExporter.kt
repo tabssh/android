@@ -1,7 +1,8 @@
 package io.github.tabssh.backup.export
 
+import io.github.tabssh.crypto.keys.KeyStorage
+import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.ssh.auth.AuthType
-import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.AuditLogEntry
 import io.github.tabssh.storage.database.entities.CloudAccount
@@ -32,9 +33,8 @@ import io.github.tabssh.storage.database.entities.VncHost
 import io.github.tabssh.storage.database.entities.VncIdentity
 import io.github.tabssh.storage.database.entities.VpsHost
 import io.github.tabssh.storage.database.entities.Workspace
-import io.github.tabssh.crypto.keys.KeyStorage
-import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.storage.preferences.PreferenceManager
+import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -69,8 +69,8 @@ import org.json.JSONObject
  *   - SSH private key material                    — exported in secrets.json (ssh_keys map).
  *   - StoredKey.certificate (public OpenSSH cert) — included in keys.json; non-secret.
  *   - SSH key passphrase                          — exported in secrets.json (key_passphrase_{keyId}).
- *   - Identity.password                           — exported in secrets.json (identity_{id});
- *                                                   the Identity row itself has password=null.
+ *   - Identity password                           — exported in secrets.json (identity_{id})
+ *                                                   from SecurePasswordManager; the row is empty.
  *   - CloudAccount API token                      — exported in secrets.json (cloud_token_{id}).
  *   - Hypervisor per-host password                — exported in secrets.json (hypervisor_{id});
  *                                                   the HypervisorProfile row has no password field.
@@ -119,29 +119,31 @@ class BackupExporter(
         const val WIRE_VERSION = io.github.tabssh.backup.BackupManager.BACKUP_VERSION
 
         // File names — these are also referenced by BackupManager. Keep in sync.
-        const val FILE_CONNECTIONS       = "connections.json"
-        const val FILE_KEYS              = "keys.json"
-        const val FILE_PREFERENCES       = "preferences.json"
-        const val FILE_THEMES            = "themes.json"
-        const val FILE_CERTIFICATES      = "certificates.json"
-        const val FILE_HOST_KEYS         = "host_keys.json"
-        const val FILE_IDENTITIES        = "identities.json"
-        const val FILE_GROUPS            = "connection_groups.json"
-        const val FILE_SNIPPETS          = "snippets.json"
-        const val FILE_HYPERVISORS       = "hypervisors.json"
-        const val FILE_HYPERVISOR_ACCTS  = "hypervisor_accounts.json"
-        const val FILE_WORKSPACES        = "workspaces.json"
-        const val FILE_CLOUD_ACCOUNTS    = "cloud_accounts.json"
-        const val FILE_MACROS            = "macros.json"
-        const val FILE_MONITOR_SLOTS     = "monitor_slots.json"
-        const val FILE_VNC_HOSTS         = "vnc_hosts.json"
-        const val FILE_VNC_IDENTITIES    = "vnc_identities.json"
+        const val FILE_CONNECTIONS = "connections.json"
+        const val FILE_KEYS = "keys.json"
+        const val FILE_PREFERENCES = "preferences.json"
+        const val FILE_THEMES = "themes.json"
+        const val FILE_CERTIFICATES = "certificates.json"
+        const val FILE_HOST_KEYS = "host_keys.json"
+        const val FILE_IDENTITIES = "identities.json"
+        const val FILE_GROUPS = "connection_groups.json"
+        const val FILE_SNIPPETS = "snippets.json"
+        const val FILE_HYPERVISORS = "hypervisors.json"
+        const val FILE_HYPERVISOR_ACCTS = "hypervisor_accounts.json"
+        const val FILE_WORKSPACES = "workspaces.json"
+        const val FILE_CLOUD_ACCOUNTS = "cloud_accounts.json"
+        const val FILE_MACROS = "macros.json"
+        const val FILE_MONITOR_SLOTS = "monitor_slots.json"
+        const val FILE_VNC_HOSTS = "vnc_hosts.json"
+        const val FILE_VNC_IDENTITIES = "vnc_identities.json"
+
         /**
          * Direct Telnet hosts, split out of `connections` by MIGRATION_24_25.
          * Password lives in secrets.json under `telnet_pw_{id}`.
          */
-        const val FILE_TELNET_HOSTS      = "telnet_hosts.json"
-        const val FILE_PORT_FORWARDS     = "port_forwards.json"
+        const val FILE_TELNET_HOSTS = "telnet_hosts.json"
+        const val FILE_PORT_FORWARDS = "port_forwards.json"
+
         /**
          * Reusable network routes (proxies + SSH jump hosts) for the Routing &
          * Forwarding feature. Non-secret metadata only — a route carries no
@@ -149,36 +151,41 @@ class BackupExporter(
          * own credentials at connect time). Connections reference a route by id
          * via their `route_id` column, which rides along in [FILE_CONNECTIONS].
          */
-        const val FILE_NETWORK_ROUTES    = "network_routes.json"
-        const val FILE_PANE_GROUPS       = "pane_groups.json"
+        const val FILE_NETWORK_ROUTES = "network_routes.json"
+        const val FILE_PANE_GROUPS = "pane_groups.json"
+
         /**
          * Tracked domain registrations (mirrors NameCheap's Domain List CSV).
          * No secrets — registrar credentials are never stored on-device.
          */
-        const val FILE_DOMAINS           = "domains.json"
+        const val FILE_DOMAINS = "domains.json"
+
         /**
          * Tracked VPS/hosting instances (mirrors VPS.md's grouped-by-tenant
          * layout). No secrets — the host's own SSH credentials, if any, live
          * separately as a [FILE_CONNECTIONS] row keyed by hostname, not here.
          */
-        const val FILE_VPS_HOSTS         = "vps_hosts.json"
+        const val FILE_VPS_HOSTS = "vps_hosts.json"
+
         /**
          * Container subsystem — hosts, private registry credentials, compose stacks,
          * single-container run configs, and container/stack auto-update policies.
          * Custom-endpoint SSH passwords and registry secrets live in [FILE_SECRETS]
          * under `container_host_{id}` / `registry_credential_{id}`.
          */
-        const val FILE_CONTAINER_HOSTS   = "container_hosts.json"
+        const val FILE_CONTAINER_HOSTS = "container_hosts.json"
         const val FILE_REGISTRY_CREDENTIALS = "registry_credentials.json"
-        const val FILE_COMPOSE_STACKS    = "compose_stacks.json"
+        const val FILE_COMPOSE_STACKS = "compose_stacks.json"
         const val FILE_SINGLE_CONTAINER_CONFIGS = "single_container_configs.json"
         const val FILE_CONTAINER_AUTO_UPDATE_POLICIES = "container_auto_update_policies.json"
+
         /**
          * Multi-host dashboard configuration — dashboard groups and per-group
          * host membership.  Stored in the `multi_host_dashboard` SharedPreferences
          * file (not the Room DB), so it must be backed up and restored separately.
          */
-        const val FILE_DASHBOARD         = "dashboard_config.json"
+        const val FILE_DASHBOARD = "dashboard_config.json"
+
         /**
          * Non-default SharedPreferences files with user data outside the Room DB:
          * "TabSSH" (host list sort orders), "cluster_commands" (saved cluster
@@ -187,24 +194,26 @@ class BackupExporter(
          * [io.github.tabssh.utils.SharedPrefsCodec] because these files hold
          * more than strings.
          */
-        const val FILE_PREFS_TABSSH             = "prefs_tabssh.json"
-        const val FILE_PREFS_CLUSTER_COMMANDS   = "prefs_cluster_commands.json"
+        const val FILE_PREFS_TABSSH = "prefs_tabssh.json"
+        const val FILE_PREFS_CLUSTER_COMMANDS = "prefs_cluster_commands.json"
         const val FILE_PREFS_SNIPPET_VAR_RECALL = "prefs_snippet_var_recall.json"
+
         /**
          * Backup-only snapshot state — never synced between devices (open tabs
          * and audit history are local-device concerns, not shared data). Lets a
          * restore reproduce exactly which tabs were open and the full audit
          * trail at capture time.
          */
-        const val FILE_TAB_SESSIONS      = "tab_sessions.json"
-        const val FILE_AUDIT_LOG         = "audit_log.json"
+        const val FILE_TAB_SESSIONS = "tab_sessions.json"
+        const val FILE_AUDIT_LOG = "audit_log.json"
+
         /**
          * All credentials — Keystore-backed passwords, tokens, OCI PEM keys,
          * SSH key JSch bytes, and connection passwords. Always written by
          * [BackupManager.createBackup]; the user decides whether to encrypt
          * the backup file with a password.
          */
-        const val FILE_SECRETS           = "secrets.json"
+        const val FILE_SECRETS = "secrets.json"
     }
 
     /**
@@ -219,40 +228,40 @@ class BackupExporter(
     suspend fun collectBackupData(includeSecrets: Boolean): Map<String, String> = withContext(Dispatchers.IO) {
         val out = mutableMapOf<String, String>()
 
-        out[FILE_CONNECTIONS]      = exportConnections()
-        out[FILE_KEYS]             = exportKeys()
-        out[FILE_PREFERENCES]      = exportPreferences()
-        out[FILE_THEMES]           = exportThemes()
-        out[FILE_CERTIFICATES]     = exportCertificates()
-        out[FILE_HOST_KEYS]        = exportHostKeys()
-        out[FILE_IDENTITIES]       = exportIdentities()
-        out[FILE_GROUPS]           = exportGroups()
-        out[FILE_SNIPPETS]         = exportSnippets()
-        out[FILE_HYPERVISORS]      = exportHypervisors()
+        out[FILE_CONNECTIONS] = exportConnections()
+        out[FILE_KEYS] = exportKeys()
+        out[FILE_PREFERENCES] = exportPreferences()
+        out[FILE_THEMES] = exportThemes()
+        out[FILE_CERTIFICATES] = exportCertificates()
+        out[FILE_HOST_KEYS] = exportHostKeys()
+        out[FILE_IDENTITIES] = exportIdentities()
+        out[FILE_GROUPS] = exportGroups()
+        out[FILE_SNIPPETS] = exportSnippets()
+        out[FILE_HYPERVISORS] = exportHypervisors()
         out[FILE_HYPERVISOR_ACCTS] = exportHypervisorAccounts()
-        out[FILE_WORKSPACES]       = exportWorkspaces()
-        out[FILE_CLOUD_ACCOUNTS]   = exportCloudAccounts()
-        out[FILE_MACROS]           = exportMacros()
-        out[FILE_MONITOR_SLOTS]    = exportMonitorSlots()
-        out[FILE_VNC_HOSTS]        = exportVncHosts()
-        out[FILE_VNC_IDENTITIES]   = exportVncIdentities()
-        out[FILE_TELNET_HOSTS]     = exportTelnetHosts()
-        out[FILE_PORT_FORWARDS]    = exportPortForwards()
-        out[FILE_NETWORK_ROUTES]   = exportNetworkRoutes()
-        out[FILE_PANE_GROUPS]      = exportPaneGroups()
-        out[FILE_DOMAINS]          = exportDomains()
-        out[FILE_VPS_HOSTS]        = exportVpsHosts()
-        out[FILE_CONTAINER_HOSTS]  = exportContainerHosts()
+        out[FILE_WORKSPACES] = exportWorkspaces()
+        out[FILE_CLOUD_ACCOUNTS] = exportCloudAccounts()
+        out[FILE_MACROS] = exportMacros()
+        out[FILE_MONITOR_SLOTS] = exportMonitorSlots()
+        out[FILE_VNC_HOSTS] = exportVncHosts()
+        out[FILE_VNC_IDENTITIES] = exportVncIdentities()
+        out[FILE_TELNET_HOSTS] = exportTelnetHosts()
+        out[FILE_PORT_FORWARDS] = exportPortForwards()
+        out[FILE_NETWORK_ROUTES] = exportNetworkRoutes()
+        out[FILE_PANE_GROUPS] = exportPaneGroups()
+        out[FILE_DOMAINS] = exportDomains()
+        out[FILE_VPS_HOSTS] = exportVpsHosts()
+        out[FILE_CONTAINER_HOSTS] = exportContainerHosts()
         out[FILE_REGISTRY_CREDENTIALS] = exportRegistryCredentials()
-        out[FILE_COMPOSE_STACKS]   = exportComposeStacks()
+        out[FILE_COMPOSE_STACKS] = exportComposeStacks()
         out[FILE_SINGLE_CONTAINER_CONFIGS] = exportSingleContainerConfigs()
         out[FILE_CONTAINER_AUTO_UPDATE_POLICIES] = exportContainerAutoUpdatePolicies()
-        out[FILE_DASHBOARD]        = exportDashboardConfig()
-        out[FILE_PREFS_TABSSH]             = exportSharedPrefs("TabSSH")
-        out[FILE_PREFS_CLUSTER_COMMANDS]   = exportSharedPrefs("cluster_commands")
+        out[FILE_DASHBOARD] = exportDashboardConfig()
+        out[FILE_PREFS_TABSSH] = exportSharedPrefs("TabSSH")
+        out[FILE_PREFS_CLUSTER_COMMANDS] = exportSharedPrefs("cluster_commands")
         out[FILE_PREFS_SNIPPET_VAR_RECALL] = exportSharedPrefs("snippet_var_recall")
-        out[FILE_TAB_SESSIONS]     = exportTabSessions()
-        out[FILE_AUDIT_LOG]        = exportAuditLog()
+        out[FILE_TAB_SESSIONS] = exportTabSessions()
+        out[FILE_AUDIT_LOG] = exportAuditLog()
         if (includeSecrets) out[FILE_SECRETS] = exportSecrets()
 
         out
@@ -270,145 +279,159 @@ class BackupExporter(
         return encodeEntities(ListSerializer(ConnectionProfile.serializer()), list)
     }
 
-    private suspend fun exportKeys(): String =
-        encodeEntities(ListSerializer(StoredKey.serializer()), database.keyDao().getAllKeys().first())
+    private suspend fun exportKeys(): String = encodeEntities(ListSerializer(StoredKey.serializer()), database.keyDao().getAllKeys().first())
 
-    private suspend fun exportThemes(): String =
-        encodeEntities(ListSerializer(ThemeDefinition.serializer()), database.themeDao().getAllThemes().first())
+    private suspend fun exportThemes(): String = encodeEntities(ListSerializer(ThemeDefinition.serializer()), database.themeDao().getAllThemes().first())
 
-    private suspend fun exportCertificates(): String =
-        encodeEntities(ListSerializer(TrustedCertificate.serializer()),
-            database.certificateDao().getAllCertificates().first())
+    private suspend fun exportCertificates(): String = encodeEntities(
+        ListSerializer(TrustedCertificate.serializer()),
+        database.certificateDao().getAllCertificates().first()
+    )
 
-    private suspend fun exportHostKeys(): String =
-        encodeEntities(ListSerializer(HostKeyEntry.serializer()),
-            database.hostKeyDao().getAllHostKeys().first())
+    private suspend fun exportHostKeys(): String = encodeEntities(
+        ListSerializer(HostKeyEntry.serializer()),
+        database.hostKeyDao().getAllHostKeys().first()
+    )
 
-    private suspend fun exportIdentities(): String =
-        // Identity.password is intentionally re-set to null on the way out:
-        // it's an encrypted-at-rest blob bound to this device's Keystore; a
-        // different device cannot decrypt it. User re-enters the password
-        // on restore.
-        encodeEntities(
-            ListSerializer(Identity.serializer()),
-            database.identityDao().getAllIdentitiesList().map { it.copy(password = null) }
-        )
+    // The compatibility column is never exported. Identity credentials travel separately from SecurePasswordManager
+    // in the encrypted secrets section.
+    private suspend fun exportIdentities(): String = encodeEntities(
+        ListSerializer(Identity.serializer()),
+        database.identityDao().getAllIdentitiesList().map { it.copy(password = "") }
+    )
 
-    private suspend fun exportGroups(): String =
-        encodeEntities(ListSerializer(ConnectionGroup.serializer()),
-            database.connectionGroupDao().getAllGroups().first())
+    private suspend fun exportGroups(): String = encodeEntities(
+        ListSerializer(ConnectionGroup.serializer()),
+        database.connectionGroupDao().getAllGroups().first()
+    )
 
-    private suspend fun exportSnippets(): String =
-        encodeEntities(ListSerializer(Snippet.serializer()),
-            database.snippetDao().getAllSnippets().first())
+    private suspend fun exportSnippets(): String = encodeEntities(
+        ListSerializer(Snippet.serializer()),
+        database.snippetDao().getAllSnippets().first()
+    )
 
-    private suspend fun exportHypervisors(): String =
-        // Metadata rows only — the password lives in SecurePasswordManager under
-        // `hypervisor_${id}` / `hypervisor_account_${id}` and is captured by
-        // exportSecrets(). The entity carries no password field to blank.
-        encodeEntities(
-            ListSerializer(HypervisorProfile.serializer()),
-            database.hypervisorDao().getAllList()
-        )
+    // Metadata rows only — the password lives in SecurePasswordManager under `hypervisor_${id}` /
+    // `hypervisor_account_${id}` and is captured by exportSecrets(). The entity carries no password field to blank.
+    private suspend fun exportHypervisors(): String = encodeEntities(
+        ListSerializer(HypervisorProfile.serializer()),
+        database.hypervisorDao().getAllList()
+    )
 
-    private suspend fun exportHypervisorAccounts(): String =
-        encodeEntities(ListSerializer(HypervisorAccount.serializer()),
-            database.hypervisorAccountDao().getAllAccountsList())
+    private suspend fun exportHypervisorAccounts(): String = encodeEntities(
+        ListSerializer(HypervisorAccount.serializer()),
+        database.hypervisorAccountDao().getAllAccountsList()
+    )
 
-    private suspend fun exportWorkspaces(): String =
-        encodeEntities(ListSerializer(Workspace.serializer()),
-            database.workspaceDao().getAll())
+    private suspend fun exportWorkspaces(): String = encodeEntities(
+        ListSerializer(Workspace.serializer()),
+        database.workspaceDao().getAll()
+    )
 
-    private suspend fun exportCloudAccounts(): String =
-        // Metadata row only — the API token lives in SecurePasswordManager under
-        // `cloud_token_${id}` and is captured by exportSecrets() for encrypted backups.
-        encodeEntities(ListSerializer(CloudAccount.serializer()),
-            database.cloudAccountDao().getAll())
+    // Metadata row only — the API token lives in SecurePasswordManager under `cloud_token_${id}` and is captured by
+    // exportSecrets() for encrypted backups.
+    private suspend fun exportCloudAccounts(): String = encodeEntities(
+        ListSerializer(CloudAccount.serializer()),
+        database.cloudAccountDao().getAll()
+    )
 
-    private suspend fun exportMacros(): String =
-        encodeEntities(ListSerializer(Macro.serializer()),
-            database.macroDao().getAllMacrosList())
+    private suspend fun exportMacros(): String = encodeEntities(
+        ListSerializer(Macro.serializer()),
+        database.macroDao().getAllMacrosList()
+    )
 
-    private suspend fun exportMonitorSlots(): String =
-        encodeEntities(ListSerializer(MonitorSlot.serializer()),
-            database.monitorSlotDao().getAllSlots().first())
+    private suspend fun exportMonitorSlots(): String = encodeEntities(
+        ListSerializer(MonitorSlot.serializer()),
+        database.monitorSlotDao().getAllSlots().first()
+    )
 
-    private suspend fun exportVncHosts(): String =
-        encodeEntities(ListSerializer(VncHost.serializer()),
-            database.vncHostDao().getAllHostsList())
+    private suspend fun exportVncHosts(): String = encodeEntities(
+        ListSerializer(VncHost.serializer()),
+        database.vncHostDao().getAllHostsList()
+    )
 
-    private suspend fun exportVncIdentities(): String =
-        // Password lives in Keystore under `vnc_identity_${id}` — it is NOT in
-        // this entity, so no scrubbing needed. All other fields are safe to export.
-        // The actual password value is captured in exportSecrets() when the backup
-        // is encrypted so restore does not require user re-entry.
-        encodeEntities(ListSerializer(VncIdentity.serializer()),
-            database.vncIdentityDao().getAllIdentitiesList())
+    // Password lives in Keystore under `vnc_identity_${id}` — it is NOT in this entity, so no scrubbing is needed.
+    // The actual password value is captured in exportSecrets() when the backup is encrypted so restore does not
+    // require user re-entry.
+    private suspend fun exportVncIdentities(): String = encodeEntities(
+        ListSerializer(VncIdentity.serializer()),
+        database.vncIdentityDao().getAllIdentitiesList()
+    )
 
-    private suspend fun exportTelnetHosts(): String =
-        // Password lives in Keystore under the bare host id — carried in
-        // secrets.json under `telnet_pw_{id}`, same convention as connections.
-        encodeEntities(ListSerializer(TelnetHost.serializer()),
-            database.telnetHostDao().getAllList())
+    // Password lives in Keystore under the bare host id — carried in secrets.json under `telnet_pw_{id}`, matching
+    // the connection convention.
+    private suspend fun exportTelnetHosts(): String = encodeEntities(
+        ListSerializer(TelnetHost.serializer()),
+        database.telnetHostDao().getAllList()
+    )
 
-    private suspend fun exportTabSessions(): String =
-        // Backup-only: open tabs are local-device state, never synced.
-        encodeEntities(ListSerializer(TabSession.serializer()),
-            database.tabSessionDao().getActiveSessionsList())
+    // Backup-only: open tabs are local-device state, never synced.
+    private suspend fun exportTabSessions(): String = encodeEntities(
+        ListSerializer(TabSession.serializer()),
+        database.tabSessionDao().getActiveSessionsList()
+    )
 
-    private suspend fun exportAuditLog(): String =
-        // Backup-only: audit history is local-device state, never synced.
-        encodeEntities(ListSerializer(AuditLogEntry.serializer()),
-            database.auditLogDao().getAllFlow().first())
+    // Backup-only: audit history is local-device state, never synced.
+    private suspend fun exportAuditLog(): String = encodeEntities(
+        ListSerializer(AuditLogEntry.serializer()),
+        database.auditLogDao().getAllFlow().first()
+    )
 
-    private suspend fun exportPortForwards(): String =
-        encodeEntities(ListSerializer(PortForward.serializer()),
-            database.portForwardDao().getAllList())
+    private suspend fun exportPortForwards(): String = encodeEntities(
+        ListSerializer(PortForward.serializer()),
+        database.portForwardDao().getAllList()
+    )
 
-    private suspend fun exportNetworkRoutes(): String =
-        encodeEntities(ListSerializer(NetworkRoute.serializer()),
-            database.networkRouteDao().getAllList())
+    private suspend fun exportNetworkRoutes(): String = encodeEntities(
+        ListSerializer(NetworkRoute.serializer()),
+        database.networkRouteDao().getAllList()
+    )
 
-    private suspend fun exportPaneGroups(): String =
-        encodeEntities(ListSerializer(PaneGroup.serializer()),
-            database.paneGroupDao().getAllList())
+    private suspend fun exportPaneGroups(): String = encodeEntities(
+        ListSerializer(PaneGroup.serializer()),
+        database.paneGroupDao().getAllList()
+    )
 
-    private suspend fun exportDomains(): String =
-        // No secret column — registrar credentials are never stored on-device.
-        encodeEntities(ListSerializer(Domain.serializer()),
-            database.domainDao().getAllList())
+    // No secret column — registrar credentials are never stored on-device.
+    private suspend fun exportDomains(): String = encodeEntities(
+        ListSerializer(Domain.serializer()),
+        database.domainDao().getAllList()
+    )
 
-    private suspend fun exportVpsHosts(): String =
-        // No secret column — a host's own SSH credentials, if tracked, live
-        // as a separate ConnectionProfile row, not on this row.
-        encodeEntities(ListSerializer(VpsHost.serializer()),
-            database.vpsHostDao().getAllList())
+    // No secret column — a host's own SSH credentials, if tracked, live as a separate ConnectionProfile row.
+    private suspend fun exportVpsHosts(): String = encodeEntities(
+        ListSerializer(VpsHost.serializer()),
+        database.vpsHostDao().getAllList()
+    )
 
-    private suspend fun exportContainerHosts(): String =
-        // No secret column — custom-endpoint passwords live in exportSecrets()
-        // under `container_host_{id}`. All row fields are safe to export as-is.
-        encodeEntities(ListSerializer(ContainerHost.serializer()),
-            database.containerHostDao().getAllList())
+    // No secret column — custom-endpoint passwords live in exportSecrets() under `container_host_{id}`. All row
+    // fields are safe to export as-is.
+    private suspend fun exportContainerHosts(): String = encodeEntities(
+        ListSerializer(ContainerHost.serializer()),
+        database.containerHostDao().getAllList()
+    )
 
-    private suspend fun exportRegistryCredentials(): String =
-        // No secret column — the credential value lives in exportSecrets()
-        // under `registry_credential_{id}`.
-        encodeEntities(ListSerializer(RegistryCredential.serializer()),
-            database.registryCredentialDao().getAllList())
+    // No secret column — the credential value lives in exportSecrets() under `registry_credential_{id}`.
+    private suspend fun exportRegistryCredentials(): String = encodeEntities(
+        ListSerializer(RegistryCredential.serializer()),
+        database.registryCredentialDao().getAllList()
+    )
 
-    private suspend fun exportComposeStacks(): String =
-        encodeEntities(ListSerializer(ComposeStack.serializer()),
-            database.composeStackDao().getAllList())
+    private suspend fun exportComposeStacks(): String = encodeEntities(
+        ListSerializer(ComposeStack.serializer()),
+        database.composeStackDao().getAllList()
+    )
 
-    private suspend fun exportSingleContainerConfigs(): String =
-        encodeEntities(ListSerializer(SingleContainerConfig.serializer()),
-            database.singleContainerConfigDao().getAllList())
+    private suspend fun exportSingleContainerConfigs(): String = encodeEntities(
+        ListSerializer(SingleContainerConfig.serializer()),
+        database.singleContainerConfigDao().getAllList()
+    )
 
-    private suspend fun exportContainerAutoUpdatePolicies(): String =
-        // User config, not audit data — ContainerAutoUpdatePolicy syncs like
-        // the rest of the container subsystem, unlike AuditLogEntry/TabSession.
-        encodeEntities(ListSerializer(ContainerAutoUpdatePolicy.serializer()),
-            database.containerAutoUpdatePolicyDao().getAllList())
+    // User config, not audit data — ContainerAutoUpdatePolicy syncs like the rest of the container subsystem, unlike
+    // AuditLogEntry/TabSession.
+    private suspend fun exportContainerAutoUpdatePolicies(): String = encodeEntities(
+        ListSerializer(ContainerAutoUpdatePolicy.serializer()),
+        database.containerAutoUpdatePolicyDao().getAllList()
+    )
 
     /**
      * Export the multi-host dashboard configuration — groups JSON and per-group
@@ -477,7 +500,7 @@ class BackupExporter(
      */
     private suspend fun exportSecrets(): String {
         val passwords = mutableMapOf<String, String>()
-        val sshKeys   = mutableMapOf<String, String>()
+        val sshKeys = mutableMapOf<String, String>()
         val pm = securePasswordManager
 
         if (pm != null) {
@@ -588,14 +611,17 @@ class BackupExporter(
                 val bytes = ks.retrieveJSchBytes(key.keyId)
                 if (bytes != null) {
                     sshKeys[key.keyId] = android.util.Base64.encodeToString(
-                        bytes, android.util.Base64.NO_WRAP
+                        bytes,
+                        android.util.Base64.NO_WRAP
                     )
                 } else {
                     // Route through Logger so this lands in the sanitized app
                     // log too, not just logcat — users who hit a partial backup
                     // need this line in their bug report.
-                    Logger.w("BackupExporter",
-                        "No JSch bytes for key ${key.keyId} (${key.name}) — skipped in backup")
+                    Logger.w(
+                        "BackupExporter",
+                        "No JSch bytes for key ${key.keyId} (${key.name}) — skipped in backup"
+                    )
                 }
             }
         }
@@ -603,7 +629,7 @@ class BackupExporter(
         val obj = buildJsonObject {
             put("v", WIRE_VERSION)
             put("passwords", JsonObject(passwords.mapValues { JsonPrimitive(it.value) }))
-            put("ssh_keys",  JsonObject(sshKeys.mapValues  { JsonPrimitive(it.value) }))
+            put("ssh_keys", JsonObject(sshKeys.mapValues { JsonPrimitive(it.value) }))
         }
         return json.encodeToString(JsonObject.serializer(), obj)
     }
@@ -617,197 +643,246 @@ class BackupExporter(
         val root = JSONObject()
         root.put("v", WIRE_VERSION)
 
-        root.put("general", JSONObject().apply {
-            put("autoBackup", preferenceManager.isAutoBackupEnabled())
-            put("startupBehavior", preferenceManager.getStartupBehavior())
-            put("language", preferenceManager.getLanguage())
-        })
+        root.put(
+            "general",
+            JSONObject().apply {
+                put("autoBackup", preferenceManager.isAutoBackupEnabled())
+                put("startupBehavior", preferenceManager.getStartupBehavior())
+                put("language", preferenceManager.getLanguage())
+            }
+        )
 
-        root.put("security", JSONObject().apply {
-            put("passwordStorageLevel", preferenceManager.getPasswordStorageLevel())
-            put("requireBiometric", preferenceManager.isRequireBiometricForSensitive())
-            put("strictHostKeyChecking", preferenceManager.isStrictHostKeyChecking())
-            put("clearClipboardTimeout", preferenceManager.getClearClipboardTimeout())
-            put("autoLockEnabled", preferenceManager.isAutoLockOnBackground())
-            put("lockTimeout", preferenceManager.getAutoLockTimeout())
-            put("preventScreenshots", preferenceManager.isPreventScreenshots())
-            put("screenshotMode", preferenceManager.getScreenshotMode())
-        })
+        root.put(
+            "security",
+            JSONObject().apply {
+                put("passwordStorageLevel", preferenceManager.getPasswordStorageLevel())
+                put("requireBiometric", preferenceManager.isRequireBiometricForSensitive())
+                put("strictHostKeyChecking", preferenceManager.isStrictHostKeyChecking())
+                put("clearClipboardTimeout", preferenceManager.getClearClipboardTimeout())
+                put("autoLockEnabled", preferenceManager.isAutoLockOnBackground())
+                put("lockTimeout", preferenceManager.getAutoLockTimeout())
+                put("preventScreenshots", preferenceManager.isPreventScreenshots())
+                put("screenshotMode", preferenceManager.getScreenshotMode())
+            }
+        )
 
-        root.put("terminal", JSONObject().apply {
-            put("theme", preferenceManager.getTheme())
-            put("fontSize", preferenceManager.getFontSize())
-            put("fontFamily", preferenceManager.getFontFamily())
-            put("cursorStyle", preferenceManager.getCursorStyle())
-            put("cursorBlink", preferenceManager.isCursorBlinkEnabled())
-            put("scrollbackLines", preferenceManager.getScrollbackLines())
-            put("terminalBell", preferenceManager.isBellNotificationEnabled())
-            put("lineSpacing", preferenceManager.getLineSpacing())
-            put("reverseScroll", preferenceManager.isReverseScrollDirection())
-            put("bellVibrate", preferenceManager.isBellVibrate())
-            put("bellVisual", preferenceManager.isBellVisual())
-            put("wordWrap", preferenceManager.isWordWrap())
-            put("copyOnSelect", preferenceManager.isCopyOnSelect())
-        })
+        root.put(
+            "terminal",
+            JSONObject().apply {
+                put("theme", preferenceManager.getTheme())
+                put("fontSize", preferenceManager.getFontSize())
+                put("fontFamily", preferenceManager.getFontFamily())
+                put("cursorStyle", preferenceManager.getCursorStyle())
+                put("cursorBlink", preferenceManager.isCursorBlinkEnabled())
+                put("scrollbackLines", preferenceManager.getScrollbackLines())
+                put("terminalBell", preferenceManager.isBellNotificationEnabled())
+                put("lineSpacing", preferenceManager.getLineSpacing())
+                put("reverseScroll", preferenceManager.isReverseScrollDirection())
+                put("bellVibrate", preferenceManager.isBellVibrate())
+                put("bellVisual", preferenceManager.isBellVisual())
+                put("wordWrap", preferenceManager.isWordWrap())
+                put("copyOnSelect", preferenceManager.isCopyOnSelect())
+            }
+        )
 
-        root.put("ui", JSONObject().apply {
-            put("maxTabs", preferenceManager.getMaxTabs())
-            put("confirmTabClose", preferenceManager.isConfirmTabClose())
-            put("appTheme", preferenceManager.getAppTheme())
-            put("dynamicColors", preferenceManager.isDynamicColors())
-            put("fullscreenMode", preferenceManager.isFullscreenMode())
-            put("keepScreenOn", preferenceManager.isKeepScreenOn())
-        })
+        root.put(
+            "ui",
+            JSONObject().apply {
+                put("maxTabs", preferenceManager.getMaxTabs())
+                put("confirmTabClose", preferenceManager.isConfirmTabClose())
+                put("appTheme", preferenceManager.getAppTheme())
+                put("dynamicColors", preferenceManager.isDynamicColors())
+                put("fullscreenMode", preferenceManager.isFullscreenMode())
+                put("keepScreenOn", preferenceManager.isKeepScreenOn())
+            }
+        )
 
-        root.put("keyboard", JSONObject().apply {
-            put("rowCount", preferenceManager.getKeyboardRowCount())
-            put("layoutVersion", preferenceManager.getKeyboardLayoutVersion())
-            put("layoutCustomized", preferenceManager.isKeyboardLayoutCustomized())
-            val layoutJson = preferenceManager.getKeyboardLayoutJson()
-            if (!layoutJson.isNullOrEmpty()) put("layoutJson", layoutJson)
-        })
+        root.put(
+            "keyboard",
+            JSONObject().apply {
+                put("rowCount", preferenceManager.getKeyboardRowCount())
+                put("layoutVersion", preferenceManager.getKeyboardLayoutVersion())
+                put("layoutCustomized", preferenceManager.isKeyboardLayoutCustomized())
+                val layoutJson = preferenceManager.getKeyboardLayoutJson()
+                if (!layoutJson.isNullOrEmpty()) put("layoutJson", layoutJson)
+            }
+        )
 
         // Notification preferences (keys from preferences_general.xml).
         // Read from default SharedPreferences directly — these keys have no
         // PreferenceManager wrappers beyond the computed compound methods.
         val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
-        root.put("notifications", JSONObject().apply {
-            put("notifications_enabled",            defaultPrefs.getBoolean("notif.enabled", true))
-            put("show_connection_notifications",     defaultPrefs.getBoolean("notif.connection", true))
-            put("show_error_notifications",          defaultPrefs.getBoolean("notif.error", true))
-            put("show_file_transfer_notifications",  defaultPrefs.getBoolean("notif.file_transfer", true))
-            put("notification_vibrate",              defaultPrefs.getBoolean("notif.vibrate", true))
-        })
+        root.put(
+            "notifications",
+            JSONObject().apply {
+                put("notifications_enabled", defaultPrefs.getBoolean("notif.enabled", true))
+                put("show_connection_notifications", defaultPrefs.getBoolean("notif.connection", true))
+                put("show_error_notifications", defaultPrefs.getBoolean("notif.error", true))
+                put("show_file_transfer_notifications", defaultPrefs.getBoolean("notif.file_transfer", true))
+                put("notification_vibrate", defaultPrefs.getBoolean("notif.vibrate", true))
+            }
+        )
 
         // Monitoring preferences (keys from preferences_monitoring.xml).
         // Per-host monitoring config (thresholds, intervals) lives in MonitorSlot
         // rows, which are exported separately. These are the app-wide defaults
         // and the master enable switch.
-        root.put("monitoring", JSONObject().apply {
-            put("monitoring_enabled",                     defaultPrefs.getBoolean("mon.enabled", true))
-            put("monitoring_run_in_battery_saver",        defaultPrefs.getBoolean("mon.run_in_battery_saver", false))
-            put("monitoring_notify_down",                  defaultPrefs.getBoolean("mon.notify_down", true))
-            put("monitoring_notify_recovery",              defaultPrefs.getBoolean("mon.notify_recovery", true))
-            put("monitoring_alert_cooldown_minutes",       defaultPrefs.getString("mon.alert_cooldown_minutes", "60"))
-            // SeekBarPreference stores its value as Int — read as Int so that restore
-            // writes the correct type and the Preference UI does not crash.
-            put("monitoring_default_cpu_threshold",        defaultPrefs.getInt("mon.default_cpu_threshold", 85))
-            put("monitoring_default_memory_threshold",     defaultPrefs.getInt("mon.default_memory_threshold", 90))
-            put("monitoring_default_disk_threshold",       defaultPrefs.getInt("mon.default_disk_threshold", 80))
-        })
+        root.put(
+            "monitoring",
+            JSONObject().apply {
+                put("monitoring_enabled", defaultPrefs.getBoolean("mon.enabled", true))
+                put("monitoring_run_in_battery_saver", defaultPrefs.getBoolean("mon.run_in_battery_saver", false))
+                put("monitoring_notify_down", defaultPrefs.getBoolean("mon.notify_down", true))
+                put("monitoring_notify_recovery", defaultPrefs.getBoolean("mon.notify_recovery", true))
+                put("monitoring_alert_cooldown_minutes", defaultPrefs.getString("mon.alert_cooldown_minutes", "60"))
+                // SeekBarPreference stores its value as Int — read as Int so that restore
+                // writes the correct type and the Preference UI does not crash.
+                put("monitoring_default_cpu_threshold", defaultPrefs.getInt("mon.default_cpu_threshold", 85))
+                put("monitoring_default_memory_threshold", defaultPrefs.getInt("mon.default_memory_threshold", 90))
+                put("monitoring_default_disk_threshold", defaultPrefs.getInt("mon.default_disk_threshold", 80))
+            }
+        )
 
-        root.put("connection", JSONObject().apply {
-            put("defaultUsername",       preferenceManager.getDefaultUsername())
-            put("defaultPort",           preferenceManager.getDefaultPort())
-            put("connectTimeout",        preferenceManager.getConnectTimeout())
-            put("autoReconnect",         preferenceManager.isAutoReconnect())
-            put("compression",           preferenceManager.isCompressionEnabled())
-            put("serverAliveIntervalSec", preferenceManager.getServerAliveIntervalSec())
-            put("x11ForwardingDefault",  preferenceManager.isX11ForwardingDefault())
-            put("agentForwardingDefault", preferenceManager.isAgentForwardingDefault())
-            put("fileOpenSizeLimitMb",   preferenceManager.getFileOpenSizeLimitMb())
-            // Global default NetworkRoute id — empty string means "no default".
-            put("defaultRouteId",        preferenceManager.getDefaultRouteId() ?: "")
-        })
+        root.put(
+            "connection",
+            JSONObject().apply {
+                put("defaultUsername", preferenceManager.getDefaultUsername())
+                put("defaultPort", preferenceManager.getDefaultPort())
+                put("connectTimeout", preferenceManager.getConnectTimeout())
+                put("autoReconnect", preferenceManager.isAutoReconnect())
+                put("compression", preferenceManager.isCompressionEnabled())
+                put("serverAliveIntervalSec", preferenceManager.getServerAliveIntervalSec())
+                put("x11ForwardingDefault", preferenceManager.isX11ForwardingDefault())
+                put("agentForwardingDefault", preferenceManager.isAgentForwardingDefault())
+                put("fileOpenSizeLimitMb", preferenceManager.getFileOpenSizeLimitMb())
+                // Global default NetworkRoute id — empty string means "no default".
+                put("defaultRouteId", preferenceManager.getDefaultRouteId() ?: "")
+            }
+        )
 
-        root.put("sync", JSONObject().apply {
-            put("frequency",              preferenceManager.getSyncFrequency())
-            put("wifiOnly",               preferenceManager.isSyncWifiOnly())
-            put("onChangeEnabled",        preferenceManager.isSyncOnChangeEnabled())
-            put("syncConnections",        preferenceManager.isSyncConnectionsEnabled())
-            put("syncKeys",               preferenceManager.isSyncKeysEnabled())
-            put("syncIdentities",         preferenceManager.isSyncIdentitiesEnabled())
-            put("syncSnippets",           preferenceManager.isSyncSnippetsEnabled())
-            put("syncSettings",           preferenceManager.isSyncSettingsEnabled())
-            put("syncThemes",             preferenceManager.isSyncThemesEnabled())
-            put("syncHostKeys",           preferenceManager.isSyncHostKeysEnabled())
-            put("syncGroups",             preferenceManager.isSyncGroupsEnabled())
-            put("syncWorkspaces",         preferenceManager.isSyncWorkspacesEnabled())
-            put("syncMacros",             preferenceManager.isSyncMacrosEnabled())
-            put("syncMonitorSlots",       preferenceManager.isSyncMonitorSlotsEnabled())
-            put("syncHypervisors",        preferenceManager.isSyncHypervisorsEnabled())
-            put("syncHypervisorAccounts", preferenceManager.isSyncHypervisorAccountsEnabled())
-            put("syncVncHosts",           preferenceManager.isSyncVncHostsEnabled())
-            put("syncVncIdentities",      preferenceManager.isSyncVncIdentitiesEnabled())
-            put("syncTelnetHosts",        preferenceManager.isSyncTelnetHostsEnabled())
-            put("syncCloudAccounts",      preferenceManager.isSyncCloudAccountsEnabled())
-            put("syncCertificates",       preferenceManager.isSyncCertificatesEnabled())
-            put("syncDashboard",          preferenceManager.isSyncDashboardEnabled())
-            put("syncContainers",             preferenceManager.isSyncContainersEnabled())
-            put("syncPortForwards",       preferenceManager.isSyncPortForwardsEnabled())
-            put("syncNetworkRoutes",      preferenceManager.isSyncNetworkRoutesEnabled())
-            put("syncPaneGroups",         preferenceManager.isSyncPaneGroupsEnabled())
-            put("autoResolve",            preferenceManager.isAutoResolveConflictsEnabled())
-        })
+        root.put(
+            "sync",
+            JSONObject().apply {
+                put("frequency", preferenceManager.getSyncFrequency())
+                put("wifiOnly", preferenceManager.isSyncWifiOnly())
+                put("onChangeEnabled", preferenceManager.isSyncOnChangeEnabled())
+                put("syncConnections", preferenceManager.isSyncConnectionsEnabled())
+                put("syncKeys", preferenceManager.isSyncKeysEnabled())
+                put("syncIdentities", preferenceManager.isSyncIdentitiesEnabled())
+                put("syncSnippets", preferenceManager.isSyncSnippetsEnabled())
+                put("syncSettings", preferenceManager.isSyncSettingsEnabled())
+                put("syncThemes", preferenceManager.isSyncThemesEnabled())
+                put("syncHostKeys", preferenceManager.isSyncHostKeysEnabled())
+                put("syncGroups", preferenceManager.isSyncGroupsEnabled())
+                put("syncWorkspaces", preferenceManager.isSyncWorkspacesEnabled())
+                put("syncMacros", preferenceManager.isSyncMacrosEnabled())
+                put("syncMonitorSlots", preferenceManager.isSyncMonitorSlotsEnabled())
+                put("syncHypervisors", preferenceManager.isSyncHypervisorsEnabled())
+                put("syncHypervisorAccounts", preferenceManager.isSyncHypervisorAccountsEnabled())
+                put("syncVncHosts", preferenceManager.isSyncVncHostsEnabled())
+                put("syncVncIdentities", preferenceManager.isSyncVncIdentitiesEnabled())
+                put("syncTelnetHosts", preferenceManager.isSyncTelnetHostsEnabled())
+                put("syncCloudAccounts", preferenceManager.isSyncCloudAccountsEnabled())
+                put("syncCertificates", preferenceManager.isSyncCertificatesEnabled())
+                put("syncDashboard", preferenceManager.isSyncDashboardEnabled())
+                put("syncContainers", preferenceManager.isSyncContainersEnabled())
+                put("syncPortForwards", preferenceManager.isSyncPortForwardsEnabled())
+                put("syncNetworkRoutes", preferenceManager.isSyncNetworkRoutesEnabled())
+                put("syncPaneGroups", preferenceManager.isSyncPaneGroupsEnabled())
+            }
+        )
 
         // Audit log policy (preferences_audit.xml). User policy, not per-device
         // state — the log rows themselves are backed up separately in audit_log.
-        root.put("audit", JSONObject().apply {
-            put("enabled",       preferenceManager.isAuditLogEnabled())
-            put("maxSizeMb",     preferenceManager.getAuditLogMaxSizeMb())
-            put("maxAgeDays",    preferenceManager.getAuditLogMaxAgeDays())
-            put("logCommands",   preferenceManager.isAuditLogCommandsEnabled())
-            put("logOutput",     preferenceManager.isAuditLogOutputEnabled())
-        })
+        root.put(
+            "audit",
+            JSONObject().apply {
+                put("enabled", preferenceManager.isAuditLogEnabled())
+                put("maxSizeMb", preferenceManager.getAuditLogMaxSizeMb())
+                put("maxAgeDays", preferenceManager.getAuditLogMaxAgeDays())
+                put("logCommands", preferenceManager.isAuditLogCommandsEnabled())
+                put("logOutput", preferenceManager.isAuditLogOutputEnabled())
+            }
+        )
 
         // Tasker/Locale plugin policy (preferences_tasker.xml). These gate an
         // exported receiver, so losing them on restore would silently change the
         // app's external attack surface.
-        root.put("tasker", JSONObject().apply {
-            put("enabled",            preferenceManager.isTaskerEnabled())
-            put("requireUnlock",      preferenceManager.isTaskerRequireUnlockEnabled())
-            put("includeOutput",      preferenceManager.isTaskerIncludeOutputEnabled())
-            put("logEvents",          preferenceManager.isTaskerLogEventsEnabled())
-            put("commandTimeoutMs",   preferenceManager.getTaskerCommandTimeoutMs())
-            // Empty set = all connections allowed.
-            put("allowedConnections",
-                org.json.JSONArray(preferenceManager.getTaskerAllowedConnections().toList()))
-        })
+        root.put(
+            "tasker",
+            JSONObject().apply {
+                put("enabled", preferenceManager.isTaskerEnabled())
+                put("requireUnlock", preferenceManager.isTaskerRequireUnlockEnabled())
+                put("includeOutput", preferenceManager.isTaskerIncludeOutputEnabled())
+                put("logEvents", preferenceManager.isTaskerLogEventsEnabled())
+                put("commandTimeoutMs", preferenceManager.getTaskerCommandTimeoutMs())
+                // Empty set = all connections allowed.
+                put(
+                    "allowedConnections",
+                    org.json.JSONArray(preferenceManager.getTaskerAllowedConnections().toList())
+                )
+            }
+        )
 
         // Diagnostics (preferences_logging.xml).
-        root.put("logging", JSONObject().apply {
-            put("debugLogging",     preferenceManager.isDebugLoggingEnabled())
-            put("debugLogLevel",    preferenceManager.getDebugLogLevel())
-            put("logKeystrokeBytes", preferenceManager.isLogKeystrokeBytesEnabled())
-            put("hostLogging",      preferenceManager.isHostLoggingEnabled())
-            put("hostLogMaxSizeMb", preferenceManager.getHostLogMaxSizeMb())
-        })
+        root.put(
+            "logging",
+            JSONObject().apply {
+                put("debugLogging", preferenceManager.isDebugLoggingEnabled())
+                put("debugLogLevel", preferenceManager.getDebugLogLevel())
+                put("logKeystrokeBytes", preferenceManager.isLogKeystrokeBytesEnabled())
+                put("hostLogging", preferenceManager.isHostLoggingEnabled())
+                put("hostLogMaxSizeMb", preferenceManager.getHostLogMaxSizeMb())
+            }
+        )
 
-        root.put("containers", JSONObject().apply {
-            put("updateCheckEnabled", preferenceManager.isContainerUpdateCheckEnabled())
-        })
+        root.put(
+            "containers",
+            JSONObject().apply {
+                put("updateCheckEnabled", preferenceManager.isContainerUpdateCheckEnabled())
+            }
+        )
 
         // Multiplexer key bindings: default type in default SharedPreferences
         // (key name is historical — never rename a shipped key); per-type
         // prefix overrides in PreferenceManager.
-        root.put("multiplexer", JSONObject().apply {
-            put("gestureType",    defaultPrefs.getString("mux.type", "tmux"))
-            put("prefixTmux",     preferenceManager.getMultiplexerPrefix("tmux"))
-            put("prefixScreen",   preferenceManager.getMultiplexerPrefix("screen"))
-            put("prefixZellij",   preferenceManager.getMultiplexerPrefix("zellij"))
-        })
+        root.put(
+            "multiplexer",
+            JSONObject().apply {
+                put("gestureType", defaultPrefs.getString("mux.type", "tmux"))
+                put("prefixTmux", preferenceManager.getMultiplexerPrefix("tmux"))
+                put("prefixScreen", preferenceManager.getMultiplexerPrefix("screen"))
+                put("prefixZellij", preferenceManager.getMultiplexerPrefix("zellij"))
+            }
+        )
 
-        root.put("accessibility", JSONObject().apply {
-            put("highContrast",      preferenceManager.isHighContrastMode())
-            put("largeTouchTargets", preferenceManager.isLargeTouchTargets())
-            put("screenReader",      preferenceManager.isScreenReaderEnabled())
-        })
+        root.put(
+            "accessibility",
+            JSONObject().apply {
+                put("highContrast", preferenceManager.isHighContrastMode())
+                put("largeTouchTargets", preferenceManager.isLargeTouchTargets())
+                put("screenReader", preferenceManager.isScreenReaderEnabled())
+            }
+        )
 
-        root.put("paste", JSONObject().apply {
-            put("service",       preferenceManager.getPasteService())
-            put("microbinUrl",   preferenceManager.getPasteMicrobinUrl())
-            put("lenpasteUrl",   preferenceManager.getPasteLenpasteUrl())
-            put("stikkedUrl",    preferenceManager.getPasteStikkedUrl())
-            put("pastebinUrl",   preferenceManager.getPastebinUrl())
-            put("autoUrl",        preferenceManager.getPasteUrl("auto"))
-            put("cairnbinUrl",    preferenceManager.getPasteUrl("cairnbin"))
-            put("hastebinUrl",    preferenceManager.getPasteUrl("hastebin"))
-            put("dpasteUrl",      preferenceManager.getPasteUrl("dpaste"))
-            put("nullpointerUrl", preferenceManager.getPasteUrl("nullpointer"))
-            put("termbinUrl",     preferenceManager.getPasteUrl("termbin"))
-            // pastebinApiKey is a secret — it travels in the encrypted
-            // secrets.json payload (alias pastebin_api_key), never here
-        })
+        root.put(
+            "paste",
+            JSONObject().apply {
+                put("service", preferenceManager.getPasteService())
+                put("microbinUrl", preferenceManager.getPasteMicrobinUrl())
+                put("lenpasteUrl", preferenceManager.getPasteLenpasteUrl())
+                put("stikkedUrl", preferenceManager.getPasteStikkedUrl())
+                put("pastebinUrl", preferenceManager.getPastebinUrl())
+                put("autoUrl", preferenceManager.getPasteUrl("auto"))
+                put("cairnbinUrl", preferenceManager.getPasteUrl("cairnbin"))
+                put("hastebinUrl", preferenceManager.getPasteUrl("hastebin"))
+                put("dpasteUrl", preferenceManager.getPasteUrl("dpaste"))
+                put("nullpointerUrl", preferenceManager.getPasteUrl("nullpointer"))
+                put("termbinUrl", preferenceManager.getPasteUrl("termbin"))
+                // pastebinApiKey is a secret — it travels in the encrypted
+                // secrets.json payload (alias pastebin_api_key), never here
+            }
+        )
 
         // No "proxy" group: the global proxy preferences were superseded by
         // NetworkRoute rows (exported in network_routes.json) and no longer

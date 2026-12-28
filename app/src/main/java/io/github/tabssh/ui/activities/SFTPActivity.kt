@@ -1,58 +1,59 @@
 package io.github.tabssh.ui.activities
 
-import io.github.tabssh.utils.recordConnection
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
-import android.widget.Toast
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.tabs.TabLayout
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.databinding.ActivitySftpBinding
 import io.github.tabssh.sftp.RemoteFileInfo
 import io.github.tabssh.sftp.SFTPManager
-import io.github.tabssh.sftp.TransferTask
 import io.github.tabssh.sftp.TransferListener
 import io.github.tabssh.sftp.TransferResult
+import io.github.tabssh.sftp.TransferTask
 import io.github.tabssh.ui.adapters.FileAdapter
+import io.github.tabssh.ui.adapters.TransferAdapter
 import io.github.tabssh.ui.adapters.typeLabel
 import io.github.tabssh.ui.dialogs.DialogFields
-import io.github.tabssh.ui.adapters.TransferAdapter
 import io.github.tabssh.utils.Format
+import io.github.tabssh.utils.LocalFileSource
+import io.github.tabssh.utils.PathBreadcrumbSegment
+import io.github.tabssh.utils.StorageAccessHelper
+import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.announceAccessibility
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.recordConnection
 import io.github.tabssh.utils.replaceAllWithDiff
+import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.splitPathBreadcrumb
+import io.github.tabssh.utils.tabSSHApp
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import io.github.tabssh.utils.showError
-import io.github.tabssh.utils.announceAccessibility
-import io.github.tabssh.utils.tabSSHApp
-import io.github.tabssh.utils.LocalFileSource
-import io.github.tabssh.utils.StorageAccessHelper
-import io.github.tabssh.utils.PathBreadcrumbSegment
-import io.github.tabssh.utils.splitPathBreadcrumb
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.documentfile.provider.DocumentFile
-import android.net.Uri
-import android.util.TypedValue
-import android.widget.LinearLayout
-import android.widget.TextView
-import com.google.android.material.tabs.TabLayout
-import java.util.UUID
 
 /**
  * SFTP file browser activity with dual-pane interface
  * Provides comprehensive file management capabilities
  */
 class SFTPActivity : TabSSHActivity() {
-    
+
     companion object {
         const val EXTRA_CONNECTION_ID = "connection_id"
 
@@ -71,13 +72,11 @@ class SFTPActivity : TabSSHActivity() {
         // runtime-width-check threshold for switching to a single-pane layout.
         private const val NARROW_WIDTH_DP = 600
 
-        fun createIntent(context: Context, connectionId: String): Intent {
-            return Intent(context, SFTPActivity::class.java).apply {
-                putExtra(EXTRA_CONNECTION_ID, connectionId)
-            }
+        fun createIntent(context: Context, connectionId: String): Intent = Intent(context, SFTPActivity::class.java).apply {
+            putExtra(EXTRA_CONNECTION_ID, connectionId)
         }
     }
-    
+
     // A drilled-into detail screen for one connection, not a main-tab
     // destination — matches every other Edit/detail activity (VncHostEdit,
     // ConnectionEdit, …). Without this override the base class's DRAWER
@@ -89,12 +88,12 @@ class SFTPActivity : TabSSHActivity() {
     private lateinit var binding: ActivitySftpBinding
     private lateinit var app: TabSSHApplication
     private lateinit var sftpManager: SFTPManager
-    
+
     // File adapters
     private lateinit var localFileAdapter: FileAdapter
     private lateinit var remoteFileAdapter: FileAdapter
     private lateinit var transferAdapter: TransferAdapter
-    
+
     // Current directories
     // Default to external storage
     private var currentLocalPath = "/storage/emulated/0"
@@ -126,8 +125,8 @@ class SFTPActivity : TabSSHActivity() {
                 currentLocalSaf = null
                 loadLocalFiles()
             } else {
-                Toast.makeText(this, R.string.storage_helper_denied_message, Toast.LENGTH_LONG).show()
-                loadLocalFiles()
+                showErrorSnackbar(message = getString(R.string.storage_helper_denied_message))
+                if (currentLocalSaf != null) loadLocalFiles() else showLocalStorageNotGranted()
             }
         }
 
@@ -164,7 +163,7 @@ class SFTPActivity : TabSSHActivity() {
     private val activeConnectionId: String?
         get() = sftpTabs.getOrNull(activeSftpTabIndex)?.connectionId
             ?: intent.getStringExtra(EXTRA_CONNECTION_ID)
-    
+
     // File lists
     private val localFiles = mutableListOf<LocalFileSource>()
     private val remoteFiles = mutableListOf<RemoteFileInfo>()
@@ -201,7 +200,7 @@ class SFTPActivity : TabSSHActivity() {
         // Load initial directories
         loadLocalFiles()
         loadRemoteDirectory(currentRemotePath)
-        
+
         Logger.i("SFTPActivity", "SFTP activity created")
     }
 
@@ -215,12 +214,13 @@ class SFTPActivity : TabSSHActivity() {
         super.onResume()
         if (awaitingFullAccessSettingsResult) {
             awaitingFullAccessSettingsResult = false
-            if (StorageAccessHelper.hasFullAccess(this)) {
+            val hasFullAccess = StorageAccessHelper.hasFullAccess(this)
+            if (hasFullAccess) {
                 currentLocalSaf = null
             } else {
-                Toast.makeText(this, R.string.storage_helper_denied_message, Toast.LENGTH_LONG).show()
+                showErrorSnackbar(message = getString(R.string.storage_helper_denied_message))
             }
-            loadLocalFiles()
+            if (hasFullAccess || currentLocalSaf != null) loadLocalFiles() else showLocalStorageNotGranted()
         }
     }
 
@@ -230,7 +230,7 @@ class SFTPActivity : TabSSHActivity() {
             title = getString(R.string.file_browser_title)
         }
     }
-    
+
     private fun setupSFTPManager() {
         val connectionId = intent.getStringExtra(EXTRA_CONNECTION_ID)
         if (connectionId == null) {
@@ -238,7 +238,7 @@ class SFTPActivity : TabSSHActivity() {
             finish()
             return
         }
-        
+
         lifecycleScope.launch {
             try {
                 // Reuse an already-open terminal session when there is one.
@@ -279,7 +279,9 @@ class SFTPActivity : TabSSHActivity() {
                         withContext(Dispatchers.IO) {
                             app.database.connectionDao().getConnectionById(connectionId)?.getDisplayName()
                         } ?: connectionId.take(8)
-                    } catch (_: Exception) { connectionId.take(8) }
+                    } catch (_: Exception) {
+                        connectionId.take(8)
+                    }
                     sftpTabs.add(SftpTab(connectionId, displayName, sftpManager, currentRemotePath))
                     activeSftpTabIndex = 0
                     rebuildSftpTabsStrip()
@@ -289,13 +291,12 @@ class SFTPActivity : TabSSHActivity() {
                     showError(getString(R.string.sftp_error_connect_sftp_failed))
                     finish()
                 }
-                
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e("SFTPActivity", "Error setting up SFTP", e)
                 if (isFinishing || isDestroyed) return@launch
-                showError(getString(R.string.sftp_error_setup_fmt, e.message.orEmpty()))
+                showMappedError(R.string.sftp_error_setup_fmt, e, "SFTP operation failed")
                 finish()
             }
         }
@@ -348,7 +349,11 @@ class SFTPActivity : TabSSHActivity() {
     private fun closeSftpTab(index: Int) {
         if (sftpTabs.size <= 1) return
         val tab = sftpTabs[index]
-        try { tab.sftpManager.disconnect() } catch (e: Exception) { Logger.w("SFTPActivity", "tab disconnect: ${e.message}") }
+        try {
+            tab.sftpManager.disconnect()
+        } catch (e: Exception) {
+            Logger.w("SFTPActivity", "tab disconnect: ${e.message}")
+        }
         sftpTabs.removeAt(index)
         if (activeSftpTabIndex >= sftpTabs.size) activeSftpTabIndex = sftpTabs.size - 1
         // Switch to the new active tab.
@@ -365,7 +370,9 @@ class SFTPActivity : TabSSHActivity() {
             // has no live session instead of refusing it.
             val candidates = try {
                 withContext(Dispatchers.IO) { app.database.connectionDao().getRecentConnections(50) }
-            } catch (_: Exception) { emptyList() }
+            } catch (_: Exception) {
+                emptyList()
+            }
             runOnUiThread {
                 if (candidates.isEmpty()) {
                     showError(
@@ -449,7 +456,7 @@ class SFTPActivity : TabSSHActivity() {
             adapter = remoteFileAdapter
         }
     }
-    
+
     private fun setupTransferAdapter() {
         transferAdapter = TransferAdapter(
             transfers = activeTransfers,
@@ -457,13 +464,13 @@ class SFTPActivity : TabSSHActivity() {
             onTransferPause = { transfer -> pauseTransfer(transfer) },
             onTransferResume = { transfer -> resumeTransfer(transfer) }
         )
-        
+
         binding.recyclerTransfers.apply {
             layoutManager = LinearLayoutManager(this@SFTPActivity)
             adapter = transferAdapter
         }
     }
-    
+
     private fun setupButtons() {
         binding.btnUpload.setOnClickListener {
             uploadSelectedFiles()
@@ -477,20 +484,20 @@ class SFTPActivity : TabSSHActivity() {
             askScpModeAndUpload()
             true
         }
-        
+
         binding.btnDownload.setOnClickListener {
             downloadSelectedFiles()
         }
-        
+
         binding.btnNewFolder.setOnClickListener {
             showCreateFolderDialog()
         }
-        
+
         binding.btnRefresh.setOnClickListener {
             refreshDirectories()
         }
     }
-    
+
     private fun setupPathNavigation() {
         renderLocalPlainBreadcrumb(currentLocalPath)
         renderRemoteBreadcrumb(currentRemotePath)
@@ -498,7 +505,7 @@ class SFTPActivity : TabSSHActivity() {
         binding.btnLocalUp.setOnClickListener {
             navigateLocalUp()
         }
-        
+
         binding.btnRemoteUp.setOnClickListener {
             navigateRemoteUp()
         }
@@ -638,9 +645,7 @@ class SFTPActivity : TabSSHActivity() {
      * [loadLocalDirectorySaf]) — doing this synchronously inside
      * `runOnUiThread`/`renderLocalSafBreadcrumb` was an ANR risk.
      */
-    private fun safBreadcrumbSegments(dir: DocumentFile): List<Pair<String, DocumentFile>> {
-        return buildSafTrail(dir).map { doc -> (doc.name ?: doc.uri.lastPathSegment ?: "/") to doc }
-    }
+    private fun safBreadcrumbSegments(dir: DocumentFile): List<Pair<String, DocumentFile>> = buildSafTrail(dir).map { doc -> (doc.name ?: doc.uri.lastPathSegment ?: "/") to doc }
 
     /** UI-only: inflates precomputed [segments] — no binder calls here. */
     private fun renderLocalSafBreadcrumb(segments: List<Pair<String, DocumentFile>>) {
@@ -836,7 +841,7 @@ class SFTPActivity : TabSSHActivity() {
             }
         }
     }
-    
+
     private fun loadRemoteDirectory(path: String) {
         if (!::sftpManager.isInitialized) return
 
@@ -860,7 +865,6 @@ class SFTPActivity : TabSSHActivity() {
                 }
 
                 Logger.d("SFTPActivity", "Loaded remote directory: $path (${files.size} items)")
-
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -868,7 +872,7 @@ class SFTPActivity : TabSSHActivity() {
                 runOnUiThread {
                     binding.loadingRemote.visibility = View.GONE
                 }
-                showError(getString(R.string.sftp_error_load_remote_fmt, e.message.orEmpty()))
+                showMappedError(R.string.sftp_error_load_remote_fmt, e, "SFTP operation failed")
             }
         }
     }
@@ -883,7 +887,7 @@ class SFTPActivity : TabSSHActivity() {
         binding.transferCard.visibility =
             if (activeTransfers.isEmpty()) View.GONE else View.VISIBLE
     }
-    
+
     private fun handleLocalFileClick(file: LocalFileSource) {
         if (file.isDirectory) {
             when (file) {
@@ -895,7 +899,7 @@ class SFTPActivity : TabSSHActivity() {
             selectLocalFile(file)
         }
     }
-    
+
     private fun handleRemoteFileClick(file: RemoteFileInfo) {
         if (file.isDirectory) {
             loadRemoteDirectory(file.path)
@@ -928,23 +932,23 @@ class SFTPActivity : TabSSHActivity() {
         // Select file for download
         selectRemoteFile(file)
     }
-    
+
     private fun selectLocalFile(file: LocalFileSource) {
         // Highlight selected file and enable upload button
         binding.btnUpload.isEnabled = true
         binding.btnUpload.text = getString(R.string.sftp_btn_upload_file_fmt, file.name)
-        
+
         Logger.d("SFTPActivity", "Selected local file: ${file.name}")
     }
-    
+
     private fun selectRemoteFile(file: RemoteFileInfo) {
-        // Highlight selected file and enable download button  
+        // Highlight selected file and enable download button
         binding.btnDownload.isEnabled = true
         binding.btnDownload.text = getString(R.string.sftp_btn_download_file_fmt, file.name)
-        
+
         Logger.d("SFTPActivity", "Selected remote file: ${file.name}")
     }
-    
+
     /**
      * SFTPManager/SCPClient's transfer APIs take a plain java.io.File —
      * rewriting them to be DocumentFile-aware is out of scope here. For a
@@ -955,6 +959,7 @@ class SFTPActivity : TabSSHActivity() {
     private suspend fun materializeForUpload(entry: LocalFileSource): File = withContext(Dispatchers.IO) {
         when (entry) {
             is LocalFileSource.Plain -> entry.file
+
             is LocalFileSource.Saf -> {
                 val tempRoot = File(cacheDir, "saf-upload/${UUID.randomUUID()}")
                 tempRoot.mkdirs()
@@ -1039,7 +1044,7 @@ class SFTPActivity : TabSSHActivity() {
             } catch (e: Exception) {
                 Logger.e("SFTPActivity", "Upload failed", e)
                 if (isFinishing || isDestroyed) return@launch
-                showError(getString(R.string.sftp_toast_upload_failed_fmt, e.message.orEmpty()))
+                showMappedError(R.string.sftp_toast_upload_failed_fmt, e, "SFTP operation failed")
             }
         }
     }
@@ -1170,7 +1175,7 @@ class SFTPActivity : TabSSHActivity() {
             } catch (e: Exception) {
                 Logger.e("SFTPActivity", "Download failed", e)
                 if (isFinishing || isDestroyed) return@launch
-                showError(getString(R.string.sftp_toast_download_failed_fmt, e.message.orEmpty()))
+                showMappedError(R.string.sftp_toast_download_failed_fmt, e, "SFTP operation failed")
             }
         }
     }
@@ -1204,7 +1209,7 @@ class SFTPActivity : TabSSHActivity() {
             }
         }
     }
-    
+
     private fun showCreateFolderDialog() {
         val builder = MaterialAlertDialogBuilder(this)
         val form = DialogFields.form(this)
@@ -1224,12 +1229,12 @@ class SFTPActivity : TabSSHActivity() {
 
     private fun createRemoteFolder(folderName: String) {
         if (!::sftpManager.isInitialized) return
-        
+
         lifecycleScope.launch {
             try {
                 val newPath = "$currentRemotePath/$folderName"
                 val created = withContext(Dispatchers.IO) { sftpManager.createRemoteDirectory(newPath) }
-                
+
                 if (created) {
                     showToast(getString(R.string.sftp_folder_created_fmt, folderName))
                     // Refresh
@@ -1237,17 +1242,16 @@ class SFTPActivity : TabSSHActivity() {
                 } else {
                     showError(getString(R.string.sftp_error_create_folder))
                 }
-                
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e("SFTPActivity", "Error creating folder", e)
                 if (isFinishing || isDestroyed) return@launch
-                showError(getString(R.string.sftp_error_create_folder_fmt, e.message.orEmpty()))
+                showMappedError(R.string.sftp_error_create_folder_fmt, e, "SFTP operation failed")
             }
         }
     }
-    
+
     private fun navigateLocalUp() {
         val saf = currentLocalSaf
         if (saf != null) {
@@ -1262,18 +1266,18 @@ class SFTPActivity : TabSSHActivity() {
             loadLocalDirectoryPlain(parent.absolutePath)
         }
     }
-    
+
     private fun navigateRemoteUp() {
         if (currentRemotePath != "/") {
             val parent = File(currentRemotePath).parent ?: "/"
             loadRemoteDirectory(parent)
         }
     }
-    
+
     private fun refreshDirectories() {
         loadLocalFiles()
         loadRemoteDirectory(currentRemotePath)
-        
+
         // Refresh transfers
         if (::sftpManager.isInitialized) {
             transferAdapter.replaceAllWithDiff(
@@ -1283,7 +1287,7 @@ class SFTPActivity : TabSSHActivity() {
             )
         }
     }
-    
+
     /**
      * Shows a long-press menu built from label-resource / action pairs and
      * dispatches on the tapped position, so the visible labels can be
@@ -1378,10 +1382,12 @@ class SFTPActivity : TabSSHActivity() {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
             }
-            row.addView(android.widget.TextView(this).apply {
-                setText(labelRes)
-                width = 220
-            })
+            row.addView(
+                android.widget.TextView(this).apply {
+                    setText(labelRes)
+                    width = 220
+                }
+            )
             val flags = listOf(
                 4 to R.string.sftp_perm_flag_read,
                 2 to R.string.sftp_perm_flag_write,
@@ -1392,8 +1398,11 @@ class SFTPActivity : TabSSHActivity() {
                     setText(flagRes)
                     isChecked = (mode[0] shr shift) and bit != 0
                     setOnCheckedChangeListener { _, isChecked ->
-                        mode[0] = if (isChecked) mode[0] or (bit shl shift)
-                                  else mode[0] and (bit shl shift).inv()
+                        mode[0] = if (isChecked) {
+                            mode[0] or (bit shl shift)
+                        } else {
+                            mode[0] and (bit shl shift).inv()
+                        }
                         updatePermissionsLabel(container, mode[0])
                     }
                 }
@@ -1405,12 +1414,14 @@ class SFTPActivity : TabSSHActivity() {
         container.addView(makeRow(R.string.sftp_perm_owner, 6))
         container.addView(makeRow(R.string.sftp_perm_group, 3))
         container.addView(makeRow(R.string.sftp_perm_other, 0))
-        container.addView(android.widget.TextView(this).apply {
-            id = android.R.id.text1
-            text = getString(R.string.sftp_perm_mode_fmt, octalString(mode[0]))
-            textSize = 16f
-            setPadding(0, 24, 0, 0)
-        })
+        container.addView(
+            android.widget.TextView(this).apply {
+                id = android.R.id.text1
+                text = getString(R.string.sftp_perm_mode_fmt, octalString(mode[0]))
+                textSize = 16f
+                setPadding(0, 24, 0, 0)
+            }
+        )
 
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.sftp_permissions_title_fmt, file.name))
@@ -1419,14 +1430,14 @@ class SFTPActivity : TabSSHActivity() {
                 lifecycleScope.launch {
                     val ok = withContext(Dispatchers.IO) { sftpManager.changeRemotePermissions(file.path, mode[0]) }
                     runOnUiThread {
-                        Toast.makeText(
-                            this@SFTPActivity,
+                        com.google.android.material.snackbar.Snackbar.make(
+                            findViewById(android.R.id.content),
                             if (ok) {
                                 getString(R.string.sftp_permissions_set_fmt, octalString(mode[0]))
                             } else {
                                 getString(R.string.sftp_permissions_failed)
                             },
-                            Toast.LENGTH_SHORT
+                            com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
                         ).show()
                         loadRemoteDirectory(currentRemotePath)
                     }
@@ -1441,8 +1452,7 @@ class SFTPActivity : TabSSHActivity() {
             getString(R.string.sftp_perm_mode_fmt, octalString(mode))
     }
 
-    private fun octalString(mode: Int): String =
-        String.format("%04o (%s)", mode, modeToRwx(mode))
+    private fun octalString(mode: Int): String = String.format("%04o (%s)", mode, modeToRwx(mode))
 
     private fun modeToRwx(mode: Int): String {
         val sb = StringBuilder()
@@ -1467,7 +1477,7 @@ class SFTPActivity : TabSSHActivity() {
         var mode = 0
         for (i in 0 until 3) {
             val base = i * 3
-            if (s[base]     == 'r') mode = mode or (4 shl ((2 - i) * 3))
+            if (s[base] == 'r') mode = mode or (4 shl ((2 - i) * 3))
             if (s[base + 1] == 'w') mode = mode or (2 shl ((2 - i) * 3))
             if (s[base + 2] == 'x') mode = mode or (1 shl ((2 - i) * 3))
         }
@@ -1482,13 +1492,13 @@ class SFTPActivity : TabSSHActivity() {
      */
     private fun openOrEditRemoteFile(file: RemoteFileInfo) {
         if (file.size > MAX_INLINE_EDIT_BYTES) {
-            Toast.makeText(
-                this,
+            com.google.android.material.snackbar.Snackbar.make(
+                findViewById(android.R.id.content),
                 getString(
                     R.string.sftp_error_file_too_large_fmt,
                     Format.size(this, MAX_INLINE_EDIT_BYTES)
                 ),
-                Toast.LENGTH_LONG
+                com.google.android.material.snackbar.Snackbar.LENGTH_LONG
             ).show()
             return
         }
@@ -1500,7 +1510,7 @@ class SFTPActivity : TabSSHActivity() {
         }
         startActivity(editorIntent)
     }
-    
+
     private fun uploadFile(entry: LocalFileSource) {
         if (!::sftpManager.isInitialized) return
 
@@ -1523,7 +1533,8 @@ class SFTPActivity : TabSSHActivity() {
                                     entryName,
                                     bytesTransferred,
                                     totalBytes,
-                                    isUpload = true
+                                    isUpload = true,
+                                    transferId = transfer.id
                                 )
                             }
                         }
@@ -1545,13 +1556,15 @@ class SFTPActivity : TabSSHActivity() {
                                             isUpload = true
                                         )
                                     }
+
                                     is io.github.tabssh.sftp.TransferResult.Error -> {
                                         io.github.tabssh.utils.NotificationHelper.showConnectionError(
                                             this@SFTPActivity,
                                             entryName,
-                                            getString(R.string.sftp_upload_failed_fmt, result.message)
+                                            getString(R.string.sftp_upload_failed_fmt, getString(R.string.error_mapper_generic))
                                         )
                                     }
+
                                     is io.github.tabssh.sftp.TransferResult.Cancelled -> {
                                         // Cancel notification silently
                                         io.github.tabssh.utils.NotificationHelper.cancelNotification(
@@ -1584,17 +1597,16 @@ class SFTPActivity : TabSSHActivity() {
                 refreshTransferCardVisibility()
 
                 Logger.i("SFTPActivity", "Started upload: $entryName")
-
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e("SFTPActivity", "Failed to start upload", e)
                 if (isFinishing || isDestroyed) return@launch
-                showError(getString(R.string.sftp_upload_failed_fmt, e.message.orEmpty()))
+                showMappedError(R.string.sftp_upload_failed_fmt, e, "SFTP operation failed")
             }
         }
     }
-    
+
     private fun downloadFile(remoteFile: RemoteFileInfo) {
         lifecycleScope.launch {
             try {
@@ -1609,64 +1621,67 @@ class SFTPActivity : TabSSHActivity() {
 
                 val transferTask = withContext(Dispatchers.IO) {
                     val listener = object : TransferListener {
-                            override fun onProgress(transfer: TransferTask, bytesTransferred: Long, totalBytes: Long) {
-                                runOnUiThread {
-                                    updateTransferProgress(transfer)
+                        override fun onProgress(transfer: TransferTask, bytesTransferred: Long, totalBytes: Long) {
+                            runOnUiThread {
+                                updateTransferProgress(transfer)
 
-                                    // Update notification with progress
-                                    io.github.tabssh.utils.NotificationHelper.showFileTransferProgress(
-                                        this@SFTPActivity,
-                                        transfer.id.hashCode(),
-                                        remoteFile.name,
-                                        bytesTransferred,
-                                        totalBytes,
-                                        isUpload = false
-                                    )
-                                }
+                                // Update notification with progress
+                                io.github.tabssh.utils.NotificationHelper.showFileTransferProgress(
+                                    this@SFTPActivity,
+                                    transfer.id.hashCode(),
+                                    remoteFile.name,
+                                    bytesTransferred,
+                                    totalBytes,
+                                    isUpload = false,
+                                    transferId = transfer.id
+                                )
                             }
+                        }
 
-                            override fun onCompleted(transfer: TransferTask, result: io.github.tabssh.sftp.TransferResult) {
-                                if (saf != null && result is io.github.tabssh.sftp.TransferResult.Success) {
-                                    if (remoteFile.isDirectory) {
-                                        copyLocalDirectoryIntoSaf(localFile, saf, remoteFile.name)
-                                    } else {
-                                        copyLocalFileIntoSaf(localFile, saf, remoteFile.name)
-                                    }
-                                    localFile.parentFile?.deleteRecursively()
+                        override fun onCompleted(transfer: TransferTask, result: io.github.tabssh.sftp.TransferResult) {
+                            if (saf != null && result is io.github.tabssh.sftp.TransferResult.Success) {
+                                if (remoteFile.isDirectory) {
+                                    copyLocalDirectoryIntoSaf(localFile, saf, remoteFile.name)
+                                } else {
+                                    copyLocalFileIntoSaf(localFile, saf, remoteFile.name)
                                 }
-                                runOnUiThread {
-                                    handleTransferCompleted(transfer, result)
-                                    // Refresh local files
-                                    loadLocalFiles()
+                                localFile.parentFile?.deleteRecursively()
+                            }
+                            runOnUiThread {
+                                handleTransferCompleted(transfer, result)
+                                // Refresh local files
+                                loadLocalFiles()
 
-                                    // Show completion notification
-                                    when (result) {
-                                        is io.github.tabssh.sftp.TransferResult.Success -> {
-                                            io.github.tabssh.utils.NotificationHelper.showFileTransferComplete(
-                                                this@SFTPActivity,
-                                                transfer.id.hashCode(),
-                                                remoteFile.name,
-                                                isUpload = false
-                                            )
-                                        }
-                                        is io.github.tabssh.sftp.TransferResult.Error -> {
-                                            io.github.tabssh.utils.NotificationHelper.showConnectionError(
-                                                this@SFTPActivity,
-                                                remoteFile.name,
-                                                getString(R.string.sftp_download_failed_fmt, result.message)
-                                            )
-                                        }
-                                        is io.github.tabssh.sftp.TransferResult.Cancelled -> {
-                                            // Cancel notification silently
-                                            io.github.tabssh.utils.NotificationHelper.cancelNotification(
-                                                this@SFTPActivity,
-                                                transfer.id.hashCode()
-                                            )
-                                        }
+                                // Show completion notification
+                                when (result) {
+                                    is io.github.tabssh.sftp.TransferResult.Success -> {
+                                        io.github.tabssh.utils.NotificationHelper.showFileTransferComplete(
+                                            this@SFTPActivity,
+                                            transfer.id.hashCode(),
+                                            remoteFile.name,
+                                            isUpload = false
+                                        )
+                                    }
+
+                                    is io.github.tabssh.sftp.TransferResult.Error -> {
+                                        io.github.tabssh.utils.NotificationHelper.showConnectionError(
+                                            this@SFTPActivity,
+                                            remoteFile.name,
+                                            getString(R.string.sftp_download_failed_fmt, getString(R.string.error_mapper_generic))
+                                        )
+                                    }
+
+                                    is io.github.tabssh.sftp.TransferResult.Cancelled -> {
+                                        // Cancel notification silently
+                                        io.github.tabssh.utils.NotificationHelper.cancelNotification(
+                                            this@SFTPActivity,
+                                            transfer.id.hashCode()
+                                        )
                                     }
                                 }
                             }
                         }
+                    }
 
                     if (remoteFile.isDirectory) {
                         sftpManager.downloadDirectory(
@@ -1688,24 +1703,23 @@ class SFTPActivity : TabSSHActivity() {
                 refreshTransferCardVisibility()
 
                 Logger.i("SFTPActivity", "Started download: ${remoteFile.name}")
-                
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e("SFTPActivity", "Failed to start download", e)
                 if (isFinishing || isDestroyed) return@launch
-                showError(getString(R.string.sftp_download_failed_fmt, e.message.orEmpty()))
+                showMappedError(R.string.sftp_download_failed_fmt, e, "SFTP operation failed")
             }
         }
     }
-    
+
     private fun updateTransferProgress(transfer: TransferTask) {
         val index = activeTransfers.indexOfFirst { it.id == transfer.id }
         if (index >= 0) {
             transferAdapter.notifyItemChanged(index)
         }
     }
-    
+
     private fun handleTransferCompleted(transfer: TransferTask, result: io.github.tabssh.sftp.TransferResult) {
         // A Toast is not reliably spoken by TalkBack (custom Toast
         // views and rapid successive transfers can drop it), so a transfer
@@ -1717,16 +1731,18 @@ class SFTPActivity : TabSSHActivity() {
                 showToast(message)
                 announceAccessibility(message)
             }
+
             is io.github.tabssh.sftp.TransferResult.Error -> {
-                showError(getString(R.string.sftp_transfer_failed_fmt, result.message))
-                announceAccessibility(getString(R.string.sftp_transfer_failed_fmt, result.message))
+                showError(getString(R.string.sftp_transfer_failed_fmt, getString(R.string.error_mapper_generic)))
+                announceAccessibility(getString(R.string.sftp_transfer_failed_fmt, getString(R.string.error_mapper_generic)))
             }
+
             is io.github.tabssh.sftp.TransferResult.Cancelled -> {
                 showToast(getString(R.string.sftp_transfer_cancelled))
                 announceAccessibility(getString(R.string.sftp_transfer_cancelled))
             }
         }
-        
+
         // Remove completed transfer from list
         val index = activeTransfers.indexOfFirst { it.id == transfer.id }
         if (index >= 0) {
@@ -1735,7 +1751,7 @@ class SFTPActivity : TabSSHActivity() {
             refreshTransferCardVisibility()
         }
     }
-    
+
     private fun cancelTransfer(transfer: TransferTask) {
         transfer.cancel()
         // The transfers sheet lists tasks from every tab, so the task being
@@ -1747,20 +1763,22 @@ class SFTPActivity : TabSSHActivity() {
             sftpManager.cancelTransfer(transfer.id)
         }
     }
-    
+
     private fun pauseTransfer(transfer: TransferTask) {
         transfer.pause()
     }
-    
+
     private fun resumeTransfer(transfer: TransferTask) {
         transfer.resume()
     }
-    
+
     private fun renameRemoteFile(file: RemoteFileInfo) {
         val builder = MaterialAlertDialogBuilder(this)
         val form = DialogFields.form(this)
         val input = DialogFields.addText(
-            form, getString(R.string.container_rename_hint), initial = file.name
+            form,
+            getString(R.string.container_rename_hint),
+            initial = file.name
         )
         input.selectAll()
 
@@ -1775,13 +1793,13 @@ class SFTPActivity : TabSSHActivity() {
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
-    
+
     private fun performRemoteRename(file: RemoteFileInfo, newName: String) {
         lifecycleScope.launch {
             try {
                 val newPath = "${File(file.path).parent}/$newName"
                 val success = withContext(Dispatchers.IO) { sftpManager.renameRemoteFile(file.path, newPath) }
-                
+
                 if (success) {
                     showToast(getString(R.string.sftp_renamed_fmt, newName))
                     // Refresh
@@ -1789,17 +1807,16 @@ class SFTPActivity : TabSSHActivity() {
                 } else {
                     showError(getString(R.string.sftp_error_rename))
                 }
-                
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e("SFTPActivity", "Error renaming file", e)
                 if (isFinishing || isDestroyed) return@launch
-                showError(getString(R.string.sftp_error_rename_fmt, e.message.orEmpty()))
+                showMappedError(R.string.sftp_error_rename_fmt, e, "SFTP operation failed")
             }
         }
     }
-    
+
     private fun deleteRemoteFile(file: RemoteFileInfo) {
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.sftp_delete_title_fmt, file.name))
@@ -1810,12 +1827,12 @@ class SFTPActivity : TabSSHActivity() {
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
-    
+
     private fun performRemoteDelete(file: RemoteFileInfo) {
         lifecycleScope.launch {
             try {
                 val success = withContext(Dispatchers.IO) { sftpManager.deleteRemoteFile(file.path, file.isDirectory) }
-                
+
                 if (success) {
                     showToast(getString(R.string.sftp_deleted_fmt, file.name))
                     // Refresh
@@ -1823,17 +1840,16 @@ class SFTPActivity : TabSSHActivity() {
                 } else {
                     showError(getString(R.string.sftp_error_delete_fmt, file.name))
                 }
-
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e("SFTPActivity", "Error deleting file", e)
                 if (isFinishing || isDestroyed) return@launch
-                showError(getString(R.string.sftp_error_delete_generic_fmt, e.message.orEmpty()))
+                showMappedError(R.string.sftp_error_delete_generic_fmt, e, "SFTP operation failed")
             }
         }
     }
-    
+
     private fun deleteLocalFile(file: LocalFileSource) {
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.sftp_delete_title_fmt, file.name))
@@ -1859,15 +1875,16 @@ class SFTPActivity : TabSSHActivity() {
     private fun deleteConfirmMessage(isDirectory: Boolean): String = getString(
         if (isDirectory) R.string.sftp_delete_message_folder else R.string.sftp_delete_message_file
     )
-    
+
     private fun shareFile(file: LocalFileSource) {
         try {
             val shareUri = when (file) {
                 is LocalFileSource.Plain -> androidx.core.content.FileProvider.getUriForFile(
                     this@SFTPActivity,
-                    "${packageName}.fileprovider",
+                    "$packageName.fileprovider",
                     file.file
                 )
+
                 is LocalFileSource.Saf -> file.doc.uri
             }
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -1879,13 +1896,12 @@ class SFTPActivity : TabSSHActivity() {
             startActivity(
                 Intent.createChooser(intent, getString(R.string.sftp_share_chooser_fmt, file.name))
             )
-
         } catch (e: Exception) {
             Logger.e("SFTPActivity", "Error sharing file", e)
             showError(getString(R.string.sftp_error_share))
         }
     }
-    
+
     private fun showFileProperties(file: RemoteFileInfo) {
         val modified = java.text.SimpleDateFormat("MMM dd, yyyy HH:mm", java.util.Locale.getDefault())
             .format(java.util.Date(file.modifiedTime))
@@ -1906,52 +1922,58 @@ class SFTPActivity : TabSSHActivity() {
             .setPositiveButton(R.string.ok, null)
             .show()
     }
-    
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.sftp_menu, menu)
         return true
     }
-    
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_select_all_local -> {
-                localFileAdapter.selectAllLocal()
-                val count = localFileAdapter.getSelectedFiles().size
-                showToast(
-                    if (count > 0) {
-                        resources.getQuantityString(
-                            R.plurals.sftp_selected_local_count, count, Format.count(count)
-                        )
-                    } else {
-                        getString(R.string.sftp_no_files_to_select)
-                    }
-                )
-                true
-            }
-            R.id.action_select_all_remote -> {
-                remoteFileAdapter.selectAllRemote()
-                val count = remoteFileAdapter.getSelectedRemoteFiles().size
-                showToast(
-                    if (count > 0) {
-                        resources.getQuantityString(
-                            R.plurals.sftp_selected_remote_count, count, Format.count(count)
-                        )
-                    } else {
-                        getString(R.string.sftp_no_files_to_select)
-                    }
-                )
-                true
-            }
-            R.id.action_clear_transfers -> {
-                clearCompletedTransfers()
-                true
-            }
-            R.id.action_choose_local_storage -> {
-                showChooseLocalStorageDialog()
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_select_all_local -> {
+            localFileAdapter.selectAllLocal()
+            val count = localFileAdapter.getSelectedFiles().size
+            showToast(
+                if (count > 0) {
+                    resources.getQuantityString(
+                        R.plurals.sftp_selected_local_count,
+                        count,
+                        Format.count(count)
+                    )
+                } else {
+                    getString(R.string.sftp_no_files_to_select)
+                }
+            )
+            true
         }
+
+        R.id.action_select_all_remote -> {
+            remoteFileAdapter.selectAllRemote()
+            val count = remoteFileAdapter.getSelectedRemoteFiles().size
+            showToast(
+                if (count > 0) {
+                    resources.getQuantityString(
+                        R.plurals.sftp_selected_remote_count,
+                        count,
+                        Format.count(count)
+                    )
+                } else {
+                    getString(R.string.sftp_no_files_to_select)
+                }
+            )
+            true
+        }
+
+        R.id.action_clear_transfers -> {
+            clearCompletedTransfers()
+            true
+        }
+
+        R.id.action_choose_local_storage -> {
+            showChooseLocalStorageDialog()
+            true
+        }
+
+        else -> super.onOptionsItemSelected(item)
     }
 
     /**
@@ -2005,9 +2027,10 @@ class SFTPActivity : TabSSHActivity() {
                         // looks like a plain cancel). Warn up front so the
                         // user navigates into a real subfolder instead of
                         // retrying the same blocked root repeatedly.
-                        Toast.makeText(this, R.string.sftp_saf_picker_hint, Toast.LENGTH_LONG).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.sftp_saf_picker_hint, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                         openLocalSafTreeLauncher.launch(null)
                     }
+
                     // Not requestFullAccessThenLoad(): that function assumes
                     // it's called from loadLocalFiles() with nothing valid
                     // on screen yet, so it blanks the pane to the "no
@@ -2024,6 +2047,7 @@ class SFTPActivity : TabSSHActivity() {
                         },
                         onSettingsLaunched = { awaitingFullAccessSettingsResult = true }
                     )
+
                     else -> {
                         currentLocalSaf = null
                         currentLocalPath = roots[which].second
@@ -2057,7 +2081,7 @@ class SFTPActivity : TabSSHActivity() {
             label to root
         }
     }
-    
+
     private fun clearCompletedTransfers() {
         // Keep the removed entries so a Snackbar can put them back — an
         // outright confirm dialog would interrupt a routine cleanup tap,
@@ -2102,18 +2126,25 @@ class SFTPActivity : TabSSHActivity() {
             )
         }.show()
     }
-    
-    private fun showToast(message: String) {
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+
+    private fun showMappedError(resourceId: Int, throwable: Throwable, operation: String) {
+        val mapped = ThrowableMapper.map(this, "SFTPActivity", throwable, operation)
+        showError(getString(resourceId, mapped.message), copyText = mapped.technicalDetail)
     }
-    
+
+    private fun showToast(message: String) {
+        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
 
         // Wave 8.5 — disconnect every tab's manager (the active one is the
         // same instance as `sftpManager`, so guard against double-cleanup).
         sftpTabs.forEach { tab ->
-            try { tab.sftpManager.cleanup() } catch (e: Exception) {
+            try {
+                tab.sftpManager.cleanup()
+            } catch (e: Exception) {
                 Logger.w("SFTPActivity", "tab cleanup: ${e.message}")
             }
         }

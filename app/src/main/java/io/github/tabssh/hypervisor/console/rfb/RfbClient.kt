@@ -14,13 +14,13 @@ import java.io.DataOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.Socket
+import java.security.cert.X509Certificate
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
-import java.security.cert.X509Certificate
 
 /**
  * RFB 3.8 client state machine.
@@ -205,7 +205,7 @@ class RfbClient(
             // desktop name changes
             RfbConstants.ENC_DESKTOP_NAME,
             // QEMU LED state (pseudo-rect)
-            RfbConstants.ENC_LED_STATE,
+            RfbConstants.ENC_LED_STATE
         )
     }
 
@@ -297,6 +297,7 @@ class RfbClient(
 
     private var din = DataInputStream(inputStream.buffered(65536))
     private var dout = DataOutputStream(outputStream)
+
     // guards all writes to dout
     private val outLock = Any()
 
@@ -351,10 +352,14 @@ class RfbClient(
         private set
     var cursorMask: ByteArray? = null
         private set
-    var cursorW = 0; private set
-    var cursorH = 0; private set
-    var cursorHotX = 0; private set
-    var cursorHotY = 0; private set
+    var cursorW = 0
+        private set
+    var cursorH = 0
+        private set
+    var cursorHotX = 0
+        private set
+    var cursorHotY = 0
+        private set
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
@@ -378,8 +383,16 @@ class RfbClient(
         readerThread = null
         keepaliveThread?.interrupt()
         keepaliveThread = null
-        try { inputStream.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("RfbClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-        try { outputStream.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("RfbClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+        try {
+            inputStream.close()
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("RfbClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
+        try {
+            outputStream.close()
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("RfbClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
         // decoder is only initialized after serverInit() completes; guard against
         // stop() being called during or before the handshake (e.g. user backs out
         // before the connection completes) to prevent UninitializedPropertyAccessException.
@@ -454,14 +467,15 @@ class RfbClient(
             // RfbClient is on the app-log chatter denylist (its I-level output is
             // per-rect render detail), so the one moment a user needs in their own
             // log — the console actually came up — goes through event().
-            Logger.event(TAG, "VNC console ready: ${desktopName.ifEmpty { "(unnamed)" }} ${fbWidth}×$fbHeight")
+            Logger.event(TAG, "VNC console ready: ${desktopName.ifEmpty { "(unnamed)" }} $fbWidth×$fbHeight")
             eventLoop()
         } catch (e: InterruptedException) {
             Logger.d(TAG, "RFB reader interrupted")
         } catch (e: Exception) {
             if (running.get()) {
                 if (pendingResizeRejection &&
-                    (e is java.io.EOFException || e is java.io.IOException)) {
+                    (e is java.io.EOFException || e is java.io.IOException)
+                ) {
                     // Server closed the connection immediately after rejecting our
                     // SetDesktopSize request (QEMU behaviour).  This is not a
                     // protocol error from the user's perspective — the session
@@ -490,7 +504,9 @@ class RfbClient(
                         // generic message.
                         Logger.e(TAG, "RFB protocol error", e)
                         val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                            io.github.tabssh.TabSSHApplication.get(), "VNC", e
+                            io.github.tabssh.TabSSHApplication.get(),
+                            "VNC",
+                            e
                         ).userMessage
                         listener?.onError(uiText(R.string.err_vnc_lost, friendly))
                         fireSessionEnded(ConsoleDisconnectReason.ERROR, friendly)
@@ -517,9 +533,11 @@ class RfbClient(
         din.readFully(serverVersion)
         val verStr = String(serverVersion, Charsets.US_ASCII).trim()
         Logger.i(TAG, "Server RFB version: $verStr")
-        if (!verStr.startsWith("RFB ")) throw java.io.IOException(
-            uiText(R.string.err_vnc_not_rfb, verStr)
-        )
+        if (!verStr.startsWith("RFB ")) {
+            throw java.io.IOException(
+                uiText(R.string.err_vnc_not_rfb, verStr)
+            )
+        }
 
         // Parse the server's minor version to handle protocol differences:
         //   3.3 — server sends U32 security type (no client choice)
@@ -596,12 +614,14 @@ class RfbClient(
         // than a silent downgrade.
         val chosen = when (securityType) {
             SECURITY_PREF_NONE -> requireOffered(types, RfbConstants.SECURITY_NONE, "None")
+
             SECURITY_PREF_VNC_AUTH -> {
                 if (vncPassword == null) {
                     throw ConsoleAuthException(uiText(R.string.err_vnc_auth_selected_no_password))
                 }
                 requireOffered(types, RfbConstants.SECURITY_VNC_AUTH, "VNC Auth")
             }
+
             SECURITY_PREF_VENCRYPT_TLS_NONE, SECURITY_PREF_VENCRYPT_X509_NONE -> {
                 if (rawSocket == null) {
                     throw Exception(
@@ -610,21 +630,29 @@ class RfbClient(
                 }
                 requireOffered(types, RfbConstants.SECURITY_VENCRYPT, "VeNCrypt")
             }
+
             else -> when {
                 types.contains(RfbConstants.SECURITY_VENCRYPT.toByte()) && preferVeNCrypt ->
                     RfbConstants.SECURITY_VENCRYPT
+
                 types.contains(RfbConstants.SECURITY_NONE.toByte()) -> RfbConstants.SECURITY_NONE
+
                 types.contains(RfbConstants.SECURITY_VNC_AUTH.toByte()) && vncPassword != null ->
                     RfbConstants.SECURITY_VNC_AUTH
+
                 types.contains(RfbConstants.SECURITY_VNC_AUTH.toByte()) ->
                     throw ConsoleAuthException(
                         uiText(R.string.err_vnc_password_required)
                     )
+
                 else -> throw Exception(uiText(R.string.err_vnc_no_security_type, types.map { it.toInt() and 0xFF }))
             }
         }
         Logger.d(TAG, "Chose security type: $chosen")
-        synchronized(outLock) { dout.writeByte(chosen); dout.flush() }
+        synchronized(outLock) {
+            dout.writeByte(chosen)
+            dout.flush()
+        }
 
         when (chosen) {
             // SecurityResult follows (see below)
@@ -637,7 +665,10 @@ class RfbClient(
                 val password = vncPassword
                     ?: throw ConsoleAuthException(uiText(R.string.err_vnc_vncauth_no_password))
                 val response = vncDesEncrypt(password, challenge)
-                synchronized(outLock) { dout.write(response); dout.flush() }
+                synchronized(outLock) {
+                    dout.write(response)
+                    dout.flush()
+                }
             }
 
             // VeNCrypt owns its own version/sub-type acknowledgements, but the
@@ -718,9 +749,11 @@ class RfbClient(
             }
             // skipBytes() returned 0: fall back to a blocking read so we make
             // progress instead of spinning, and surface a real EOF.
-            if (din.read() < 0) throw java.io.EOFException(
-                uiText(R.string.err_vnc_stream_ended, n, left)
-            )
+            if (din.read() < 0) {
+                throw java.io.EOFException(
+                    uiText(R.string.err_vnc_stream_ended, n, left)
+                )
+            }
             left--
         }
     }
@@ -731,9 +764,11 @@ class RfbClient(
      */
     private fun allocFramebuffer(w: Int, h: Int): IntArray {
         val px = w.toLong() * h.toLong()
-        if (w <= 0 || h <= 0 || px > MAX_FB_PIXELS) throw java.io.IOException(
-            uiText(R.string.err_vnc_fb_too_large, w, h, px, MAX_FB_PIXELS)
-        )
+        if (w <= 0 || h <= 0 || px > MAX_FB_PIXELS) {
+            throw java.io.IOException(
+                uiText(R.string.err_vnc_fb_too_large, w, h, px, MAX_FB_PIXELS)
+            )
+        }
         return IntArray(px.toInt())
     }
 
@@ -760,7 +795,9 @@ class RfbClient(
         if (secType != 0 && securityType != SECURITY_PREF_AUTO) {
             val pinnedType = when (securityType) {
                 SECURITY_PREF_NONE -> RfbConstants.SECURITY_NONE
+
                 SECURITY_PREF_VNC_AUTH -> RfbConstants.SECURITY_VNC_AUTH
+
                 // VeNCrypt pins can never be satisfied by a 3.3 server.
                 else -> -1
             }
@@ -776,27 +813,36 @@ class RfbClient(
                 val reasonLen = din.readInt()
                 val reason = if (reasonLen > 0 && reasonLen < 65536) {
                     ByteArray(reasonLen).also { din.readFully(it) }
-                } else ByteArray(0)
+                } else {
+                    ByteArray(0)
+                }
                 throw Exception(uiText(R.string.err_vnc_rejected_33, String(reason)))
             }
+
             RfbConstants.SECURITY_NONE -> {
                 // No auth; RFB 3.3 None carries no SecurityResult.
                 Logger.d(TAG, "RFB 3.3 authentication OK (None)")
             }
+
             RfbConstants.SECURITY_VNC_AUTH -> {
-                val challenge = ByteArray(16); din.readFully(challenge)
+                val challenge = ByteArray(16)
+                din.readFully(challenge)
                 val response = vncDesEncrypt(
                     vncPassword ?: throw ConsoleAuthException(
                         uiText(R.string.err_vnc_rfb33_no_password)
                     ),
                     challenge
                 )
-                synchronized(outLock) { dout.write(response); dout.flush() }
+                synchronized(outLock) {
+                    dout.write(response)
+                    dout.flush()
+                }
                 // RFB 3.3 VncAuth does send a U32 SecurityResult.
                 val result = din.readInt()
                 if (result != 0) throw ConsoleAuthException(uiText(R.string.err_vnc_rfb33_auth_failed))
                 Logger.d(TAG, "RFB 3.3 VncAuth OK")
             }
+
             else -> throw ConsoleAuthException(
                 uiText(R.string.err_vnc_rfb33_type, secType)
             )
@@ -818,7 +864,11 @@ class RfbClient(
             throw Exception(uiText(R.string.err_vnc_vencrypt_version, major, minor))
         }
         // Client sends back 0x00 0x02 (the only version we support)
-        synchronized(outLock) { dout.writeByte(0); dout.writeByte(2); dout.flush() }
+        synchronized(outLock) {
+            dout.writeByte(0)
+            dout.writeByte(2)
+            dout.flush()
+        }
 
         // Post-version acknowledgement. rfbproto: "server sends one byte
         // response which indicates if everything is OK. Non-zero value means
@@ -838,7 +888,9 @@ class RfbClient(
         // is acceptable.
         val preferenceOrder = when (securityType) {
             SECURITY_PREF_VENCRYPT_TLS_NONE -> listOf(RfbConstants.VENCRYPT_TLS_NONE)
+
             SECURITY_PREF_VENCRYPT_X509_NONE -> listOf(RfbConstants.VENCRYPT_X509_NONE)
+
             else -> listOf(
                 RfbConstants.VENCRYPT_X509_NONE,
                 RfbConstants.VENCRYPT_TLS_NONE,
@@ -853,7 +905,10 @@ class RfbClient(
         Logger.d(TAG, "Chose VeNCrypt sub-type: $chosen")
 
         // Send chosen sub-type as u32
-        synchronized(outLock) { dout.writeInt(chosen); dout.flush() }
+        synchronized(outLock) {
+            dout.writeInt(chosen)
+            dout.flush()
+        }
 
         // Post-sub-type acknowledgement, sent only for the TLS and X509
         // sub-types — which is every sub-type in preferenceOrder above.
@@ -896,7 +951,10 @@ class RfbClient(
                     vncPassword ?: throw ConsoleAuthException(uiText(R.string.err_vnc_vencrypt_no_password)),
                     challenge
                 )
-                synchronized(outLock) { dout.write(response); dout.flush() }
+                synchronized(outLock) {
+                    dout.write(response)
+                    dout.flush()
+                }
             }
 
             RfbConstants.VENCRYPT_TLS_PLAIN,
@@ -1028,7 +1086,10 @@ class RfbClient(
     private fun reverseBits(b: Byte): Byte {
         var x = b.toInt() and 0xFF
         var r = 0
-        repeat(8) { r = (r shl 1) or (x and 1); x = x ushr 1 }
+        repeat(8) {
+            r = (r shl 1) or (x and 1)
+            x = x ushr 1
+        }
         return r.toByte()
     }
 
@@ -1037,21 +1098,27 @@ class RfbClient(
     private fun serverInit() {
         // ClientInit: shared flag.  Console mode requests exclusive access (0)
         // so the text session is not corrupted by another viewer's pointer events.
-        synchronized(outLock) { dout.writeByte(if (consoleMode) 0 else 1); dout.flush() }
+        synchronized(outLock) {
+            dout.writeByte(if (consoleMode) 0 else 1)
+            dout.flush()
+        }
 
         // ServerInit: width, height, pixel-format (16 bytes), name-length, name
         fbWidth = din.readUnsignedShort()
         fbHeight = din.readUnsignedShort()
         val serverFmt = PixelFormat.readFrom(din)
-        Logger.i(TAG, "Server framebuffer: ${fbWidth}×$fbHeight bpp=${serverFmt.bitsPerPixel}/depth=${serverFmt.depth}")
+        Logger.i(TAG, "Server framebuffer: $fbWidth×$fbHeight bpp=${serverFmt.bitsPerPixel}/depth=${serverFmt.depth}")
 
         // ServerInit's name-length is a U32 straight off the wire; without a cap
         // a hostile server allocates up to 2 GB before we have decoded a pixel.
         val nameLen = din.readInt()
-        if (nameLen < 0 || nameLen > MAX_BLOB_BYTES) throw java.io.IOException(
-            uiText(R.string.err_vnc_name_length_init, nameLen)
-        )
-        val nameBytes = ByteArray(nameLen); din.readFully(nameBytes)
+        if (nameLen < 0 || nameLen > MAX_BLOB_BYTES) {
+            throw java.io.IOException(
+                uiText(R.string.err_vnc_name_length_init, nameLen)
+            )
+        }
+        val nameBytes = ByteArray(nameLen)
+        din.readFully(nameBytes)
         val name = String(nameBytes, Charsets.UTF_8)
         desktopName = name
         Logger.i(TAG, "Desktop name: $name")
@@ -1061,8 +1128,11 @@ class RfbClient(
         // (resize suppression, FBUR keepalive, TightPng support).  See
         // [VncServerProfile] for the detection table and rationale.
         serverProfile = VncServerProfile.detect(name)
-        Logger.i(TAG, "Server profile: vendor=${serverProfile.vendor}, " +
-                      "suppressResize=${serverProfile.suppressClientResize}")
+        Logger.i(
+            TAG,
+            "Server profile: vendor=${serverProfile.vendor}, " +
+                "suppressResize=${serverProfile.suppressClientResize}"
+        )
 
         if (serverProfile.suppressClientResize) {
             // Vendor known to reject SetDesktopSize (QEMU std-vga, Proxmox
@@ -1147,7 +1217,7 @@ class RfbClient(
             dout.writeInt(0)
             dout.flush()
         }
-        Logger.d(TAG, "SetDesktopSize sent: ${width}×$height")
+        Logger.d(TAG, "SetDesktopSize sent: $width×$height")
     }
 
     /**
@@ -1160,11 +1230,13 @@ class RfbClient(
         synchronized(outLock) {
             dout.writeByte(RfbConstants.C2S_ENABLE_CONTINUOUS_UPDATES)
             dout.writeByte(if (enable) 1 else 0)
-            dout.writeShort(x); dout.writeShort(y)
-            dout.writeShort(w); dout.writeShort(h)
+            dout.writeShort(x)
+            dout.writeShort(y)
+            dout.writeShort(w)
+            dout.writeShort(h)
             dout.flush()
         }
-        Logger.d(TAG, "EnableContinuousUpdates enable=$enable region=${w}×${h}@($x,$y)")
+        Logger.d(TAG, "EnableContinuousUpdates enable=$enable region=$w×$h@($x,$y)")
     }
 
     /**
@@ -1193,12 +1265,14 @@ class RfbClient(
     }
 
     private fun sendUpdateRequest(x: Int, y: Int, w: Int, h: Int, incremental: Boolean) {
-        Logger.d(TAG, "FBUR: ${if (incremental) "incr" else "full"} ${w}×${h}@($x,$y)")
+        Logger.d(TAG, "FBUR: ${if (incremental) "incr" else "full"} $w×$h@($x,$y)")
         synchronized(outLock) {
             dout.writeByte(RfbConstants.C2S_FRAMEBUFFER_UPDATE_REQUEST)
             dout.writeByte(if (incremental) 1 else 0)
-            dout.writeShort(x); dout.writeShort(y)
-            dout.writeShort(w); dout.writeShort(h)
+            dout.writeShort(x)
+            dout.writeShort(y)
+            dout.writeShort(w)
+            dout.writeShort(h)
             dout.flush()
         }
     }
@@ -1228,16 +1302,22 @@ class RfbClient(
             // start monitoring.  This avoids a spurious keepalive during the
             // initial connection setup where lastUpdateTimeMs = 0.
             Thread.sleep(KEEPALIVE_MS)
-        } catch (_: InterruptedException) { return }
+        } catch (_: InterruptedException) {
+            return
+        }
 
         while (running.get()) {
             // Suspend keepalive FBURs while paused so the server stays quiet.
             if (paused.get()) {
-                try { Thread.sleep(halfInterval) } catch (_: InterruptedException) { break }
+                try {
+                    Thread.sleep(halfInterval)
+                } catch (_: InterruptedException) {
+                    break
+                }
                 continue
             }
             val last = lastUpdateTimeMs.get()
-            val now  = System.currentTimeMillis()
+            val now = System.currentTimeMillis()
             if (last > 0 && now - last >= KEEPALIVE_MS && fbWidth > 0 && fbHeight > 0) {
                 try {
                     sendUpdateRequest(0, 0, fbWidth, fbHeight, incremental = false)
@@ -1251,7 +1331,9 @@ class RfbClient(
             }
             try {
                 Thread.sleep(halfInterval)
-            } catch (_: InterruptedException) { break }
+            } catch (_: InterruptedException) {
+                break
+            }
         }
     }
 
@@ -1267,25 +1349,36 @@ class RfbClient(
             atMessageBoundary = false
             when (msgType) {
                 // ── RFC 6143 core messages ──────────────────────────────────
-                RfbConstants.S2C_FRAMEBUFFER_UPDATE      -> handleFramebufferUpdate()
-                RfbConstants.S2C_SET_COLOUR_MAP_ENTRIES  -> skipColourMap()
-                RfbConstants.S2C_BELL                    -> listener?.onBell()
-                RfbConstants.S2C_SERVER_CUT_TEXT         -> handleServerCutText()
+                RfbConstants.S2C_FRAMEBUFFER_UPDATE -> handleFramebufferUpdate()
+
+                RfbConstants.S2C_SET_COLOUR_MAP_ENTRIES -> skipColourMap()
+
+                RfbConstants.S2C_BELL -> listener?.onBell()
+
+                RfbConstants.S2C_SERVER_CUT_TEXT -> handleServerCutText()
+
                 // ── UltraVNC / PalmVNC resize (type 4 / 15) ────────────────
-                RfbConstants.S2C_ULTRAVNC_RESIZE         -> handleUltraVncResize()
-                15                                       -> skipPalmVncResize()
+                RfbConstants.S2C_ULTRAVNC_RESIZE -> handleUltraVncResize()
+
+                15 -> skipPalmVncResize()
+
                 // ── TigerVNC extensions ─────────────────────────────────────
                 RfbConstants.S2C_END_OF_CONTINUOUS_UPDATES -> {
                     // Zero payload; just acknowledges end of continuous-update stream.
                     Logger.d(TAG, "EndOfContinuousUpdates")
                 }
-                RfbConstants.S2C_FENCE                   -> handleServerFence()
+
+                RfbConstants.S2C_FENCE -> handleServerFence()
+
                 // ── xvp power-control extension (type 250) ──────────────────
-                RfbConstants.S2C_XVP                     -> handleXvp()
+                RfbConstants.S2C_XVP -> handleXvp()
+
                 // ── gii General Input Interface (type 253) ──────────────────
-                RfbConstants.S2C_GII                     -> handleGii()
+                RfbConstants.S2C_GII -> handleGii()
+
                 // ── QEMU extended messages (type 255) ───────────────────────
-                RfbConstants.S2C_QEMU_EXT                -> handleQemuExt()
+                RfbConstants.S2C_QEMU_EXT -> handleQemuExt()
+
                 // ── QEMU/vendor notification (type 0xE0 = 224) ──────────────
                 // Observed on QEMU-based VPS hosts (e.g. SSDnodes).  Appears
                 // once per session immediately after the first FramebufferUpdate
@@ -1296,9 +1389,10 @@ class RfbClient(
                 // If this assumption is wrong, the next read will desync and log
                 // a different unknown-type error, at which point the payload
                 // structure can be determined from that log.
-                0xE0                                     -> Logger.d(TAG, "Vendor msg 0xE0 (224) — zero payload, continuing")
+                0xE0 -> Logger.d(TAG, "Vendor msg 0xE0 (224) — zero payload, continuing")
+
                 // ── Unknown ─────────────────────────────────────────────────
-                else                                     -> handleUnknownServerMessage(msgType)
+                else -> handleUnknownServerMessage(msgType)
             }
         }
     }
@@ -1355,19 +1449,22 @@ class RfbClient(
             when (encoding) {
                 // no data; update is complete
                 RfbConstants.ENC_LAST_RECT -> break
+
                 RfbConstants.ENC_DESKTOP_SIZE -> {
                     // Server-side resize. rfbproto: the new framebuffer size is
                     // carried in the pseudo-rectangle's WIDTH and HEIGHT fields;
                     // x/y are unused. Reading rx/ry instead resized the
                     // framebuffer to the rect origin — normally 0×0, which then
                     // failed every later rect bounds check.
-                    Logger.i(TAG, "DesktopSize pseudo-rect: ${rw}×$rh (was ${fbWidth}×$fbHeight)")
-                    fbWidth = rw; fbHeight = rh
+                    Logger.i(TAG, "DesktopSize pseudo-rect: $rw×$rh (was $fbWidth×$fbHeight)")
+                    fbWidth = rw
+                    fbHeight = rh
                     framebuffer = allocFramebuffer(fbWidth, fbHeight)
                     listener?.onDesktopResize(fbWidth, fbHeight, framebuffer)
                     rearmContinuousUpdates()
                     sendUpdateRequest(0, 0, fbWidth, fbHeight, incremental = false)
                 }
+
                 RfbConstants.ENC_EXTENDED_DESKTOP_SIZE,
                 RfbConstants.ENC_QEMU_EXTENDED_DESKTOP_SIZE -> {
                     // Both -308 (standard IANA) and -52 (QEMU internal alias 0xFFFFFFCC) use
@@ -1392,9 +1489,10 @@ class RfbClient(
                     if (ry == 0) {
                         pendingResizeRejection = false
                         if (rw > 0 && rh > 0) {
-                            Logger.i(TAG, "ExtendedDesktopSize: ${rw}×$rh (reason=$rx status=OK)")
+                            Logger.i(TAG, "ExtendedDesktopSize: $rw×$rh (reason=$rx status=OK)")
                             val sizeChanged = rw != fbWidth || rh != fbHeight
-                            fbWidth = rw; fbHeight = rh
+                            fbWidth = rw
+                            fbHeight = rh
                             if (sizeChanged) {
                                 // Dimensions changed: allocate a fresh framebuffer, notify the
                                 // view, and request a full (non-incremental) repaint.
@@ -1427,14 +1525,17 @@ class RfbClient(
                         // resulting EOF as a clean disconnect rather than a protocol error.
                     }
                 }
+
                 RfbConstants.ENC_CURSOR -> {
                     // Software cursor (RichCursor): rw×rh pixels + 1-bit mask
                     handleCursor(rx, ry, rw, rh)
                 }
+
                 RfbConstants.ENC_CURSOR_WITH_ALPHA -> {
                     // RGBA cursor with pre-multiplied alpha (4 bytes per pixel).
                     handleCursorWithAlpha(rx, ry, rw, rh)
                 }
+
                 RfbConstants.ENC_XCURSOR -> {
                     // Legacy X11 XCursor: 6-byte color header + two 1-bit masks.
                     // Obsolete format; consume the data but do not render.
@@ -1447,23 +1548,28 @@ class RfbClient(
                         // XOR mask
                         skipFully(maskBytes)
                     }
-                    Logger.d(TAG, "XCursor ${rw}×$rh (not rendered)")
+                    Logger.d(TAG, "XCursor $rw×$rh (not rendered)")
                 }
+
                 RfbConstants.ENC_POINTER_POS -> {
                     // Pointer position update: no payload, rx/ry = pointer coords.
                     Logger.d(TAG, "PointerPos: ($rx,$ry)")
                 }
+
                 RfbConstants.ENC_FENCE -> {
                     // Inline fence inside FramebufferUpdate: U32 flags + U8 length + data.
                     // Echo back so the server unblocks its update queue.
                     handleInlineFence()
                 }
+
                 RfbConstants.ENC_DESKTOP_NAME -> {
                     // DesktopName: U32 name-length + UTF-8 name bytes.
                     val nameLen = din.readInt()
-                    if (nameLen < 0 || nameLen > 1_048_576) throw java.io.IOException(
-                        uiText(R.string.err_vnc_name_length, nameLen)
-                    )
+                    if (nameLen < 0 || nameLen > 1_048_576) {
+                        throw java.io.IOException(
+                            uiText(R.string.err_vnc_name_length, nameLen)
+                        )
+                    }
                     if (nameLen > 0) {
                         val nameBytes = ByteArray(nameLen)
                         din.readFully(nameBytes)
@@ -1471,25 +1577,31 @@ class RfbClient(
                         Logger.d(TAG, "DesktopName: $newName")
                         // Notify the UI so it can refresh title bars / tabs /
                         // notification text without requiring a reconnect.
-                        try { listener?.onDesktopNameChanged(newName) } catch (e: Exception) {
+                        try {
+                            listener?.onDesktopNameChanged(newName)
+                        } catch (e: Exception) {
                             Logger.w(TAG, "listener.onDesktopNameChanged threw: ${e.message}")
                         }
                     }
                 }
+
                 RfbConstants.ENC_LED_STATE -> {
                     // QEMU LED state: 1 byte bitmask (bit2=Caps, bit1=Num, bit0=Scroll).
                     // Delivered as a 1×1 pseudo-rect in FramebufferUpdate.
                     val ledState = din.readUnsignedByte()
                     Logger.d(TAG, "LedState: 0x${ledState.toString(16).uppercase().padStart(2, '0')}")
                 }
+
                 in RfbConstants.ENC_COMPRESS_LEVEL_0..RfbConstants.ENC_COMPRESS_LEVEL_9 -> {
                     // Compression level hint (-256 to -247): zero payload.
                     Logger.d(TAG, "CompressionLevel hint: $encoding")
                 }
+
                 in RfbConstants.ENC_QUALITY_LEVEL_0..RfbConstants.ENC_QUALITY_LEVEL_9 -> {
                     // JPEG quality level hint (-32 to -23): zero payload.
                     Logger.d(TAG, "QualityLevel hint: $encoding")
                 }
+
                 RfbConstants.ENC_CONTINUOUS_UPDATES -> {
                     // ContinuousUpdates capability advertisement: zero payload.
                     // The server is telling us it understands EnableContinuousUpdates;
@@ -1506,6 +1618,7 @@ class RfbClient(
                         }
                     }
                 }
+
                 else -> {
                     val hexEnc = (encoding.toLong() and 0xFFFFFFFFL).toString(16).uppercase()
                     // Only the encodings that RfbDecoder.decodeRect() explicitly
@@ -1526,14 +1639,14 @@ class RfbClient(
                         // unconditionally. Hand-rolling a partial drain here
                         // (control byte only, no Fill pixel) desynced the stream
                         // on any server that sent a zero-area Fill rect.
-                        Logger.d(TAG, "Decoding rect enc=0x$hexEnc at ($rx,$ry) ${rw}×$rh")
+                        Logger.d(TAG, "Decoding rect enc=0x$hexEnc at ($rx,$ry) $rw×$rh")
                         decoder.decodeRect(din, framebuffer, fbWidth, fbHeight, rx, ry, rw, rh, encoding)
                         if (rw > 0 && rh > 0) {
                             listener?.onFramebufferUpdate(rx, ry, rw, rh, framebuffer)
                         }
                     } else {
                         // Unknown vendor / pseudo-encoding — assume zero payload.
-                        Logger.d(TAG, "Unknown/vendor encoding 0x$hexEnc at ($rx,$ry) ${rw}×$rh — zero payload, skipping")
+                        Logger.d(TAG, "Unknown/vendor encoding 0x$hexEnc at ($rx,$ry) $rw×$rh — zero payload, skipping")
                     }
                 }
             }
@@ -1571,8 +1684,10 @@ class RfbClient(
         for (i in 0 until w * h) {
             pixels[i] = pixelFormat.toArgb(pixBuf, i * pixelFormat.bytesPerPixel)
         }
-        cursorW = w; cursorH = h
-        cursorHotX = hotX; cursorHotY = hotY
+        cursorW = w
+        cursorH = h
+        cursorHotX = hotX
+        cursorHotY = hotY
         cursorPixels = pixels
         cursorMask = maskBuf
         listener?.onCursorUpdate(hotX, hotY, w, h, pixels, maskBuf)
@@ -1584,9 +1699,11 @@ class RfbClient(
      */
     private fun checkCursorSize(w: Int, h: Int, what: String) {
         val bytes = w.toLong() * h.toLong() * 4L
-        if (w < 0 || h < 0 || bytes > MAX_BLOB_BYTES) throw java.io.IOException(
-            uiText(R.string.err_vnc_rect_range, what, w, h)
-        )
+        if (w < 0 || h < 0 || bytes > MAX_BLOB_BYTES) {
+            throw java.io.IOException(
+                uiText(R.string.err_vnc_rect_range, what, w, h)
+            )
+        }
     }
 
     private fun skipColourMap() {
@@ -1607,12 +1724,16 @@ class RfbClient(
             len > 0 -> {
                 // Standard clipboard text (ISO 8859-1). The length is a U32 off
                 // the wire, so cap it before allocating.
-                if (len > MAX_BLOB_BYTES) throw java.io.IOException(
-                    uiText(R.string.err_vnc_cut_text, len, MAX_BLOB_BYTES)
-                )
-                val bytes = ByteArray(len); din.readFully(bytes)
+                if (len > MAX_BLOB_BYTES) {
+                    throw java.io.IOException(
+                        uiText(R.string.err_vnc_cut_text, len, MAX_BLOB_BYTES)
+                    )
+                }
+                val bytes = ByteArray(len)
+                din.readFully(bytes)
                 listener?.onClipboardText(String(bytes, Charsets.ISO_8859_1))
             }
+
             len < 0 -> {
                 // Extended clipboard (rfbproto §7.6.4 extension): abs(len) bytes of structured data.
                 // Format: U32 flags + optional sub-fields per flag.
@@ -1660,6 +1781,7 @@ class RfbClient(
                     RfbConstants.QEMU_AUDIO_END -> {
                         /* stream end — no extra payload */
                     }
+
                     RfbConstants.QEMU_AUDIO_BEGIN -> {
                         // U8: sample format
                         skipFully(1)
@@ -1668,13 +1790,17 @@ class RfbClient(
                         // U32: frequency (Hz)
                         skipFully(4)
                     }
+
                     RfbConstants.QEMU_AUDIO_DATA -> {
                         val len = din.readInt()
-                        if (len < 0 || len > 1_048_576) throw java.io.IOException(
-                            uiText(R.string.err_vnc_audio_large, len)
-                        )
+                        if (len < 0 || len > 1_048_576) {
+                            throw java.io.IOException(
+                                uiText(R.string.err_vnc_audio_large, len)
+                            )
+                        }
                         if (len > 0) skipFully(len)
                     }
+
                     else -> {
                         // Unknown audio op — payload size is unknowable, stream is desynced.
                         Logger.w(TAG, "Unknown QEMU audio op $op — closing to avoid stream desync")
@@ -1683,6 +1809,7 @@ class RfbClient(
                     }
                 }
             }
+
             else -> {
                 // Sub-types 0 and 2 are client-only; any other value is unknown.
                 // Cannot skip safely without knowing the payload size — close.
@@ -1729,7 +1856,9 @@ class RfbClient(
         synchronized(outLock) {
             dout.writeByte(RfbConstants.C2S_CLIENT_FENCE)
             // padding
-            dout.writeByte(0); dout.writeByte(0); dout.writeByte(0)
+            dout.writeByte(0)
+            dout.writeByte(0)
+            dout.writeByte(0)
             dout.writeInt(replyFlags)
             dout.writeByte(len)
             if (len > 0) dout.write(data)
@@ -1758,7 +1887,9 @@ class RfbClient(
         val replyFlags = flags and 0x7FFFFFFF
         synchronized(outLock) {
             dout.writeByte(RfbConstants.C2S_CLIENT_FENCE)
-            dout.writeByte(0); dout.writeByte(0); dout.writeByte(0)
+            dout.writeByte(0)
+            dout.writeByte(0)
+            dout.writeByte(0)
             dout.writeInt(replyFlags)
             dout.writeByte(len)
             if (len > 0) dout.write(data)
@@ -1797,7 +1928,7 @@ class RfbClient(
         val pixels = IntArray(count)
         for (i in 0 until count) {
             val base = i * 4
-            val r = buf[base    ].toInt() and 0xFF
+            val r = buf[base].toInt() and 0xFF
             val g = buf[base + 1].toInt() and 0xFF
             val b = buf[base + 2].toInt() and 0xFF
             val a = buf[base + 3].toInt() and 0xFF
@@ -1814,8 +1945,10 @@ class RfbClient(
                 }
             }
         }
-        cursorW = w; cursorH = h
-        cursorHotX = hotX; cursorHotY = hotY
+        cursorW = w
+        cursorH = h
+        cursorHotX = hotX
+        cursorHotY = hotY
         cursorPixels = pixels
         cursorMask = mask
         listener?.onCursorUpdate(hotX, hotY, w, h, pixels, mask)
@@ -1833,8 +1966,9 @@ class RfbClient(
         val w = din.readUnsignedShort()
         val h = din.readUnsignedShort()
         if (w > 0 && h > 0) {
-            Logger.i(TAG, "UltraVNC ResizeFrameBuffer: ${w}×$h")
-            fbWidth = w; fbHeight = h
+            Logger.i(TAG, "UltraVNC ResizeFrameBuffer: $w×$h")
+            fbWidth = w
+            fbHeight = h
             framebuffer = allocFramebuffer(fbWidth, fbHeight)
             listener?.onDesktopResize(fbWidth, fbHeight, framebuffer)
             rearmContinuousUpdates()
@@ -1851,7 +1985,7 @@ class RfbClient(
     private fun skipPalmVncResize() {
         val w = din.readUnsignedShort()
         val h = din.readUnsignedShort()
-        Logger.d(TAG, "PalmVNC type-15 resize: ${w}×$h (ignored)")
+        Logger.d(TAG, "PalmVNC type-15 resize: $w×$h (ignored)")
     }
 
     /**
@@ -1867,7 +2001,7 @@ class RfbClient(
         // padding
         skipFully(1)
         val version = din.readUnsignedByte()
-        val code    = din.readUnsignedByte()
+        val code = din.readUnsignedByte()
         Logger.d(TAG, "xvp message: version=$version code=$code (power control, not handled)")
     }
 
@@ -1883,7 +2017,7 @@ class RfbClient(
      * so the stream stays aligned.
      */
     private fun handleGii() {
-        val header    = din.readUnsignedByte()
+        val header = din.readUnsignedByte()
         val bigEndian = (header and 0x80) == 0
         val b0 = din.readUnsignedByte()
         val b1 = din.readUnsignedByte()
@@ -1974,7 +2108,7 @@ interface RfbListener {
 
     /**
      * Called after each FramebufferUpdate is decoded. The dirty region is
-     * [x],[y] .. [x]+[w],[y]+[h] within [framebuffer].
+     * [x], [y] .. [x]+[w], [y]+[h] within [framebuffer].
      */
     fun onFramebufferUpdate(x: Int, y: Int, w: Int, h: Int, framebuffer: IntArray)
 
@@ -1988,8 +2122,14 @@ interface RfbListener {
     fun onClipboardText(text: String) {}
 
     /** Software cursor image updated. */
-    fun onCursorUpdate(hotX: Int, hotY: Int, w: Int, h: Int,
-                       pixels: IntArray, mask: ByteArray) {}
+    fun onCursorUpdate(
+        hotX: Int,
+        hotY: Int,
+        w: Int,
+        h: Int,
+        pixels: IntArray,
+        mask: ByteArray
+    ) {}
 
     /** Fatal protocol error. */
     fun onError(message: String)

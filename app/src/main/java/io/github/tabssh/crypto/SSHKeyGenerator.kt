@@ -3,11 +3,6 @@ package io.github.tabssh.crypto
 import android.util.Base64
 import io.github.tabssh.R
 import io.github.tabssh.utils.uiText
-import org.bouncycastle.jce.provider.BouncyCastleProvider
-import org.bouncycastle.openssl.PKCS8Generator
-import org.bouncycastle.openssl.jcajce.JcaPEMWriter
-import org.bouncycastle.openssl.jcajce.JcaPKCS8Generator
-import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8EncryptorBuilder
 import java.io.StringWriter
 import java.math.BigInteger
 import java.nio.ByteBuffer
@@ -16,6 +11,11 @@ import java.security.*
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.ECGenParameterSpec
+import org.bouncycastle.jce.provider.BouncyCastleProvider
+import org.bouncycastle.openssl.PKCS8Generator
+import org.bouncycastle.openssl.jcajce.JcaPEMWriter
+import org.bouncycastle.openssl.jcajce.JcaPKCS8Generator
+import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8EncryptorBuilder
 
 /**
  * SSH key generator supporting all major key types
@@ -169,6 +169,7 @@ object SSHKeyGenerator {
     private fun exportPublicKeyOpenSSH(publicKey: PublicKey, comment: String): String {
         val keyType = when (publicKey) {
             is RSAPublicKey -> "ssh-rsa"
+
             is ECPublicKey -> {
                 when (publicKey.params.order.bitLength()) {
                     256 -> "ecdsa-sha2-nistp256"
@@ -177,6 +178,7 @@ object SSHKeyGenerator {
                     else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
                 }
             }
+
             else -> {
                 if (publicKey.algorithm == "Ed25519") {
                     "ssh-ed25519"
@@ -199,6 +201,7 @@ object SSHKeyGenerator {
                 writeMPInt(buffer, publicKey.publicExponent)
                 writeMPInt(buffer, publicKey.modulus)
             }
+
             is ECPublicKey -> {
                 val curveNameSSH = when (publicKey.params.order.bitLength()) {
                     256 -> "nistp256"
@@ -218,6 +221,7 @@ object SSHKeyGenerator {
                 buffer.write(ByteBuffer.allocate(4).putInt(pointBytes.size).array())
                 buffer.write(pointBytes)
             }
+
             else -> {
                 // Ed25519
                 if (publicKey.algorithm == "Ed25519") {
@@ -300,6 +304,7 @@ object SSHKeyGenerator {
 
         val keyType = when (publicKey) {
             is RSAPublicKey -> "ssh-rsa"
+
             is ECPublicKey -> {
                 when (publicKey.params.order.bitLength()) {
                     256 -> "ecdsa-sha2-nistp256"
@@ -323,6 +328,7 @@ object SSHKeyGenerator {
                 writeMPInt(buffer, publicKey.publicExponent)
                 writeMPInt(buffer, publicKey.modulus)
             }
+
             is ECPublicKey -> {
                 val curveNameSSH = when (publicKey.params.order.bitLength()) {
                     256 -> "nistp256"
@@ -334,6 +340,7 @@ object SSHKeyGenerator {
                 val pointBytes = encodeECPoint(publicKey.w, publicKey.params.order.bitLength())
                 writeString(buffer, pointBytes)
             }
+
             else -> {
                 // Ed25519
                 val encoded = publicKey.encoded
@@ -361,6 +368,7 @@ object SSHKeyGenerator {
         // Key type string
         val keyType = when (publicKey) {
             is RSAPublicKey -> "ssh-rsa"
+
             is ECPublicKey -> {
                 when (publicKey.params.order.bitLength()) {
                     256 -> "ecdsa-sha2-nistp256"
@@ -398,6 +406,7 @@ object SSHKeyGenerator {
                 // q
                 writeMPInt(buffer, privateKey.primeQ)
             }
+
             // ── ECDSA ─────────────────────────────────────────────────────────
             // Private-section order: curvename Q d
             publicKey is ECPublicKey && privateKey is java.security.interfaces.ECPrivateKey -> {
@@ -413,6 +422,7 @@ object SSHKeyGenerator {
                 // d (private scalar)
                 writeMPInt(buffer, privateKey.s)
             }
+
             // ── Ed25519 ───────────────────────────────────────────────────────
             // Private-section order: pk  sk
             //   pk = 32-byte public key
@@ -422,12 +432,13 @@ object SSHKeyGenerator {
             // bytes; the last 32 bytes are the raw public key.
             publicKey.algorithm == "Ed25519" -> {
                 val pkBytes = publicKey.encoded.takeLast(32).toByteArray()
-                val seed    = privateKey.encoded.takeLast(32).toByteArray()
+                val seed = privateKey.encoded.takeLast(32).toByteArray()
                 // sk blob = seed || pubkey (64 bytes total)
-                val skBlob  = seed + pkBytes
+                val skBlob = seed + pkBytes
                 writeString(buffer, pkBytes)
                 writeString(buffer, skBlob)
             }
+
             else -> throw IllegalArgumentException(
                 uiText(R.string.key_error_type, publicKey.algorithm)
             )

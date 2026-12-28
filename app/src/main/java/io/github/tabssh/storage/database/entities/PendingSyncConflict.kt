@@ -6,8 +6,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.github.tabssh.sync.models.Conflict
 import io.github.tabssh.sync.models.ConflictType
-import kotlinx.serialization.json.Json
 import java.util.UUID
+import kotlinx.serialization.json.Json
 
 /**
  * Durable record of a conflict that a headless (WorkManager) sync deferred
@@ -60,6 +60,9 @@ data class PendingSyncConflict(
     @ColumnInfo(name = "remote_entity_json")
     val remoteEntityJson: String? = null,
 
+    @ColumnInfo(name = "base_entity_json")
+    val baseEntityJson: String? = null,
+
     @ColumnInfo(name = "local_timestamp")
     val localTimestamp: Long = 0,
 
@@ -91,6 +94,7 @@ object PendingSyncConflictCodec {
         remoteValueText = conflict.remoteValue?.toString(),
         localEntityJson = encodeEntity(conflict.entityType, conflict.localEntity),
         remoteEntityJson = encodeEntity(conflict.entityType, conflict.remoteEntity),
+        baseEntityJson = encodeEntity(conflict.entityType, conflict.baseEntity),
         localTimestamp = conflict.localTimestamp,
         remoteTimestamp = conflict.remoteTimestamp,
         description = conflict.description
@@ -108,11 +112,13 @@ object PendingSyncConflictCodec {
         localTimestamp = row.localTimestamp,
         remoteTimestamp = row.remoteTimestamp,
         autoResolvable = false,
-        description = row.description
+        description = row.description,
+        baseEntity = decodeEntity(row.entityType, row.baseEntityJson)
     )
 
     private fun encodeEntity(entityType: String, entity: Any?): String? {
         if (entity == null) return null
+        if (entity is kotlinx.serialization.json.JsonElement) return entity.toString()
         return when (entityType) {
             "connection" -> (entity as? ConnectionProfile)?.let { json.encodeToString(ConnectionProfile.serializer(), it) }
             "key" -> (entity as? StoredKey)?.let { json.encodeToString(StoredKey.serializer(), it) }
@@ -125,6 +131,9 @@ object PendingSyncConflictCodec {
     private fun decodeEntity(entityType: String, raw: String?): Any? {
         if (raw == null) return null
         return try {
+            if (entityType !in setOf("connection", "key", "theme", "host_key")) {
+                return json.parseToJsonElement(raw)
+            }
             when (entityType) {
                 "connection" -> json.decodeFromString(ConnectionProfile.serializer(), raw)
                 "key" -> json.decodeFromString(StoredKey.serializer(), raw)

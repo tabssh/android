@@ -11,29 +11,29 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
+import io.github.tabssh.crypto.keys.GenerateResult
+import io.github.tabssh.crypto.keys.KeyType
+import io.github.tabssh.crypto.keys.toUserMessage
+import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.databinding.ActivityConnectionEditBinding
+import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.NetworkRoute
 import io.github.tabssh.storage.database.entities.StoredKey
 import io.github.tabssh.storage.database.entities.TelnetHost
 import io.github.tabssh.storage.database.entities.VncHost
 import io.github.tabssh.storage.database.entities.VncIdentity
-import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.tracker.HostLinkResolver
 import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.announceAccessibility
 import io.github.tabssh.utils.logging.Logger
-import io.github.tabssh.crypto.keys.KeyType
-import io.github.tabssh.crypto.keys.GenerateResult
-import io.github.tabssh.crypto.keys.toUserMessage
-import io.github.tabssh.crypto.storage.SecurePasswordManager
+import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.tabSSHApp
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.Dispatchers
-import io.github.tabssh.utils.showError
-import io.github.tabssh.utils.announceAccessibility
-import java.util.UUID
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Activity for creating and editing connection profiles.
@@ -64,10 +64,13 @@ class ConnectionEditActivity : TabSSHActivity() {
 
         /** Set when the editor was opened from a failed connection: saving then connects again. */
         const val EXTRA_RECONNECT_AFTER_SAVE = "reconnect_after_save"
+
         /** When present, load + save as [VncHost] regardless of protocol spinner. */
         const val EXTRA_VNC_HOST_ID = "vnc_host_id"
+
         /** New-connection only — pre-selects the protocol spinner ("ssh"/"vnc"/"telnet"). */
         const val EXTRA_DEFAULT_PROTOCOL = "default_protocol"
+
         // Bundle key for the dirty flag saved/restored across rotation.
         private const val KEY_HAS_UNSAVED_CHANGES = "has_unsaved_changes"
         private const val KEY_SAVE_PASSWORD_EXPLICITLY_CHANGED = "save_password_explicitly_changed"
@@ -86,7 +89,7 @@ class ConnectionEditActivity : TabSSHActivity() {
             MoshPreset("IPv6 only", "mosh-server new -l LANG=en_US.UTF-8 -6"),
             MoshPreset("Full locale", "mosh-server new -l LANG=en_US.UTF-8 -l LC_ALL=en_US.UTF-8"),
             MoshPreset("Custom path (/usr/local/bin)", "/usr/local/bin/mosh-server new -l LANG=en_US.UTF-8"),
-            MoshPreset("Custom…", ""),
+            MoshPreset("Custom…", "")
         )
 
         /** Launch to create/edit an SSH or Telnet [ConnectionProfile]. */
@@ -94,29 +97,23 @@ class ConnectionEditActivity : TabSSHActivity() {
             context: Context,
             connectionId: String? = null,
             reconnectAfterSave: Boolean = false
-        ): Intent {
-            return Intent(context, ConnectionEditActivity::class.java).apply {
-                connectionId?.let { putExtra(EXTRA_CONNECTION_ID, it) }
-                putExtra(EXTRA_IS_EDIT_MODE, connectionId != null)
-                if (reconnectAfterSave) putExtra(EXTRA_RECONNECT_AFTER_SAVE, true)
-            }
+        ): Intent = Intent(context, ConnectionEditActivity::class.java).apply {
+            connectionId?.let { putExtra(EXTRA_CONNECTION_ID, it) }
+            putExtra(EXTRA_IS_EDIT_MODE, connectionId != null)
+            if (reconnectAfterSave) putExtra(EXTRA_RECONNECT_AFTER_SAVE, true)
         }
 
         /** Launch to create/edit a [VncHost]. */
-        fun createVncIntent(context: Context, vncHostId: String? = null): Intent {
-            return Intent(context, ConnectionEditActivity::class.java).apply {
-                vncHostId?.let { putExtra(EXTRA_VNC_HOST_ID, it) }
-                putExtra(EXTRA_IS_EDIT_MODE, vncHostId != null)
-            }
+        fun createVncIntent(context: Context, vncHostId: String? = null): Intent = Intent(context, ConnectionEditActivity::class.java).apply {
+            vncHostId?.let { putExtra(EXTRA_VNC_HOST_ID, it) }
+            putExtra(EXTRA_IS_EDIT_MODE, vncHostId != null)
         }
 
         /** Launch to create a new [TelnetHost] with the Telnet protocol pre-selected. */
-        fun createTelnetIntent(context: Context, telnetHostId: String? = null): Intent {
-            return Intent(context, ConnectionEditActivity::class.java).apply {
-                telnetHostId?.let { putExtra(EXTRA_CONNECTION_ID, it) }
-                putExtra(EXTRA_IS_EDIT_MODE, telnetHostId != null)
-                if (telnetHostId == null) putExtra(EXTRA_DEFAULT_PROTOCOL, "telnet")
-            }
+        fun createTelnetIntent(context: Context, telnetHostId: String? = null): Intent = Intent(context, ConnectionEditActivity::class.java).apply {
+            telnetHostId?.let { putExtra(EXTRA_CONNECTION_ID, it) }
+            putExtra(EXTRA_IS_EDIT_MODE, telnetHostId != null)
+            if (telnetHostId == null) putExtra(EXTRA_DEFAULT_PROTOCOL, "telnet")
         }
     }
 
@@ -135,6 +132,7 @@ class ConnectionEditActivity : TabSSHActivity() {
 
     private var existingProfile: ConnectionProfile? = null
     private var editingVncHostId: String? = null
+
     // Set when loadConnection() falls back to telnet_hosts (post-MIGRATION_24_25,
     // telnet rows are no longer ConnectionProfile rows).
     private var editingTelnetHostId: String? = null
@@ -228,6 +226,7 @@ class ConnectionEditActivity : TabSSHActivity() {
     // Link to the VPS tracker: null = automatic, "" = none, otherwise a tracker row id.
     private var vpsLinkChoice: String? = null
     private var linkVpsHosts: List<io.github.tabssh.storage.database.entities.VpsHost> = emptyList()
+
     // True only when an existing per-connection password was actually decrypted
     // into this form. A locked/unavailable biometric secret must not be erased
     // just because the password field is blank while editing another auth mode.
@@ -304,7 +303,9 @@ class ConnectionEditActivity : TabSSHActivity() {
                 editingVncHostId = vncHostId
                 loadVncHost(vncHostId)
             }
+
             connectionId != null -> loadConnection(connectionId)
+
             else -> {
                 // New connection — pre-fill the preferred default username.
                 val defaultUser = app.preferencesManager.getDefaultUsername()
@@ -375,11 +376,13 @@ class ConnectionEditActivity : TabSSHActivity() {
         return true
     }
 
-    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_set_group -> { showGroupSelectionDialog(); true }
-            else -> super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean = when (item.itemId) {
+        R.id.action_set_group -> {
+            showGroupSelectionDialog()
+            true
         }
+
+        else -> super.onOptionsItemSelected(item)
     }
 
     // -------------------------------------------------------------------------
@@ -463,6 +466,7 @@ class ConnectionEditActivity : TabSSHActivity() {
                 // Reload identity list with VNC identities
                 loadVncIdentities()
             }
+
             "telnet" -> {
                 // TelnetHost only stores shared metadata (name/host/port/username/
                 // group/color/notes) plus a Keystore-bound password — advanced SSH
@@ -481,6 +485,7 @@ class ConnectionEditActivity : TabSSHActivity() {
                 binding.editVncPassword.text?.clear()
                 autoSetPort("23", setOf("22", "5900", defaultSshPort()))
             }
+
             // "ssh"
             else -> {
                 // bug-22: ensure auth card is visible on protocol switch back to SSH;
@@ -556,7 +561,7 @@ class ConnectionEditActivity : TabSSHActivity() {
             // always operate on the latest loaded data.
             val items = listOf(getString(R.string.conn_edit_no_identity)) + when (currentProtocol) {
                 "vnc" -> availableVncIdentities.map { it.name }
-                else  -> availableIdentities.map { it.name }
+                else -> availableIdentities.map { it.name }
             }
             if (position >= items.size) return@setOnItemClickListener
             binding.spinnerIdentity.setText(items[position], false)
@@ -682,12 +687,18 @@ class ConnectionEditActivity : TabSSHActivity() {
      * User typed here the field says which one wins instead of leaving the mismatch invisible.
      */
     private fun updateIdentityUserHint() {
-        val identityUser = if (currentProtocol == "vnc") null
-        else availableIdentities.firstOrNull { it.id == selectedIdentityId }?.username?.takeIf { it.isNotBlank() }
+        val identityUser = if (currentProtocol == "vnc") {
+            null
+        } else {
+            availableIdentities.firstOrNull { it.id == selectedIdentityId }?.username?.takeIf { it.isNotBlank() }
+        }
         val typed = binding.editUsername.text?.toString()?.trim().orEmpty()
         binding.layoutUsernameInput.helperText =
-            if (identityUser != null && identityUser != typed) getString(R.string.conn_edit_identity_user_hint, identityUser)
-            else null
+            if (identityUser != null && identityUser != typed) {
+                getString(R.string.conn_edit_identity_user_hint, identityUser)
+            } else {
+                null
+            }
     }
 
     private fun restoreSshIdentitySpinner() {
@@ -767,11 +778,13 @@ class ConnectionEditActivity : TabSSHActivity() {
                 binding.layoutSshKey.visibility = View.GONE
                 binding.layoutSavePassword.visibility = View.VISIBLE
             }
+
             AuthType.PUBLIC_KEY -> {
                 binding.layoutPassword.visibility = View.GONE
                 binding.layoutSshKey.visibility = View.VISIBLE
                 binding.layoutSavePassword.visibility = View.GONE
             }
+
             AuthType.KEYBOARD_INTERACTIVE -> {
                 binding.layoutPassword.visibility = View.VISIBLE
                 binding.layoutSshKey.visibility = View.GONE
@@ -830,10 +843,12 @@ class ConnectionEditActivity : TabSSHActivity() {
                     selectedRouteId = NetworkRoute.DIRECT
                     hasUnsavedChanges = true
                 }
+
                 ROUTE_POS_GLOBAL -> {
                     selectedRouteId = null
                     hasUnsavedChanges = true
                 }
+
                 labels.size - 1 -> {
                     // "+ Add new route…" — open the editor and re-select on return.
                     routeEditorLauncher.launch(
@@ -844,6 +859,7 @@ class ConnectionEditActivity : TabSSHActivity() {
                     renderRouteSelection()
                     return@setOnItemClickListener
                 }
+
                 else -> {
                     availableRoutes.getOrNull(position - ROUTE_POS_ROUTES_START)?.let {
                         selectedRouteId = it.id
@@ -883,10 +899,14 @@ class ConnectionEditActivity : TabSSHActivity() {
             }
             val torAvailable = io.github.tabssh.protocols.tor.TorNativeClient.isAvailable(this@ConnectionEditActivity)
             availableRoutes = if (torAvailable) allRoutes else allRoutes.filterNot { it.builtInTor }
-            unavailableTorRouteIds = if (torAvailable) emptySet() else allRoutes
-                .filter { it.builtInTor }
-                .map { it.id }
-                .toSet()
+            unavailableTorRouteIds = if (torAvailable) {
+                emptySet()
+            } else {
+                allRoutes
+                    .filter { it.builtInTor }
+                    .map { it.id }
+                    .toSet()
+            }
             routesLoaded = true
             if (forceSelectRouteId != null) {
                 selectedRouteId = forceSelectRouteId
@@ -908,17 +928,22 @@ class ConnectionEditActivity : TabSSHActivity() {
         val labels = currentRouteLabels()
         val text = when (val id = selectedRouteId) {
             NetworkRoute.DIRECT -> labels[ROUTE_POS_DIRECT]
+
             null -> labels[ROUTE_POS_GLOBAL]
+
             else -> {
                 val idx = availableRoutes.indexOfFirst { it.id == id }
                 when {
                     idx >= 0 -> labels[idx + ROUTE_POS_ROUTES_START]
+
                     id in unavailableTorRouteIds -> getString(R.string.conn_route_unavailable)
+
                     // Referenced route was deleted — fall back to the global default.
                     routesLoaded -> {
                         selectedRouteId = null
                         labels[ROUTE_POS_GLOBAL]
                     }
+
                     // Routes not loaded yet — keep the id, show default placeholder.
                     else -> labels[ROUTE_POS_GLOBAL]
                 }
@@ -993,7 +1018,11 @@ class ConnectionEditActivity : TabSSHActivity() {
      */
     private fun setupRenewalLinks() {
         binding.spinnerLinkVps.setOnItemClickListener { _, _, position, _ ->
-            vpsLinkChoice = when (position) { 0 -> null; 1 -> ""; else -> linkVpsHosts.getOrNull(position - 2)?.id }
+            vpsLinkChoice = when (position) {
+                0 -> null
+                1 -> ""
+                else -> linkVpsHosts.getOrNull(position - 2)?.id
+            }
             hasUnsavedChanges = true
             refreshRenewalLinks()
         }
@@ -1051,7 +1080,9 @@ class ConnectionEditActivity : TabSSHActivity() {
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { hasUnsavedChanges = true }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                hasUnsavedChanges = true
+            }
         }
         binding.editName.addTextChangedListener(watcher)
         binding.editHost.addTextChangedListener(watcher)
@@ -1101,7 +1132,10 @@ class ConnectionEditActivity : TabSSHActivity() {
                 currentColorTag = colorTagPresets[which].first
                 renderColorTagPreview()
             }
-            .setNeutralButton(R.string.action_clear) { _, _ -> currentColorTag = 0; renderColorTagPreview() }
+            .setNeutralButton(R.string.action_clear) { _, _ ->
+                currentColorTag = 0
+                renderColorTagPreview()
+            }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
@@ -1306,10 +1340,12 @@ class ConnectionEditActivity : TabSSHActivity() {
             android.widget.ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, notifAlertEntries)
         )
         binding.spinnerNotifSound.setText(
-            notifAlertEntries.getOrNull(profile.notifSoundMode.coerceIn(0, 2)) ?: notifAlertEntries[0], false
+            notifAlertEntries.getOrNull(profile.notifSoundMode.coerceIn(0, 2)) ?: notifAlertEntries[0],
+            false
         )
         binding.spinnerNotifVibrate.setText(
-            notifAlertEntries.getOrNull(profile.notifVibrateMode.coerceIn(0, 2)) ?: notifAlertEntries[0], false
+            notifAlertEntries.getOrNull(profile.notifVibrateMode.coerceIn(0, 2)) ?: notifAlertEntries[0],
+            false
         )
 
         val modeEntries = resources.getStringArray(R.array.multiplexer_mode_entries)
@@ -1330,7 +1366,8 @@ class ConnectionEditActivity : TabSSHActivity() {
         val ovValues = resources.getStringArray(R.array.multiplexer_override_values)
         val ovIndex = ovValues.indexOf(profile.multiplexerOverride ?: "AUTO")
         binding.spinnerMultiplexerOverride.setText(
-            ovEntries.getOrNull(ovIndex) ?: ovEntries[0], false
+            ovEntries.getOrNull(ovIndex) ?: ovEntries[0],
+            false
         )
 
         // Per-host PRE-key binding overrides — blank = inherit the global
@@ -1372,7 +1409,11 @@ class ConnectionEditActivity : TabSSHActivity() {
         applyRemoteCommandToUi(profile.remoteCommand)
 
         binding.spinnerIpMode.setSelection(
-            when (profile.ipMode.lowercase()) { "ipv4" -> 1; "ipv6" -> 2; else -> 0 }
+            when (profile.ipMode.lowercase()) {
+                "ipv4" -> 1
+                "ipv6" -> 2
+                else -> 0
+            }
         )
 
         currentColorTag = profile.colorTag
@@ -1446,8 +1487,11 @@ class ConnectionEditActivity : TabSSHActivity() {
         run {
             val items = listOf(getString(R.string.conn_edit_no_identity)) + availableVncIdentities.map { it.name }
             binding.spinnerIdentity.setAdapter(
-                ArrayAdapter(this@ConnectionEditActivity,
-                    android.R.layout.simple_dropdown_item_1line, items)
+                ArrayAdapter(
+                    this@ConnectionEditActivity,
+                    android.R.layout.simple_dropdown_item_1line,
+                    items
+                )
             )
         }
         restoreVncIdentitySpinner()
@@ -1570,7 +1614,11 @@ class ConnectionEditActivity : TabSSHActivity() {
                     }
                     app.securePasswordManager.storePassword(hostId, password, storageLevel)
                 } else {
-                    try { app.securePasswordManager.clearPassword(hostId) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("ConnectionEditActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                    try {
+                        app.securePasswordManager.clearPassword(hostId)
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("ConnectionEditActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
                 }
 
                 hasUnsavedChanges = false
@@ -1645,8 +1693,9 @@ class ConnectionEditActivity : TabSSHActivity() {
                         )
                     } else {
                         // User blanked the field — remove any previously stored password
-                        try { app.securePasswordManager.clearPassword("vnc_host_$hostId") }
-                        catch (_: Exception) { /* nothing stored, ignore */ }
+                        try {
+                            app.securePasswordManager.clearPassword("vnc_host_$hostId")
+                        } catch (_: Exception) { /* nothing stored, ignore */ }
                     }
                 }
 
@@ -1725,7 +1774,11 @@ class ConnectionEditActivity : TabSSHActivity() {
             ) {
                 // Clearing the field is an explicit delete. Merely changing auth
                 // mode leaves its text intact (and key mode hides the save switch).
-                try { app.securePasswordManager.clearPassword(profile.id) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("ConnectionEditActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    app.securePasswordManager.clearPassword(profile.id)
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("ConnectionEditActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
             }
 
             // Save succeeded — clear the dirty flag so back/cancel don't
@@ -1780,8 +1833,12 @@ class ConnectionEditActivity : TabSSHActivity() {
         } else if (authType == AuthType.PUBLIC_KEY) {
             if (selectedKeyIndex > 0 && selectedKeyIndex - 1 < availableKeys.size) {
                 availableKeys[selectedKeyIndex - 1].keyId
-            } else null
-        } else null
+            } else {
+                null
+            }
+        } else {
+            null
+        }
 
         val terminalType = binding.spinnerTerminalType.text.toString().takeIf { it.isNotBlank() } ?: "xterm-256color"
         val compression = binding.switchCompression.isChecked
@@ -1836,7 +1893,11 @@ class ConnectionEditActivity : TabSSHActivity() {
         // Use tracked currentProtocol — "vnc" never reaches here (saveVncHost handles it).
         val protocol = if (currentProtocol == "vnc") "ssh" else currentProtocol
 
-        val ipMode = when (binding.spinnerIpMode.selectedItemPosition) { 1 -> "ipv4"; 2 -> "ipv6"; else -> "auto" }
+        val ipMode = when (binding.spinnerIpMode.selectedItemPosition) {
+            1 -> "ipv4"
+            2 -> "ipv6"
+            else -> "auto"
+        }
         val colorTag = currentColorTag
 
         // Routing is now driven by routeId (see the network route picker). Legacy
@@ -1917,7 +1978,9 @@ class ConnectionEditActivity : TabSSHActivity() {
     private fun mergeAdvancedSettings(existing: String?, moshCommand: String?, moshDescription: String? = null): String? {
         val json = try {
             existing?.takeIf { it.isNotBlank() }?.let { org.json.JSONObject(it) } ?: org.json.JSONObject()
-        } catch (_: Exception) { org.json.JSONObject() }
+        } catch (_: Exception) {
+            org.json.JSONObject()
+        }
 
         if (moshCommand.isNullOrBlank()) {
             json.remove("moshServerCommand")
@@ -1951,8 +2014,7 @@ class ConnectionEditActivity : TabSSHActivity() {
     // -------------------------------------------------------------------------
 
     // Index of the tmux-new template entry — the one non-custom row whose command stays editable
-    private fun tmuxNewIndex(values: Array<String>): Int =
-        values.indexOfFirst { it.startsWith("tmux-new") }
+    private fun tmuxNewIndex(values: Array<String>): Int = values.indexOfFirst { it.startsWith("tmux-new") }
 
     private fun setupRemoteCommandSpinner() {
         val values = resources.getStringArray(R.array.remote_command_values)
@@ -2015,11 +2077,15 @@ class ConnectionEditActivity : TabSSHActivity() {
         val pos = binding.spinnerRemoteCommand.selectedItemPosition
         return when {
             pos == 0 -> null
+
             pos == customIndex -> binding.editRemoteCommandCustom.text.toString().trim().takeIf { it.isNotEmpty() }
+
             // tmux-new row: the edited command wins; fall back to the template if the field was cleared
             pos == tmuxNewIndex -> binding.editRemoteCommandCustom.text.toString().trim()
                 .takeIf { it.isNotEmpty() } ?: values[tmuxNewIndex]
+
             pos in values.indices -> values[pos].takeIf { it.isNotBlank() }
+
             else -> null
         }
     }
@@ -2077,10 +2143,25 @@ class ConnectionEditActivity : TabSSHActivity() {
         val portText = binding.editPort.text.toString().trim()
         val port = portText.toIntOrNull()
         return when {
-            portText.isBlank() -> { binding.layoutPort.error = getString(R.string.conn_edit_port_required); false }
-            port == null -> { binding.layoutPort.error = getString(R.string.conn_edit_port_invalid); false }
-            port < 1 || port > 65535 -> { binding.layoutPort.error = getString(R.string.conn_edit_port_out_of_range); false }
-            else -> { binding.layoutPort.error = null; true }
+            portText.isBlank() -> {
+                binding.layoutPort.error = getString(R.string.conn_edit_port_required)
+                false
+            }
+
+            port == null -> {
+                binding.layoutPort.error = getString(R.string.conn_edit_port_invalid)
+                false
+            }
+
+            port < 1 || port > 65535 -> {
+                binding.layoutPort.error = getString(R.string.conn_edit_port_out_of_range)
+                false
+            }
+
+            else -> {
+                binding.layoutPort.error = null
+                true
+            }
         }
     }
 
@@ -2095,19 +2176,17 @@ class ConnectionEditActivity : TabSSHActivity() {
         }
     }
 
-    private fun validateKeySelection(): Boolean {
-        return if (selectedKeyIndex <= 0) {
-            // UX-04: inline error on the SSH key picker EditText so the user sees
-            // the problem in context, not just a toast. layout_ssh_key is a plain
-            // LinearLayout (no .error API); MaterialAutoCompleteTextView inherits
-            // from EditText and shows the error icon via its TextInputLayout wrapper.
-            binding.spinnerSshKey.error = getString(R.string.conn_edit_select_key_for_pubkey_auth)
-            showToast(getString(R.string.conn_edit_please_select_ssh_key))
-            false
-        } else {
-            binding.spinnerSshKey.error = null
-            true
-        }
+    private fun validateKeySelection(): Boolean = if (selectedKeyIndex <= 0) {
+        // UX-04: inline error on the SSH key picker EditText so the user sees
+        // the problem in context, not just a toast. layout_ssh_key is a plain
+        // LinearLayout (no .error API); MaterialAutoCompleteTextView inherits
+        // from EditText and shows the error icon via its TextInputLayout wrapper.
+        binding.spinnerSshKey.error = getString(R.string.conn_edit_select_key_for_pubkey_auth)
+        showToast(getString(R.string.conn_edit_please_select_ssh_key))
+        false
+    } else {
+        binding.spinnerSshKey.error = null
+        true
     }
 
     // -------------------------------------------------------------------------
@@ -2144,14 +2223,18 @@ class ConnectionEditActivity : TabSSHActivity() {
                             binding.btnTest.text = when (status) {
                                 io.github.tabssh.protocols.tor.TorStatus.Stopped ->
                                     getString(R.string.conn_edit_testing_ellipsis)
+
                                 io.github.tabssh.protocols.tor.TorStatus.Starting ->
                                     getString(R.string.route_tor_status_starting)
+
                                 is io.github.tabssh.protocols.tor.TorStatus.Bootstrapping ->
                                     getString(R.string.route_tor_status_bootstrapping, status.percent)
+
                                 io.github.tabssh.protocols.tor.TorStatus.Connected ->
                                     getString(R.string.conn_edit_testing_ellipsis)
+
                                 is io.github.tabssh.protocols.tor.TorStatus.Failed ->
-                                    getString(R.string.route_tor_status_failed, status.reason)
+                                    getString(R.string.route_tor_status_failed, getString(R.string.error_mapper_generic))
                             }
                         }
                 }
@@ -2169,15 +2252,22 @@ class ConnectionEditActivity : TabSSHActivity() {
                     if (pw.isNotEmpty()) {
                         val testId = "test_${java.util.UUID.randomUUID()}"
                         app.securePasswordManager.storePassword(
-                            testId, pw,
+                            testId,
+                            pw,
                             io.github.tabssh.crypto.storage.SecurePasswordManager.StorageLevel.SESSION_ONLY
                         )
                         tempProfileId = testId
                         profile.copy(id = testId)
-                    } else profile
-                } else profile
+                    } else {
+                        profile
+                    }
+                } else {
+                    profile
+                }
                 connection = io.github.tabssh.ssh.connection.SSHConnection(
-                    testProfile, lifecycleScope, this@ConnectionEditActivity
+                    testProfile,
+                    lifecycleScope,
+                    this@ConnectionEditActivity
                 )
                 connection.newHostKeyCallback = app.sshSessionManager.newHostKeyCallback
                 connection.hostKeyChangedCallback = app.sshSessionManager.hostKeyChangedCallback
@@ -2197,7 +2287,9 @@ class ConnectionEditActivity : TabSSHActivity() {
                 showError(mapped.message, getString(R.string.conn_edit_test_failed_title), copyText = mapped.technicalDetail)
             } finally {
                 torStatusJob?.cancel()
-                try { connection?.disconnect() } catch (e: Exception) {
+                try {
+                    connection?.disconnect()
+                } catch (e: Exception) {
                     Logger.w("ConnectionEditActivity", "Test-connect disconnect failed", e)
                 }
                 tempProfileId?.let { app.securePasswordManager.clearPassword(it) }
@@ -2208,7 +2300,11 @@ class ConnectionEditActivity : TabSSHActivity() {
     }
 
     private suspend fun isTestingTorRoute(): Boolean {
-        val profile = try { createConnectionProfile() } catch (_: Exception) { return false }
+        val profile = try {
+            createConnectionProfile()
+        } catch (_: Exception) {
+            return false
+        }
         val routeId = profile.routeId ?: app.preferencesManager.getDefaultRouteId() ?: return false
         val route = try {
             app.database.networkRouteDao().getById(routeId)
@@ -2226,7 +2322,7 @@ class ConnectionEditActivity : TabSSHActivity() {
     // -------------------------------------------------------------------------
 
     private fun showToast(message: String) {
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
     }
 
     private fun showKeyManagementDialog() {
@@ -2265,8 +2361,11 @@ class ConnectionEditActivity : TabSSHActivity() {
     private fun pasteKey() {
         val form = io.github.tabssh.ui.dialogs.DialogFields.form(this)
         val editText = io.github.tabssh.ui.dialogs.DialogFields.addMultiline(
-            form, hint = getString(R.string.paste_ssh_key_hint),
-            minLines = 10, maxLines = 20, monospace = true
+            form,
+            hint = getString(R.string.paste_ssh_key_hint),
+            minLines = 10,
+            maxLines = 20,
+            monospace = true
         )
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.conn_edit_paste_key_title)
@@ -2285,7 +2384,9 @@ class ConnectionEditActivity : TabSSHActivity() {
             .show()
     }
 
-    private fun generateNewKey() { showKeyGenerationDialog() }
+    private fun generateNewKey() {
+        showKeyGenerationDialog()
+    }
 
     private fun showKeyGenerationDialog() {
         val keyTypes = arrayOf(
@@ -2297,8 +2398,10 @@ class ConnectionEditActivity : TabSSHActivity() {
         )
         var selectedType = 4
         val keyTypeMapping = mapOf(
-            0 to Pair(KeyType.RSA, 2048), 1 to Pair(KeyType.RSA, 4096),
-            2 to Pair(KeyType.ECDSA, 256), 3 to Pair(KeyType.ECDSA, 384),
+            0 to Pair(KeyType.RSA, 2048),
+            1 to Pair(KeyType.RSA, 4096),
+            2 to Pair(KeyType.ECDSA, 256),
+            3 to Pair(KeyType.ECDSA, 384),
             4 to Pair(KeyType.ED25519, 256)
         )
         MaterialAlertDialogBuilder(this)
@@ -2322,7 +2425,8 @@ class ConnectionEditActivity : TabSSHActivity() {
         }
         val form = io.github.tabssh.ui.dialogs.DialogFields.form(this)
         val editText = io.github.tabssh.ui.dialogs.DialogFields.addText(
-            form, hint = getString(R.string.key_generate_name_hint),
+            form,
+            hint = getString(R.string.key_generate_name_hint),
             initial = getString(R.string.conn_edit_generated_key_default_name, keyName)
         )
         editText.selectAll()
@@ -2332,8 +2436,11 @@ class ConnectionEditActivity : TabSSHActivity() {
             .setView(form.root)
             .setPositiveButton(R.string.conn_edit_generate_key_button) { _, _ ->
                 val keyName = editText.text.toString().trim()
-                if (keyName.isNotEmpty()) generateKeyPair(keyType, keySize, keyName)
-                else showToast(getString(R.string.conn_edit_key_name_required))
+                if (keyName.isNotEmpty()) {
+                    generateKeyPair(keyType, keySize, keyName)
+                } else {
+                    showToast(getString(R.string.conn_edit_key_name_required))
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -2357,6 +2464,7 @@ class ConnectionEditActivity : TabSSHActivity() {
                             showKeyGenerationSuccess(keyName, result.fingerprint)
                             loadAvailableKeys()
                         }
+
                         is GenerateResult.Error -> showKeyGenerationError(result.message)
                     }
                 }
@@ -2370,7 +2478,9 @@ class ConnectionEditActivity : TabSSHActivity() {
         }
     }
 
-    private fun loadAvailableKeys() { setupKeySpinner() }
+    private fun loadAvailableKeys() {
+        setupKeySpinner()
+    }
 
     private fun showKeyGenerationSuccess(message: String, fingerprint: String) {
         MaterialAlertDialogBuilder(this)
@@ -2414,8 +2524,11 @@ class ConnectionEditActivity : TabSSHActivity() {
                 showToast(getString(R.string.conn_edit_importing_ssh_key))
                 val needsPassphrase = keyContent.contains("ENCRYPTED") ||
                     keyContent.contains("Proc-Type: 4,ENCRYPTED")
-                if (needsPassphrase) showKeyPassphraseDialog(keyContent, filename)
-                else performKeyImport(keyContent, filename, null)
+                if (needsPassphrase) {
+                    showKeyPassphraseDialog(keyContent, filename)
+                } else {
+                    performKeyImport(keyContent, filename, null)
+                }
             } catch (e: Exception) {
                 val mapped = io.github.tabssh.utils.ThrowableMapper.map(this@ConnectionEditActivity, "ConnectionEditActivity", e, "Failed to import key")
                 showError(getString(R.string.conn_edit_import_failed, mapped.message), getString(R.string.status_error), copyText = mapped.technicalDetail)
@@ -2426,7 +2539,8 @@ class ConnectionEditActivity : TabSSHActivity() {
     private fun showKeyPassphraseDialog(keyContent: String, filename: String) {
         val form = io.github.tabssh.ui.dialogs.DialogFields.form(this)
         val passphraseInput = io.github.tabssh.ui.dialogs.DialogFields.addSecret(
-            form, hint = getString(R.string.key_passphrase_hint)
+            form,
+            hint = getString(R.string.key_passphrase_hint)
         )
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.conn_edit_encrypted_key_title)
@@ -2434,7 +2548,10 @@ class ConnectionEditActivity : TabSSHActivity() {
             .setView(form.root)
             .setPositiveButton(R.string.menu_import) { _, _ ->
                 val passphrase = passphraseInput.text.toString()
-                if (passphrase.isEmpty()) { showToast(getString(R.string.conn_edit_passphrase_required)); return@setPositiveButton }
+                if (passphrase.isEmpty()) {
+                    showToast(getString(R.string.conn_edit_passphrase_required))
+                    return@setPositiveButton
+                }
                 lifecycleScope.launch { performKeyImport(keyContent, filename, passphrase) }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -2471,6 +2588,7 @@ class ConnectionEditActivity : TabSSHActivity() {
                         }
                     }
                 }
+
                 is io.github.tabssh.crypto.keys.ImportResult.Error -> {
                     Logger.e("ConnectionEditActivity", "Key import failed: ${result.errorType} (${result.technicalDetail})")
                     showKeyImportErrorDialog(result.errorType, result.technicalDetail)
@@ -2506,21 +2624,25 @@ class ConnectionEditActivity : TabSSHActivity() {
         )
     }
 
-    private fun resolveDisplayName(uri: Uri): String? {
-        return try {
-            contentResolver.query(
-                uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
-            )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        } catch (e: Exception) {
-            Logger.w("ConnectionEditActivity", "Display name lookup failed: ${e.message}")
+    private fun resolveDisplayName(uri: Uri): String? = try {
+        contentResolver.query(
+            uri,
+            arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
             null
-        }
+        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    } catch (e: Exception) {
+        Logger.w("ConnectionEditActivity", "Display name lookup failed: ${e.message}")
+        null
     }
 
     private fun promptForKeyName(suggestion: String, onConfirm: (String) -> Unit) {
         val form = io.github.tabssh.ui.dialogs.DialogFields.form(this)
         val edit = io.github.tabssh.ui.dialogs.DialogFields.addText(
-            form, hint = getString(R.string.key_import_name_hint), initial = suggestion
+            form,
+            hint = getString(R.string.key_import_name_hint),
+            initial = suggestion
         )
         edit.setSelection(edit.text?.length ?: 0)
         MaterialAlertDialogBuilder(this)
@@ -2538,7 +2660,8 @@ class ConnectionEditActivity : TabSSHActivity() {
     private fun showGroupSelectionDialog() {
         val form = io.github.tabssh.ui.dialogs.DialogFields.form(this)
         val editText = io.github.tabssh.ui.dialogs.DialogFields.addText(
-            form, hint = getString(R.string.group_name_hint),
+            form,
+            hint = getString(R.string.group_name_hint),
             initial = if (selectedGroupName == getString(R.string.conn_edit_no_group)) "" else selectedGroupName
         )
         MaterialAlertDialogBuilder(this)
@@ -2562,7 +2685,9 @@ class ConnectionEditActivity : TabSSHActivity() {
                             } else {
                                 val nextSortOrder = (userGroups.maxOfOrNull { it.sortOrder } ?: -1) + 1
                                 val newGroup = io.github.tabssh.storage.database.entities.ConnectionGroup(
-                                    name = groupName, icon = "folder", sortOrder = nextSortOrder
+                                    name = groupName,
+                                    icon = "folder",
+                                    sortOrder = nextSortOrder
                                 )
                                 withContext(Dispatchers.IO) {
                                     groupDao.insertGroup(newGroup)
@@ -2658,7 +2783,9 @@ class ConnectionEditActivity : TabSSHActivity() {
     private fun setupMoshCommandDropdown() {
         val labels = MOSH_PRESETS.map { it.description }
         val adapter = android.widget.ArrayAdapter(
-            this, android.R.layout.simple_dropdown_item_1line, labels
+            this,
+            android.R.layout.simple_dropdown_item_1line,
+            labels
         )
         binding.spinnerMoshCommand.setAdapter(adapter)
 
@@ -2686,7 +2813,7 @@ class ConnectionEditActivity : TabSSHActivity() {
         binding.spinnerMoshCommand.setOnItemClickListener { _, _, position, _ ->
             val isCustom = MOSH_PRESETS.getOrNull(position)?.isCustom == true
             binding.layoutMoshCustomCommand.visibility = if (isCustom) View.VISIBLE else View.GONE
-            binding.layoutMoshCustomDesc.visibility   = if (isCustom) View.VISIBLE else View.GONE
+            binding.layoutMoshCustomDesc.visibility = if (isCustom) View.VISIBLE else View.GONE
         }
 
         // Default selection: first preset (Default).
@@ -2705,7 +2832,9 @@ class ConnectionEditActivity : TabSSHActivity() {
         val savedCmd = try {
             profile.advancedSettings?.let { org.json.JSONObject(it).optString("moshServerCommand") }
                 .takeIf { !it.isNullOrBlank() }
-        } catch (_: Exception) { null }
+        } catch (_: Exception) {
+            null
+        }
 
         if (savedCmd == null) {
             binding.spinnerMoshCommand.setText(MOSH_PRESETS.first().description, false)
@@ -2729,7 +2858,9 @@ class ConnectionEditActivity : TabSSHActivity() {
             val savedDesc = try {
                 profile.advancedSettings?.let { org.json.JSONObject(it).optString("moshServerDescription") }
                     .takeIf { !it.isNullOrBlank() }
-            } catch (_: Exception) { null }
+            } catch (_: Exception) {
+                null
+            }
             savedDesc?.let { binding.editMoshCustomDesc.setText(it) }
         }
     }
@@ -2737,15 +2868,15 @@ class ConnectionEditActivity : TabSSHActivity() {
     /** Map a moshMode value to the display label used in the spinner. */
     private fun moshModeLabel(mode: String): String = when (mode) {
         "off" -> "Off"
-        "on"  -> "On"
-        else  -> "Auto (default)"
+        "on" -> "On"
+        else -> "Auto (default)"
     }
 
     /** Read the current mosh mode ("off"/"auto"/"on") from the spinner. */
     private fun readMoshModeFromUi(): String = when (binding.spinnerMoshMode.text.toString()) {
         "Off" -> "off"
-        "On"  -> "on"
-        else  -> "auto"
+        "On" -> "on"
+        else -> "auto"
     }
 
     /**
@@ -2763,8 +2894,10 @@ class ConnectionEditActivity : TabSSHActivity() {
             preset == null || preset.isCustom -> {
                 binding.editMoshCustomCommand.text.toString().trim().takeIf { it.isNotBlank() }
             }
+
             // Default — no override
             preset.command == MOSH_PRESETS.first().command -> null
+
             else -> preset.command
         }
     }
@@ -2786,8 +2919,12 @@ class ConnectionEditActivity : TabSSHActivity() {
         form.column.addView(textView, 0)
         // Pre-fill with any previously entered sequence.
         val editText = io.github.tabssh.ui.dialogs.DialogFields.addMultiline(
-            form, hint = getString(R.string.port_knock_sequence_hint),
-            initial = pendingKnockSequence, minLines = 1, maxLines = 3, monospace = true
+            form,
+            hint = getString(R.string.port_knock_sequence_hint),
+            initial = pendingKnockSequence,
+            minLines = 1,
+            maxLines = 3,
+            monospace = true
         )
 
         MaterialAlertDialogBuilder(this)
@@ -2797,12 +2934,12 @@ class ConnectionEditActivity : TabSSHActivity() {
                 val sequence = editText.text.toString().trim()
                 pendingKnockSequence = sequence.ifBlank { null }
                 val count = if (sequence.isNotBlank()) sequence.split(",").size else 0
-                android.widget.Toast.makeText(this, getString(R.string.conn_edit_knock_sequence_saved, count), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.conn_edit_knock_sequence_saved, count), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             }
             .setNegativeButton(R.string.cancel, null)
             .setNeutralButton(R.string.action_clear) { _, _ ->
                 pendingKnockSequence = null
-                android.widget.Toast.makeText(this, getString(R.string.conn_edit_knock_sequence_cleared), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.conn_edit_knock_sequence_cleared), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             }
             .show()
     }

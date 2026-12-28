@@ -12,9 +12,10 @@
 #
 #   abi in {arm64-v8a, armeabi-v7a, x86_64, x86}
 #
-# Output: /work/out/<abi>/libtabssh_native.so — a single self-contained
-# shared object (all of glib/spice/pixman/openssl/opus static-linked in).
-# The host / fetch script drops it at app/src/main/jniLibs/<abi>/.
+# Output: $OUT_DIR/<abi>/libtabssh_native.so — a single self-contained
+# shared object (all of glib/spice/pixman/openssl/opus static-linked in),
+# outside the checkout. Gradle packages it from the generated native-library
+# source directory.
 #
 # API level 26: glib and spice-gtk both call nl_langinfo, added to Bionic
 # in API 26. TabSSH minSdk is 24, so the SPICE tab is runtime-gated by
@@ -60,7 +61,8 @@ PAGE_ALIGN_LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
 PREFIX="/tmp/build-${ABI}/prefix"
 SRC_CACHE="/opt/sources"
 BUILD="/tmp/build-${ABI}"
-OUT="/work/out/${ABI}"
+OUT_ROOT="${OUT_DIR:?Set OUT_DIR to a project-scoped temporary directory}"
+OUT="${OUT_ROOT}/${ABI}"
 JOBS="$(nproc)"
 
 rm -rf "$BUILD"

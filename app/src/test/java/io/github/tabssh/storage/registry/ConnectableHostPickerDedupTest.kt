@@ -2,8 +2,8 @@ package io.github.tabssh.storage.registry
 
 import io.github.tabssh.storage.database.entities.ConnectableHost
 import io.github.tabssh.storage.database.entities.ContainerHost
-import org.junit.Test
 import kotlin.test.assertEquals
+import org.junit.Test
 
 /**
  * Host pickers must not list a container host that links to a saved SSH
@@ -79,7 +79,8 @@ class ConnectableHostPickerDedupTest {
         val arm = cloudRow("i-arm", "arm.arm64.us", "141.148.37.55 (iad)")
         val other = cloudRow("i-other", "other", "203.0.113.9 (iad)")
         val result = ConnectableHostRegistry.withoutSavedConnectionCloudDuplicates(
-            listOf(profile, arm, other), connectionHosts = listOf("141.148.37.55")
+            listOf(profile, arm, other),
+            connectionHosts = listOf("141.148.37.55")
         )
         assertEquals(listOf("profile-1", other.id), result.map { it.id })
     }
@@ -89,7 +90,8 @@ class ConnectableHostPickerDedupTest {
         val byName = cloudRow("i-name", "cb.pste.us", "132.226.33.75 (iad)")
         val byV6 = cloudRow("i-v6", "v6box", "2001:0DB8:0:0:0:0:0:5 (iad)")
         val result = ConnectableHostRegistry.withoutSavedConnectionCloudDuplicates(
-            listOf(byName, byV6), connectionHosts = listOf("CB.pste.us", "2001:db8::5")
+            listOf(byName, byV6),
+            connectionHosts = listOf("CB.pste.us", "2001:db8::5")
         )
         assertEquals(emptyList(), result.map { it.id })
     }
@@ -98,11 +100,14 @@ class ConnectableHostPickerDedupTest {
     fun `a cloud instance that is a saved selection stays and unrelated rows are untouched`() {
         val arm = cloudRow("i-arm", "arm.arm64.us", "141.148.37.55 (iad)")
         val kept = ConnectableHostRegistry.withoutSavedConnectionCloudDuplicates(
-            listOf(profile, arm), connectionHosts = listOf("141.148.37.55"), keepIds = setOf(arm.id)
+            listOf(profile, arm),
+            connectionHosts = listOf("141.148.37.55"),
+            keepIds = setOf(arm.id)
         )
         assertEquals(listOf("profile-1", arm.id), kept.map { it.id })
         val unrelated = ConnectableHostRegistry.withoutSavedConnectionCloudDuplicates(
-            listOf(profile, arm), connectionHosts = listOf("somewhere.else")
+            listOf(profile, arm),
+            connectionHosts = listOf("somewhere.else")
         )
         assertEquals(listOf("profile-1", arm.id), unrelated.map { it.id })
     }
@@ -113,7 +118,9 @@ class ConnectableHostPickerDedupTest {
         val byName = cloudRow("i-cb", "cb.pste.us", "132.226.33.75 (iad)")
         val unrelated = cloudRow("i-x", "other", "203.0.113.9 (iad)")
         val connections = listOf(
-            "c-arm" to "141.148.37.55", "c-cb" to "CB.pste.us", "c-none" to "somewhere.else"
+            "c-arm" to "141.148.37.55",
+            "c-cb" to "CB.pste.us",
+            "c-none" to "somewhere.else"
         )
         assertEquals(
             setOf("c-arm", "c-cb"),

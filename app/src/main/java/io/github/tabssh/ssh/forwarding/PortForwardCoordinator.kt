@@ -1,6 +1,5 @@
 package io.github.tabssh.ssh.forwarding
 
-import io.github.tabssh.utils.recordConnection
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.ssh.connection.SSHConnection
@@ -8,13 +7,14 @@ import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.ForwardType
 import io.github.tabssh.storage.database.entities.PortForward
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.recordConnection
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * App-level coordinator that turns a saved [PortForward] rule into a live
@@ -81,15 +81,14 @@ class PortForwardCoordinator(private val app: TabSSHApplication) {
     }
 
     /** [managers.getOrPut] plus wiring the close/failure listener once per endpoint. */
-    private fun obtainOrCreateManager(key: String, connection: SSHConnection): PortForwardingManager =
-        managers.getOrPut(key) {
-            PortForwardingManager(connection).also { manager ->
-                manager.addListener(object : PortForwardingListener {
-                    override fun onTunnelStopped(tunnel: Tunnel) = handleTunnelEnded(tunnel.id)
-                    override fun onTunnelError(tunnel: Tunnel, error: String) = handleTunnelEnded(tunnel.id)
-                })
-            }
+    private fun obtainOrCreateManager(key: String, connection: SSHConnection): PortForwardingManager = managers.getOrPut(key) {
+        PortForwardingManager(connection).also { manager ->
+            manager.addListener(object : PortForwardingListener {
+                override fun onTunnelStopped(tunnel: Tunnel) = handleTunnelEnded(tunnel.id)
+                override fun onTunnelError(tunnel: Tunnel, error: String) = handleTunnelEnded(tunnel.id)
+            })
         }
+    }
 
     /**
      * Start the tunnel for [pf]. Reuses an existing session to the same
@@ -124,12 +123,14 @@ class PortForwardCoordinator(private val app: TabSSHApplication) {
                     remotePort = pf.remotePort,
                     autoStart = true
                 )
+
                 ForwardType.REMOTE -> manager.createRemoteForward(
                     remotePort = pf.remotePort,
                     localHost = pf.hostIp,
                     localPort = pf.localPort,
                     autoStart = true
                 )
+
                 ForwardType.DYNAMIC -> manager.createDynamicForward(
                     localPort = pf.localPort,
                     autoStart = true

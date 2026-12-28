@@ -2,14 +2,14 @@ package io.github.tabssh.utils
 
 import android.app.Application
 import io.github.tabssh.R
+import java.util.Calendar
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.util.Calendar
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 /**
  * Regression coverage for [RenewalUrgency]'s day-boundary tiers — the exact
@@ -209,9 +209,15 @@ class RenewalUrgencyTest {
     @Test
     fun `effectiveDate rolls a times-per cycle by its step`() {
         val utc = java.util.TimeZone.getTimeZone("UTC")
-        val staleDate = Calendar.getInstance(utc).apply { clear(); set(2025, Calendar.JANUARY, 10) }.timeInMillis
+        val staleDate = Calendar.getInstance(utc).apply {
+            clear()
+            set(2025, Calendar.JANUARY, 10)
+        }.timeInMillis
         // Just past March 10: six times a year is every two months, so the next is May 10.
-        val referenceNow = Calendar.getInstance(utc).apply { clear(); set(2025, Calendar.MARCH, 11) }.timeInMillis
+        val referenceNow = Calendar.getInstance(utc).apply {
+            clear()
+            set(2025, Calendar.MARCH, 11)
+        }.timeInMillis
 
         val result = requireNotNull(RenewalUrgency.effectiveDate(staleDate, "6 times a year", referenceNow))
         val resultCal = Calendar.getInstance(utc).apply { timeInMillis = result }
@@ -222,8 +228,14 @@ class RenewalUrgencyTest {
     @Test
     fun `effectiveDate keeps a month-end anchor instead of drifting`() {
         val utc = java.util.TimeZone.getTimeZone("UTC")
-        val jan31 = Calendar.getInstance(utc).apply { clear(); set(2025, Calendar.JANUARY, 31) }.timeInMillis
-        val referenceNow = Calendar.getInstance(utc).apply { clear(); set(2025, Calendar.MARCH, 2) }.timeInMillis
+        val jan31 = Calendar.getInstance(utc).apply {
+            clear()
+            set(2025, Calendar.JANUARY, 31)
+        }.timeInMillis
+        val referenceNow = Calendar.getInstance(utc).apply {
+            clear()
+            set(2025, Calendar.MARCH, 2)
+        }.timeInMillis
 
         val result = requireNotNull(RenewalUrgency.effectiveDate(jan31, "1 month", referenceNow))
         val resultCal = Calendar.getInstance(utc).apply { timeInMillis = result }
@@ -259,11 +271,10 @@ class RenewalUrgencyTest {
         assertEquals(true, text.contains("5"))
     }
 
-    private fun utc(year: Int, month: Int, day: Int): Long =
-        Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
-            clear()
-            set(year, month, day)
-        }.timeInMillis
+    private fun utc(year: Int, month: Int, day: Int): Long = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(year, month, day)
+    }.timeInMillis
 
     @Test
     fun `renewedDate advances an upcoming monthly date by one cycle`() {

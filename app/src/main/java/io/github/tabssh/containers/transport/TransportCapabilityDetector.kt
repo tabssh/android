@@ -6,11 +6,11 @@ import io.github.tabssh.storage.database.dao.ContainerHostDao
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
-import java.util.concurrent.TimeUnit
 
 /**
  * Engine-driven transport detection. The tiers are:
@@ -93,10 +93,12 @@ class TransportCapabilityDetector(
                     if (dialStdio) add(MODE_API_STDIO)
                     add(MODE_CLI_EXEC)
                 }
+
                 ContainerEndpointKind.TCP -> buildList {
                     add(MODE_API_TCP)
                     add(MODE_CLI_EXEC)
                 }
+
                 ContainerEndpointKind.SSH -> buildList {
                     if (dialStdio) add(MODE_API_STDIO)
                     add(MODE_CLI_EXEC)
@@ -184,12 +186,17 @@ class TransportCapabilityDetector(
         // because the CLI would hit the same socket with the same user.
         val attemptable = when (val endpoint = resolver.resolve()) {
             is ContainerResult.Success -> ladder
+
             is ContainerResult.PermissionDenied -> return@withContext endpoint
+
             // A rejected or malformed tcp://ssh:// override is a configuration
             // error, not a reason to silently fall back to the default context.
             is ContainerResult.NotFound -> return@withContext endpoint
+
             is ContainerResult.EngineNotInstalled -> return@withContext endpoint
+
             is ContainerResult.Error -> return@withContext endpoint
+
             is ContainerResult.TransportUnavailable -> {
                 if (kind != ContainerEndpointKind.UNIX) return@withContext endpoint
                 // No socket found, but the CLI can still reach a daemon the
@@ -206,14 +213,19 @@ class TransportCapabilityDetector(
                     persist(host, mode)
                     return@withContext attempt
                 }
+
                 is ContainerResult.PermissionDenied -> return@withContext attempt
+
                 // The engine's own CLI is absent from the remote host: no
                 // lower tier can succeed where this one failed, and the fix is
                 // installing it, so this is reported instead of collected.
                 is ContainerResult.EngineNotInstalled -> return@withContext attempt
+
                 is ContainerResult.NotFound -> recordFailure(mode, attempt.message, null)
+
                 is ContainerResult.TransportUnavailable ->
                     recordFailure(mode, attempt.message, attempt.detail)
+
                 is ContainerResult.Error ->
                     recordFailure(mode, attempt.message, attempt.detail)
             }
@@ -234,7 +246,9 @@ class TransportCapabilityDetector(
     ): ContainerResult<DetectedTransport> = when (mode) {
         MODE_API_STREAMLOCAL, MODE_API_TCP, MODE_API_STDIO ->
             openApiTier(mode, host, runner, resolver)
+
         MODE_CLI_EXEC -> verifyCliTier(host, runner, resolver)
+
         else -> ContainerResult.Error(uiText(R.string.err_ct_unknown_transport), mode)
     }
 
@@ -265,22 +279,27 @@ class TransportCapabilityDetector(
                         DetectedTransport(mode, dialect.createTransport(host, relay, runner), relay)
                     )
                 }
+
                 is ContainerResult.PermissionDenied -> {
                     relay.close()
                     probe
                 }
+
                 is ContainerResult.NotFound -> {
                     relay.close()
                     probe
                 }
+
                 is ContainerResult.EngineNotInstalled -> {
                     relay.close()
                     probe
                 }
+
                 is ContainerResult.TransportUnavailable -> {
                     relay.close()
                     probe
                 }
+
                 is ContainerResult.Error -> {
                     relay.close()
                     probe
@@ -327,10 +346,15 @@ class TransportCapabilityDetector(
                 Logger.i(TAG, "cli_exec verified (engine ${version.value.version})")
                 ContainerResult.Success(DetectedTransport(MODE_CLI_EXEC, transport, null))
             }
+
             is ContainerResult.PermissionDenied -> version
+
             is ContainerResult.NotFound -> version
+
             is ContainerResult.EngineNotInstalled -> version
+
             is ContainerResult.TransportUnavailable -> version
+
             is ContainerResult.Error -> version
         }
     }
@@ -345,9 +369,11 @@ class TransportCapabilityDetector(
         host: ContainerHost,
         runner: SshExecRunner,
         resolver: EngineSocketResolver
-    ): ContainerTransport =
-        if (host.engineType().speaksDockerApi) CliExecTransport(host, runner, resolver)
-        else IncusCliTransport(host, runner, resolver)
+    ): ContainerTransport = if (host.engineType().speaksDockerApi) {
+        CliExecTransport(host, runner, resolver)
+    } else {
+        IncusCliTransport(host, runner, resolver)
+    }
 
     /** Persist the winning tier so reconnects skip detection. */
     private suspend fun persist(host: ContainerHost, mode: String) {

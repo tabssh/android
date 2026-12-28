@@ -92,8 +92,7 @@ object ComposeMembership {
     }
 
     /** Engine listings prefix names with a slash; compare on the bare name. */
-    private fun normalize(containerName: String): String =
-        containerName.trim().removePrefix("/")
+    private fun normalize(containerName: String): String = containerName.trim().removePrefix("/")
 
     private fun isMemberName(name: String, project: String): Boolean {
         if (name.length <= project.length + 1) return false

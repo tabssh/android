@@ -121,15 +121,15 @@ data class PortForward(
     /**
      * Human-readable one-line summary of what this forward does, per type.
      */
-    fun getSummary(): String {
-        return when (forwardType) {
-            ForwardType.LOCAL ->
-                "localhost:$effectiveLocalPort → $hostIp:$remotePort"
-            ForwardType.REMOTE ->
-                "server:$remotePort → $hostIp:$localPort"
-            ForwardType.DYNAMIC ->
-                "SOCKS proxy on localhost:$localPort"
-        }
+    fun getSummary(): String = when (forwardType) {
+        ForwardType.LOCAL ->
+            "localhost:$effectiveLocalPort → $hostIp:$remotePort"
+
+        ForwardType.REMOTE ->
+            "server:$remotePort → $hostIp:$localPort"
+
+        ForwardType.DYNAMIC ->
+            "SOCKS proxy on localhost:$localPort"
     }
 }
 
@@ -143,7 +143,6 @@ enum class ForwardType(val displayName: String, val flag: String) {
     DYNAMIC("Dynamic (SOCKS)", "-D");
 
     companion object {
-        fun fromString(value: String): ForwardType =
-            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: LOCAL
+        fun fromString(value: String): ForwardType = entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: LOCAL
     }
 }

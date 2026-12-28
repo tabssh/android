@@ -53,7 +53,8 @@ class RenewalReminderWorker(
          */
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<RenewalReminderWorker>(
-                1, TimeUnit.DAYS
+                1,
+                TimeUnit.DAYS
             )
                 .setBackoffCriteria(
                     BackoffPolicy.EXPONENTIAL,

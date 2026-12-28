@@ -4,10 +4,10 @@ import io.github.tabssh.ui.utils.ScreenshotPolicy.MODE_ALLOW
 import io.github.tabssh.ui.utils.ScreenshotPolicy.MODE_DISABLED
 import io.github.tabssh.ui.utils.ScreenshotPolicy.MODE_LIMITED
 import io.github.tabssh.ui.utils.ScreenshotPolicy.Screen
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Test
 
 class ScreenshotPolicyTest {
 

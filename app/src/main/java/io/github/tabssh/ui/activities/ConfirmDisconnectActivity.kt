@@ -36,10 +36,16 @@ class ConfirmDisconnectActivity : AppCompatActivity() {
 
         /** String — the [io.github.tabssh.ui.tabs.SSHTab.tabId] of the tab to close. */
         const val EXTRA_TAB_ID = "tab_id"
+        const val EXTRA_DISCONNECT_ALL = "disconnect_all"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (intent.getBooleanExtra(EXTRA_DISCONNECT_ALL, false)) {
+            confirmDisconnectAll()
+            return
+        }
 
         val tabId = intent.getStringExtra(EXTRA_TAB_ID)
         if (tabId.isNullOrBlank()) {
@@ -68,14 +74,17 @@ class ConfirmDisconnectActivity : AppCompatActivity() {
                 displayName = tab.sshTab.getDisplayTitle()
                 sessionKind = "SSH"
             }
+
             is io.github.tabssh.ui.tabs.Tab.Vnc -> {
                 displayName = tab.vncTab.getDisplayTitle()
                 sessionKind = "VNC"
             }
+
             is io.github.tabssh.ui.tabs.Tab.Console -> {
                 displayName = tab.consoleTab.getDisplayTitle()
                 sessionKind = "console"
             }
+
             is io.github.tabssh.ui.tabs.Tab.Panes -> {
                 displayName = tab.panesTab.getDisplayTitle()
                 sessionKind = "panes"
@@ -92,7 +101,8 @@ class ConfirmDisconnectActivity : AppCompatActivity() {
                 // several seconds (JSch socket teardown) and should never
                 // block the UI or leave a stale notification.
                 io.github.tabssh.utils.NotificationHelper.cancelTabNotification(
-                    this, tabId
+                    this,
+                    tabId
                 )
                 // Dispatch all blocking work (JSch channel/session teardown is
                 // network I/O) to IO to avoid ANR on the main thread.
@@ -118,7 +128,9 @@ class ConfirmDisconnectActivity : AppCompatActivity() {
                             if (!stillShared) {
                                 try {
                                     app.sshSessionManager.closeConnectionIntentionally(profileId)
-                                } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("ConfirmDisconnectActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                                } catch (swallowed: Exception) {
+                                    io.github.tabssh.utils.logging.Logger.d("ConfirmDisconnectActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                                }
                             }
                         }
                     } catch (e: Exception) {
@@ -133,6 +145,25 @@ class ConfirmDisconnectActivity : AppCompatActivity() {
             .setOnCancelListener {
                 finish()
             }
+            .show()
+    }
+
+    private fun confirmDisconnectAll() {
+        val app = applicationContext as TabSSHApplication
+        val count = app.tabManager.getTabCount()
+        if (count == 0) {
+            finish()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.terminal_disconnect_all_confirm_title)
+            .setMessage(getString(R.string.terminal_disconnect_all_confirm_message_fmt, count))
+            .setPositiveButton(R.string.terminal_menu_disconnect_all) { _, _ ->
+                app.tabManager.closeAllTabs()
+                finish()
+            }
+            .setNegativeButton(R.string.cancel) { _, _ -> finish() }
+            .setOnCancelListener { finish() }
             .show()
     }
 }

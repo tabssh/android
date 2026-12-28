@@ -8,6 +8,5 @@ class ContainerNetworkAdapter : ContainerSimpleRowAdapter<ContainerNetworkSummar
 
     override fun keyOf(item: ContainerNetworkSummary): String = item.id
 
-    override fun linesOf(item: ContainerNetworkSummary, context: Context): Triple<String, String, String> =
-        Triple(item.name, "${item.driver} · ${item.scope}", item.id.take(12))
+    override fun linesOf(item: ContainerNetworkSummary, context: Context): Triple<String, String, String> = Triple(item.name, "${item.driver} · ${item.scope}", item.id.take(12))
 }

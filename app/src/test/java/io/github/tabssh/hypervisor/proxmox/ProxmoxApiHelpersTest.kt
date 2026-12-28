@@ -1,6 +1,8 @@
 package io.github.tabssh.hypervisor.proxmox
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +32,44 @@ class ProxmoxApiHelpersTest {
     @Test
     fun `encodePathSegment leaves an ordinary node name alone`() {
         assertEquals("pve-01", ProxmoxApiClient.encodePathSegment("pve-01"))
+    }
+
+    @Test
+    fun `fullUserId appends realm only to a bare username`() {
+        assertEquals("admin@pam", ProxmoxApiClient.fullUserId("admin", "pam"))
+        assertEquals("admin@pve", ProxmoxApiClient.fullUserId("admin@pve", "pam"))
+    }
+
+    @Test
+    fun `taskIdFromResponse accepts a UPID and rejects malformed task values`() {
+        assertEquals(
+            "UPID:pve:00001234:00000001:00000000:qmstart:100:root@pam:",
+            ProxmoxApiClient.taskIdFromResponse(
+                JSONObject("""{"data":"UPID:pve:00001234:00000001:00000000:qmstart:100:root@pam:"}""")
+            )
+        )
+        assertNull(ProxmoxApiClient.taskIdFromResponse(JSONObject("""{"data":"not-a-task"}""")))
+        assertNull(ProxmoxApiClient.taskIdFromResponse(JSONObject("{}")))
+    }
+
+    @Test
+    fun `snapshot task state requires stopped with OK exit status for success`() {
+        assertEquals(
+            ProxmoxApiClient.SnapshotTaskState.RUNNING,
+            ProxmoxApiClient.snapshotTaskState("running", null)
+        )
+        assertEquals(
+            ProxmoxApiClient.SnapshotTaskState.SUCCEEDED,
+            ProxmoxApiClient.snapshotTaskState("stopped", "OK")
+        )
+        assertEquals(
+            ProxmoxApiClient.SnapshotTaskState.FAILED,
+            ProxmoxApiClient.snapshotTaskState("stopped", "TASK ERROR: failed")
+        )
+        assertEquals(
+            ProxmoxApiClient.SnapshotTaskState.UNKNOWN,
+            ProxmoxApiClient.snapshotTaskState(null, null)
+        )
     }
 
     @Test

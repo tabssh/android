@@ -284,14 +284,12 @@ class SyncEncryptor(
         encrypted: EncryptedData,
         password: String,
         params: Argon2Params = kdfParams
-    ): Boolean {
-        return try {
-            decryptSyncFile(encrypted, password, params)
-            true
-        } catch (e: Exception) {
-            Logger.w("SyncEncryptor", "validatePassword failed: ${e.javaClass.simpleName}: ${e.message}")
-            false
-        }
+    ): Boolean = try {
+        decryptSyncFile(encrypted, password, params)
+        true
+    } catch (e: Exception) {
+        Logger.w("SyncEncryptor", "validatePassword failed: ${e.javaClass.simpleName}: ${e.message}")
+        false
     }
 
     private fun keyFor(password: String, salt: ByteArray, params: Argon2Params): SecretKey {
@@ -542,12 +540,10 @@ class SyncEncryptor(
     }
 
     /** Read a big-endian int32 at [offset]. */
-    private fun readInt32(buffer: ByteArray, offset: Int): Int {
-        return (buffer[offset].toInt() and 0xFF shl 24) or
-            (buffer[offset + 1].toInt() and 0xFF shl 16) or
-            (buffer[offset + 2].toInt() and 0xFF shl 8) or
-            (buffer[offset + 3].toInt() and 0xFF)
-    }
+    private fun readInt32(buffer: ByteArray, offset: Int): Int = (buffer[offset].toInt() and 0xFF shl 24) or
+        (buffer[offset + 1].toInt() and 0xFF shl 16) or
+        (buffer[offset + 2].toInt() and 0xFF shl 8) or
+        (buffer[offset + 3].toInt() and 0xFF)
 
     /**
      * Check if password meets strength requirements
@@ -564,7 +560,6 @@ class SyncEncryptor(
 
         return criteriaCount >= 3
     }
-
 }
 
 /**

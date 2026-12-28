@@ -2,6 +2,7 @@ package io.github.tabssh.ui.tabs
 
 import io.github.tabssh.ssh.connection.ConnectionState
 import io.github.tabssh.utils.logging.Logger
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -11,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 /**
  * One tile (a tiling-window-manager "window") inside a [PanesTab]'s grid.
@@ -123,6 +123,11 @@ class PanesTab(
     // pane whose session ends while parked must still read as dead when the
     // user comes back. Cancelled in cleanup(), i.e. on real tab removal.
     private val watchScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cleanupLock = Any()
+    private var pendingCleanups = 0
+    private var cleanupClosed = false
+    private val windowWatchersLock = Any()
     private val windowWatchers = mutableMapOf<String, Job>()
 
     init {
@@ -152,43 +157,47 @@ class PanesTab(
      */
     private fun syncWindowWatchers() {
         val live = _entries.value.mapNotNull { it.sshTab?.tabId }.toSet()
-        windowWatchers.keys.toList()
-            .filterNot { it in live }
-            .forEach { windowWatchers.remove(it)?.cancel() }
-        _disconnectedWindowIds.value = _disconnectedWindowIds.value.intersect(live)
-        _entries.value.forEach { window ->
-            val sshTab = window.sshTab ?: return@forEach
-            if (windowWatchers.containsKey(sshTab.tabId)) return@forEach
-            windowWatchers[sshTab.tabId] = watchScope.launch {
-                var hasBeenConnected = false
-                sshTab.connectionState.collect { state ->
-                    when (state) {
-                        ConnectionState.CONNECTED -> {
-                            hasBeenConnected = true
-                            // A transport that recovers on its own (SSH and
-                            // telnet both auto-reconnect) must take its dead
-                            // -window overlay back down; otherwise the tile
-                            // keeps offering Reconnect over a live session.
-                            if (sshTab.tabId in _disconnectedWindowIds.value) {
-                                _disconnectedWindowIds.value =
-                                    _disconnectedWindowIds.value - sshTab.tabId
-                                Logger.i(
-                                    "PanesTab",
-                                    "Pane session recovered in group $groupId"
-                                )
+        synchronized(windowWatchersLock) {
+            windowWatchers.keys.toList()
+                .filterNot { it in live }
+                .forEach { windowWatchers.remove(it)?.cancel() }
+            _disconnectedWindowIds.value = _disconnectedWindowIds.value.intersect(live)
+            _entries.value.forEach { window ->
+                val sshTab = window.sshTab ?: return@forEach
+                if (windowWatchers.containsKey(sshTab.tabId)) return@forEach
+                windowWatchers[sshTab.tabId] = watchScope.launch {
+                    var hasBeenConnected = false
+                    sshTab.connectionState.collect { state ->
+                        when (state) {
+                            ConnectionState.CONNECTED -> {
+                                hasBeenConnected = true
+                                // A transport that recovers on its own (SSH and
+                                // telnet both auto-reconnect) must take its dead
+                                // -window overlay back down; otherwise the tile
+                                // keeps offering Reconnect over a live session.
+                                if (sshTab.tabId in _disconnectedWindowIds.value) {
+                                    _disconnectedWindowIds.value =
+                                        _disconnectedWindowIds.value - sshTab.tabId
+                                    Logger.i(
+                                        "PanesTab",
+                                        "Pane session recovered in group $groupId"
+                                    )
+                                }
                             }
-                        }
-                        ConnectionState.DISCONNECTED, ConnectionState.ERROR -> {
-                            if (hasBeenConnected) {
-                                _disconnectedWindowIds.value =
-                                    _disconnectedWindowIds.value + sshTab.tabId
-                                Logger.i(
-                                    "PanesTab",
-                                    "Pane session ended in group $groupId (state=$state)"
-                                )
+
+                            ConnectionState.DISCONNECTED, ConnectionState.ERROR -> {
+                                if (hasBeenConnected) {
+                                    _disconnectedWindowIds.value =
+                                        _disconnectedWindowIds.value + sshTab.tabId
+                                    Logger.i(
+                                        "PanesTab",
+                                        "Pane session ended in group $groupId (state=$state)"
+                                    )
+                                }
                             }
+
+                            else -> {}
                         }
-                        else -> {}
                     }
                 }
             }
@@ -214,7 +223,9 @@ class PanesTab(
         val current = _entries.value
         val window = current.getOrNull(index) ?: return
         window.sshTab?.tabId?.let { oldId ->
-            windowWatchers.remove(oldId)?.cancel()
+            synchronized(windowWatchersLock) {
+                windowWatchers.remove(oldId)?.cancel()
+            }
             _disconnectedWindowIds.value = _disconnectedWindowIds.value - oldId
         }
         _entries.value = current.toMutableList().also {
@@ -282,10 +293,24 @@ class PanesTab(
     fun closeWindow(index: Int) {
         val current = _entries.value
         val window = current.getOrNull(index) ?: return
-        try {
-            window.sshTab?.cleanup()
-        } catch (e: Exception) {
-            Logger.d("PanesTab", "closeWindow sshTab.cleanup() suppressed: ${e.message}")
+        val closingTab = window.sshTab
+        if (closingTab != null) {
+            synchronized(cleanupLock) {
+                if (cleanupClosed) return
+                pendingCleanups++
+                cleanupScope.launch {
+                    try {
+                        closingTab.cleanup()
+                    } catch (e: Exception) {
+                        Logger.w("PanesTab", "closeWindow cleanup failed: ${e.javaClass.simpleName}")
+                    } finally {
+                        synchronized(cleanupLock) {
+                            pendingCleanups--
+                            if (cleanupClosed && pendingCleanups == 0) cleanupScope.cancel()
+                        }
+                    }
+                }
+            }
         }
         val remaining = current.filterIndexed { i, _ -> i != index }
             .mapIndexed { i, w -> w.also { it.gridPosition = i } }
@@ -356,8 +381,10 @@ class PanesTab(
                 Logger.d("PanesTab", "pane sshTab.cleanup() suppressed: ${e.message}")
             }
         }
-        windowWatchers.values.forEach { it.cancel() }
-        windowWatchers.clear()
+        synchronized(windowWatchersLock) {
+            windowWatchers.values.forEach { it.cancel() }
+            windowWatchers.clear()
+        }
         _disconnectedWindowIds.value = emptySet()
         // Real tab removal — nothing will ever watch this tab's windows
         // again (parking goes through TabManager.parkPanesTab, which does
@@ -365,6 +392,10 @@ class PanesTab(
         watchScope.cancel()
         _entries.value = emptyList()
         _isActive.value = false
+        synchronized(cleanupLock) {
+            cleanupClosed = true
+            if (pendingCleanups == 0) cleanupScope.cancel()
+        }
     }
 
     override fun equals(other: Any?): Boolean {
@@ -375,6 +406,5 @@ class PanesTab(
 
     override fun hashCode(): Int = tabId.hashCode()
 
-    override fun toString(): String =
-        "PanesTab(id=$tabId, groupId=$groupId, panes=${_entries.value.size}, focused=${_focusedPaneIndex.value})"
+    override fun toString(): String = "PanesTab(id=$tabId, groupId=$groupId, panes=${_entries.value.size}, focused=${_focusedPaneIndex.value})"
 }

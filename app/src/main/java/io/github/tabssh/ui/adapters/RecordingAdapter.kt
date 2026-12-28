@@ -28,7 +28,7 @@ data class RecordingItem(
     val name: String,
     val size: Long,
     val timestamp: Long,
-    val transcript: TranscriptManager.Transcript? = null,
+    val transcript: TranscriptManager.Transcript? = null
 )
 
 class RecordingAdapter(
@@ -73,9 +73,7 @@ class RecordingAdapter(
     }
 
     class DiffCallback : DiffUtil.ItemCallback<RecordingItem>() {
-        override fun areItemsTheSame(old: RecordingItem, new: RecordingItem) =
-            old.kind == new.kind && old.name == new.name
-        override fun areContentsTheSame(old: RecordingItem, new: RecordingItem) =
-            old == new
+        override fun areItemsTheSame(old: RecordingItem, new: RecordingItem) = old.kind == new.kind && old.name == new.name
+        override fun areContentsTheSame(old: RecordingItem, new: RecordingItem) = old == new
     }
 }

@@ -18,6 +18,7 @@ class ContainerSnapshotAdapter : ContainerSimpleRowAdapter<ContainerSnapshotSumm
         val detail = when {
             item.expires.isNotEmpty() ->
                 context.getString(R.string.container_snapshot_expires_fmt, item.expires)
+
             else -> item.created
         }
         return Triple(item.name, subtitle, detail)

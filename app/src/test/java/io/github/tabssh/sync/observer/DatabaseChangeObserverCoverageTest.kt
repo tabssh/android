@@ -1,8 +1,8 @@
 package io.github.tabssh.sync.observer
 
 import java.io.File
-import org.junit.Test
 import kotlin.test.fail
+import org.junit.Test
 
 /**
  * Static guard for the "sync-on-change trigger covers the whole sync surface"

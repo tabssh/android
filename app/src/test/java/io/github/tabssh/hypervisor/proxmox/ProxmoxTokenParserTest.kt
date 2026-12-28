@@ -1,8 +1,8 @@
 package io.github.tabssh.hypervisor.proxmox
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.junit.Test
 
 class ProxmoxTokenParserTest {
 

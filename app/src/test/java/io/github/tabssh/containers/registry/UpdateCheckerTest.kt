@@ -4,18 +4,18 @@ import io.github.tabssh.R
 import io.github.tabssh.containers.transport.ComposeInvocation
 import io.github.tabssh.containers.transport.ComposeLsEntry
 import io.github.tabssh.containers.transport.ContainerAction
-import io.github.tabssh.containers.transport.ContainerStats
-import io.github.tabssh.containers.transport.ContainerSummary
 import io.github.tabssh.containers.transport.ContainerDiskUsage
 import io.github.tabssh.containers.transport.ContainerEngineInfo
+import io.github.tabssh.containers.transport.ContainerEngineVersion
 import io.github.tabssh.containers.transport.ContainerImageSummary
 import io.github.tabssh.containers.transport.ContainerNetworkSummary
 import io.github.tabssh.containers.transport.ContainerProfileSummary
 import io.github.tabssh.containers.transport.ContainerProjectSummary
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.ContainerSnapshotSummary
+import io.github.tabssh.containers.transport.ContainerStats
+import io.github.tabssh.containers.transport.ContainerSummary
 import io.github.tabssh.containers.transport.ContainerTransport
-import io.github.tabssh.containers.transport.ContainerEngineVersion
 import io.github.tabssh.containers.transport.ContainerVolumeSummary
 import io.github.tabssh.containers.transport.PullProgressEvent
 import io.github.tabssh.containers.transport.RemoteDirEntry
@@ -24,21 +24,21 @@ import io.github.tabssh.storage.database.dao.RegistryCredentialDao
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.RegistryCredential
 import io.github.tabssh.utils.uiText
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
-import org.json.JSONObject
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
+import org.junit.Test
 
 /**
  * Update-check decision logic: the pure [UpdateChecker.decide] table, inspect
@@ -106,7 +106,8 @@ class UpdateCheckerTest {
     fun `matches the canonical repository entry`() {
         val ref = ImageRef.parse("nginx:1.27")!!
         val digest = UpdateChecker.repoDigestFor(
-            listOf("ghcr.io/other/app@$NEW", "nginx@$OLD"), ref
+            listOf("ghcr.io/other/app@$NEW", "nginx@$OLD"),
+            ref
         )
         assertEquals(OLD, digest)
     }
@@ -120,9 +121,12 @@ class UpdateCheckerTest {
     @Test
     fun `ambiguous non-matching entries yield null`() {
         val ref = ImageRef.parse("myregistry.local/team/app")!!
-        assertNull(UpdateChecker.repoDigestFor(
-            listOf("ghcr.io/a/x@$OLD", "ghcr.io/b/y@$NEW"), ref
-        ))
+        assertNull(
+            UpdateChecker.repoDigestFor(
+                listOf("ghcr.io/a/x@$OLD", "ghcr.io/b/y@$NEW"),
+                ref
+            )
+        )
         assertNull(UpdateChecker.repoDigestFor(emptyList(), ref))
     }
 
@@ -163,7 +167,8 @@ class UpdateCheckerTest {
         val dao = FakePolicyDao(policy())
         val checker = checker(dao, registryDigest = NEW)
         val result = checker.checkOne(
-            policy(lastSeen = OLD), transport(runningDigest = null)
+            policy(lastSeen = OLD),
+            transport(runningDigest = null)
         )
         assertEquals(UpdateChecker.Status.UPDATE_AVAILABLE, result.status)
         assertEquals(NEW, dao.pendingWrites.single())
@@ -174,8 +179,7 @@ class UpdateCheckerTest {
         val dao = FakePolicyDao(policy())
         val checker = checker(dao, registryDigest = NEW)
         val gone = object : FakeTransport() {
-            override suspend fun inspectContainer(id: String): ContainerResult<String> =
-                ContainerResult.NotFound("Container web not found")
+            override suspend fun inspectContainer(id: String): ContainerResult<String> = ContainerResult.NotFound("Container web not found")
         }
         val result = checker.checkOne(policy(), gone)
         assertEquals(UpdateChecker.Status.ERROR, result.status)
@@ -205,13 +209,11 @@ class UpdateCheckerTest {
         val dao = FakePolicyDao(policy(pending = NEW))
         val operations = mutableListOf<String>()
         val transport = object : FakeTransport() {
-            override suspend fun inspectContainer(id: String): ContainerResult<String> =
-                ContainerResult.Success(
-                    """{"Id":"c1","Config":{"Image":"nginx:1.27"},"HostConfig":{}}"""
-                )
+            override suspend fun inspectContainer(id: String): ContainerResult<String> = ContainerResult.Success(
+                """{"Id":"c1","Config":{"Image":"nginx:1.27"},"HostConfig":{}}"""
+            )
 
-            override fun pullImage(ref: String): Flow<PullProgressEvent> =
-                flowOf(PullProgressEvent("complete"))
+            override fun pullImage(ref: String): Flow<PullProgressEvent> = flowOf(PullProgressEvent("complete"))
 
             override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> {
                 operations += "${action.name}:$id"
@@ -298,8 +300,7 @@ class UpdateCheckerTest {
         }
     }
 
-    private fun policies(vararg names: String) =
-        names.mapIndexed { i, name -> policy(name = name, id = i + 1L) }
+    private fun policies(vararg names: String) = names.mapIndexed { i, name -> policy(name = name, id = i + 1L) }
 
     @Test
     fun `many containers cost one container inspect, one image inspect and one lookup per distinct image`() = runTest {
@@ -355,16 +356,14 @@ class UpdateCheckerTest {
     fun `an unusable batch falls back to inspecting one container at a time`() = runTest {
         var singles = 0
         val transport = object : FakeTransport() {
-            override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> =
-                ContainerResult.Error("format not supported")
+            override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> = ContainerResult.Error("format not supported")
 
             override suspend fun inspectContainer(id: String): ContainerResult<String> {
                 singles++
                 return ContainerResult.Success("""{"Id":"c","Image":"sha256:i","Config":{"Image":"nginx:1.27"}}""")
             }
 
-            override suspend fun inspectImage(ref: String): ContainerResult<String> =
-                ContainerResult.Success("""{"Id":"sha256:i","RepoDigests":["nginx@$OLD"]}""")
+            override suspend fun inspectImage(ref: String): ContainerResult<String> = ContainerResult.Success("""{"Id":"sha256:i","RepoDigests":["nginx@$OLD"]}""")
         }
         val checker = checker(FakePolicyDao(policy()), registryDigest = NEW)
 
@@ -378,8 +377,7 @@ class UpdateCheckerTest {
     fun `a transport that is down fails every container without retrying each one`() = runTest {
         var singles = 0
         val transport = object : FakeTransport() {
-            override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> =
-                ContainerResult.TransportUnavailable("ssh session closed")
+            override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> = ContainerResult.TransportUnavailable("ssh session closed")
 
             override suspend fun inspectContainer(id: String): ContainerResult<String> {
                 singles++
@@ -458,19 +456,17 @@ class UpdateCheckerTest {
     }
 
     /** Transport whose container runs nginx:1.27 pulled at [runningDigest]. */
-    private fun transport(runningDigest: String?): ContainerTransport =
-        object : FakeTransport() {
-            override suspend fun inspectContainer(id: String): ContainerResult<String> =
-                ContainerResult.Success(
-                    """{"Id":"c1","Image":"sha256:imageid","Config":{"Image":"nginx:1.27"}}"""
-                )
+    private fun transport(runningDigest: String?): ContainerTransport = object : FakeTransport() {
+        override suspend fun inspectContainer(id: String): ContainerResult<String> = ContainerResult.Success(
+            """{"Id":"c1","Image":"sha256:imageid","Config":{"Image":"nginx:1.27"}}"""
+        )
 
-            override suspend fun inspectImage(ref: String): ContainerResult<String> {
-                val digests = if (runningDigest == null) "[]" else """["nginx@$runningDigest"]"""
-                // CLI shape (array) on purpose — exercises normalizeInspect.
-                return ContainerResult.Success("""[{"Id":"sha256:imageid","RepoDigests":$digests}]""")
-            }
+        override suspend fun inspectImage(ref: String): ContainerResult<String> {
+            val digests = if (runningDigest == null) "[]" else """["nginx@$runningDigest"]"""
+            // CLI shape (array) on purpose — exercises normalizeInspect.
+            return ContainerResult.Success("""[{"Id":"sha256:imageid","RepoDigests":$digests}]""")
         }
+    }
 }
 
 /** In-memory policy DAO recording the writes checkOne performs. */
@@ -480,26 +476,23 @@ private class FakePolicyDao(
     val pendingWrites = mutableListOf<String?>()
     val checkResultDigests = mutableListOf<String?>()
 
-    override fun getPoliciesForHost(hostId: Long): Flow<List<ContainerAutoUpdatePolicy>> =
-        flowOf(listOf(stored))
+    override fun getPoliciesForHost(hostId: Long): Flow<List<ContainerAutoUpdatePolicy>> = flowOf(listOf(stored))
 
-    override suspend fun getEnabledList(): List<ContainerAutoUpdatePolicy> =
-        listOf(stored).filter { it.enabled }
+    override suspend fun getEnabledList(): List<ContainerAutoUpdatePolicy> = listOf(stored).filter { it.enabled }
 
     override suspend fun getAllList(): List<ContainerAutoUpdatePolicy> = listOf(stored)
 
-    override fun observePending(): Flow<List<ContainerAutoUpdatePolicy>> =
-        flowOf(listOf(stored).filter { it.pendingUpdateDigest != null })
+    override fun observePending(): Flow<List<ContainerAutoUpdatePolicy>> = flowOf(listOf(stored).filter { it.pendingUpdateDigest != null })
 
-    override suspend fun getPendingList(): List<ContainerAutoUpdatePolicy> =
-        listOf(stored).filter { it.pendingUpdateDigest != null }
+    override suspend fun getPendingList(): List<ContainerAutoUpdatePolicy> = listOf(stored).filter { it.pendingUpdateDigest != null }
 
-    override suspend fun getById(id: Long): ContainerAutoUpdatePolicy? =
-        stored.takeIf { it.id == id }
+    override suspend fun getById(id: Long): ContainerAutoUpdatePolicy? = stored.takeIf { it.id == id }
 
     override suspend fun insert(policy: ContainerAutoUpdatePolicy): Long = policy.id
 
-    override suspend fun update(policy: ContainerAutoUpdatePolicy) { stored = policy }
+    override suspend fun update(policy: ContainerAutoUpdatePolicy) {
+        stored = policy
+    }
 
     override suspend fun delete(policy: ContainerAutoUpdatePolicy) {}
 
@@ -611,8 +604,7 @@ private open class FakeTransport : ContainerTransport {
     override suspend fun listRemoteDir(path: String): ContainerResult<List<RemoteDirEntry>> = unsupported()
     override suspend fun expandRemotePath(path: String): ContainerResult<String> = unsupported()
     override suspend fun listSnapshots(instance: String): ContainerResult<List<ContainerSnapshotSummary>> = unsupported()
-    override suspend fun createSnapshot(instance: String, name: String, stateful: Boolean): ContainerResult<Unit> =
-        unsupported()
+    override suspend fun createSnapshot(instance: String, name: String, stateful: Boolean): ContainerResult<Unit> = unsupported()
     override suspend fun restoreSnapshot(instance: String, name: String): ContainerResult<Unit> = unsupported()
     override suspend fun removeSnapshot(instance: String, name: String): ContainerResult<Unit> = unsupported()
     override suspend fun listProfiles(): ContainerResult<List<ContainerProfileSummary>> = unsupported()

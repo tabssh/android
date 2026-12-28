@@ -42,12 +42,10 @@ class EngineCapabilityGate(val engine: ContainerEngine) {
      * The refusal for [capability], or null when the engine has it — so a
      * caller reads as `gate.reject(CAP) ?: doTheWork()`.
      */
-    fun reject(capability: EngineCapability): ContainerResult<Nothing>? =
-        if (engine.supports(capability)) null else refusal(capability).asResult()
+    fun reject(capability: EngineCapability): ContainerResult<Nothing>? = if (engine.supports(capability)) null else refusal(capability).asResult()
 
     /** The typed exception for [capability], for Flow and streaming paths. */
-    fun refusal(capability: EngineCapability): CapabilityUnsupportedException =
-        CapabilityUnsupportedException(engine, capability)
+    fun refusal(capability: EngineCapability): CapabilityUnsupportedException = CapabilityUnsupportedException(engine, capability)
 
     /** Throw unless [engine] has [capability]. */
     fun require(capability: EngineCapability) {

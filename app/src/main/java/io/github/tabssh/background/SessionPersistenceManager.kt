@@ -1,7 +1,5 @@
 package io.github.tabssh.background
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -13,6 +11,8 @@ import io.github.tabssh.ui.tabs.TabManager
 import io.github.tabssh.utils.BoundedTextReader
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -29,10 +29,10 @@ class SessionPersistenceManager(
         const val MAX_RESTORED_TERMINAL_BYTES = 16 * 1024 * 1024
         const val MAX_ENCODED_TERMINAL_CHARS = MAX_RESTORED_TERMINAL_BYTES * 4 / 3 + 4
     }
-    
+
     private val app = context.applicationContext as TabSSHApplication
     private val database = app.database
-    
+
     private val persistenceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     // Serialises all saveSessionState() calls so concurrent callers (auto-save,
@@ -49,29 +49,31 @@ class SessionPersistenceManager(
     private var isAppInForeground = false
     private var activeActivityCount = 0
     private var lastBackgroundTime = 0L
-    
+
     // Session preservation settings. These are fixed: no preference screen
     // exposes them, so there is nothing that can change them at runtime.
     private val preserveSessionsOnBackground = true
+
     // 24 hours
     private val maxBackgroundTime = 24 * 60 * 60 * 1000L
+
     // 30 seconds
     private val autoSaveInterval = 30000L
-    
+
     // Background monitoring
     private var backgroundMonitoringJob: Job? = null
-    
+
     init {
         Logger.d("SessionPersistenceManager", "Session persistence manager initialized")
         startAutoSave()
     }
-    
+
     // Application lifecycle callbacks
-    
+
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         Logger.d("SessionPersistenceManager", "Activity created: ${activity.javaClass.simpleName}")
     }
-    
+
     override fun onActivityStarted(activity: Activity) {
         activeActivityCount++
         // Trigger foreground only on the 0→1 transition to avoid false positives
@@ -84,15 +86,15 @@ class SessionPersistenceManager(
 
         Logger.d("SessionPersistenceManager", "Activity started, active count: $activeActivityCount")
     }
-    
+
     override fun onActivityResumed(activity: Activity) {
         Logger.d("SessionPersistenceManager", "Activity resumed: ${activity.javaClass.simpleName}")
     }
-    
+
     override fun onActivityPaused(activity: Activity) {
         Logger.d("SessionPersistenceManager", "Activity paused: ${activity.javaClass.simpleName}")
     }
-    
+
     override fun onActivityStopped(activity: Activity) {
         // Clamp at 0 — the SPM may be registered after activities are already
         // running, so it can receive onStop without a matching onStart.
@@ -105,7 +107,7 @@ class SessionPersistenceManager(
 
         Logger.d("SessionPersistenceManager", "Activity stopped, active count: $activeActivityCount")
     }
-    
+
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {
         // Intentionally NOT saving here. onActivitySaveInstanceState fires for every
         // Activity on every rotation and system-initiated save — with Dispatchers.IO it
@@ -116,13 +118,13 @@ class SessionPersistenceManager(
         // provided no real benefit and was the main driver of the "1 connection → N tabs" bug.
         Logger.d("SessionPersistenceManager", "Instance state save skipped: ${activity.javaClass.simpleName}")
     }
-    
+
     override fun onActivityDestroyed(activity: Activity) {
         Logger.d("SessionPersistenceManager", "Activity destroyed: ${activity.javaClass.simpleName}")
     }
-    
+
     // App foreground/background handling
-    
+
     private fun onAppForegrounded() {
         isAppInForeground = true
         // lastBackgroundTime is only 0 before this process has ever been
@@ -139,29 +141,29 @@ class SessionPersistenceManager(
         persistenceScope.launch {
             restoreSessionsIfNeeded(backgroundDuration, isColdStart)
         }
-        
+
         // Resume connection monitoring
         startBackgroundMonitoring()
     }
-    
+
     private fun onAppBackgrounded() {
         isAppInForeground = false
         lastBackgroundTime = System.currentTimeMillis()
-        
+
         Logger.i("SessionPersistenceManager", "App backgrounded")
-        
+
         // Save session state immediately
         persistenceScope.launch {
             saveSessionState(immediate = true)
         }
-        
+
         // Apply background security policies
         applyBackgroundSecurityPolicies()
-        
+
         // Start background monitoring
         startBackgroundMonitoring()
     }
-    
+
     private fun startBackgroundMonitoring() {
         backgroundMonitoringJob?.cancel()
         backgroundMonitoringJob = persistenceScope.launch {
@@ -171,10 +173,9 @@ class SessionPersistenceManager(
                     if (!isAppInForeground) {
                         monitorBackgroundConnections()
                     }
-                    
+
                     // Check every minute
                     delay(60000)
-                    
                 } catch (e: CancellationException) {
                     // Normal coroutine cancellation (job replaced by startBackgroundMonitoring
                     // or scope shut down on cleanup). Must be re-thrown so structured
@@ -189,44 +190,44 @@ class SessionPersistenceManager(
             }
         }
     }
-    
+
     private suspend fun monitorBackgroundConnections() {
         val connectionStats = app.sshSessionManager.getConnectionStatistics()
         Logger.d("SessionPersistenceManager", "Background monitoring: ${connectionStats.connectedConnections} active connections")
-        
+
         // Check if we've been backgrounded too long
         val backgroundDuration = System.currentTimeMillis() - lastBackgroundTime
         if (backgroundDuration > maxBackgroundTime) {
             Logger.w("SessionPersistenceManager", "App backgrounded for ${backgroundDuration}ms, closing connections")
             closeConnectionsForLongBackground()
         }
-        
+
         // Perform maintenance
         app.sshSessionManager.performMaintenance()
-        
+
         // Save session state
         saveSessionState()
     }
-    
+
     private suspend fun closeConnectionsForLongBackground() {
         Logger.i("SessionPersistenceManager", "Closing connections due to long background time")
-        
+
         // Save all session states before closing
         saveSessionState(immediate = true)
-        
+
         // Close SSH connections but preserve session data
         app.sshSessionManager.closeAllConnections()
     }
-    
+
     private fun applyBackgroundSecurityPolicies() {
         val preferences = app.preferencesManager
-        
+
         // Auto-lock if enabled
         if (preferences.isAutoLockOnBackground()) {
             Logger.d("SessionPersistenceManager", "Applying auto-lock on background")
             // This would trigger app lock mechanism
         }
-        
+
         // Clipboard auto-clear is intentionally NOT handled here.
         //
         // The previous implementation scheduled an unconditional clear on
@@ -250,7 +251,6 @@ class SessionPersistenceManager(
         // Clear sensitive data from memory
         app.securePasswordManager.clearSensitiveData()
     }
-
 
     /**
      * Save session state to database
@@ -279,7 +279,6 @@ class SessionPersistenceManager(
                 database.tabSessionDao().replaceActiveSessions(sessions)
 
                 Logger.i("SessionPersistenceManager", "Saved session state for ${tabs.size} tabs")
-
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -287,7 +286,7 @@ class SessionPersistenceManager(
             }
         }
     }
-    
+
     private suspend fun createTabSession(tab: SSHTab, tabIndex: Int): TabSession? {
         // Guard: the TabSession FK requires the connection profile to exist
         // in the `connections` table. Ephemeral / quick-connect profiles are
@@ -312,58 +311,58 @@ class SessionPersistenceManager(
         val scrollbackContent = compressTerminalContent(terminal.getScrollbackContent())
 
         return TabSession(
-                sessionId = java.util.UUID.randomUUID().toString(),
-                tabId = tab.tabId,
-                connectionId = tab.profile.id,
-                title = tab.getDisplayTitle(),
-                // `is_active` marks the current persisted row for this tab;
-                // replaceActiveSessions() deactivates the older snapshot.
-                // It was being written from stats.isActive, which is SSHTab's
-                // unrelated "currently visible tab" flag, so a save taken while
-                // a tab was not on screen inserted its only row with is_active=0
-                // and the very next restore reported "No saved sessions to
-                // restore" despite having just logged a successful save.
-                // Connection liveness stays on sessionState/connectionState
-                // below, which now read the tab's real ConnectionState instead
-                // of the same on-screen flag — a connected tab that simply was
-                // not the visible one used to persist as DISCONNECTED.
-                isActive = true,
-                terminalContent = scrollbackContent,
-                cursorRow = terminal.getCursorRow(),
-                cursorCol = terminal.getCursorCol(),
-                scrollPosition = 0,
-                workingDirectory = "/",
-                environmentVars = "{}",
-                createdAt = System.currentTimeMillis(),
-                lastActivity = stats.lastActivity,
-                sessionState = if (stats.connectionState.isConnected()) {
-                    TabSession.STATE_CONNECTED
-                } else {
-                    TabSession.STATE_DISCONNECTED
-                },
-                terminalRows = terminal.getRows(),
-                terminalCols = terminal.getCols(),
-                fontSize = 14f,
-                connectionState = stats.connectionState.name,
-                lastError = null,
-                hasUnreadOutput = false,
-                unreadLines = 0,
-                tabOrder = tabIndex
+            sessionId = java.util.UUID.randomUUID().toString(),
+            tabId = tab.tabId,
+            connectionId = tab.profile.id,
+            title = tab.getDisplayTitle(),
+            // `is_active` marks the current persisted row for this tab;
+            // replaceActiveSessions() deactivates the older snapshot.
+            // It was being written from stats.isActive, which is SSHTab's
+            // unrelated "currently visible tab" flag, so a save taken while
+            // a tab was not on screen inserted its only row with is_active=0
+            // and the very next restore reported "No saved sessions to
+            // restore" despite having just logged a successful save.
+            // Connection liveness stays on sessionState/connectionState
+            // below, which now read the tab's real ConnectionState instead
+            // of the same on-screen flag — a connected tab that simply was
+            // not the visible one used to persist as DISCONNECTED.
+            isActive = true,
+            terminalContent = scrollbackContent,
+            cursorRow = terminal.getCursorRow(),
+            cursorCol = terminal.getCursorCol(),
+            scrollPosition = 0,
+            workingDirectory = "/",
+            environmentVars = "{}",
+            createdAt = System.currentTimeMillis(),
+            lastActivity = stats.lastActivity,
+            sessionState = if (stats.connectionState.isConnected()) {
+                TabSession.STATE_CONNECTED
+            } else {
+                TabSession.STATE_DISCONNECTED
+            },
+            terminalRows = terminal.getRows(),
+            terminalCols = terminal.getCols(),
+            fontSize = 14f,
+            connectionState = stats.connectionState.name,
+            lastError = null,
+            hasUnreadOutput = false,
+            unreadLines = 0,
+            tabOrder = tabIndex
         )
     }
-    
+
     /**
      * Restore session state from database
      */
     suspend fun restoreSessionState(): Boolean {
         return try {
             val savedSessions = database.tabSessionDao().getActiveSessionsList()
-            
+
             if (savedSessions.isEmpty()) {
                 Logger.d("SessionPersistenceManager", "No saved sessions to restore")
                 return false
             }
-            
+
             Logger.d("SessionPersistenceManager", "Restoring ${savedSessions.size} saved sessions")
 
             // Filter out sessions whose tabs are already alive in TabManager.
@@ -407,17 +406,15 @@ class SessionPersistenceManager(
                             restoredCount++
                         }
                     }
-
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Logger.e("SessionPersistenceManager", "Failed to restore session ${session.sessionId}", e)
                 }
             }
-            
+
             Logger.i("SessionPersistenceManager", "Restored $restoredCount of ${sessionsToRestore.size} sessions")
             true
-            
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -425,7 +422,7 @@ class SessionPersistenceManager(
             false
         }
     }
-    
+
     private suspend fun restoreSessionsIfNeeded(backgroundDuration: Long, isColdStart: Boolean) {
         val age = if (isColdStart) coldStartSessionAge() else backgroundDuration
         // Only restore if the saved state isn't older than the cutoff
@@ -461,7 +458,7 @@ class SessionPersistenceManager(
             0L
         }
     }
-    
+
     private suspend fun restoreTabTerminalState(tab: SSHTab, session: TabSession) {
         try {
             // Restore the terminal size BEFORE the scrollback is replayed, so the
@@ -490,14 +487,13 @@ class SessionPersistenceManager(
             tab.refreshTitleStatus()
 
             Logger.d("SessionPersistenceManager", "Restored terminal state for tab: ${session.title}")
-            
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e("SessionPersistenceManager", "Failed to restore terminal state", e)
         }
     }
-    
+
     private suspend fun clearOldSessions() {
         try {
             database.tabSessionDao().deleteAllSessions()
@@ -508,19 +504,19 @@ class SessionPersistenceManager(
             Logger.e("SessionPersistenceManager", "Failed to clear old sessions", e)
         }
     }
-    
+
     private fun startAutoSave() {
         persistenceScope.launch {
             while (isActive) {
                 delay(autoSaveInterval)
-                
+
                 if (isAppInForeground) {
                     saveSessionState()
                 }
             }
         }
     }
-    
+
     private fun compressTerminalContent(content: String): String {
         // Simple compression - could use more sophisticated algorithms
         return try {
@@ -539,7 +535,7 @@ class SessionPersistenceManager(
             content
         }
     }
-    
+
     private fun decompressTerminalContent(compressedContent: String): String {
         if (compressedContent.length > MAX_ENCODED_TERMINAL_CHARS) {
             Logger.w("SessionPersistenceManager", "Saved terminal content exceeds the restore limit")
@@ -567,14 +563,14 @@ class SessionPersistenceManager(
             ""
         }
     }
-    
+
     /**
      * Force save current session state
      */
     suspend fun forceSaveSession() {
         saveSessionState(immediate = true)
     }
-    
+
     /**
      * Cleanup resources
      */

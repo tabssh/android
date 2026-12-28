@@ -1,12 +1,12 @@
 package io.github.tabssh.ssh.connection
 
+import java.io.ByteArrayInputStream
+import java.io.InputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.InputStream
 
 /**
  * Tests for [ExecOutputReader.readUntilClosed], the cancellable read loop
@@ -31,8 +31,7 @@ class ExecOutputReaderTest {
         private var chunkIndex = 0
         private var offset = 0
 
-        override fun available(): Int =
-            if (chunkIndex < chunks.size) chunks[chunkIndex].size - offset else 0
+        override fun available(): Int = if (chunkIndex < chunks.size) chunks[chunkIndex].size - offset else 0
 
         override fun read(): Int {
             if (chunkIndex >= chunks.size) return -1
@@ -106,8 +105,7 @@ class ExecOutputReaderTest {
             private set
         private var lastServed = System.currentTimeMillis()
 
-        override fun available(): Int =
-            if (served < total && System.currentTimeMillis() - lastServed >= gapMs) 1 else 0
+        override fun available(): Int = if (served < total && System.currentTimeMillis() - lastServed >= gapMs) 1 else 0
 
         override fun read(): Int {
             served++

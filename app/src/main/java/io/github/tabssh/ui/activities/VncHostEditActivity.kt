@@ -1,12 +1,9 @@
 package io.github.tabssh.ui.activities
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
-
 import android.os.Bundle
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -18,12 +15,14 @@ import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.VncHost
 import io.github.tabssh.storage.database.entities.VncIdentity
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Create or edit a [VncHost] record.
@@ -149,7 +148,9 @@ class VncHostEditActivity : TabSSHActivity() {
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { hasUnsavedChanges = true }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                hasUnsavedChanges = true
+            }
         }
         editName.addTextChangedListener(watcher)
         editHost.addTextChangedListener(watcher)
@@ -201,7 +202,7 @@ class VncHostEditActivity : TabSSHActivity() {
         lifecycleScope.launch {
             val host = withContext(Dispatchers.IO) { app.database.vncHostDao().getById(hostId) }
             if (host == null) {
-                Toast.makeText(this@VncHostEditActivity, getString(R.string.vnc_host_edit_host_not_found), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.vnc_host_edit_host_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 finish()
                 return@launch
             }
@@ -217,8 +218,11 @@ class VncHostEditActivity : TabSSHActivity() {
                 editPort.setText(host.port.toString())
             }
             selectedIdentityId = host.identityId
-            val identityIndex = if (host.identityId == null) 0
-            else availableIdentities.indexOfFirst { it.id == host.identityId }.let { if (it < 0) 0 else it + 1 }
+            val identityIndex = if (host.identityId == null) {
+                0
+            } else {
+                availableIdentities.indexOfFirst { it.id == host.identityId }.let { if (it < 0) 0 else it + 1 }
+            }
             dropdownIdentity.setText(
                 if (identityIndex == 0) getString(R.string.vnc_host_edit_identity_none) else availableIdentities[identityIndex - 1].name,
                 false
@@ -232,7 +236,11 @@ class VncHostEditActivity : TabSSHActivity() {
             editNotes.setText(host.notes ?: "")
 
             val storedPw = withContext(Dispatchers.IO) {
-                try { app.securePasswordManager.retrievePassword("vnc_host_$hostId") } catch (_: Exception) { null }
+                try {
+                    app.securePasswordManager.retrievePassword("vnc_host_$hostId")
+                } catch (_: Exception) {
+                    null
+                }
             }
             if (storedPw != null) {
                 layoutPassword.helperText = getString(R.string.vnc_host_edit_password_helper_existing)
@@ -290,8 +298,11 @@ class VncHostEditActivity : TabSSHActivity() {
         val secType = SECURITY_TYPE_LABELS.firstOrNull { it.first == secLabel }?.second ?: "auto"
 
         val colorTagStr = editColorTag.text?.toString()?.trim()
-        val colorTag = if (colorTagStr.isNullOrBlank()) 0
-        else colorTagStr.removePrefix("0x").toLongOrNull(16)?.toInt() ?: 0
+        val colorTag = if (colorTagStr.isNullOrBlank()) {
+            0
+        } else {
+            colorTagStr.removePrefix("0x").toLongOrNull(16)?.toInt() ?: 0
+        }
 
         val now = System.currentTimeMillis()
         val existing = editingExisting
@@ -334,12 +345,12 @@ class VncHostEditActivity : TabSSHActivity() {
                         )
                     }
                 }
-                Toast.makeText(this@VncHostEditActivity, getString(R.string.remote_editor_saved), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.remote_editor_saved), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 hasUnsavedChanges = false
                 finish()
             } catch (e: Exception) {
                 Logger.e(TAG, "Failed to save VNC host", e)
-                Toast.makeText(this@VncHostEditActivity, getString(R.string.cloud_save_failed, e.message), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(message = getString(R.string.error_mapper_generic))
             }
         }
     }
@@ -365,11 +376,11 @@ class VncHostEditActivity : TabSSHActivity() {
                     // H6 — record the deletion so it propagates and is not resurrected.
                     TombstoneRecorder.record(app, TombstoneRecorder.VNC_HOST, hostId)
                 }
-                Toast.makeText(this@VncHostEditActivity, getString(R.string.vnc_host_edit_deleted), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.vnc_host_edit_deleted), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 finish()
             } catch (e: Exception) {
                 Logger.e(TAG, "Failed to delete VNC host", e)
-                Toast.makeText(this@VncHostEditActivity, getString(R.string.domain_delete_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(message = getString(R.string.error_mapper_generic))
             }
         }
     }

@@ -1,10 +1,10 @@
 package io.github.tabssh.hypervisor.viewer
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.UnsupportedEncodingException
 import java.net.URLDecoder
-import io.github.tabssh.utils.logging.Logger
 
 /**
  * Shared, framework-free pieces of the display-URI parsers ([SpiceUri] and
@@ -30,8 +30,7 @@ internal object UriParsing {
      * The scheme of `uri`, lowercased, or the empty string when it carries
      * no `scheme://` prefix.
      */
-    fun schemeOf(uri: String): String =
-        uri.substringBefore("://", missingDelimiterValue = "").lowercase()
+    fun schemeOf(uri: String): String = uri.substringBefore("://", missingDelimiterValue = "").lowercase()
 
     /**
      * Split a `scheme://…` URI into its authority (host and optional port,
@@ -140,20 +139,18 @@ internal object UriParsing {
      * rather than aborting the parse — the value still has to survive
      * validation afterwards.
      */
-    fun decode(value: String): String =
-        try {
-            URLDecoder.decode(value, "UTF-8")
-        } catch (e: IllegalArgumentException) {
-            Logger.w("UriParsing", "decode failed: ${e.javaClass.simpleName}: ${e.message}")
-            value
-        } catch (e: UnsupportedEncodingException) {
-            value
-        }
+    fun decode(value: String): String = try {
+        URLDecoder.decode(value, "UTF-8")
+    } catch (e: IllegalArgumentException) {
+        Logger.w("UriParsing", "decode failed: ${e.javaClass.simpleName}: ${e.message}")
+        value
+    } catch (e: UnsupportedEncodingException) {
+        value
+    }
 
     /**
      * Strip control characters before a value is quoted into a user-visible
      * error message.
      */
-    fun sanitize(value: String): String =
-        value.take(32).filter { !it.isISOControl() }
+    fun sanitize(value: String): String = value.take(32).filter { !it.isISOControl() }
 }

@@ -24,7 +24,9 @@ import io.github.tabssh.utils.tabSSHApp
  * the screen-lock PIN, pattern or password). It is separate from the in-app PIN lock, which has its
  * own prompt and setting. Dismissing or failing the prompt closes the app instead of showing it.
  */
-class DeviceUnlockActivity : AppCompatActivity(), AlwaysSecureScreen {
+class DeviceUnlockActivity :
+    AppCompatActivity(),
+    AlwaysSecureScreen {
 
     companion object {
         private const val TAG = "DeviceUnlockActivity"
@@ -36,17 +38,15 @@ class DeviceUnlockActivity : AppCompatActivity(), AlwaysSecureScreen {
          * where the platform allows it (API 30+); older releases cannot show a credential-only prompt
          * through BiometricPrompt, so there the combined set is the closest honest equivalent.
          */
-        fun authenticators(biometricAllowed: Boolean): Int =
-            if (biometricAllowed || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                BIOMETRIC_STRONG or DEVICE_CREDENTIAL
-            } else {
-                DEVICE_CREDENTIAL
-            }
+        fun authenticators(biometricAllowed: Boolean): Int = if (biometricAllowed || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+        } else {
+            DEVICE_CREDENTIAL
+        }
 
         /** True when the device has something to authenticate with, so the lock can be satisfied. */
-        fun canAuthenticate(context: Context, biometricAllowed: Boolean): Boolean =
-            BiometricManager.from(context).canAuthenticate(authenticators(biometricAllowed)) ==
-                BiometricManager.BIOMETRIC_SUCCESS
+        fun canAuthenticate(context: Context, biometricAllowed: Boolean): Boolean = BiometricManager.from(context).canAuthenticate(authenticators(biometricAllowed)) ==
+            BiometricManager.BIOMETRIC_SUCCESS
     }
 
     private var prompted = false
@@ -56,9 +56,12 @@ class DeviceUnlockActivity : AppCompatActivity(), AlwaysSecureScreen {
         // Keep the locked content out of screenshots and the recents thumbnail.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         setContentView(FrameLayout(this))
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = Unit
-        })
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() = Unit
+            }
+        )
     }
 
     override fun onResume() {

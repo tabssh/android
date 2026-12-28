@@ -51,12 +51,8 @@ class VncIdentityAdapter(
     }
 
     class DiffCallback : DiffUtil.ItemCallback<VncIdentity>() {
-        override fun areItemsTheSame(oldItem: VncIdentity, newItem: VncIdentity): Boolean {
-            return oldItem.id == newItem.id
-        }
+        override fun areItemsTheSame(oldItem: VncIdentity, newItem: VncIdentity): Boolean = oldItem.id == newItem.id
 
-        override fun areContentsTheSame(oldItem: VncIdentity, newItem: VncIdentity): Boolean {
-            return oldItem == newItem
-        }
+        override fun areContentsTheSame(oldItem: VncIdentity, newItem: VncIdentity): Boolean = oldItem == newItem
     }
 }

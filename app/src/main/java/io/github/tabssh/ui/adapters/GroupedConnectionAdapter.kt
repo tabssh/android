@@ -60,14 +60,17 @@ class GroupedConnectionAdapter(
                 val view = inflater.inflate(R.layout.item_connection_group, parent, false)
                 GroupHeaderViewHolder(view)
             }
+
             VIEW_TYPE_UNGROUPED_HEADER -> {
                 val view = inflater.inflate(R.layout.item_connection_group, parent, false)
                 UngroupedHeaderViewHolder(view)
             }
+
             VIEW_TYPE_CONNECTION -> {
                 val view = inflater.inflate(R.layout.item_connection, parent, false)
                 ConnectionViewHolder(view)
             }
+
             else -> throw IllegalArgumentException("Unknown view type: $viewType")
         }
     }
@@ -78,9 +81,11 @@ class GroupedConnectionAdapter(
             is ConnectionListItem.GroupHeader -> {
                 (holder as? GroupHeaderViewHolder)?.bind(item)
             }
+
             is ConnectionListItem.UngroupedHeader -> {
                 (holder as? UngroupedHeaderViewHolder)?.bind(item)
             }
+
             is ConnectionListItem.Connection -> {
                 (holder as? ConnectionViewHolder)?.bind(item.profile, item.indentLevel)
             }
@@ -99,7 +104,9 @@ class GroupedConnectionAdapter(
 
         fun bind(item: ConnectionListItem.GroupHeader) {
             textGroupName.text = itemView.context.getString(
-                R.string.group_header_fmt, item.group.getDisplayName(), item.connectionCount
+                R.string.group_header_fmt,
+                item.group.getDisplayName(),
+                item.connectionCount
             )
 
             // Set expand/collapse icon
@@ -144,7 +151,8 @@ class GroupedConnectionAdapter(
 
         fun bind(item: ConnectionListItem.UngroupedHeader) {
             textGroupName.text = itemView.context.getString(
-                R.string.connections_ungrouped_header_fmt, item.connectionCount
+                R.string.connections_ungrouped_header_fmt,
+                item.connectionCount
             )
 
             // Set expand/collapse icon
@@ -227,8 +235,11 @@ class GroupedConnectionAdapter(
             // Same dual-source check as ConnectionAdapter — see TabSSHApplication.hasLiveSessionFor
             val active = app?.hasLiveSessionFor(profile.id) == true
             indicatorStatus.setBackgroundResource(
-                if (active) R.drawable.connection_status_indicator
-                else        R.drawable.connection_status_disconnected
+                if (active) {
+                    R.drawable.connection_status_indicator
+                } else {
+                    R.drawable.connection_status_disconnected
+                }
             )
         }
     }

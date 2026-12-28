@@ -24,26 +24,26 @@ data class HypervisorProfile(
     @PrimaryKey(autoGenerate = true)
     @ColumnInfo(name = "id")
     val id: Long = 0,
-    
+
     @ColumnInfo(name = "name")
     val name: String,
-    
+
     @ColumnInfo(name = "type")
     val type: HypervisorType,
-    
+
     @ColumnInfo(name = "host")
     val host: String,
-    
+
     @ColumnInfo(name = "port")
     val port: Int,
-    
+
     @ColumnInfo(name = "username")
     val username: String,
-    
+
     // Proxmox: pam/pve, XCP-ng: not used
     @ColumnInfo(name = "realm")
     val realm: String? = null,
-    
+
     /** Whether to validate TLS certificates through the platform CA store. */
     @ColumnInfo(name = "verify_ssl")
     val verifySsl: Boolean = false,
@@ -51,7 +51,7 @@ data class HypervisorProfile(
     /** Legacy storage retained for database and sync compatibility; no longer used for TLS identity. */
     @ColumnInfo(name = "pinned_cert_sha256")
     val pinnedCertSha256: String? = null,
-    
+
     // "auto", "direct", "centralized" - Override auto-detection
     @ColumnInfo(name = "api_type_override")
     val apiTypeOverride: String = "auto",

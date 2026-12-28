@@ -20,8 +20,8 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.VncHost
 import io.github.tabssh.ui.activities.VncHostEditActivity
 import io.github.tabssh.ui.utils.HostContextActions
-import kotlinx.coroutines.launch
 import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.launch
 
 /**
  * Hosts tab's VNC sub-tab — relocated from the standalone `VncHostsActivity`

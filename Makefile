@@ -17,9 +17,8 @@ endif
 export VERSION BUILD_EPOCH
 # Toolchain image declared in IDEA.md ## Toolchain (build_image)
 BUILD_IMAGE ?= casjaysdev/android:latest
-# 4g and 6g proved too small: the Gradle daemon (Xmx4096m), the 4g unit-test fork and the Kotlin/KSP
-# daemons got OOM-killed mid-check (the daemon "disappeared" during testDebugUnitTest)
-DOCKER_MEM ?= 16g
+# AI.md PART 4 specifies an 8g container limit for Android builds and tests.
+DOCKER_MEM ?= 8g
 DOCKER_CPUS ?= 2
 # CPU weight under contention (Docker default is 1024): a build never starves the host's other work
 DOCKER_CPU_SHARES ?= 256
@@ -76,7 +75,7 @@ BUILD_MAX_MB ?= 20480
 GRADLE_SEED = bash scripts/trim-build.sh $(BUILD_MAX_MB); mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/
 
 # Keeps the Kotlin plugin's session data out of the checkout as well
-GRADLE_ARGS = --no-daemon --build-cache -Pkotlin.project.persistent.dir=/project-tmp/android/kotlin
+GRADLE_ARGS = --no-daemon --no-problems-report --build-cache -Pkotlin.project.persistent.dir=/project-tmp/android/kotlin
 
 # Colors
 GREEN := \033[0;32m
@@ -94,7 +93,7 @@ help: ## Show available targets
 	@grep -E -- '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  $(BLUE)%-12s$(NC) %s\n", $$1, $$2}'
 
 check: _ensure-image fetch-robolectric ## Compile + lint + JVM unit tests in Docker (pre-commit gate)
-	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "$(GRADLE_SEED); ./gradlew kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest processDebugResources $(GRADLE_ARGS)" \
+	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "set -e; $(GRADLE_SEED); ./gradlew kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest processDebugResources $(GRADLE_ARGS); bash scripts/test-project-temp.sh; bash scripts/test-release-notes.sh" \
 		&& echo -e "$(GREEN)✅ No errors$(NC)" \
 		|| { echo -e "$(YELLOW)❌ Errors found$(NC)" >&2; exit 1; }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-##@Version 202608150001-git
+##@Version 202612271200-git
 # scripts/notify-release.sh — post a release announcement to community channels.
 # Sends to any channel whose token/webhook env var is set; skips the rest silently.
 #
@@ -9,13 +9,17 @@
 
 set -euo pipefail
 
-VERSION="202608150001-git"
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
+VERSION="202612271200-git"
 RELEASE_VERSION="${1:?Usage: $0 <version>  (e.g. v1.2.0)}"
 # mktemp -d rather than a fixed, predictable path another user could
 # pre-create as a symlink.
-PROJECT_TMP="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh"
-mkdir -p "$PROJECT_TMP"
-OUTDIR="$(mktemp -d "$PROJECT_TMP/release-XXXXXX")"
+SCRIPT_PATH="$(realpath -- "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="${SCRIPT_PATH%/*}"
+PROJECT_TMP="${PROJECT_TMP_DIR:-$(bash "$SCRIPT_DIR/project-temp-root.sh")}"
+mkdir -p "$PROJECT_TMP/runs"
+OUTDIR="$(mktemp -d "$PROJECT_TMP/runs/tabssh-XXXXXX")"
 OUTFILE="$OUTDIR/release-message.txt"
 
 read -r -d '' MESSAGE << EOF || true

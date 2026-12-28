@@ -2,8 +2,10 @@ package io.github.tabssh.utils
 
 import android.app.Activity
 import android.app.Service
+import android.text.Html
 import android.view.accessibility.AccessibilityManager
 import androidx.fragment.app.Fragment
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 
@@ -69,6 +71,28 @@ fun Fragment.showError(message: String, title: String? = null, copyText: String?
     )
 }
 
+/** Show a localized, non-sensitive error in the current screen with an optional retry action. */
+fun Activity.showErrorSnackbar(
+    retry: (() -> Unit)? = null,
+    message: String = getString(R.string.error_mapper_generic)
+) {
+    val content = findViewById<android.view.View>(android.R.id.content) ?: return
+    Snackbar.make(content, message, Snackbar.LENGTH_LONG).apply {
+        retry?.let { setAction(R.string.retry) { it() } }
+    }.show()
+}
+
+/** Fragment counterpart of [Activity.showErrorSnackbar]. */
+fun Fragment.showErrorSnackbar(
+    retry: (() -> Unit)? = null,
+    message: String = getString(R.string.error_mapper_generic)
+) {
+    val content = view ?: return
+    Snackbar.make(content, message, Snackbar.LENGTH_LONG).apply {
+        retry?.let { setAction(R.string.retry) { it() } }
+    }.show()
+}
+
 /**
  * Show success message dialog
  *
@@ -99,7 +123,7 @@ fun Fragment.showSuccess(message: String, title: String? = null) {
 
 /**
  * Show copyable dialog with custom title
- * 
+ *
  * @param title Dialog title
  * @param message Message content
  */
@@ -128,5 +152,8 @@ fun Activity.announceAccessibility(message: String) {
     if (accessibilityManager?.isEnabled != true) {
         return
     }
-    window?.decorView?.rootView?.announceForAccessibility(message)
+    window?.decorView?.rootView?.announceForAccessibility(sanitizeAccessibilityText(message))
 }
+
+/** Remove markup before text reaches a screen reader announcement. */
+internal fun sanitizeAccessibilityText(message: String): String = Html.fromHtml(message, Html.FROM_HTML_MODE_LEGACY).toString().trim()

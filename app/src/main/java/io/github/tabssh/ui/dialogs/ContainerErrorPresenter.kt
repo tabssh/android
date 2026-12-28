@@ -5,8 +5,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.tabssh.R
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.ContainerTransportMessages
-import io.github.tabssh.ui.utils.ContainerText
 import io.github.tabssh.containers.transport.failureSummary
+import io.github.tabssh.ui.utils.ContainerText
 import io.github.tabssh.utils.logging.Logger
 
 /** Upper bound on the remote stderr appended to a failure dialog. */
@@ -40,58 +40,85 @@ object ContainerErrorPresenter {
         val localized = when (message) {
             ContainerTransportMessages.SOCKET_PERMISSION_DOCKER ->
                 context.getString(R.string.container_msg_socket_permission_docker)
+
             ContainerTransportMessages.SOCKET_PERMISSION_PODMAN ->
                 context.getString(R.string.container_msg_socket_permission_podman)
+
             ContainerTransportMessages.SOCKET_PERMISSION_INCUS ->
                 context.getString(R.string.container_msg_socket_permission_incus)
+
             ContainerTransportMessages.SOCKET_PERMISSION_LXD ->
                 context.getString(R.string.container_msg_socket_permission_lxd)
+
             ContainerTransportMessages.STREAMLOCAL_DENIED_REMEDIATION ->
                 context.getString(R.string.container_msg_streamlocal_denied)
+
             ContainerTransportMessages.TCP_FORWARD_DENIED_REMEDIATION ->
                 context.getString(R.string.container_msg_tcp_forward_denied)
+
             ContainerTransportMessages.SOCKET_MISSING_DOCKER ->
                 context.getString(R.string.container_msg_socket_missing_docker)
+
             ContainerTransportMessages.SOCKET_MISSING_PODMAN ->
                 context.getString(R.string.container_msg_socket_missing_podman)
+
             ContainerTransportMessages.SOCKET_MISSING_INCUS ->
                 context.getString(R.string.container_msg_socket_missing_incus)
+
             ContainerTransportMessages.SOCKET_MISSING_LXD ->
                 context.getString(R.string.container_msg_socket_missing_lxd)
+
             ContainerTransportMessages.DIAL_STDIO_UNSUPPORTED_DOCKER ->
                 context.getString(R.string.container_msg_dial_stdio_unsupported_docker)
+
             ContainerTransportMessages.DIAL_STDIO_UNSUPPORTED_PODMAN ->
                 context.getString(R.string.container_msg_dial_stdio_unsupported_podman)
+
             ContainerTransportMessages.CLI_MISSING_DOCKER ->
                 context.getString(R.string.container_msg_cli_missing_docker)
+
             ContainerTransportMessages.CLI_MISSING_PODMAN ->
                 context.getString(R.string.container_msg_cli_missing_podman)
+
             ContainerTransportMessages.CLI_MISSING_INCUS ->
                 context.getString(R.string.container_msg_cli_missing_incus)
+
             ContainerTransportMessages.CLI_MISSING_LXD ->
                 context.getString(R.string.container_msg_cli_missing_lxd)
+
             ContainerTransportMessages.COMPOSE_MISSING_DOCKER ->
                 context.getString(R.string.container_msg_compose_missing_docker)
+
             ContainerTransportMessages.COMPOSE_MISSING_PODMAN ->
                 context.getString(R.string.container_msg_compose_missing_podman)
+
             ContainerTransportMessages.SSH_SESSION_UNAVAILABLE ->
                 context.getString(R.string.container_msg_ssh_unavailable)
+
             ContainerTransportMessages.ALL_TIERS_FAILED_DOCKER ->
                 context.getString(R.string.container_msg_all_tiers_failed_docker)
+
             ContainerTransportMessages.ALL_TIERS_FAILED_PODMAN ->
                 context.getString(R.string.container_msg_all_tiers_failed_podman)
+
             ContainerTransportMessages.ALL_TIERS_FAILED_INCUS ->
                 context.getString(R.string.container_msg_all_tiers_failed_incus)
+
             ContainerTransportMessages.ALL_TIERS_FAILED_LXD ->
                 context.getString(R.string.container_msg_all_tiers_failed_lxd)
+
             ContainerTransportMessages.NETWORK_ENDPOINT_UNSUPPORTED_INCUS ->
                 context.getString(R.string.container_msg_network_endpoint_unsupported_incus)
+
             ContainerTransportMessages.NETWORK_ENDPOINT_UNSUPPORTED_LXD ->
                 context.getString(R.string.container_msg_network_endpoint_unsupported_lxd)
+
             ContainerTransportMessages.ENDPOINT_MALFORMED ->
                 context.getString(R.string.container_msg_endpoint_malformed)
+
             ContainerTransportMessages.CAPABILITY_UNSUPPORTED ->
                 context.getString(R.string.container_msg_capability_unsupported)
+
             else -> message
         }
         // The detail is raw remote stderr — strip control/bidi characters and

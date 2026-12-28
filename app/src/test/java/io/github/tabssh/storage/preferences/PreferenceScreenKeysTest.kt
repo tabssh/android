@@ -1,8 +1,8 @@
 package io.github.tabssh.storage.preferences
 
 import java.io.File
-import org.junit.Test
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Every preference a screen looks up by key must exist in a preferences XML. A renamed store key

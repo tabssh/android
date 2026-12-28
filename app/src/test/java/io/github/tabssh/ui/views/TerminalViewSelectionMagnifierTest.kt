@@ -4,12 +4,12 @@ import android.app.Application
 import android.os.Build
 import android.view.MotionEvent
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Regression coverage for the Item 12 selection-handle drag loupe: a
@@ -103,7 +103,10 @@ class TerminalViewSelectionMagnifierTest {
         view.layout(0, 0, 800, 600)
 
         var factoryCalls = 0
-        view.magnifierFactory = { factoryCalls++; PlatformSelectionMagnifier(view) }
+        view.magnifierFactory = {
+            factoryCalls++
+            PlatformSelectionMagnifier(view)
+        }
         view.beginWordSelectionAtTouch(40f, 40f)
 
         val move = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_MOVE, 55f, 60f, 0)

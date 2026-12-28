@@ -1,9 +1,9 @@
 package io.github.tabssh.utils.paste
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 class PasteDetectorTest {
 

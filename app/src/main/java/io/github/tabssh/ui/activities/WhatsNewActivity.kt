@@ -8,10 +8,10 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.setPadding
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +44,7 @@ class WhatsNewActivity : TabSSHActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = ViewGroup.LayoutParams(MATCH, MATCH)
+            layoutParams = ViewGroup.LayoutParams(match, match)
         }
         // Shared app bar, inflated rather than hand-built so this programmatic
         // screen gets the same toolbar styling as every XML-defined screen.
@@ -54,7 +54,7 @@ class WhatsNewActivity : TabSSHActivity() {
         root.addView(appBar)
 
         val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(MATCH, 0, 1f)
+            layoutParams = LinearLayout.LayoutParams(match, 0, 1f)
         }
         val text = TextView(this).apply {
             setPadding(dp(16))
@@ -71,7 +71,7 @@ class WhatsNewActivity : TabSSHActivity() {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GH_HISTORY)))
             } catch (e: Exception) {
-                Toast.makeText(this, getString(R.string.whats_new_no_browser_available), Toast.LENGTH_SHORT).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.whats_new_no_browser_available), Snackbar.LENGTH_SHORT).show()
             }
         }
         root.addView(openBtn)
@@ -93,8 +93,7 @@ class WhatsNewActivity : TabSSHActivity() {
         }
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val match = ViewGroup.LayoutParams.MATCH_PARENT
 }

@@ -63,18 +63,37 @@ object DomainCsvImportExport {
     private val COLUMN_SYNONYMS: Map<String, List<String>> = mapOf(
         "domainName" to listOf("domain name", "domain", "domainname", "name"),
         "privacyProtection" to listOf(
-            "domain privacy protection status", "privacy protection", "privacy", "whois privacy",
-            "id protection", "domain privacy"
+            "domain privacy protection status",
+            "privacy protection",
+            "privacy",
+            "whois privacy",
+            "id protection",
+            "domain privacy"
         ),
         "statusAtRegistrar" to listOf(
-            "domain status at nc", "status", "domain status", "locked", "domain lock status"
+            "domain status at nc",
+            "status",
+            "domain status",
+            "locked",
+            "domain lock status"
         ),
         "autoRenew" to listOf(
-            "domain auto-renew status", "auto renew", "auto-renew", "autorenew", "renewal", "renew"
+            "domain auto-renew status",
+            "auto renew",
+            "auto-renew",
+            "autorenew",
+            "renewal",
+            "renew"
         ),
         "expirationDate" to listOf(
-            "domain expiration date", "expiration date", "expiry date", "expires", "expiration",
-            "exp date", "renewal date", "valid until"
+            "domain expiration date",
+            "expiration date",
+            "expiry date",
+            "expires",
+            "expiration",
+            "exp date",
+            "renewal date",
+            "valid until"
         ),
         "linkedHost" to listOf("linked host", "ssh host", "host")
     ).mapValues { (_, synonyms) -> synonyms.map { normalizeHeader(it) } }
@@ -84,7 +103,12 @@ object DomainCsvImportExport {
     // commonly use a slash or ISO date instead. All parsed/formatted in
     // UTC so a date string never shifts by a day across timezones.
     private val DATE_FORMATS: List<ThreadLocal<SimpleDateFormat>> = listOf(
-        "MMM dd yyyy", "MM/dd/yyyy", "M/d/yyyy", "yyyy-MM-dd", "MMM d, yyyy", "MMMM d, yyyy"
+        "MMM dd yyyy",
+        "MM/dd/yyyy",
+        "M/d/yyyy",
+        "yyyy-MM-dd",
+        "MMM d, yyyy",
+        "MMMM d, yyyy"
     ).map { pattern ->
         ThreadLocal.withInitial {
             SimpleDateFormat(pattern, Locale.US).apply {
@@ -100,8 +124,7 @@ object DomainCsvImportExport {
     // every ThreadLocal field above — ThreadLocal.withInitial() guarantees
     // get() is never null; checkNotNull states that invariant without a
     // force-unwrap (mirrors the same pattern in VpsMarkdownImportExport).
-    private fun ThreadLocal<SimpleDateFormat>.format(): SimpleDateFormat =
-        checkNotNull(get()) { "ThreadLocal SimpleDateFormat initializer returned null" }
+    private fun ThreadLocal<SimpleDateFormat>.format(): SimpleDateFormat = checkNotNull(get()) { "ThreadLocal SimpleDateFormat initializer returned null" }
 
     /**
      * [hostRefs] holds each domain's raw "Linked host" cell by lowercase domain name (blank cells are absent):
@@ -115,8 +138,7 @@ object DomainCsvImportExport {
     )
 
     /** Lowercased, whitespace/punctuation-collapsed header text for synonym matching. */
-    private fun normalizeHeader(value: String): String =
-        value.trim().lowercase(Locale.US).replace(Regex("""[^a-z]+"""), " ").trim().replace(Regex("""\s+"""), " ")
+    private fun normalizeHeader(value: String): String = value.trim().lowercase(Locale.US).replace(Regex("""[^a-z]+"""), " ").trim().replace(Regex("""\s+"""), " ")
 
     /** Best-effort expiration date parse tried against every recognized registrar date format. */
     private fun parseExpirationDate(text: String): Long? {
@@ -272,12 +294,10 @@ object DomainCsvImportExport {
     }
 
     /** Quote a field only when it contains a comma, quote, or newline. */
-    private fun escapeCsvField(value: String): String {
-        return if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
-            "\"${value.replace("\"", "\"\"")}\""
-        } else {
-            value
-        }
+    private fun escapeCsvField(value: String): String = if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
+        "\"${value.replace("\"", "\"\"")}\""
+    } else {
+        value
     }
 
     // One CSV record with the 1-based line number of the original text it
@@ -323,8 +343,11 @@ object DomainCsvImportExport {
                     sb.append('"')
                     i++
                 }
+
                 c == '"' -> inQuotes = !inQuotes
+
                 c == ',' && !inQuotes -> endField()
+
                 (c == '\r' || c == '\n') && !inQuotes -> {
                     // Treat CRLF as a single record/line break.
                     if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
@@ -332,6 +355,7 @@ object DomainCsvImportExport {
                     line++
                     recordStartLine = line
                 }
+
                 else -> {
                     // Embedded newline inside a quoted field: part of the
                     // field's value, but still advances the line counter.

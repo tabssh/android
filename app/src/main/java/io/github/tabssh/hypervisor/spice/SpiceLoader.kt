@@ -11,9 +11,9 @@ import java.io.File
  * built against a real libspice-client-glib prebuilt or is simply
  * absent from this APK. The library is cross-compiled out-of-tree by
  * the `spice-libs.yml` CI workflow (see `deps/prereqs/spice/Dockerfile` +
- * `deps/prereqs/spice/build-android.sh`), published as a prerelease, and dropped
- * into `app/src/main/jniLibs/<abi>/libtabssh_native.so` at build time
- * by `scripts/fetch-spice-libs.sh`. When no such release exists yet the
+ * `deps/prereqs/spice/build-android.sh`), published as a prerelease, and staged
+ * under the project temp build tree at build time by `scripts/fetch-spice-libs.sh`.
+ * When no such release exists yet the
  * APK simply ships without the library.
  *
  * Every SPICE code path — connector, JNI bindings, display view —
@@ -44,13 +44,12 @@ object SpiceLoader {
      * [io.github.tabssh.TabSSHApplication] on the next launch (to fold
      * any marker left by a previous native crash into the Debug Log).
      */
-    fun nativeCrashMarkerFile(): File? =
-        try {
-            File(TabSSHApplication.get().filesDir, NATIVE_CRASH_FILE_NAME)
-        } catch (e: IllegalStateException) {
-            Logger.w("SpiceLoader", "nativeCrashMarkerFile failed: ${e.javaClass.simpleName}: ${e.message}")
-            null
-        }
+    fun nativeCrashMarkerFile(): File? = try {
+        File(TabSSHApplication.get().filesDir, NATIVE_CRASH_FILE_NAME)
+    } catch (e: IllegalStateException) {
+        Logger.w("SpiceLoader", "nativeCrashMarkerFile failed: ${e.javaClass.simpleName}: ${e.message}")
+        null
+    }
 
     /**
      * True iff `libtabssh_native.so` loaded successfully AND was

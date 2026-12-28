@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
  */
 @Dao
 interface ConnectionDao {
-    
+
     @Query("SELECT * FROM connections ORDER BY sort_order, name")
     fun getAllConnections(): Flow<List<ConnectionProfile>>
 
@@ -24,7 +24,7 @@ interface ConnectionDao {
 
     @Query("SELECT * FROM connections ORDER BY name")
     suspend fun getAllConnectionsList(): List<ConnectionProfile>
-    
+
     @Query("SELECT * FROM connections ORDER BY last_connected DESC LIMIT :limit")
     suspend fun getRecentConnections(limit: Int = 10): List<ConnectionProfile>
 
@@ -35,43 +35,43 @@ interface ConnectionDao {
      */
     @Query("SELECT * FROM connections WHERE connection_count > 0")
     suspend fun getFrequentlyUsedConnectionCandidates(): List<ConnectionProfile>
-    
+
     @Query("SELECT * FROM connections WHERE group_id IS NULL ORDER BY name ASC")
     fun getUngroupedConnections(): Flow<List<ConnectionProfile>>
-    
+
     @Query("SELECT COUNT(*) FROM connections")
     suspend fun getConnectionCount(): Int
 
     @Query("SELECT * FROM connections WHERE host = :host AND port = :port AND username = :username AND id != :excludeId LIMIT 1")
     suspend fun findDuplicate(host: String, port: Int, username: String, excludeId: String = ""): ConnectionProfile?
-    
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertConnection(connection: ConnectionProfile): Long
-    
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertConnections(connections: List<ConnectionProfile>)
-    
+
     @Update
     suspend fun updateConnection(connection: ConnectionProfile)
-    
+
     @Delete
     suspend fun deleteConnection(connection: ConnectionProfile)
-    
+
     @Query("DELETE FROM connections WHERE id = :id")
     suspend fun deleteConnectionById(id: String)
-    
+
     @Query("DELETE FROM connections")
     suspend fun deleteAllConnections()
-    
+
     @Query("UPDATE connections SET last_connected = :timestamp, connection_count = connection_count + 1 WHERE id = :id")
     suspend fun updateLastConnected(id: String, timestamp: Long = System.currentTimeMillis())
-    
+
     @Query("UPDATE connections SET sort_order = :order WHERE id = :id")
     suspend fun updateSortOrder(id: String, order: Int)
-    
+
     @Query("SELECT DISTINCT group_id FROM connections WHERE group_id IS NOT NULL")
     suspend fun getAllGroups(): List<String>
-    
+
     @Transaction
     suspend fun swapSortOrder(id1: String, id2: String) {
         val conn1 = getConnectionById(id1)

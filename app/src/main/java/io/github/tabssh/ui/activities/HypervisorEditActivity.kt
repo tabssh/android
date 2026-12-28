@@ -3,31 +3,33 @@ package io.github.tabssh.ui.activities
 import android.os.Bundle
 import android.view.View
 import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.android.material.textfield.TextInputEditText
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.HypervisorPasswordStore
+import io.github.tabssh.hypervisor.proxmox.ProxmoxApiClient
+import io.github.tabssh.hypervisor.vmware.VMwareApiClient
+import io.github.tabssh.hypervisor.xcpng.XCPngApiClient
 import io.github.tabssh.storage.database.entities.HypervisorProfile
 import io.github.tabssh.storage.database.entities.HypervisorType
-import io.github.tabssh.hypervisor.proxmox.ProxmoxApiClient
-import io.github.tabssh.hypervisor.xcpng.XCPngApiClient
-import io.github.tabssh.hypervisor.vmware.VMwareApiClient
+import io.github.tabssh.ui.dialogs.promptProxmoxSecondFactor
+import io.github.tabssh.ui.dialogs.promptSshKeyboardInteractive
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.showError
-import io.github.tabssh.utils.tabSSHApp
-import io.github.tabssh.ui.dialogs.promptProxmoxSecondFactor
-import io.github.tabssh.ui.dialogs.promptSshKeyboardInteractive
-import androidx.activity.result.contract.ActivityResultContracts
 
 class HypervisorEditActivity : TabSSHActivity() {
 
@@ -96,11 +98,18 @@ class HypervisorEditActivity : TabSSHActivity() {
                         port = port
                     ).authenticate()
                 }
-                Toast.makeText(
-                    this@HypervisorEditActivity,
-                    getString(if (ok) R.string.hypervisor_edit_test_successful else R.string.hypervisor_edit_test_failed),
-                    Toast.LENGTH_LONG
-                ).show()
+                if (ok) {
+                    showStatusSnackbar(getString(R.string.hypervisor_edit_test_successful))
+                } else {
+                    showErrorSnackbar(message = getString(R.string.hypervisor_edit_test_failed))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w("HypervisorEditActivity", "OAuth test connection failed: ${e.javaClass.simpleName}")
+                if (!isFinishing && !isDestroyed) {
+                    showErrorSnackbar(message = getString(R.string.hypervisor_edit_test_failed))
+                }
             } finally {
                 if (!isFinishing && !isDestroyed) {
                     buttonTestConnection.isEnabled = true
@@ -209,7 +218,9 @@ class HypervisorEditActivity : TabSSHActivity() {
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { hasUnsavedChanges = true }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                hasUnsavedChanges = true
+            }
         }
         editName.addTextChangedListener(watcher)
         editHost.addTextChangedListener(watcher)
@@ -304,8 +315,11 @@ class HypervisorEditActivity : TabSSHActivity() {
                 selectedSshIdentityId = null
             }
             dropdownSshIdentity.setOnItemClickListener { _, _, position, _ ->
-                selectedSshIdentityId = if (position == 0) null
-                else availableSshKeys.getOrNull(position - 1)?.keyId
+                selectedSshIdentityId = if (position == 0) {
+                    null
+                } else {
+                    availableSshKeys.getOrNull(position - 1)?.keyId
+                }
                 // Hide password field when a key is selected; reveal it when reverting to none.
                 // Only applies when no account is chosen (account selection owns layoutPassword too).
                 if (selectedAccountId == null) {
@@ -384,8 +398,11 @@ class HypervisorEditActivity : TabSSHActivity() {
     private fun setupToolbar() {
         setSupportActionBar(toolbar)
         supportActionBar?.setTitle(
-            if (hypervisorId != null) R.string.activity_label_edit_hypervisor
-            else R.string.hypervisor_edit_title_new
+            if (hypervisorId != null) {
+                R.string.activity_label_edit_hypervisor
+            } else {
+                R.string.hypervisor_edit_title_new
+            }
         )
     }
 
@@ -395,8 +412,8 @@ class HypervisorEditActivity : TabSSHActivity() {
         val labels = hypervisorTypes.map { type ->
             when (type) {
                 HypervisorType.PROXMOX -> "Proxmox"
-                HypervisorType.XCPNG   -> "XCP-ng"
-                HypervisorType.VMWARE  -> "VMware"
+                HypervisorType.XCPNG -> "XCP-ng"
+                HypervisorType.VMWARE -> "VMware"
                 HypervisorType.LIBVIRT -> "QEMU/libvirt"
                 else -> type.name
             }
@@ -471,14 +488,15 @@ class HypervisorEditActivity : TabSSHActivity() {
                 }
 
                 if (connections.isEmpty()) {
-                    Toast.makeText(
-                        this@HypervisorEditActivity,
+                    showStatusSnackbar(
                         getString(
-                            if (allCount == 0) R.string.hypervisor_edit_no_connections_found
-                            else R.string.hypervisor_edit_all_connections_added
-                        ),
-                        Toast.LENGTH_LONG
-                    ).show()
+                            if (allCount == 0) {
+                                R.string.hypervisor_edit_no_connections_found
+                            } else {
+                                R.string.hypervisor_edit_all_connections_added
+                            }
+                        )
+                    )
                     return@launch
                 }
 
@@ -495,16 +513,16 @@ class HypervisorEditActivity : TabSSHActivity() {
                     }
                     .setNegativeButton(R.string.cancel, null)
                     .show()
-
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.w("HypervisorEditActivity", "Failed to load connections for import", e)
-                Toast.makeText(
-                    this@HypervisorEditActivity,
-                    getString(R.string.hypervisor_edit_load_connections_error),
-                    Toast.LENGTH_SHORT
-                ).show()
+                if (!isFinishing && !isDestroyed) {
+                    showErrorSnackbar(
+                        retry = { showImportFromExistingHostDialog() },
+                        message = getString(R.string.hypervisor_edit_load_connections_error)
+                    )
+                }
             }
         }
     }
@@ -549,18 +567,18 @@ class HypervisorEditActivity : TabSSHActivity() {
                 editPort.setText("8006")
                 editRealm.setText("pam")
             }
+
             HypervisorType.XCPNG -> editPort.setText("443")
+
             HypervisorType.VMWARE -> editPort.setText("443")
+
             HypervisorType.LIBVIRT -> editPort.setText(connection.port.toString())
+
             else -> {}
         }
 
         // Show confirmation
-        Toast.makeText(
-            this,
-            getString(R.string.hypervisor_edit_imported_from, connection.host),
-            Toast.LENGTH_LONG
-        ).show()
+        showStatusSnackbar(getString(R.string.hypervisor_edit_imported_from, connection.host))
     }
 
     private fun updateUIForType(typePosition: Int) {
@@ -591,23 +609,27 @@ class HypervisorEditActivity : TabSSHActivity() {
                 layoutApiType.visibility = View.GONE
                 textApiTypeHint.visibility = View.GONE
             }
+
             HypervisorType.XCPNG -> {
                 layoutRealm.visibility = View.GONE
                 layoutApiType.visibility = View.VISIBLE
                 textApiTypeHint.visibility = View.VISIBLE
                 textApiTypeHint.text = getString(R.string.hypervisor_edit_api_hint_xcpng)
             }
+
             HypervisorType.VMWARE -> {
                 layoutRealm.visibility = View.GONE
                 layoutApiType.visibility = View.VISIBLE
                 textApiTypeHint.visibility = View.VISIBLE
                 textApiTypeHint.text = getString(R.string.hypervisor_edit_api_hint_vmware)
             }
+
             HypervisorType.LIBVIRT -> {
                 layoutRealm.visibility = View.GONE
                 layoutApiType.visibility = View.GONE
                 textApiTypeHint.visibility = View.GONE
             }
+
             else -> {
                 layoutRealm.visibility = View.GONE
                 layoutApiType.visibility = View.GONE
@@ -616,20 +638,43 @@ class HypervisorEditActivity : TabSSHActivity() {
         }
     }
 
+    private fun showStatusSnackbar(message: String) {
+        val content = findViewById<View>(android.R.id.content) ?: return
+        Snackbar.make(content, message, Snackbar.LENGTH_SHORT).show()
+    }
+
+    private fun finishAfterSaveSnackbar(message: String) {
+        val content = findViewById<View>(android.R.id.content)
+        if (content == null || isFinishing || isDestroyed) {
+            finish()
+            return
+        }
+        Snackbar.make(content, message, Snackbar.LENGTH_SHORT)
+            .addCallback(object : Snackbar.Callback() {
+                override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                    finish()
+                }
+            })
+            .show()
+    }
+
     private fun refreshAuthTypeDropdown(type: HypervisorType) {
         val values = when (type) {
             HypervisorType.PROXMOX -> listOf(
                 "password" to getString(R.string.hypervisor_auth_password),
                 "proxmox_api_token" to getString(R.string.hypervisor_auth_proxmox_token)
             )
+
             HypervisorType.XCPNG -> listOf(
                 "password" to getString(R.string.hypervisor_auth_password),
                 "xo_api_token" to getString(R.string.hypervisor_auth_xo_token)
             )
+
             HypervisorType.VMWARE -> listOf(
                 "password" to getString(R.string.hypervisor_auth_password),
                 "vmware_oauth" to getString(R.string.hypervisor_auth_vmware_oauth)
             )
+
             else -> listOf("password" to getString(R.string.hypervisor_auth_password))
         }
         val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, values.map { it.second })
@@ -664,7 +709,9 @@ class HypervisorEditActivity : TabSSHActivity() {
             getString(R.string.hypervisor_auth_xo_token_note)
         } else if (selectedType == HypervisorType.VMWARE && isOAuth) {
             getString(R.string.hypervisor_auth_vmware_oauth_note)
-        } else ""
+        } else {
+            ""
+        }
         textAuthTypeHint.visibility = if (textAuthTypeHint.text.isNotBlank()) View.VISIBLE else View.GONE
         if (selectedAccountId == null) {
             layoutUsername.visibility = if (isOAuth) View.GONE else View.VISIBLE
@@ -672,8 +719,11 @@ class HypervisorEditActivity : TabSSHActivity() {
         }
         val tokenMode = selectedAuthType != "password"
         layoutUsername.hint = getString(
-            if (selectedAuthType == "proxmox_api_token") R.string.hypervisor_auth_proxmox_token_user_hint
-            else R.string.username_hint
+            if (selectedAuthType == "proxmox_api_token") {
+                R.string.hypervisor_auth_proxmox_token_user_hint
+            } else {
+                R.string.username_hint
+            }
         )
         layoutPassword.hint = getString(
             if (tokenMode && !isOAuth) R.string.hypervisor_auth_token_secret_hint else R.string.password_hint
@@ -702,9 +752,12 @@ class HypervisorEditActivity : TabSSHActivity() {
             ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, labels)
         )
         val currentId = selectedAccountId
-        val matchIdx = if (currentId != null) filtered.indexOfFirst { it.id == currentId }
-                           .takeIf { it >= 0 }?.plus(1) ?: 0
-                       else 0
+        val matchIdx = if (currentId != null) {
+            filtered.indexOfFirst { it.id == currentId }
+                .takeIf { it >= 0 }?.plus(1) ?: 0
+        } else {
+            0
+        }
         dropdownAccount.setText(labels[matchIdx], false)
         applyAccountSelection(if (matchIdx == 0) null else filtered[matchIdx - 1].id)
 
@@ -791,9 +844,13 @@ class HypervisorEditActivity : TabSSHActivity() {
                     // saved identity when editing an existing LIBVIRT profile.
                     if (hypervisor.type == HypervisorType.LIBVIRT) {
                         val keys = withContext(Dispatchers.IO) {
-                            try { app.database.keyDao().getAllKeysList() }
-                            catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { emptyList() }
+                            try {
+                                app.database.keyDao().getAllKeysList()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
                         }
                         availableSshKeys = keys
                         val keyLabels = mutableListOf(getString(R.string.hypervisor_edit_ssh_identity_none))
@@ -805,10 +862,12 @@ class HypervisorEditActivity : TabSSHActivity() {
                                 keyLabels
                             )
                         )
-                        val keyIdx = if (hypervisor.sshIdentityId != null)
+                        val keyIdx = if (hypervisor.sshIdentityId != null) {
                             keys.indexOfFirst { it.keyId == hypervisor.sshIdentityId }
                                 .takeIf { it >= 0 }?.plus(1) ?: 0
-                        else 0
+                        } else {
+                            0
+                        }
                         dropdownSshIdentity.setText(keyLabels[keyIdx], false)
                         selectedSshIdentityId = if (keyIdx == 0) null else keys[keyIdx - 1].keyId
                         // Reflect key selection in password field visibility immediately on load.
@@ -840,10 +899,10 @@ class HypervisorEditActivity : TabSSHActivity() {
             testVmwareOAuthConnection()
             return
         }
-        
+
         buttonTestConnection.isEnabled = false
         buttonTestConnection.text = getString(R.string.conn_edit_testing_ellipsis)
-        
+
         lifecycleScope.launch {
             try {
                 val type = hypervisorTypes[spinnerType.selectedItemPosition]
@@ -855,16 +914,21 @@ class HypervisorEditActivity : TabSSHActivity() {
                 val accountId = selectedAccountId
                 val account = accountId?.let { id ->
                     withContext(Dispatchers.IO) {
-                        try { app.database.hypervisorAccountDao().getById(id) }
-                        catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { null }
+                        try {
+                            app.database.hypervisorAccountDao().getById(id)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
                     }
                 }
                 var username = account?.username ?: editUsername.text.toString()
                 var password = if (account != null) {
                     withContext(Dispatchers.IO) {
                         HypervisorPasswordStore.retrieveAccountPassword(
-                            this@HypervisorEditActivity, account.id
+                            this@HypervisorEditActivity,
+                            account.id
                         )
                     } ?: ""
                 } else {
@@ -874,25 +938,38 @@ class HypervisorEditActivity : TabSSHActivity() {
                 val authType = account?.authType ?: selectedAuthType
                 if (account == null && authType == "proxmox_api_token") {
                     io.github.tabssh.hypervisor.proxmox.ProxmoxTokenParser.normalise(username, password)
-                        .let { (u, pw) -> username = u; password = pw }
+                        .let { (u, pw) ->
+                            username = u
+                            password = pw
+                        }
                 }
 
                 var success = false
                 when (type) {
                     HypervisorType.PROXMOX -> {
                         val client = ProxmoxApiClient(
-                            host, port, username, password, realm, verifySsl = verifySsl,
+                            host,
+                            port,
+                            username,
+                            password,
+                            realm,
+                            verifySsl = verifySsl,
                             authType = authType
                         )
                         success = client.authenticate {
                             withContext(Dispatchers.Main) { promptProxmoxSecondFactor() }
                         }
                     }
+
                     HypervisorType.XCPNG -> {
                         if (authType == "xo_api_token") {
                             val client = io.github.tabssh.hypervisor.xcpng.XenOrchestraApiClient(
-                                host = host, port = port, email = username, password = password,
-                                verifySsl = verifySsl, authType = authType
+                                host = host,
+                                port = port,
+                                email = username,
+                                password = password,
+                                verifySsl = verifySsl,
+                                authType = authType
                             )
                             success = client.authenticate()
                         } else {
@@ -900,10 +977,12 @@ class HypervisorEditActivity : TabSSHActivity() {
                             success = client.authenticate()
                         }
                     }
+
                     HypervisorType.VMWARE -> {
                         val client = VMwareApiClient(host, username, password, verifySsl)
                         success = client.authenticate()
                     }
+
                     HypervisorType.LIBVIRT -> {
                         // SSH-based; just do a quick connect/disconnect
                         val client = io.github.tabssh.hypervisor.libvirt.LibvirtApiClient(
@@ -926,14 +1005,14 @@ class HypervisorEditActivity : TabSSHActivity() {
                         client.disconnect()
                         success = true
                     }
+
                     else -> {
-                        Toast.makeText(this@HypervisorEditActivity,
-                            getString(R.string.hypervisor_edit_test_not_supported), Toast.LENGTH_SHORT).show()
+                        showErrorSnackbar(message = getString(R.string.hypervisor_edit_test_not_supported))
                     }
                 }
 
                 if (success) {
-                    Toast.makeText(this@HypervisorEditActivity, getString(R.string.hypervisor_edit_test_successful), Toast.LENGTH_LONG).show()
+                    showStatusSnackbar(getString(R.string.hypervisor_edit_test_successful))
                 } else {
                     showError(getString(R.string.hypervisor_edit_test_failed), getString(R.string.status_error))
                 }
@@ -942,10 +1021,8 @@ class HypervisorEditActivity : TabSSHActivity() {
             } catch (e: io.github.tabssh.hypervisor.proxmox.PasskeyNotSupportedException) {
                 showError(getString(R.string.proxmox_connect_passkey_unsupported), getString(R.string.status_error))
             } catch (e: Exception) {
-                Logger.w("HypervisorEditActivity", "Test connection failed", e)
-                // e.message can be a raw server error body (vSphere/XO echo the
-                // request, including the Authorization header) — sanitize and cap.
-                showError(getString(R.string.hypervisor_error_prefix_fmt, safeDetail(e.message)), getString(R.string.status_error))
+                Logger.w("HypervisorEditActivity", "Test connection failed: ${e.javaClass.simpleName}")
+                showError(getString(R.string.hypervisor_edit_test_failed), getString(R.string.status_error))
             } finally {
                 if (!isFinishing && !isDestroyed) {
                     buttonTestConnection.isEnabled = true
@@ -1006,12 +1083,16 @@ class HypervisorEditActivity : TabSSHActivity() {
                 val accountId = selectedAccountId
                 val effectiveAuthType = if (accountId != null) {
                     availableAccounts.firstOrNull { it.id == accountId }?.authType ?: "password"
-                } else selectedAuthType
+                } else {
+                    selectedAuthType
+                }
                 val rawPassword = editPassword.text.toString()
                 val rawUsername = editUsername.text.toString()
                 val (tokenUsername, plaintextPassword) = if (accountId == null && effectiveAuthType == "proxmox_api_token") {
                     io.github.tabssh.hypervisor.proxmox.ProxmoxTokenParser.normalise(rawUsername, rawPassword)
-                } else rawUsername to rawPassword
+                } else {
+                    rawUsername to rawPassword
+                }
                 val hypervisor = HypervisorProfile(
                     id = hypervisorId ?: 0,
                     name = editName.text.toString(),
@@ -1025,7 +1106,9 @@ class HypervisorEditActivity : TabSSHActivity() {
                         null
                     } else if (type == HypervisorType.PROXMOX) {
                         editRealm.text.toString()
-                    } else null,
+                    } else {
+                        null
+                    },
                     verifySsl = switchVerifySsl.isChecked,
                     pinnedCertSha256 = editingHypervisor?.pinnedCertSha256,
                     apiTypeOverride = apiTypeOverride,
@@ -1046,11 +1129,9 @@ class HypervisorEditActivity : TabSSHActivity() {
                 val existingId = hypervisorId
                 val savedId = if (existingId != null) {
                     app.database.hypervisorDao().update(hypervisor)
-                    Toast.makeText(this@HypervisorEditActivity, getString(R.string.hypervisor_edit_updated_toast, hypervisor.name), Toast.LENGTH_SHORT).show()
                     existingId
                 } else {
                     val newId = app.database.hypervisorDao().insert(hypervisor)
-                    Toast.makeText(this@HypervisorEditActivity, getString(R.string.hypervisor_edit_added_toast, hypervisor.name), Toast.LENGTH_SHORT).show()
                     newId
                 }
 
@@ -1067,7 +1148,9 @@ class HypervisorEditActivity : TabSSHActivity() {
                         } else if (plaintextPassword.isNotBlank()) {
                             // Inline-credential path: persist the per-host password.
                             HypervisorPasswordStore.store(
-                                this@HypervisorEditActivity, savedId, plaintextPassword
+                                this@HypervisorEditActivity,
+                                savedId,
+                                plaintextPassword
                             )
                         } else {
                             // Blank password (LIBVIRT + SSH key only) leaves any existing
@@ -1083,23 +1166,30 @@ class HypervisorEditActivity : TabSSHActivity() {
                         true
                     }
                 }
-                if (!storeOk) {
-                    Toast.makeText(
-                        this@HypervisorEditActivity,
-                        getString(R.string.hypervisor_edit_password_insecure_warning),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-
                 // Save succeeded — clear the dirty flag so a stray Back/Cancel
                 // press during teardown doesn't prompt for discard.
                 hasUnsavedChanges = false
-                finish()
+                val savedMessage = getString(
+                    if (existingId != null) R.string.hypervisor_edit_updated_toast else R.string.hypervisor_edit_added_toast,
+                    hypervisor.name
+                )
+                if (storeOk) {
+                    finishAfterSaveSnackbar(savedMessage)
+                } else {
+                    MaterialAlertDialogBuilder(this@HypervisorEditActivity)
+                        .setTitle(R.string.status_error)
+                        .setMessage(R.string.hypervisor_edit_password_insecure_warning)
+                        .setPositiveButton(R.string.ok) { _, _ -> finishAfterSaveSnackbar(savedMessage) }
+                        .show()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Logger.e("HypervisorEditActivity", "Failed to save hypervisor", e)
-                showError(getString(R.string.main_quick_connect_save_failed, safeDetail(e.message)), getString(R.string.status_error))
+                Logger.e("HypervisorEditActivity", "Failed to save hypervisor: ${e.javaClass.simpleName}")
+                showError(
+                    getString(R.string.main_quick_connect_save_failed, getString(R.string.error_mapper_generic)),
+                    getString(R.string.status_error)
+                )
             } finally {
                 isSaving = false
                 if (!isFinishing && !isDestroyed) buttonSave.isEnabled = true
@@ -1154,8 +1244,8 @@ class HypervisorEditActivity : TabSSHActivity() {
             }
             // Password is optional for LIBVIRT when an SSH key identity is
             // selected — the key alone is sufficient for pubkey auth.
-            val isLibvirtWithKey = hypervisorTypes.getOrNull(spinnerType.selectedItemPosition) == HypervisorType.LIBVIRT
-                && selectedSshIdentityId != null
+            val isLibvirtWithKey = hypervisorTypes.getOrNull(spinnerType.selectedItemPosition) == HypervisorType.LIBVIRT &&
+                selectedSshIdentityId != null
             if (!isOAuth && !isLibvirtWithKey && editPassword.text.toString().isBlank()) {
                 layoutPassword.error = getString(R.string.hypervisor_edit_password_required)
                 return false

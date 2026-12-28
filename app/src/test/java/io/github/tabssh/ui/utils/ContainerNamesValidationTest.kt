@@ -1,8 +1,8 @@
 package io.github.tabssh.ui.utils
 
-import org.junit.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Tests for the volume/network/container name grammar.

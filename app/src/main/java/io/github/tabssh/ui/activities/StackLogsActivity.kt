@@ -14,15 +14,15 @@ import com.google.android.material.appbar.MaterialToolbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.containers.ContainerSessionManager
-import io.github.tabssh.containers.transport.DockerCliParsers
 import io.github.tabssh.containers.transport.ContainerResult
+import io.github.tabssh.containers.transport.DockerCliParsers
 import io.github.tabssh.ui.dialogs.ContainerErrorPresenter
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Compose stack log viewer: `compose logs --follow`,
@@ -32,7 +32,9 @@ import io.github.tabssh.utils.tabSSHApp
  * mirroring [ContainerDetailActivity]'s log tab.
  * FLAG_SECURE because log output routinely contains secrets.
  */
-class StackLogsActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecureScreen {
+class StackLogsActivity :
+    TabSSHActivity(),
+    io.github.tabssh.ui.utils.AlwaysSecureScreen {
 
     companion object {
         const val EXTRA_HOST_ID = "container_host_id"
@@ -41,8 +43,10 @@ class StackLogsActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecu
         const val EXTRA_CONFIG_FILE = "compose_config_file"
         const val EXTRA_EXTERNAL_NAME = "compose_external_name"
         private const val MAX_LOG_LINES = 2000
+
         // Per-line cap — one pathological line must not blow up the TextView.
         private const val MAX_LOG_LINE_CHARS = 4096
+
         // CSI sequences, OSC sequences (BEL or ST terminated), and stray ESCs.
         private val ANSI_REGEX = Regex(
             "\u001B\\[[0-9;?]*[ -/]*[@-~]|\u001B\\][^\u0007\u001B]*(\u0007|\u001B\\\\)?|\u001B"
@@ -53,8 +57,7 @@ class StackLogsActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecu
          * drop the C0/C1 controls and bidi overrides ANSI_REGEX does not cover
          * (a lone U+202E would visually reverse the rest of the line).
          */
-        internal fun sanitizeLogLine(line: String): String =
-            ContainerText.block(ANSI_REGEX.replace(line, ""), MAX_LOG_LINE_CHARS)
+        internal fun sanitizeLogLine(line: String): String = ContainerText.block(ANSI_REGEX.replace(line, ""), MAX_LOG_LINE_CHARS)
     }
 
     private lateinit var app: TabSSHApplication
@@ -109,7 +112,10 @@ class StackLogsActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecu
 
         spinnerService.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(
-                parent: AdapterView<*>?, view: View?, position: Int, id: Long
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
             ) {
                 if (suppressSpinnerCallback) return
                 startLogs(services.getOrNull(position - 1))
@@ -133,6 +139,7 @@ class StackLogsActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecu
                     loadServices()
                     startLogs(service = null)
                 }
+
                 else -> {
                     progressBar.visibility = View.GONE
                     ContainerErrorPresenter.present(this@StackLogsActivity, result)
@@ -153,7 +160,9 @@ class StackLogsActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecu
             // spinner labels; `services` keeps the raw values the CLI expects.
             labels.addAll(services.map { ContainerText.display(it) })
             val adapter = ArrayAdapter(
-                this@StackLogsActivity, android.R.layout.simple_spinner_item, labels
+                this@StackLogsActivity,
+                android.R.layout.simple_spinner_item,
+                labels
             )
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             suppressSpinnerCallback = true
@@ -232,8 +241,10 @@ class StackLogsActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecu
         val file = configFile
         return when {
             dir != null -> session.transport.composeLogs(dir, service, tail = 200)
+
             name != null && file != null ->
                 session.transport.composeLogsByProject(name, file, service, tail = 200)
+
             else -> null
         }
     }

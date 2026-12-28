@@ -57,24 +57,26 @@ class AuditLogManager(
 
     companion object {
         // MDM managed-config keys (must match res/xml/app_restrictions.xml)
-        const val MDM_AUDIT_ENABLED         = "mdm_audit_enabled"
-        const val MDM_AUDIT_LOG_COMMANDS    = "mdm_audit_log_commands"
-        const val MDM_AUDIT_LOG_OUTPUT      = "mdm_audit_log_output"
-        const val MDM_AUDIT_RETENTION_DAYS  = "mdm_audit_retention_days"
-        const val MDM_SYSLOG_HOST           = "mdm_syslog_host"
-        const val MDM_SYSLOG_PORT           = "mdm_syslog_port"
+        const val MDM_AUDIT_ENABLED = "mdm_audit_enabled"
+        const val MDM_AUDIT_LOG_COMMANDS = "mdm_audit_log_commands"
+        const val MDM_AUDIT_LOG_OUTPUT = "mdm_audit_log_output"
+        const val MDM_AUDIT_RETENTION_DAYS = "mdm_audit_retention_days"
+        const val MDM_SYSLOG_HOST = "mdm_syslog_host"
+        const val MDM_SYSLOG_PORT = "mdm_syslog_port"
 
-        const val MDM_DEFAULT_RET_DAYS  = 90
+        const val MDM_DEFAULT_RET_DAYS = 90
         const val MDM_DEFAULT_SYSLOG_PORT = 514
 
         // RFC 5424 priority = facility * 8 + severity.
         // AUTHPRIV (facility 10) × 8 = 80. Severity: info=6, warn=4, err=3.
         // 80 + 6
         private const val SYSLOG_PRI_INFO = 86
+
         // 80 + 4
         private const val SYSLOG_PRI_WARN = 84
+
         // 80 + 3
-        private const val SYSLOG_PRI_ERR  = 83
+        private const val SYSLOG_PRI_ERR = 83
 
         // Cleanup throttle for the generic insert path: run the size/retention
         // purge at most once per window or once per N inserts, whichever fires first.
@@ -93,14 +95,12 @@ class AuditLogManager(
         mdmBundle = loadMdmBundle()
     }
 
-    private fun loadMdmBundle(): Bundle? {
-        return try {
-            val rm = context.getSystemService(Context.RESTRICTIONS_SERVICE) as? RestrictionsManager
-            rm?.applicationRestrictions?.takeIf { !it.isEmpty }
-        } catch (e: Exception) {
-            Logger.w("AuditLogManager", "Could not load MDM restrictions bundle", e)
-            null
-        }
+    private fun loadMdmBundle(): Bundle? = try {
+        val rm = context.getSystemService(Context.RESTRICTIONS_SERVICE) as? RestrictionsManager
+        rm?.applicationRestrictions?.takeIf { !it.isEmpty }
+    } catch (e: Exception) {
+        Logger.w("AuditLogManager", "Could not load MDM restrictions bundle", e)
+        null
     }
 
     /** True if an MDM has pushed `mdm_audit_enabled = true`. */
@@ -154,231 +154,265 @@ class AuditLogManager(
 
     suspend fun logSessionStart(connection: ConnectionProfile, sessionId: String) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_SESSION_START,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_SESSION_START,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port
+            )
+        )
     }
 
     suspend fun logSessionEnd(connection: ConnectionProfile, sessionId: String, durationMs: Long) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_SESSION_END,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("duration_ms" to durationMs)
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_SESSION_END,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("duration_ms" to durationMs)
+            )
+        )
     }
 
     // ── Auth events ──────────────────────────────────────────────────────────
 
     suspend fun logAuthSuccess(connection: ConnectionProfile, sessionId: String, method: String) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_AUTH_SUCCESS,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("method" to method)
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_AUTH_SUCCESS,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("method" to method)
+            )
+        )
     }
 
     suspend fun logAuthFailure(connection: ConnectionProfile, sessionId: String, method: String, reason: String) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_AUTH_FAILURE,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("method" to method, "reason" to reason.take(200))
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_AUTH_FAILURE,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("method" to method, "reason" to reason.take(200))
+            )
+        )
     }
 
     suspend fun logKeyUsage(connection: ConnectionProfile, sessionId: String, keyName: String, fingerprint: String?) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_KEY_USAGE,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("key" to keyName.take(100), "fingerprint" to (fingerprint ?: "unknown"))
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_KEY_USAGE,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("key" to keyName.take(100), "fingerprint" to (fingerprint ?: "unknown"))
+            )
+        )
     }
 
     // ── Host key trust events ────────────────────────────────────────────────
 
     suspend fun logHostKeyAccepted(connection: ConnectionProfile, sessionId: String, fingerprint: String, isNew: Boolean) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_HOST_KEY_ACCEPTED,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("fingerprint" to fingerprint.take(100), "new" to isNew)
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_HOST_KEY_ACCEPTED,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("fingerprint" to fingerprint.take(100), "new" to isNew)
+            )
+        )
     }
 
     suspend fun logHostKeyRejected(connection: ConnectionProfile, sessionId: String, fingerprint: String) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_HOST_KEY_REJECTED,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("fingerprint" to fingerprint.take(100))
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_HOST_KEY_REJECTED,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("fingerprint" to fingerprint.take(100))
+            )
+        )
     }
 
     suspend fun logHostKeyChanged(connection: ConnectionProfile, sessionId: String, oldFingerprint: String, newFingerprint: String) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_HOST_KEY_CHANGED,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("old" to oldFingerprint.take(100), "new" to newFingerprint.take(100))
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_HOST_KEY_CHANGED,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("old" to oldFingerprint.take(100), "new" to newFingerprint.take(100))
+            )
+        )
     }
 
     // ── Command / output ─────────────────────────────────────────────────────
 
     /** Kept for source compatibility with existing call sites. */
     suspend fun logConnect(connection: ConnectionProfile, sessionId: String, success: Boolean) {
-        if (success) logAuthSuccess(connection, sessionId, "unknown")
-        else         logAuthFailure(connection, sessionId, "unknown", "")
+        if (success) {
+            logAuthSuccess(connection, sessionId, "unknown")
+        } else {
+            logAuthFailure(connection, sessionId, "unknown", "")
+        }
     }
 
     /** Kept for source compatibility with existing call sites. */
-    suspend fun logDisconnect(connection: ConnectionProfile, sessionId: String) =
-        logSessionEnd(connection, sessionId, 0)
+    suspend fun logDisconnect(connection: ConnectionProfile, sessionId: String) = logSessionEnd(connection, sessionId, 0)
 
     suspend fun logCommand(connection: ConnectionProfile, sessionId: String, command: String) {
         if (!isEnabled()) return
         if (!shouldLogCommands()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_COMMAND,
-            command      = command.take(4096),
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_COMMAND,
+                command = command.take(4096),
+                user = connection.username,
+                host = connection.host,
+                port = connection.port
+            )
+        )
     }
 
     suspend fun logOutput(connection: ConnectionProfile, sessionId: String, output: String) {
         if (!isEnabled()) return
         if (!shouldLogOutput()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_OUTPUT,
-            output       = output.take(8192),
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_OUTPUT,
+                output = output.take(8192),
+                user = connection.username,
+                host = connection.host,
+                port = connection.port
+            )
+        )
     }
 
     // ── SFTP ─────────────────────────────────────────────────────────────────
 
     suspend fun logSftpUpload(connection: ConnectionProfile, sessionId: String, remotePath: String, bytes: Long) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_SFTP_UPLOAD,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("path" to remotePath.take(500), "bytes" to bytes)
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_SFTP_UPLOAD,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("path" to remotePath.take(500), "bytes" to bytes)
+            )
+        )
     }
 
     suspend fun logSftpDownload(connection: ConnectionProfile, sessionId: String, remotePath: String, bytes: Long) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_SFTP_DOWNLOAD,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("path" to remotePath.take(500), "bytes" to bytes)
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_SFTP_DOWNLOAD,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("path" to remotePath.take(500), "bytes" to bytes)
+            )
+        )
     }
 
     suspend fun logSftpDelete(connection: ConnectionProfile, sessionId: String, remotePath: String) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_SFTP_DELETE,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("path" to remotePath.take(500))
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_SFTP_DELETE,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("path" to remotePath.take(500))
+            )
+        )
     }
 
     suspend fun logSftpMkdir(connection: ConnectionProfile, sessionId: String, remotePath: String) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_SFTP_MKDIR,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("path" to remotePath.take(500))
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_SFTP_MKDIR,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("path" to remotePath.take(500))
+            )
+        )
     }
 
     // ── Port forwarding ──────────────────────────────────────────────────────
 
     suspend fun logPortForwardOpen(connection: ConnectionProfile, sessionId: String, spec: String) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_PORT_FORWARD_OPEN,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("spec" to spec.take(200))
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_PORT_FORWARD_OPEN,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("spec" to spec.take(200))
+            )
+        )
     }
 
     suspend fun logPortForwardClose(connection: ConnectionProfile, sessionId: String, spec: String) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = connection.id,
-            sessionId    = sessionId,
-            eventType    = AuditLogEntry.EVENT_PORT_FORWARD_CLOSE,
-            user         = connection.username,
-            host         = connection.host,
-            port         = connection.port,
-            metadata     = metadataJson("spec" to spec.take(200))
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = connection.id,
+                sessionId = sessionId,
+                eventType = AuditLogEntry.EVENT_PORT_FORWARD_CLOSE,
+                user = connection.username,
+                host = connection.host,
+                port = connection.port,
+                metadata = metadataJson("spec" to spec.take(200))
+            )
+        )
     }
 
     // ── Config change ────────────────────────────────────────────────────────
@@ -389,15 +423,17 @@ class AuditLogManager(
      */
     suspend fun logConfigChange(actor: String, detail: String) {
         if (!isEnabled()) return
-        insert(AuditLogEntry(
-            connectionId = "",
-            sessionId    = "",
-            eventType    = AuditLogEntry.EVENT_CONFIG_CHANGE,
-            user         = actor,
-            host         = "local",
-            port         = 0,
-            metadata     = metadataJson("detail" to detail.take(500))
-        ))
+        insert(
+            AuditLogEntry(
+                connectionId = "",
+                sessionId = "",
+                eventType = AuditLogEntry.EVENT_CONFIG_CHANGE,
+                user = actor,
+                host = "local",
+                port = 0,
+                metadata = metadataJson("detail" to detail.take(500))
+            )
+        )
     }
 
     // ── Syslog forwarding ────────────────────────────────────────────────────
@@ -410,12 +446,12 @@ class AuditLogManager(
         val host = getMdmBundle()?.getString(MDM_SYSLOG_HOST)?.takeIf { it.isNotBlank() } ?: return
         val port = getMdmBundle()?.getInt(MDM_SYSLOG_PORT, MDM_DEFAULT_SYSLOG_PORT) ?: MDM_DEFAULT_SYSLOG_PORT
         val pri = when {
-            entry.eventType.contains("FAIL")    -> SYSLOG_PRI_ERR
+            entry.eventType.contains("FAIL") -> SYSLOG_PRI_ERR
             entry.eventType.contains("CHANGED") -> SYSLOG_PRI_WARN
-            entry.eventType.contains("REJECT")  -> SYSLOG_PRI_WARN
-            else                                -> SYSLOG_PRI_INFO
+            entry.eventType.contains("REJECT") -> SYSLOG_PRI_WARN
+            else -> SYSLOG_PRI_INFO
         }
-        val ts  = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", java.util.Locale.US).format(java.util.Date(entry.timestamp))
+        val ts = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", java.util.Locale.US).format(java.util.Date(entry.timestamp))
         val hostname = android.os.Build.MODEL.replace(' ', '-').take(64)
         val message = entry.getDisplayEvent().replace(Regex("[\\r\\n\\u0000-\\u001F\\u007F]"), " ").take(2048)
         val msg = "<$pri>1 $ts $hostname TabSSH - - - $message"

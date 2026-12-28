@@ -12,10 +12,11 @@
 #
 # Usage:
 #   docker build -t tabssh/mosh-build mosh/
-#   docker run --rm -v $(pwd)/mosh:/work tabssh/mosh-build \
+#   docker run --rm -v "$PWD/deps/prereqs/mosh:/work:ro" \
+#     -v "$PROJECT_TMP_DIR/runs/native-build:/output" -e OUT_DIR=/output tabssh/mosh-build \
 #     /work/build-android.sh x86_64
 #
-# Output ends up at /work/out/<abi>/mosh-client.
+# Output ends up under $PROJECT_TMP_DIR/runs/native-build/<abi>/mosh-client.
 
 FROM debian:bookworm-slim
 

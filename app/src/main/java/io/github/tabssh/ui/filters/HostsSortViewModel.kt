@@ -10,11 +10,15 @@ import androidx.lifecycle.ViewModel
 class HostsSortViewModel(private val state: SavedStateHandle) : ViewModel() {
     var connections: String?
         get() = state[KEY_CONNECTIONS]
-        set(value) { state[KEY_CONNECTIONS] = value }
+        set(value) {
+            state[KEY_CONNECTIONS] = value
+        }
 
     var groups: String?
         get() = state[KEY_GROUPS]
-        set(value) { state[KEY_GROUPS] = value }
+        set(value) {
+            state[KEY_GROUPS] = value
+        }
 
     private companion object {
         const val KEY_CONNECTIONS = "hosts_connections_sort"

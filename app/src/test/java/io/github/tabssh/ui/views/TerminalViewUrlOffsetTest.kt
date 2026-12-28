@@ -1,8 +1,8 @@
 package io.github.tabssh.ui.views
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.junit.Test
 
 class TerminalViewUrlOffsetTest {
 
@@ -27,8 +27,7 @@ class TerminalViewUrlOffsetTest {
         assertEquals("https://b.example/y", TerminalView.urlCoveringOffset(two, two.indexOf("b.example"), pattern))
     }
 
-    private fun urls(text: String) =
-        TerminalView.findUrlRanges(text, pattern).map { text.substring(it) }
+    private fun urls(text: String) = TerminalView.findUrlRanges(text, pattern).map { text.substring(it) }
 
     @Test
     fun `plain and double-quoted links are unchanged`() {

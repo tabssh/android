@@ -3,6 +3,7 @@ package io.github.tabssh.storage.database
 import android.util.Base64
 import androidx.room.TypeConverter
 import io.github.tabssh.storage.database.entities.PaneWindowConfig
+import java.util.*
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.SetSerializer
@@ -10,7 +11,6 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.*
 
 /**
  * Room TypeConverters for complex data types
@@ -31,54 +31,34 @@ class Converters {
     private val intListSerializer = ListSerializer(Int.serializer())
 
     @TypeConverter
-    fun fromTimestamp(value: Long?): Date? {
-        return value?.let { Date(it) }
-    }
+    fun fromTimestamp(value: Long?): Date? = value?.let { Date(it) }
 
     @TypeConverter
-    fun dateToTimestamp(date: Date?): Long? {
-        return date?.time
-    }
+    fun dateToTimestamp(date: Date?): Long? = date?.time
 
     @TypeConverter
-    fun fromStringList(value: List<String>?): String? {
-        return value?.let { json.encodeToString(stringListSerializer, it) }
-    }
+    fun fromStringList(value: List<String>?): String? = value?.let { json.encodeToString(stringListSerializer, it) }
 
     @TypeConverter
-    fun toStringList(value: String?): List<String>? {
-        return value?.let { json.decodeFromString(stringListSerializer, it) }
-    }
+    fun toStringList(value: String?): List<String>? = value?.let { json.decodeFromString(stringListSerializer, it) }
 
     @TypeConverter
-    fun fromStringMap(value: Map<String, String>?): String? {
-        return value?.let { json.encodeToString(stringMapSerializer, it) }
-    }
+    fun fromStringMap(value: Map<String, String>?): String? = value?.let { json.encodeToString(stringMapSerializer, it) }
 
     @TypeConverter
-    fun toStringMap(value: String?): Map<String, String>? {
-        return value?.let { json.decodeFromString(stringMapSerializer, it) }
-    }
+    fun toStringMap(value: String?): Map<String, String>? = value?.let { json.decodeFromString(stringMapSerializer, it) }
 
     @TypeConverter
-    fun fromStringSet(value: Set<String>?): String? {
-        return value?.let { json.encodeToString(stringSetSerializer, it) }
-    }
+    fun fromStringSet(value: Set<String>?): String? = value?.let { json.encodeToString(stringSetSerializer, it) }
 
     @TypeConverter
-    fun toStringSet(value: String?): Set<String>? {
-        return value?.let { json.decodeFromString(stringSetSerializer, it) }
-    }
+    fun toStringSet(value: String?): Set<String>? = value?.let { json.decodeFromString(stringSetSerializer, it) }
 
     @TypeConverter
-    fun fromIntList(value: List<Int>?): String? {
-        return value?.let { json.encodeToString(intListSerializer, it) }
-    }
+    fun fromIntList(value: List<Int>?): String? = value?.let { json.encodeToString(intListSerializer, it) }
 
     @TypeConverter
-    fun toIntList(value: String?): List<Int>? {
-        return value?.let { json.decodeFromString(intListSerializer, it) }
-    }
+    fun toIntList(value: String?): List<Int>? = value?.let { json.decodeFromString(intListSerializer, it) }
 
     // Manual org.json encoding here — not the kotlinx.serialization path used
     // above for built-in types. Referencing a custom @Serializable class's
@@ -123,22 +103,14 @@ class Converters {
     }
 
     @TypeConverter
-    fun fromByteArray(value: ByteArray?): String? {
-        return value?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
-    }
+    fun fromByteArray(value: ByteArray?): String? = value?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
 
     @TypeConverter
-    fun toByteArray(value: String?): ByteArray? {
-        return value?.let { Base64.decode(it, Base64.DEFAULT) }
-    }
+    fun toByteArray(value: String?): ByteArray? = value?.let { Base64.decode(it, Base64.DEFAULT) }
 
     @TypeConverter
-    fun fromUUID(value: UUID?): String? {
-        return value?.toString()
-    }
+    fun fromUUID(value: UUID?): String? = value?.toString()
 
     @TypeConverter
-    fun toUUID(value: String?): UUID? {
-        return value?.let { UUID.fromString(it) }
-    }
+    fun toUUID(value: String?): UUID? = value?.let { UUID.fromString(it) }
 }

@@ -1,9 +1,9 @@
 package io.github.tabssh.terminal.gestures
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Prefix-notation parsing tests, including the non-ASCII literal case that a

@@ -1,20 +1,17 @@
 package io.github.tabssh.ui.activities
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
-
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.viewModels
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import android.widget.Toast
-import androidx.annotation.StringRes
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.annotation.StringRes
 import androidx.appcompat.view.ActionMode
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -29,14 +26,16 @@ import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.databinding.ActivityVpsTrackerBinding
 import io.github.tabssh.storage.database.entities.VpsHost
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.tracker.TrackerImportMerge
 import io.github.tabssh.tracker.VpsMarkdownImportExport
 import io.github.tabssh.utils.RenewalUrgency
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * List screen for the VPS Hosting Tracker: tracked VPS/hosting instances
@@ -84,9 +83,11 @@ class VpsTrackerActivity : TabSSHActivity() {
     private lateinit var app: TabSSHApplication
     private lateinit var adapter: VpsHostAdapter
     private var allHosts: List<VpsHost> = emptyList()
+
     // Saved SSH connections that belong to each VPS host, by host id (see HostLinkResolver).
     private var sshByHost: Map<String, List<io.github.tabssh.storage.database.entities.ConnectionProfile>> = emptyMap()
     private var linkConnections: List<io.github.tabssh.storage.database.entities.ConnectionProfile> = emptyList()
+
     // The filter and sort choice lives in the screen state, so it survives rotation and process death
     private val filterModel: io.github.tabssh.ui.filters.ListFilterViewModel by viewModels()
     private lateinit var filterSurface: io.github.tabssh.ui.filters.FilterSurface
@@ -123,8 +124,10 @@ class VpsTrackerActivity : TabSSHActivity() {
         binding.sectionHeader.textHeaderSubtitle.text = getString(R.string.vps_tracker_header_subtitle)
 
         filterSurface = io.github.tabssh.ui.filters.FilterSurface(
-            this, filterModel,
-            FilterOption.values().map { it.displayNameRes }, SortOption.values().map { it.displayNameRes }
+            this,
+            filterModel,
+            FilterOption.values().map { it.displayNameRes },
+            SortOption.values().map { it.displayNameRes }
         ) { applyFilterAndSort() }
         filterSurface.attach(binding.filterRowInclude.root, binding.filterRowInclude.filterChips, binding.filterRowInclude.filterSortButton)
 
@@ -190,31 +193,33 @@ class VpsTrackerActivity : TabSSHActivity() {
         return super.onPrepareOptionsMenu(menu)
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_filters -> filterSurface.handle(item)
-            R.id.action_import -> {
-                io.github.tabssh.ui.dialogs.ImportExportChooserDialog.showImportSource(
-                    this,
-                    onFile = { importLauncher.launch(arrayOf("text/markdown", "text/plain", "*/*")) },
-                    onPaste = {
-                        io.github.tabssh.ui.dialogs.TextImportDialog.show(
-                            this, getString(R.string.nav_item_vps_tracker)
-                        ) { text -> importText(text) }
-                    }
-                )
-                true
-            }
-            R.id.action_export -> {
-                io.github.tabssh.ui.dialogs.ImportExportChooserDialog.showExportTarget(
-                    this,
-                    onFile = { exportLauncher.launch("VPS.md") },
-                    onText = { showExportText() }
-                )
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_filters -> filterSurface.handle(item)
+
+        R.id.action_import -> {
+            io.github.tabssh.ui.dialogs.ImportExportChooserDialog.showImportSource(
+                this,
+                onFile = { importLauncher.launch(arrayOf("text/markdown", "text/plain", "*/*")) },
+                onPaste = {
+                    io.github.tabssh.ui.dialogs.TextImportDialog.show(
+                        this,
+                        getString(R.string.nav_item_vps_tracker)
+                    ) { text -> importText(text) }
+                }
+            )
+            true
         }
+
+        R.id.action_export -> {
+            io.github.tabssh.ui.dialogs.ImportExportChooserDialog.showExportTarget(
+                this,
+                onFile = { exportLauncher.launch("VPS.md") },
+                onText = { showExportText() }
+            )
+            true
+        }
+
+        else -> super.onOptionsItemSelected(item)
     }
 
     private fun recomputeSshLinks() {
@@ -234,18 +239,23 @@ class VpsTrackerActivity : TabSSHActivity() {
         val filtered = allHosts.filter { matchesFilter(it) }
         val sorted = when (currentSortOption) {
             SortOption.NAME_ASC -> filtered.sortedBy { it.hostname.lowercase() }
+
             SortOption.NAME_DESC -> filtered.sortedByDescending { it.hostname.lowercase() }
+
             SortOption.RENEWAL_ASC -> filtered.sortedBy {
                 RenewalUrgency.effectiveDate(it.renewalDate, it.billingCycle) ?: Long.MAX_VALUE
             }
+
             SortOption.RENEWAL_DESC -> filtered.sortedByDescending {
                 RenewalUrgency.effectiveDate(it.renewalDate, it.billingCycle) ?: Long.MIN_VALUE
             }
+
             // Hosts with no parsable price sort last in both directions —
             // an unpriced row is missing data, not the cheapest one.
             SortOption.PRICE_ASC -> filtered.sortedWith(
                 compareBy(nullsLast<Double>()) { priceAmount(it.price) }
             )
+
             SortOption.PRICE_DESC -> filtered.sortedWith(
                 compareBy(nullsLast(reverseOrder<Double>())) { priceAmount(it.price) }
             )
@@ -319,12 +329,6 @@ class VpsTrackerActivity : TabSSHActivity() {
         binding.emptyState.visibility = View.VISIBLE
     }
 
-
-
-
-
-
-
     // ── Navigation helpers ────────────────────────────────────────────────────
 
     private fun launchAddHost() {
@@ -361,7 +365,7 @@ class VpsTrackerActivity : TabSSHActivity() {
                         dao.update(host.copy(renewalDate = nextDate ?: host.renewalDate, canceledAt = null, lastReminderSentAt = null, modifiedAt = System.currentTimeMillis()))
                     }
                     if (!isAlive) return@launch
-                    Toast.makeText(this@VpsTrackerActivity, getString(R.string.renewal_confirm_marked_renewed_fmt, host.hostname), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.renewal_confirm_marked_renewed_fmt, host.hostname), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton(R.string.renewal_confirm_no) { _, _ ->
@@ -371,7 +375,7 @@ class VpsTrackerActivity : TabSSHActivity() {
                         app.database.vpsHostDao().update(host.copy(canceledAt = now, modifiedAt = now))
                     }
                     if (!isAlive) return@launch
-                    Toast.makeText(this@VpsTrackerActivity, getString(R.string.renewal_confirm_marked_canceled_fmt, host.hostname), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.renewal_confirm_marked_canceled_fmt, host.hostname), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 }
             }
             .show()
@@ -410,7 +414,7 @@ class VpsTrackerActivity : TabSSHActivity() {
                 if (result.hosts.isEmpty()) {
                     for (warning in result.warnings) Logger.w(TAG, "Markdown import: $warning")
                     if (!isAlive) return@launch
-                    Toast.makeText(this@VpsTrackerActivity, getString(R.string.vps_tracker_import_empty), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.vps_tracker_import_empty), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     return@launch
                 }
                 val outcome = withContext(Dispatchers.IO) {
@@ -423,13 +427,13 @@ class VpsTrackerActivity : TabSSHActivity() {
                 val updated = outcome.updated
                 for (warning in result.warnings) Logger.w(TAG, "Markdown import: $warning")
                 if (!isAlive) return@launch
-                Toast.makeText(this@VpsTrackerActivity, getString(R.string.vps_tracker_import_success_fmt, added, updated), Toast.LENGTH_LONG).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.vps_tracker_import_success_fmt, added, updated), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "VPS markdown import failed", e)
                 if (!isAlive) return@launch
-                Toast.makeText(this@VpsTrackerActivity, getString(R.string.import_qr_import_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(retry = { importText(text) })
             }
         }
     }
@@ -446,16 +450,16 @@ class VpsTrackerActivity : TabSSHActivity() {
                 }
                 if (!isAlive) return@launch
                 if (isEmpty) {
-                    Toast.makeText(this@VpsTrackerActivity, getString(R.string.vps_tracker_export_empty), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.vps_tracker_export_empty), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 } else {
-                    Toast.makeText(this@VpsTrackerActivity, getString(R.string.vps_tracker_export_success), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.vps_tracker_export_success), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "VPS markdown export failed", e)
                 if (!isAlive) return@launch
-                Toast.makeText(this@VpsTrackerActivity, getString(R.string.identity_export_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(retry = { exportTo(uri) })
             }
         }
     }
@@ -469,14 +473,16 @@ class VpsTrackerActivity : TabSSHActivity() {
                 }
                 if (!isAlive) return@launch
                 io.github.tabssh.ui.dialogs.TextExportDialog.show(
-                    this@VpsTrackerActivity, getString(R.string.nav_item_vps_tracker), markdown
+                    this@VpsTrackerActivity,
+                    getString(R.string.nav_item_vps_tracker),
+                    markdown
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "VPS markdown export (text) failed", e)
                 if (!isAlive) return@launch
-                Toast.makeText(this@VpsTrackerActivity, getString(R.string.identity_export_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(retry = { showExportText() })
             }
         }
     }
@@ -522,9 +528,13 @@ class VpsTrackerActivity : TabSSHActivity() {
                     selectedIds.addAll(adapter.currentList.map { it.id })
                     refreshSelection()
                 }
+
                 R.id.action_renew -> renewSelected()
+
                 R.id.action_cancel_service -> confirmCancelSelected()
+
                 R.id.action_delete -> confirmDeleteSelected()
+
                 else -> return false
             }
             return true
@@ -558,11 +568,14 @@ class VpsTrackerActivity : TabSSHActivity() {
             actionMode?.finish()
             if (!isAlive) return@launch
             val renewed = items.size - skipped
-            Toast.makeText(
-                this@VpsTrackerActivity,
-                if (skipped == 0) getString(R.string.tracker_bulk_renewed_fmt, renewed)
-                else getString(R.string.tracker_bulk_renewed_skipped_fmt, renewed, skipped),
-                Toast.LENGTH_SHORT
+            com.google.android.material.snackbar.Snackbar.make(
+                findViewById(android.R.id.content),
+                if (skipped == 0) {
+                    getString(R.string.tracker_bulk_renewed_fmt, renewed)
+                } else {
+                    getString(R.string.tracker_bulk_renewed_skipped_fmt, renewed, skipped)
+                },
+                com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
             ).show()
         }
     }
@@ -585,7 +598,7 @@ class VpsTrackerActivity : TabSSHActivity() {
                     }
                     actionMode?.finish()
                     if (!isAlive) return@launch
-                    Toast.makeText(this@VpsTrackerActivity, getString(R.string.tracker_bulk_canceled_fmt, items.size), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.tracker_bulk_canceled_fmt, items.size), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -609,13 +622,13 @@ class VpsTrackerActivity : TabSSHActivity() {
                         }
                         actionMode?.finish()
                         if (!isAlive) return@launch
-                        Toast.makeText(this@VpsTrackerActivity, getString(R.string.tracker_bulk_deleted_fmt, items.size), Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.tracker_bulk_deleted_fmt, items.size), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         Logger.e(TAG, "Bulk delete failed", e)
                         if (!isAlive) return@launch
-                        Toast.makeText(this@VpsTrackerActivity, getString(R.string.domain_delete_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                        showErrorSnackbar(retry = { confirmDeleteSelected() })
                     }
                 }
             }
@@ -630,10 +643,14 @@ class VpsTrackerActivity : TabSSHActivity() {
     ) : ListAdapter<VpsHost, VpsHostAdapter.ViewHolder>(VpsHostDiff) {
 
         private var onClick: ((VpsHost) -> Unit)? = null
-        fun setOnItemClickListener(listener: (VpsHost) -> Unit) { onClick = listener }
+        fun setOnItemClickListener(listener: (VpsHost) -> Unit) {
+            onClick = listener
+        }
 
         private var onRenewalPillClick: ((VpsHost) -> Unit)? = null
-        fun setOnRenewalPillClickListener(listener: (VpsHost) -> Unit) { onRenewalPillClick = listener }
+        fun setOnRenewalPillClickListener(listener: (VpsHost) -> Unit) {
+            onRenewalPillClick = listener
+        }
 
         inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val title: TextView = view.findViewById(R.id.text_vps_hostname)
@@ -700,7 +717,8 @@ class VpsTrackerActivity : TabSSHActivity() {
             addDetailRow(holder.detail, R.string.vps_tracker_col_domain, host.linkedDomain)
             addDetailRow(holder.detail, R.string.vps_tracker_col_renewal, renewal)
             addDetailRow(
-                holder.detail, R.string.vps_tracker_col_cycle,
+                holder.detail,
+                R.string.vps_tracker_col_cycle,
                 io.github.tabssh.tracker.BillingCycleText.label(this@VpsTrackerActivity, host.billingCycle)
             )
             addDetailRow(holder.detail, R.string.vps_tracker_col_price, host.price)
@@ -730,14 +748,18 @@ class VpsTrackerActivity : TabSSHActivity() {
             } else {
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            if (pillActionable) holder.renewalPill.contentDescription =
-                holder.renewalPill.text.toString() + ", " + getString(R.string.tracker_row_renewal_action_description)
-            else holder.renewalPill.contentDescription = null
+            if (pillActionable) {
+                holder.renewalPill.contentDescription =
+                    holder.renewalPill.text.toString() + ", " + getString(R.string.tracker_row_renewal_action_description)
+            } else {
+                holder.renewalPill.contentDescription = null
+            }
 
             (holder.itemView as com.google.android.material.card.MaterialCardView).apply {
                 strokeWidth = if (selected) resources.getDimensionPixelSize(R.dimen.space_xs) else 0
                 strokeColor = com.google.android.material.color.MaterialColors.getColor(
-                    this, androidx.appcompat.R.attr.colorPrimary
+                    this,
+                    androidx.appcompat.R.attr.colorPrimary
                 )
             }
             val clickListener = View.OnClickListener { onClick?.invoke(host) }

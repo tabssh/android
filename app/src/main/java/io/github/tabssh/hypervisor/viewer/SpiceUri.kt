@@ -98,7 +98,7 @@ object SpiceUri {
             caCert = params["ca"]?.takeIf { it.isNotBlank() },
             hostSubject = params["host-subject"]?.takeIf { it.isNotBlank() },
             proxy = params["proxy"]?.takeIf { it.isNotBlank() }?.let(VirtViewerFile::httpProxy),
-            title = params["title"]?.takeIf { it.isNotBlank() },
+            title = params["title"]?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -106,10 +106,9 @@ object SpiceUri {
      * Parse `uri`, returning null instead of throwing.
      */
     @JvmStatic
-    fun parseOrNull(uri: String): VirtViewerConnection? =
-        try {
-            parse(uri)
-        } catch (e: VirtViewerParseException) {
-            null
-        }
+    fun parseOrNull(uri: String): VirtViewerConnection? = try {
+        parse(uri)
+    } catch (e: VirtViewerParseException) {
+        null
+    }
 }

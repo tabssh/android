@@ -5,13 +5,13 @@ package io.github.tabssh.terminal.gestures
  * Supports common notations: C-a, ^A, Ctrl-A, M-b, Alt-b, etc.
  */
 object PrefixParser {
-    
+
     /**
      * Parse prefix notation into byte array
-     * 
+     *
      * @param notation The prefix notation (e.g., "C-a", "^B", "C-Space", "`", "M-b")
      * @return ByteArray of the prefix sequence, or null if invalid
-     * 
+     *
      * Examples:
      * - "C-a", "^A", "Ctrl-A" → Ctrl+A (0x01)
      * - "C-b", "^B", "Ctrl-B" → Ctrl+B (0x02)
@@ -23,9 +23,9 @@ object PrefixParser {
         if (notation.isEmpty()) {
             return null
         }
-        
+
         val trimmed = notation.trim()
-        
+
         return when {
             // Ctrl+key variants: C-a, ^a, Ctrl-a, Ctrl+a
             trimmed.matches(Regex("^(C-|\\^|Ctrl[-+])([a-zA-Z])$", RegexOption.IGNORE_CASE)) -> {
@@ -60,24 +60,24 @@ object PrefixParser {
             else -> null
         }
     }
-    
+
     /**
      * Parse Ctrl+key notation
      * Ctrl+A = 0x01, Ctrl+B = 0x02, etc.
      */
     private fun parseCtrlKey(notation: String): ByteArray? {
         val key = notation.last().lowercaseChar()
-        
+
         // Ctrl+key is calculated as: (key - 'a' + 1) for lowercase
         // Valid range: Ctrl+A (0x01) to Ctrl+Z (0x1A)
         if (key in 'a'..'z') {
             val ctrlCode = (key.code - 'a'.code + 1).toByte()
             return byteArrayOf(ctrlCode)
         }
-        
+
         return null
     }
-    
+
     /**
      * A prefix expressed as a modifier plus a base key, for transports that
      * carry key events rather than bytes.
@@ -145,20 +145,18 @@ object PrefixParser {
         val key = notation.last()
         return byteArrayOf(0x1B.toByte(), key.code.toByte())
     }
-    
+
     /**
      * Parse hex notation: 0x02 or \x02
      */
-    private fun parseHexKey(notation: String): ByteArray? {
-        return try {
-            val hex = notation.substringAfter('x')
-            val byte = hex.toInt(16).toByte()
-            byteArrayOf(byte)
-        } catch (e: NumberFormatException) {
-            null
-        }
+    private fun parseHexKey(notation: String): ByteArray? = try {
+        val hex = notation.substringAfter('x')
+        val byte = hex.toInt(16).toByte()
+        byteArrayOf(byte)
+    } catch (e: NumberFormatException) {
+        null
     }
-    
+
     /**
      * Get human-readable description of prefix notation
      */
@@ -166,34 +164,37 @@ object PrefixParser {
         if (notation.isEmpty()) {
             return "Default prefix"
         }
-        
+
         return when {
             notation.matches(Regex("^(C-|\\^|Ctrl[-+])([a-zA-Z])$", RegexOption.IGNORE_CASE)) -> {
                 val key = notation.last().uppercaseChar()
                 "Ctrl+$key"
             }
+
             notation.matches(Regex("^(C-|\\^|Ctrl[-+])Space$", RegexOption.IGNORE_CASE)) -> {
                 "Ctrl+Space"
             }
+
             notation.matches(Regex("^(M-|Alt[-+])([a-zA-Z])$", RegexOption.IGNORE_CASE)) -> {
                 val key = notation.last().uppercaseChar()
                 "Alt+$key"
             }
+
             notation.length == 1 -> {
-                "Literal '${notation}'"
+                "Literal '$notation'"
             }
+
             notation.matches(Regex("^(0x|\\\\x)([0-9a-fA-F]{2})$")) -> {
                 "Hex: $notation"
             }
+
             else -> "Unknown: $notation"
         }
     }
-    
+
     /**
      * Validate prefix notation
      * @return true if notation is valid, false otherwise
      */
-    fun isValid(notation: String): Boolean {
-        return parse(notation) != null
-    }
+    fun isValid(notation: String): Boolean = parse(notation) != null
 }

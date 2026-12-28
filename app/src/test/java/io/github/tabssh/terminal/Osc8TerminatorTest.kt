@@ -1,9 +1,9 @@
 package io.github.tabssh.terminal
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Regression tests for [TermuxBridge.OSC8_PATTERN], the pattern that finds
@@ -21,8 +21,7 @@ class Osc8TerminatorTest {
     private val bel = "\u0007"
 
     /** ESC ] 8 ; params ; url ST anchor ESC ] 8 ; ; ST, with a choice of ST. */
-    private fun link(url: String, anchor: String, st: String, params: String = ""): String =
-        "$esc]8;$params;$url$st$anchor$esc]8;;$st"
+    private fun link(url: String, anchor: String, st: String, params: String = ""): String = "$esc]8;$params;$url$st$anchor$esc]8;;$st"
 
     private fun firstMatch(text: String) = TermuxBridge.OSC8_PATTERN.find(text)
 

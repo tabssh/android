@@ -1,6 +1,4 @@
 package io.github.tabssh.ui.activities
-import io.github.tabssh.utils.logging.Logger
-
 import android.os.Bundle
 import android.view.View
 import android.widget.*
@@ -9,28 +7,32 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.HypervisorPasswordStore
+import io.github.tabssh.hypervisor.HypervisorInventorySnapshotMapper
 import io.github.tabssh.hypervisor.xcpng.XCPngApiClient
 import io.github.tabssh.hypervisor.xcpng.XenOrchestraApiClient
-import io.github.tabssh.storage.database.entities.HypervisorProfile
-import io.github.tabssh.storage.database.entities.HypervisorType
-import io.github.tabssh.ui.dialogs.DialogFields
-import io.github.tabssh.ui.tabs.HypervisorConsoleType
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.ssh.config.BulkImportParser
 import io.github.tabssh.storage.database.SystemGroupHelper
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.storage.database.entities.HypervisorProfile
+import io.github.tabssh.storage.database.entities.HypervisorType
+import io.github.tabssh.ui.dialogs.DialogFields
+import io.github.tabssh.ui.tabs.HypervisorConsoleType
 import io.github.tabssh.utils.Format
 import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.replaceAllWithDiff
 import io.github.tabssh.utils.showError
-import kotlinx.coroutines.CancellationException
+import io.github.tabssh.utils.showErrorSnackbar
 import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class XCPngManagerActivity : TabSSHActivity() {
 
@@ -69,9 +71,10 @@ class XCPngManagerActivity : TabSSHActivity() {
     private lateinit var infrastructureButton: Button
     private lateinit var liveIndicator: View
     private lateinit var liveText: TextView
-    
+
     private val hypervisors = mutableListOf<HypervisorProfile>()
     private val vms = mutableListOf<XCPngApiClient.XenVM>()
+    private var currentHypervisorId: Long = -1L
     private var currentClient: XCPngApiClient? = null
     private var currentXoClient: XenOrchestraApiClient? = null
 
@@ -97,9 +100,9 @@ class XCPngManagerActivity : TabSSHActivity() {
         super.onCreate(savedInstanceState)
         // Use XCP-ng specific layout
         setContentView(R.layout.activity_xcpng_manager)
-        
+
         app = tabSSHApp
-        
+
         setupToolbar()
         setupViews()
         loadHypervisors()
@@ -121,7 +124,7 @@ class XCPngManagerActivity : TabSSHActivity() {
         statusText = findViewById(R.id.status_text)
         liveIndicator = findViewById(R.id.live_indicator)
         liveText = findViewById(R.id.live_text)
-        
+
         vmRecyclerView.layoutManager = LinearLayoutManager(this)
         // One adapter for the life of the activity: rebuilding it on every
         // refresh dropped scroll position and raced the WebSocket's
@@ -133,13 +136,13 @@ class XCPngManagerActivity : TabSSHActivity() {
         addServerButton.setOnClickListener { showAddServerDialog() }
         backupJobsButton.setOnClickListener { showBackupJobsDialog() }
         infrastructureButton.setOnClickListener { showInfrastructureDialog() }
-        
+
         // Hide live indicator and buttons initially
         liveIndicator.visibility = View.GONE
         liveText.visibility = View.GONE
         backupJobsButton.visibility = View.GONE
         infrastructureButton.visibility = View.GONE
-        
+
         serverSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 if (position >= 0 && position < hypervisors.size) {
@@ -198,6 +201,7 @@ class XCPngManagerActivity : TabSSHActivity() {
 
     private fun connectToHypervisor(profile: HypervisorProfile) {
         if (connectInFlight) return
+        currentHypervisorId = profile.id
         connectInFlight = true
         lifecycleScope.launch {
             try {
@@ -244,7 +248,6 @@ class XCPngManagerActivity : TabSSHActivity() {
                     showError(getString(R.string.xcpng_auth_failed_details_fmt, profile.host, profile.port, profile.verifySsl.toString()), getString(R.string.terminal_connection_error_title))
                     progressBar.visibility = View.GONE
                 }
-
             } catch (e: CancellationException) {
                 throw e
             } catch (e: java.net.UnknownHostException) {
@@ -256,7 +259,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                 Logger.e(TAG, "Connection refused", e)
                 statusText.text = getString(R.string.xcpng_error_connection_refused)
                 val apiType = if (profile.apiTypeOverride == "centralized") getString(R.string.xcpng_mode_xen_orchestra) else getString(R.string.xcpng_label_xcpng)
-                Toast.makeText(this@XCPngManagerActivity, getString(R.string.xcpng_connection_refused_details_fmt, profile.port, apiType), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(message = getString(R.string.xcpng_connection_refused_details_fmt, profile.port, apiType))
                 progressBar.visibility = View.GONE
             } catch (e: javax.net.ssl.SSLHandshakeException) {
                 Logger.e(TAG, "SSL handshake failed", e)
@@ -362,97 +365,93 @@ class XCPngManagerActivity : TabSSHActivity() {
         persistCapturedPinSha(profile, currentClient?.getCapturedCertSha256())
     }
 
-    private suspend fun tryXenOrchestra(profile: HypervisorProfile): Boolean? {
-        return try {
-            Logger.d(TAG, "Trying Xen Orchestra REST API...")
-            statusText.text = getString(R.string.xcpng_trying_xo)
+    private suspend fun tryXenOrchestra(profile: HypervisorProfile): Boolean? = try {
+        Logger.d(TAG, "Trying Xen Orchestra REST API...")
+        statusText.text = getString(R.string.xcpng_trying_xo)
 
-            val creds = HypervisorPasswordStore.resolveCredentials(this, profile)
-            currentClient = null
-            currentXoClient = XenOrchestraApiClient(
-                host = profile.host,
-                port = profile.port,
-                email = creds.username,
-                password = creds.password,
-                verifySsl = profile.verifySsl,
-                pinnedCertSha256 = profile.pinnedCertSha256,
-                // Persist the instant a pin is captured rather than only
-                // after authenticate() (or a later shared-client call)
-                // finishes without throwing — see OciManagerActivity for
-                // the full rationale.
-                onPinCaptured = {
-                    lifecycleScope.launch(Dispatchers.Main.immediate) {
-                        try {
-                            persistXoCapturedPin(profile)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Logger.w(TAG, "Immediate pin persist failed: ${e.message}")
-                        }
-                    }
-                },
-                authType = creds.authType
-            )
-
-            if (currentXoClient?.authenticate() == true) {
-                Logger.i(TAG, "Xen Orchestra REST API authentication successful")
-                persistXoCapturedPin(profile)
-                true
-            } else {
-                false
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.d(TAG, "Xen Orchestra API failed: ${safeText(e.message)}")
-            null
-        }
-    }
-
-    private suspend fun tryXCPngDirect(profile: HypervisorProfile): Boolean? {
-        return try {
-            Logger.d(TAG, "Trying XCP-ng XML-RPC API...")
-            statusText.text = getString(R.string.xcpng_trying_direct)
-
-            val creds = HypervisorPasswordStore.resolveCredentials(this, profile)
-            currentXoClient = null
-            currentClient = XCPngApiClient(
-                host = profile.host,
-                port = profile.port,
-                username = creds.username,
-                password = creds.password,
-                verifySsl = profile.verifySsl,
-                pinnedCertSha256 = profile.pinnedCertSha256,
-                // Persist the instant a pin is captured rather than only
-                // after authenticate() (or a later shared-client call)
-                // finishes without throwing — see OciManagerActivity for
-                // the full rationale.
-                onPinCaptured = {
-                    lifecycleScope.launch(Dispatchers.Main.immediate) {
-                        try {
-                            persistXcpCapturedPin(profile)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Logger.w(TAG, "Immediate pin persist failed: ${e.message}")
-                        }
+        val creds = HypervisorPasswordStore.resolveCredentials(this, profile)
+        currentClient = null
+        currentXoClient = XenOrchestraApiClient(
+            host = profile.host,
+            port = profile.port,
+            email = creds.username,
+            password = creds.password,
+            verifySsl = profile.verifySsl,
+            pinnedCertSha256 = profile.pinnedCertSha256,
+            // Persist the instant a pin is captured rather than only
+            // after authenticate() (or a later shared-client call)
+            // finishes without throwing — see OciManagerActivity for
+            // the full rationale.
+            onPinCaptured = {
+                lifecycleScope.launch(Dispatchers.Main.immediate) {
+                    try {
+                        persistXoCapturedPin(profile)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Logger.w(TAG, "Immediate pin persist failed: ${e.message}")
                     }
                 }
-            )
+            },
+            authType = creds.authType
+        )
 
-            if (currentClient?.authenticate() == true) {
-                Logger.i(TAG, "XCP-ng XML-RPC API authentication successful")
-                persistXcpCapturedPin(profile)
-                true
-            } else {
-                false
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.d(TAG, "XCP-ng API failed: ${safeText(e.message)}")
-            null
+        if (currentXoClient?.authenticate() == true) {
+            Logger.i(TAG, "Xen Orchestra REST API authentication successful")
+            persistXoCapturedPin(profile)
+            true
+        } else {
+            false
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.d(TAG, "Xen Orchestra API failed: ${safeText(e.message)}")
+        null
+    }
+
+    private suspend fun tryXCPngDirect(profile: HypervisorProfile): Boolean? = try {
+        Logger.d(TAG, "Trying XCP-ng XML-RPC API...")
+        statusText.text = getString(R.string.xcpng_trying_direct)
+
+        val creds = HypervisorPasswordStore.resolveCredentials(this, profile)
+        currentXoClient = null
+        currentClient = XCPngApiClient(
+            host = profile.host,
+            port = profile.port,
+            username = creds.username,
+            password = creds.password,
+            verifySsl = profile.verifySsl,
+            pinnedCertSha256 = profile.pinnedCertSha256,
+            // Persist the instant a pin is captured rather than only
+            // after authenticate() (or a later shared-client call)
+            // finishes without throwing — see OciManagerActivity for
+            // the full rationale.
+            onPinCaptured = {
+                lifecycleScope.launch(Dispatchers.Main.immediate) {
+                    try {
+                        persistXcpCapturedPin(profile)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Logger.w(TAG, "Immediate pin persist failed: ${e.message}")
+                    }
+                }
+            }
+        )
+
+        if (currentClient?.authenticate() == true) {
+            Logger.i(TAG, "XCP-ng XML-RPC API authentication successful")
+            persistXcpCapturedPin(profile)
+            true
+        } else {
+            false
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.d(TAG, "XCP-ng API failed: ${safeText(e.message)}")
+        null
     }
 
     private fun refreshVMs() {
@@ -461,23 +460,42 @@ class XCPngManagerActivity : TabSSHActivity() {
                 progressBar.visibility = View.VISIBLE
                 statusText.text = getString(R.string.xcpng_loading_vms)
 
+                val cacheDao = app.database.hypervisorInventorySnapshotDao()
+                val cached = cacheDao.getForProfile(currentHypervisorId, HypervisorInventorySnapshotMapper.XCPNG)
+                if (cached.isNotEmpty()) {
+                    vmAdapter.replaceAllWithDiff(
+                        items = vms,
+                        newItems = HypervisorInventorySnapshotMapper.toXcpng(cached),
+                        areItemsTheSame = { a, b -> a.uuid == b.uuid }
+                    )
+                }
+
                 val vmList = if (isXenOrchestra) {
                     // Get VMs from Xen Orchestra REST API
-                    currentXoClient?.listVMs()?.map { convertXoVMToXenVM(it) } ?: emptyList()
+                    currentXoClient?.listVMs()?.map { convertXoVMToXenVM(it) }
+                        ?: throw IllegalStateException("Xen Orchestra client is unavailable")
                 } else {
                     // Get VMs from XCP-ng XML-RPC API
-                    currentClient?.getAllVMs() ?: emptyList()
+                    currentClient?.getAllVMs()
+                        ?: throw IllegalStateException("XCP-ng client is unavailable")
                 }
+
+                cacheDao.replaceForProfile(
+                    currentHypervisorId,
+                    HypervisorInventorySnapshotMapper.fromXcpng(currentHypervisorId, vmList)
+                )
+                val storedVms = HypervisorInventorySnapshotMapper.toXcpng(
+                    cacheDao.getForProfile(currentHypervisorId, HypervisorInventorySnapshotMapper.XCPNG)
+                )
 
                 vmAdapter.replaceAllWithDiff(
                     items = vms,
-                    newItems = vmList,
+                    newItems = storedVms,
                     areItemsTheSame = { a, b -> a.uuid == b.uuid }
                 )
 
                 statusText.text = getString(R.string.xcpng_found_vms_fmt, vms.size)
                 progressBar.visibility = View.GONE
-
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -487,21 +505,19 @@ class XCPngManagerActivity : TabSSHActivity() {
             }
         }
     }
-    
+
     /**
      * Convert XenOrchestra XoVM to XCP-ng XenVM format
      */
-    private fun convertXoVMToXenVM(xoVM: XenOrchestraApiClient.XoVM): XCPngApiClient.XenVM {
-        return XCPngApiClient.XenVM(
-            uuid = xoVM.uuid,
-            name = xoVM.name_label,
-            powerState = xoVM.power_state,
-            memory = xoVM.memory,
-            vcpus = xoVM.vcpus,
-            isTemplate = xoVM.type == "VM-template",
-            ipAddress = xoVM.mainIpAddress
-        )
-    }
+    private fun convertXoVMToXenVM(xoVM: XenOrchestraApiClient.XoVM): XCPngApiClient.XenVM = XCPngApiClient.XenVM(
+        uuid = xoVM.uuid,
+        name = xoVM.name_label,
+        powerState = xoVM.power_state,
+        memory = xoVM.memory,
+        vcpus = xoVM.vcpus,
+        isTemplate = xoVM.type == "VM-template",
+        ipAddress = xoVM.mainIpAddress
+    )
 
     private fun handleVMAction(vm: XCPngApiClient.XenVM, action: String) {
         // The VM label comes from the hypervisor; clamp it before it is
@@ -510,10 +526,11 @@ class XCPngManagerActivity : TabSSHActivity() {
         // Confirm before destructive hard-power operations
         if (action == "stop" || action == "reset") {
             val label = if (action == "stop") getString(R.string.xcpng_action_force_stop) else getString(R.string.xcpng_action_hard_reset)
-            val msg = if (action == "stop")
+            val msg = if (action == "stop") {
                 getString(R.string.xcpng_force_stop_message_fmt, vmLabel)
-            else
+            } else {
                 getString(R.string.xcpng_hard_reset_message_fmt, vmLabel)
+            }
             MaterialAlertDialogBuilder(this)
                 .setTitle(getString(R.string.xcpng_confirm_action_title_fmt, label, vmLabel))
                 .setMessage(msg)
@@ -541,13 +558,14 @@ class XCPngManagerActivity : TabSSHActivity() {
                         progressBar.visibility = View.GONE
                         return@launch
                     }
+
                     "ssh" -> {
                         openSshToVm(vm)
                         progressBar.visibility = View.GONE
                         return@launch
                     }
                 }
-                
+
                 val success = if (isXenOrchestra) {
                     // Use Xen Orchestra API
                     when (action) {
@@ -569,22 +587,21 @@ class XCPngManagerActivity : TabSSHActivity() {
                         else -> false
                     }
                 }
-                
+
                 if (success) {
-                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.xcpng_vm_action_successful_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@XCPngManagerActivity, action)), Toast.LENGTH_SHORT).show()
+                    showStatusSnackbar(getString(R.string.xcpng_vm_action_successful_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@XCPngManagerActivity, action)))
                     kotlinx.coroutines.delay(2000)
                     refreshVMs()
                 } else {
                     progressBar.visibility = View.GONE
-                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.xcpng_action_failed_for_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@XCPngManagerActivity, action), vmLabel), Toast.LENGTH_SHORT).show()
+                    showErrorSnackbar(message = getString(R.string.xcpng_action_failed_for_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@XCPngManagerActivity, action), vmLabel))
                 }
-
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@XCPngManagerActivity, TAG, e, "VM action failed")
                 progressBar.visibility = View.GONE
-                Toast.makeText(this@XCPngManagerActivity, getString(R.string.proxmox_power_action_error_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@XCPngManagerActivity, action), mapped.message), Toast.LENGTH_SHORT).show()
+                showErrorSnackbar(message = getString(R.string.proxmox_power_action_error_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@XCPngManagerActivity, action), mapped.message))
             } finally {
                 vmActionInFlight = false
             }
@@ -605,7 +622,7 @@ class XCPngManagerActivity : TabSSHActivity() {
         // Get current hypervisor profile for credentials
         val position = serverSpinner.selectedItemPosition
         if (position < 0 || position >= hypervisors.size) {
-            Toast.makeText(this, getString(R.string.xcpng_no_hypervisor_selected), Toast.LENGTH_SHORT).show()
+            showErrorSnackbar(message = getString(R.string.xcpng_no_hypervisor_selected))
             return
         }
         val profile = hypervisors[position]
@@ -635,6 +652,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                 override fun onConnected(vmName: String) = Unit
                 override fun onDisconnected(reason: String) {
                     runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         consoleTab?.setConnectionState(io.github.tabssh.ssh.connection.ConnectionState.DISCONNECTED)
                     }
                 }
@@ -655,7 +673,10 @@ class XCPngManagerActivity : TabSSHActivity() {
                 override fun onSwitchToGraphical(
                     connection: io.github.tabssh.hypervisor.console.HypervisorConsoleManager.ConsoleConnection.Graphical
                 ) {
-                    runOnUiThread { consoleTab?.markGraphical(connection.rfbClient) }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        consoleTab?.markGraphical(connection.rfbClient)
+                    }
                 }
             }
 
@@ -728,6 +749,11 @@ class XCPngManagerActivity : TabSSHActivity() {
                     return@launch
                 }
 
+                if (isFinishing || isDestroyed) {
+                    manager.disconnect()
+                    return@launch
+                }
+
                 val tab = app.tabManager.createConsoleTab(
                     io.github.tabssh.ui.tabs.ConsoleConnectParams(
                         type = consoleType,
@@ -746,7 +772,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                     manager.disconnect()
                     progressBar.visibility = View.GONE
                     statusText.visibility = View.GONE
-                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.virt_viewer_max_tabs), Toast.LENGTH_SHORT).show()
+                    showErrorSnackbar(message = getString(R.string.virt_viewer_max_tabs))
                     return@launch
                 }
                 consoleTab = tab
@@ -758,7 +784,10 @@ class XCPngManagerActivity : TabSSHActivity() {
                         val cursorStyle = app.preferencesManager.getCursorStyleInt()
                         val bridge = withContext(Dispatchers.IO) {
                             io.github.tabssh.terminal.TermuxBridge(
-                                columns = 80, rows = 24, transcriptRows = 2000, cursorStyle = cursorStyle
+                                columns = 80,
+                                rows = 24,
+                                transcriptRows = 2000,
+                                cursorStyle = cursorStyle
                             ).also { it.initialize() }
                         }
                         manager.wireToTerminal(connection, bridge)
@@ -766,10 +795,12 @@ class XCPngManagerActivity : TabSSHActivity() {
                         tab.termuxBridge = bridge
                         tab.setConnectionState(io.github.tabssh.ssh.connection.ConnectionState.CONNECTED)
                     }
+
                     is io.github.tabssh.hypervisor.console.HypervisorConsoleManager.ConsoleConnection.Graphical -> {
                         tab.markGraphical(connection.rfbClient)
                         tab.setConnectionState(io.github.tabssh.ssh.connection.ConnectionState.CONNECTED)
                     }
+
                     is io.github.tabssh.hypervisor.console.HypervisorConsoleManager.ConsoleConnection.Spice -> {
                         // XCP-ng / Xen Orchestra consoles never resolve to SPICE
                         // (XAPI only exposes rfb/vt100); branch kept for when-exhaustiveness.
@@ -808,14 +839,14 @@ class XCPngManagerActivity : TabSSHActivity() {
         val vmLabel = safeText(vm.name, 64)
         val ip = vm.ipAddress
         if (ip.isNullOrBlank()) {
-            Toast.makeText(this, getString(R.string.xcpng_no_ip_fmt, vmLabel), Toast.LENGTH_SHORT).show()
+            showErrorSnackbar(message = getString(R.string.xcpng_no_ip_fmt, vmLabel))
             return
         }
         // The address is reported by the guest agent, so it is server-controlled:
         // reject anything that is not a plain host/IP before it is persisted.
         if (!BulkImportParser.isValidHostValue(ip)) {
             Logger.w(TAG, "Rejecting malformed guest address for $vmLabel")
-            Toast.makeText(this, getString(R.string.xcpng_invalid_ip_fmt, vmLabel), Toast.LENGTH_SHORT).show()
+            showErrorSnackbar(message = getString(R.string.xcpng_invalid_ip_fmt, vmLabel))
             return
         }
         lifecycleScope.launch {
@@ -833,7 +864,10 @@ class XCPngManagerActivity : TabSSHActivity() {
                 if (connection == null) {
                     val groupId = withContext(Dispatchers.IO) {
                         SystemGroupHelper.getOrCreateSystemGroupId(
-                            app.database, "vm_hosts", "VM Hosts", "vm"
+                            app.database,
+                            "vm_hosts",
+                            "VM Hosts",
+                            "vm"
                         )
                     }
                     connection = ConnectionProfile(
@@ -864,11 +898,7 @@ class XCPngManagerActivity : TabSSHActivity() {
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@XCPngManagerActivity, TAG, e, "Failed to open SSH for $vmLabel")
                 if (!isFinishing && !isDestroyed) {
-                    Toast.makeText(
-                        this@XCPngManagerActivity,
-                        getString(R.string.hypervisor_ssh_open_failed_fmt, mapped.message),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    showErrorSnackbar(message = getString(R.string.hypervisor_ssh_open_failed_fmt, mapped.message))
                 }
             }
         }
@@ -900,7 +930,7 @@ class XCPngManagerActivity : TabSSHActivity() {
         apiTypeDropdown?.setAdapter(adapter)
         // Default to auto-detect
         apiTypeDropdown?.setText(apiTypes[0], false)
-        
+
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.xcpng_add_server_title))
             .setView(dialogView)
@@ -917,15 +947,15 @@ class XCPngManagerActivity : TabSSHActivity() {
                 val serverHost = hostInput.text.toString().trim()
                 val rawPort = portInput.text.toString().trim().toIntOrNull()
                 if (serverName.isEmpty()) {
-                    Toast.makeText(this, getString(R.string.xcpng_name_required), Toast.LENGTH_SHORT).show()
+                    showErrorSnackbar(message = getString(R.string.xcpng_name_required))
                     return@setPositiveButton
                 }
                 if (!BulkImportParser.isValidHostValue(serverHost)) {
-                    Toast.makeText(this, getString(R.string.xcpng_invalid_host), Toast.LENGTH_SHORT).show()
+                    showErrorSnackbar(message = getString(R.string.xcpng_invalid_host))
                     return@setPositiveButton
                 }
                 if (rawPort == null || rawPort !in 1..65535) {
-                    Toast.makeText(this, getString(R.string.conn_edit_port_out_of_range), Toast.LENGTH_SHORT).show()
+                    showErrorSnackbar(message = getString(R.string.conn_edit_port_out_of_range))
                     return@setPositiveButton
                 }
                 val profile = HypervisorProfile(
@@ -945,16 +975,14 @@ class XCPngManagerActivity : TabSSHActivity() {
                         // A Keystore failure must not leave a profile whose password
                         // silently does not exist, so surface it instead of swallowing.
                         val stored = io.github.tabssh.crypto.storage.HypervisorPasswordStore.store(
-                            this@XCPngManagerActivity, newId, plaintextPassword
+                            this@XCPngManagerActivity,
+                            newId,
+                            plaintextPassword
                         )
                         if (!stored) {
                             Logger.w(TAG, "Credential store failed for new profile id=$newId")
                             if (!isFinishing && !isDestroyed) {
-                                Toast.makeText(
-                                    this@XCPngManagerActivity,
-                                    getString(R.string.xcpng_password_store_failed),
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                showErrorSnackbar(message = getString(R.string.xcpng_password_store_failed))
                             }
                         }
                         loadHypervisors()
@@ -963,11 +991,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                     } catch (e: Exception) {
                         val mapped = ThrowableMapper.map(this@XCPngManagerActivity, TAG, e, "Failed to save XCP-ng server")
                         if (!isFinishing && !isDestroyed) {
-                            Toast.makeText(
-                                this@XCPngManagerActivity,
-                                getString(R.string.xcpng_save_server_failed_fmt, mapped.message),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            showErrorSnackbar(message = getString(R.string.xcpng_save_server_failed_fmt, mapped.message))
                         }
                     }
                 }
@@ -1032,6 +1056,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                     holder.btnReboot.visibility = View.VISIBLE
                     holder.btnReset.visibility = View.VISIBLE
                 }
+
                 "halted", "stopped" -> {
                     holder.btnVnc.visibility = View.GONE
                     holder.btnSsh.visibility = View.GONE
@@ -1040,6 +1065,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                     holder.btnReboot.visibility = View.GONE
                     holder.btnReset.visibility = View.GONE
                 }
+
                 else -> {
                     // Paused, suspended, transitional — show start/stop only
                     holder.btnVnc.visibility = View.GONE
@@ -1057,7 +1083,12 @@ class XCPngManagerActivity : TabSSHActivity() {
 
             // Long-press opens snapshot dialog for Xen Orchestra connections
             holder.itemView.setOnLongClickListener {
-                if (isXenOrchestra) { showSnapshotDialog(vm); true } else false
+                if (isXenOrchestra) {
+                    showSnapshotDialog(vm)
+                    true
+                } else {
+                    false
+                }
             }
 
             holder.btnVnc.setOnClickListener { onAction(vm, "console") }
@@ -1084,15 +1115,15 @@ class XCPngManagerActivity : TabSSHActivity() {
             else -> state.replaceFirstChar { it.uppercase() }
         }
     }
-    
+
     // ======================== Snapshot Management Dialog ========================
-    
+
     /**
      * Show snapshot management dialog for a VM
      */
     private fun showSnapshotDialog(vm: XCPngApiClient.XenVM) {
         val xoClient = currentXoClient ?: return
-        
+
         val dialogView = layoutInflater.inflate(R.layout.dialog_vm_snapshots, null)
         val vmNameText = dialogView.findViewById<TextView>(R.id.vm_name_text)
         val progressBar = dialogView.findViewById<ProgressBar>(R.id.progress_bar)
@@ -1100,23 +1131,24 @@ class XCPngManagerActivity : TabSSHActivity() {
         val recyclerView = dialogView.findViewById<RecyclerView>(R.id.snapshot_recycler_view)
         val createButton = dialogView.findViewById<Button>(R.id.create_snapshot_button)
         val closeButton = dialogView.findViewById<Button>(R.id.close_button)
-        
+
         recyclerView.layoutManager = LinearLayoutManager(this)
         val vmLabel = safeText(vm.name, 64)
         vmNameText.text = getString(R.string.hypervisor_vm_label_fmt, vmLabel)
-        
+
         val dialog = MaterialAlertDialogBuilder(this)
             .setView(dialogView)
             .create()
-        
+
         // Load snapshots
         lifecycleScope.launch {
             try {
                 progressBar.visibility = View.VISIBLE
                 val snapshots = xoClient.listSnapshots(vm.uuid)
                 progressBar.visibility = View.GONE
-                
+
                 if (snapshots.isEmpty()) {
+                    emptyStateText.setOnClickListener(null)
                     emptyStateText.visibility = View.VISIBLE
                     recyclerView.visibility = View.GONE
                 } else {
@@ -1131,22 +1163,23 @@ class XCPngManagerActivity : TabSSHActivity() {
             } catch (e: Exception) {
                 Logger.e(TAG, "Failed to load snapshots", e)
                 progressBar.visibility = View.GONE
-                emptyStateText.text = getString(R.string.hypervisor_error_loading_snapshots)
+                emptyStateText.text = getString(R.string.hypervisor_error_loading_snapshots_retry)
+                emptyStateText.setOnClickListener { showSnapshotDialog(vm) }
                 emptyStateText.visibility = View.VISIBLE
             }
         }
-        
+
         createButton.setOnClickListener {
             showCreateSnapshotDialog(vm, dialog)
         }
-        
+
         closeButton.setOnClickListener {
             dialog.dismiss()
         }
-        
+
         dialog.show()
     }
-    
+
     /**
      * Show create snapshot dialog
      */
@@ -1166,14 +1199,14 @@ class XCPngManagerActivity : TabSSHActivity() {
             .setPositiveButton(getString(R.string.container_create)) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isEmpty()) {
-                    Toast.makeText(this, getString(R.string.xcpng_snapshot_name_required), Toast.LENGTH_SHORT).show()
+                    showErrorSnackbar(message = getString(R.string.xcpng_snapshot_name_required))
                     return@setPositiveButton
                 }
                 lifecycleScope.launch {
                     try {
                         val success = currentXoClient?.createSnapshot(vm.uuid, name) ?: false
                         if (success) {
-                            Toast.makeText(this@XCPngManagerActivity, getString(R.string.hypervisor_snapshot_created), Toast.LENGTH_SHORT).show()
+                            showStatusSnackbar(getString(R.string.hypervisor_snapshot_created))
                             parentDialog.dismiss()
                             // Refresh
                             showSnapshotDialog(vm)
@@ -1191,7 +1224,7 @@ class XCPngManagerActivity : TabSSHActivity() {
             .setNegativeButton(getString(R.string.cancel), null)
             .show()
     }
-    
+
     /**
      * Handle snapshot actions (revert, delete)
      */
@@ -1210,7 +1243,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                             try {
                                 val success = currentXoClient?.revertSnapshot(vm.uuid, snapshot.id) ?: false
                                 if (success) {
-                                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.hypervisor_vm_reverted), Toast.LENGTH_SHORT).show()
+                                    showStatusSnackbar(getString(R.string.hypervisor_vm_reverted))
                                     parentDialog.dismiss()
                                 } else {
                                     showError(getString(R.string.xcpng_error_revert), getString(R.string.status_error))
@@ -1226,6 +1259,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                     .setNegativeButton(getString(R.string.cancel), null)
                     .show()
             }
+
             "delete" -> {
                 MaterialAlertDialogBuilder(this)
                     .setTitle(getString(R.string.hypervisor_delete_snapshot_title))
@@ -1235,7 +1269,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                             try {
                                 val success = currentXoClient?.deleteSnapshot(vm.uuid, snapshot.id) ?: false
                                 if (success) {
-                                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.hypervisor_snapshot_deleted), Toast.LENGTH_SHORT).show()
+                                    showStatusSnackbar(getString(R.string.hypervisor_snapshot_deleted))
                                     parentDialog.dismiss()
                                     // Refresh
                                     showSnapshotDialog(vm)
@@ -1255,7 +1289,7 @@ class XCPngManagerActivity : TabSSHActivity() {
             }
         }
     }
-    
+
     /**
      * Snapshot adapter for RecyclerView
      */
@@ -1263,64 +1297,64 @@ class XCPngManagerActivity : TabSSHActivity() {
         private val snapshots: List<XenOrchestraApiClient.XoSnapshot>,
         private val onAction: (XenOrchestraApiClient.XoSnapshot, String) -> Unit
     ) : RecyclerView.Adapter<SnapshotAdapter.ViewHolder>() {
-        
+
         inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val name: TextView = view.findViewById(R.id.snapshot_name)
             val time: TextView = view.findViewById(R.id.snapshot_time)
             val revertButton: Button = view.findViewById(R.id.revert_button)
             val deleteButton: Button = view.findViewById(R.id.delete_button)
         }
-        
+
         override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): ViewHolder {
             val view = android.view.LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_snapshot, parent, false)
             return ViewHolder(view)
         }
-        
+
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val snapshot = snapshots[position]
-            
+
             holder.name.text = safeText(snapshot.name_label, 64)
             holder.time.text = getString(
                 R.string.vmware_snapshot_created_time_fmt,
                 java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(snapshot.snapshot_time))
             )
-            
+
             holder.revertButton.setOnClickListener { onAction(snapshot, "revert") }
             holder.deleteButton.setOnClickListener { onAction(snapshot, "delete") }
         }
-        
+
         override fun getItemCount() = snapshots.size
     }
-    
+
     // ======================== Backup Job Management Dialog ========================
-    
+
     /**
      * Show backup jobs management dialog
      */
     private fun showBackupJobsDialog() {
         val xoClient = currentXoClient ?: return
-        
+
         val dialogView = layoutInflater.inflate(R.layout.dialog_backup_jobs, null)
         val progressBar = dialogView.findViewById<ProgressBar>(R.id.progress_bar)
         val emptyStateText = dialogView.findViewById<TextView>(R.id.empty_state_text)
         val recyclerView = dialogView.findViewById<RecyclerView>(R.id.backup_recycler_view)
         val refreshButton = dialogView.findViewById<Button>(R.id.refresh_button)
         val closeButton = dialogView.findViewById<Button>(R.id.close_button)
-        
+
         recyclerView.layoutManager = LinearLayoutManager(this)
-        
+
         val dialog = MaterialAlertDialogBuilder(this)
             .setView(dialogView)
             .create()
-        
+
         fun loadBackupJobs() {
             lifecycleScope.launch {
                 try {
                     progressBar.visibility = View.VISIBLE
                     val jobs = xoClient.listBackupJobs()
                     progressBar.visibility = View.GONE
-                    
+
                     if (jobs.isEmpty()) {
                         emptyStateText.visibility = View.VISIBLE
                         recyclerView.visibility = View.GONE
@@ -1341,20 +1375,20 @@ class XCPngManagerActivity : TabSSHActivity() {
                 }
             }
         }
-        
+
         loadBackupJobs()
-        
+
         refreshButton.setOnClickListener {
             loadBackupJobs()
         }
-        
+
         closeButton.setOnClickListener {
             dialog.dismiss()
         }
-        
+
         dialog.show()
     }
-    
+
     /**
      * Handle backup job actions (trigger, view runs)
      */
@@ -1369,7 +1403,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                             try {
                                 val success = currentXoClient?.triggerBackup(job.id) ?: false
                                 if (success) {
-                                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.xcpng_backup_triggered), Toast.LENGTH_SHORT).show()
+                                    showStatusSnackbar(getString(R.string.xcpng_backup_triggered))
                                 } else {
                                     showError(getString(R.string.xcpng_error_trigger_backup), getString(R.string.status_error))
                                 }
@@ -1384,12 +1418,13 @@ class XCPngManagerActivity : TabSSHActivity() {
                     .setNegativeButton(getString(R.string.cancel), null)
                     .show()
             }
+
             "view_runs" -> {
                 showBackupRunsDialog(job)
             }
         }
     }
-    
+
     /**
      * Backup job adapter for RecyclerView
      */
@@ -1397,7 +1432,7 @@ class XCPngManagerActivity : TabSSHActivity() {
         private val jobs: List<XenOrchestraApiClient.XoBackupJob>,
         private val onAction: (XenOrchestraApiClient.XoBackupJob, String) -> Unit
     ) : RecyclerView.Adapter<BackupJobAdapter.ViewHolder>() {
-        
+
         inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val name: TextView = view.findViewById(R.id.job_name)
             val mode: TextView = view.findViewById(R.id.job_mode)
@@ -1407,38 +1442,38 @@ class XCPngManagerActivity : TabSSHActivity() {
             val triggerButton: Button = view.findViewById(R.id.trigger_button)
             val viewRunsButton: Button = view.findViewById(R.id.view_runs_button)
         }
-        
+
         override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): ViewHolder {
             val view = android.view.LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_backup_job, parent, false)
             return ViewHolder(view)
         }
-        
+
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val job = jobs[position]
-            
+
             holder.name.text = safeText(job.name, 64)
             holder.mode.text = getString(R.string.xcpng_job_mode_fmt, safeText(job.mode, 32))
             holder.status.text = if (job.enabled) getString(R.string.xcpng_job_enabled) else getString(R.string.xcpng_job_disabled)
             holder.status.setTextColor(if (job.enabled) androidx.core.content.ContextCompat.getColor(this@XCPngManagerActivity, R.color.status_success) else androidx.core.content.ContextCompat.getColor(this@XCPngManagerActivity, R.color.status_warning))
             holder.schedule.text = getString(R.string.xcpng_job_schedule_fmt, job.schedule?.let { safeText(it, 48) } ?: getString(R.string.xcpng_schedule_manual))
             holder.vms.text = getString(R.string.xcpng_job_vms_fmt, job.vms.size)
-            
+
             holder.triggerButton.setOnClickListener { onAction(job, "trigger") }
             holder.viewRunsButton.setOnClickListener { onAction(job, "view_runs") }
         }
-        
+
         override fun getItemCount() = jobs.size
     }
-    
+
     // ======================== Backup Runs Dialog ========================
-    
+
     /**
      * Show backup runs dialog for a specific backup job
      */
     private fun showBackupRunsDialog(job: XenOrchestraApiClient.XoBackupJob) {
         val xoClient = currentXoClient ?: return
-        
+
         val dialogView = layoutInflater.inflate(R.layout.dialog_backup_runs, null)
         val jobNameText = dialogView.findViewById<TextView>(R.id.job_name_text)
         val progressBar = dialogView.findViewById<ProgressBar>(R.id.progress_bar)
@@ -1446,21 +1481,21 @@ class XCPngManagerActivity : TabSSHActivity() {
         val recyclerView = dialogView.findViewById<RecyclerView>(R.id.backup_runs_recycler_view)
         val refreshButton = dialogView.findViewById<Button>(R.id.refresh_button)
         val closeButton = dialogView.findViewById<Button>(R.id.close_button)
-        
+
         recyclerView.layoutManager = LinearLayoutManager(this)
         jobNameText.text = getString(R.string.xcpng_backup_job_label_fmt, safeText(job.name, 64))
-        
+
         val dialog = MaterialAlertDialogBuilder(this)
             .setView(dialogView)
             .create()
-        
+
         fun loadBackupRuns() {
             lifecycleScope.launch {
                 try {
                     progressBar.visibility = View.VISIBLE
                     val runs = xoClient.getBackupRuns(job.id)
                     progressBar.visibility = View.GONE
-                    
+
                     if (runs.isEmpty()) {
                         emptyStateText.visibility = View.VISIBLE
                         recyclerView.visibility = View.GONE
@@ -1479,67 +1514,70 @@ class XCPngManagerActivity : TabSSHActivity() {
                 }
             }
         }
-        
+
         loadBackupRuns()
-        
+
         refreshButton.setOnClickListener {
             loadBackupRuns()
         }
-        
+
         closeButton.setOnClickListener {
             dialog.dismiss()
         }
-        
+
         dialog.show()
     }
-    
+
     /**
      * Backup run adapter for RecyclerView
      */
     private inner class BackupRunAdapter(
         private val runs: List<XenOrchestraApiClient.XoBackupRun>
     ) : RecyclerView.Adapter<BackupRunAdapter.ViewHolder>() {
-        
+
         inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val status: TextView = view.findViewById(R.id.run_status)
             val date: TextView = view.findViewById(R.id.run_date)
             val duration: TextView = view.findViewById(R.id.run_duration)
             val result: TextView = view.findViewById(R.id.run_result)
         }
-        
+
         override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): ViewHolder {
             val view = android.view.LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_backup_run, parent, false)
             return ViewHolder(view)
         }
-        
+
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val run = runs[position]
-            
+
             // Status with color
             when (run.status.lowercase()) {
                 "success" -> {
                     holder.status.text = getString(R.string.xcpng_run_status_success)
                     holder.status.setTextColor(androidx.core.content.ContextCompat.getColor(this@XCPngManagerActivity, R.color.status_success))
                 }
+
                 "failure", "error" -> {
                     holder.status.text = getString(R.string.xcpng_run_status_failed)
                     holder.status.setTextColor(androidx.core.content.ContextCompat.getColor(this@XCPngManagerActivity, R.color.status_error))
                 }
+
                 "running", "in_progress" -> {
                     holder.status.text = getString(R.string.xcpng_run_status_running)
                     holder.status.setTextColor(androidx.core.content.ContextCompat.getColor(this@XCPngManagerActivity, R.color.status_info))
                 }
+
                 else -> {
                     holder.status.text = getString(R.string.xcpng_run_status_other_fmt, safeText(run.status, 32))
                     holder.status.setTextColor(androidx.core.content.ContextCompat.getColor(this@XCPngManagerActivity, R.color.status_neutral))
                 }
             }
-            
+
             // Date
             val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
             holder.date.text = dateFormat.format(java.util.Date(run.start))
-            
+
             // Duration
             if (run.end != null && run.end > 0) {
                 val durationMs = run.end - run.start
@@ -1555,16 +1593,16 @@ class XCPngManagerActivity : TabSSHActivity() {
             // The result string is an unbounded server-side message, so cap it before display.
             holder.result.text = getString(R.string.xcpng_result_fmt, run.result?.let { safeText(it, 200) } ?: getString(R.string.xcpng_no_details))
         }
-        
+
         override fun getItemCount() = runs.size
     }
-    
+
     private fun showInfrastructureDialog() {
         lifecycleScope.launch {
             try {
                 val xoClient = currentXoClient
                 if (xoClient == null) {
-                    Toast.makeText(this@XCPngManagerActivity, getString(R.string.xcpng_not_connected_xo), Toast.LENGTH_SHORT).show()
+                    showErrorSnackbar(message = getString(R.string.xcpng_not_connected_xo))
                     return@launch
                 }
 
@@ -1599,27 +1637,35 @@ class XCPngManagerActivity : TabSSHActivity() {
                     .setMessage(message)
                     .setPositiveButton(getString(R.string.ok), null)
                     .show()
-
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@XCPngManagerActivity, TAG, e, "Failed to load infrastructure")
                 if (!isFinishing && !isDestroyed) {
-                    Toast.makeText(
-                        this@XCPngManagerActivity,
-                        getString(R.string.hypervisor_error_prefix_fmt, mapped.message),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    showErrorSnackbar(message = getString(R.string.hypervisor_error_prefix_fmt, mapped.message))
                 }
             }
         }
     }
 
+    private fun showStatusSnackbar(message: String) {
+        val content = findViewById<View>(android.R.id.content) ?: return
+        Snackbar.make(content, message, Snackbar.LENGTH_SHORT).show()
+    }
+
     override fun onDestroy() {
         // Cancel any in-flight HTTP calls so OkHttp does not retain Activity
         // references through callbacks past onDestroy.
-        try { currentXoClient?.cancelAll() } catch (e: Exception) { Logger.w(TAG, "xo cancelAll: ${safeText(e.message)}") }
-        try { currentClient?.cancelAll() } catch (e: Exception) { Logger.w(TAG, "xcp cancelAll: ${safeText(e.message)}") }
+        try {
+            currentXoClient?.cancelAll()
+        } catch (e: Exception) {
+            Logger.w(TAG, "xo cancelAll: ${safeText(e.message)}")
+        }
+        try {
+            currentClient?.cancelAll()
+        } catch (e: Exception) {
+            Logger.w(TAG, "xcp cancelAll: ${safeText(e.message)}")
+        }
         // Drop the client references so a queued callback cannot resurrect a
         // connection through this destroyed activity.
         currentXoClient = null

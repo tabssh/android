@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
-##@Version 202608150001-git
+##@Version 202612271200-git
 # scripts/prepare-fdroid-submission.sh — bundle F-Droid submission artefacts.
-# Writes output under the project temp tree (${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh/) (never the repo tree).
+# Writes output under a project-scoped run directory (never the repo tree).
 #
 # Usage:  scripts/prepare-fdroid-submission.sh
 
 set -euo pipefail
 
-VERSION="202608150001-git"
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
+VERSION="202612271200-git"
 
 ROOT="$(cd "${0%/*}/.." && pwd)"
 
-# mktemp -d, not a fixed path: the previous $TMPDIR/tabssh-android/... path was
-# predictable and then rm -rf'd, so on a shared machine another user could
-# pre-create it (or a symlink at it) and steer the delete.
-PROJECT_TMP="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh"
-mkdir -p "$PROJECT_TMP"
-OUT="$(mktemp -d "$PROJECT_TMP/fdroid-XXXXXX")"
+SCRIPT_PATH="$(realpath -- "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="${SCRIPT_PATH%/*}"
+PROJECT_TMP="${PROJECT_TMP_DIR:-$(bash "$SCRIPT_DIR/project-temp-root.sh")}"
+mkdir -p "$PROJECT_TMP/runs"
+OUT="$(mktemp -d "$PROJECT_TMP/runs/tabssh-XXXXXX")"
 
 echo "📦 Preparing F-Droid submission artefacts → $OUT"
 
@@ -29,7 +30,7 @@ for f in README.md CHANGELOG.md LICENSE.md; do
 done
 
 # Generate RFP stub
-APP_VERSION="${VERSION:-$(git -C "$ROOT" describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')}"
+APP_VERSION="${APP_VERSION:-$(git -C "$ROOT" describe --tags --abbrev=0 2>/dev/null | sed 's/^[vV]//')}"
 APP_VERSION="${APP_VERSION:-devel}"
 
 cat > "$OUT/RFP_SUBMISSION.md" << EOF

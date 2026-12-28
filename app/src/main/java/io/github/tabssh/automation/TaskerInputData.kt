@@ -19,7 +19,9 @@ internal object TaskerInputData {
             (connectionName?.length ?: 0) > LocalePlugin.MAX_NAME_LENGTH ||
             (command?.length ?: 0) > LocalePlugin.MAX_COMMAND_LENGTH ||
             (keys?.length ?: 0) > LocalePlugin.MAX_KEYS_LENGTH
-        ) return null
+        ) {
+            return null
+        }
         if (action == TaskerWorker.ACTION_SEND_COMMAND && command.isNullOrEmpty()) return null
         if (action == TaskerWorker.ACTION_SEND_KEYS && keys.isNullOrEmpty()) return null
 

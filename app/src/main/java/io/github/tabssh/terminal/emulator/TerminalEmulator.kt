@@ -4,15 +4,6 @@ import android.os.Handler
 import android.os.Looper
 import io.github.tabssh.terminal.PastePayload
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.Charset
@@ -20,6 +11,16 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * VT100/ANSI Terminal Emulator
@@ -71,10 +72,9 @@ class TerminalEmulator(private val buffer: TerminalBuffer) {
     @Volatile
     private var writeExecutor: ExecutorService = newWriteExecutor()
 
-    private fun newWriteExecutor(): ExecutorService =
-        Executors.newSingleThreadExecutor { r ->
-            Thread(r, "tabssh-terminal-writer").also { it.isDaemon = true }
-        }
+    private fun newWriteExecutor(): ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "tabssh-terminal-writer").also { it.isDaemon = true }
+    }
 
     /**
      * Post a write task to the serialised writer thread.
@@ -238,9 +238,7 @@ class TerminalEmulator(private val buffer: TerminalBuffer) {
     /**
      * Get scrollback content
      */
-    fun getScrollbackContent(): String {
-        return buffer.getScrollbackContent()
-    }
+    fun getScrollbackContent(): String = buffer.getScrollbackContent()
 
     /**
      * Get the terminal buffer
@@ -299,7 +297,7 @@ class TerminalEmulator(private val buffer: TerminalBuffer) {
         Logger.i("TerminalEmulator", "Connecting to I/O streams")
 
         // Start reading from SSH in background coroutine
-        readJob = CoroutineScope(Dispatchers.IO).launch {
+        val connectionJob = CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.LAZY) {
             val activeInput = this@TerminalEmulator.inputStream
             if (activeInput == null) {
                 Logger.w("TerminalEmulator", "Input stream missing during connect()")
@@ -328,7 +326,7 @@ class TerminalEmulator(private val buffer: TerminalBuffer) {
                         listeners.forEach { it.onDataReceived(data) }
                     }
 
-                    Logger.d("TerminalEmulator", "Received and processed ${bytesRead} bytes from SSH")
+                    Logger.d("TerminalEmulator", "Received and processed $bytesRead bytes from SSH")
                 }
             } catch (e: CancellationException) {
                 Logger.d("TerminalEmulator", "SSH read loop cancelled")
@@ -366,11 +364,13 @@ class TerminalEmulator(private val buffer: TerminalBuffer) {
                 Logger.d("TerminalEmulator", "SSH read loop terminated")
             }
         }
+        readJob = connectionJob
 
         // Notify listeners that terminal is connected
         runOnMain {
             listeners.forEach { it.onTerminalConnected() }
         }
+        connectionJob.start()
         Logger.i("TerminalEmulator", "Terminal connected to I/O streams successfully")
     }
 

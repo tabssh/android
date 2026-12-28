@@ -38,7 +38,7 @@ import kotlin.concurrent.write
  */
 class SpiceClient(
     private val params: SpiceConnectionParams,
-    var listener: SpiceListener? = null,
+    var listener: SpiceListener? = null
 ) {
     companion object {
         private const val TAG = "SpiceClient"
@@ -112,7 +112,7 @@ class SpiceClient(
                 params.password,
                 params.caCert,
                 params.hostSubject,
-                params.tlsVerify,
+                params.tlsVerify
             )
         } catch (t: Throwable) {
             Logger.e(TAG, "nativeCreateSession threw", t)
@@ -123,7 +123,9 @@ class SpiceClient(
             // timeout/refused/TLS/auth classification as VNC and SSH (item 4)
             // instead of splicing the raw exception message.
             val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                io.github.tabssh.TabSSHApplication.get(), "SPICE", t
+                io.github.tabssh.TabSSHApplication.get(),
+                "SPICE",
+                t
             ).userMessage
             listener?.onError(friendly)
             return false
@@ -141,7 +143,9 @@ class SpiceClient(
             destroyOwned(nativeHandle.getAndSet(0L))
             running.set(false)
             val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                io.github.tabssh.TabSSHApplication.get(), "SPICE", t
+                io.github.tabssh.TabSSHApplication.get(),
+                "SPICE",
+                t
             ).userMessage
             listener?.onError(friendly)
             return false
@@ -177,7 +181,9 @@ class SpiceClient(
     private fun destroyOwned(handle: Long) {
         if (handle == 0L) return
         handleLock.write {
-            try { nativeDestroySession(handle) } catch (t: Throwable) {
+            try {
+                nativeDestroySession(handle)
+            } catch (t: Throwable) {
                 Logger.w(TAG, "nativeDestroySession threw", t)
             }
         }
@@ -186,10 +192,14 @@ class SpiceClient(
     private fun stopAndDestroyOwned(handle: Long) {
         if (handle == 0L) return
         handleLock.write {
-            try { nativeStopSession(handle) } catch (t: Throwable) {
+            try {
+                nativeStopSession(handle)
+            } catch (t: Throwable) {
                 Logger.w(TAG, "nativeStopSession threw", t)
             }
-            try { nativeDestroySession(handle) } catch (t: Throwable) {
+            try {
+                nativeDestroySession(handle)
+            } catch (t: Throwable) {
                 Logger.w(TAG, "nativeDestroySession threw", t)
             }
         }
@@ -214,7 +224,9 @@ class SpiceClient(
         handleLock.read {
             val handle = nativeHandle.get()
             if (handle == 0L) return
-            try { block(handle) } catch (t: Throwable) {
+            try {
+                block(handle)
+            } catch (t: Throwable) {
                 Logger.w(TAG, "$what threw", t)
             }
         }
@@ -295,8 +307,11 @@ class SpiceClient(
     @JvmName("onNativeConnected")
     internal fun onNativeConnected(width: Int, height: Int, name: String, framebuffer: IntArray) {
         if (!isValidSurface(width, height, framebuffer)) {
-            Logger.w(TAG, "onNativeConnected: rejecting bad geometry ${width}x$height " +
-                "(framebuffer=${framebuffer.size})")
+            Logger.w(
+                TAG,
+                "onNativeConnected: rejecting bad geometry ${width}x$height " +
+                    "(framebuffer=${framebuffer.size})"
+            )
             listener?.onError(uiText(R.string.err_hv_spice_size))
             return
         }
@@ -307,8 +322,11 @@ class SpiceClient(
     @JvmName("onNativeFramebufferUpdate")
     internal fun onNativeFramebufferUpdate(x: Int, y: Int, w: Int, h: Int, framebuffer: IntArray) {
         if (x < 0 || y < 0 || !isValidSurface(w, h, framebuffer)) {
-            Logger.w(TAG, "onNativeFramebufferUpdate: dropping bad rect ${w}x$h@$x,$y " +
-                "(framebuffer=${framebuffer.size})")
+            Logger.w(
+                TAG,
+                "onNativeFramebufferUpdate: dropping bad rect ${w}x$h@$x,$y " +
+                    "(framebuffer=${framebuffer.size})"
+            )
             return
         }
         listener?.onFramebufferUpdate(x, y, w, h, framebuffer)
@@ -318,8 +336,11 @@ class SpiceClient(
     @JvmName("onNativeDesktopResize")
     internal fun onNativeDesktopResize(width: Int, height: Int, framebuffer: IntArray) {
         if (!isValidSurface(width, height, framebuffer)) {
-            Logger.w(TAG, "onNativeDesktopResize: dropping bad geometry ${width}x$height " +
-                "(framebuffer=${framebuffer.size})")
+            Logger.w(
+                TAG,
+                "onNativeDesktopResize: dropping bad geometry ${width}x$height " +
+                    "(framebuffer=${framebuffer.size})"
+            )
             return
         }
         listener?.onDesktopResize(width, height, framebuffer)
@@ -327,8 +348,14 @@ class SpiceClient(
 
     @Suppress("unused")
     @JvmName("onNativeCursorUpdate")
-    internal fun onNativeCursorUpdate(hotX: Int, hotY: Int, w: Int, h: Int,
-                                       pixels: IntArray, mask: ByteArray) {
+    internal fun onNativeCursorUpdate(
+        hotX: Int,
+        hotY: Int,
+        w: Int,
+        h: Int,
+        pixels: IntArray,
+        mask: ByteArray
+    ) {
         if (!isValidSurface(w, h, pixels)) {
             Logger.w(TAG, "onNativeCursorUpdate: dropping bad cursor ${w}x$h (pixels=${pixels.size})")
             return
@@ -400,7 +427,7 @@ class SpiceClient(
         password: String,
         caCert: ByteArray?,
         hostSubject: String?,
-        tlsVerify: Boolean,
+        tlsVerify: Boolean
     ): Long
 
     private external fun nativeStartSession(handle: Long, self: SpiceClient): Boolean

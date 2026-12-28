@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Terminal reverse-wrap mode follows DECSET 45.** The emulator preserves its prior enabled behavior by default; a host can disable backspace across soft-wrapped rows with DECSET 45 reset.
+- **Google Cloud graceful restart waits for shutdown to finish.** An instance still reporting a transitional state is polled instead of failing the restart early.
+- **Periodic background checks recover after reboot or app update.** Host monitoring, renewal reminders, container updates, app updates and sync are re-registered from saved settings.
 - **Notifications are requested when enabled.** Opening TabSSH no longer prompts for notification permission; enable notifications in Settings > General when you want alerts.
 - **Storage access stops asking after a permanent denial.** The local SFTP browser offers a link to TabSSH's app settings and keeps the folder picker available.
 - **QR pairing explains camera access.** Pairing shows why it needs the camera and links to app settings after Android blocks another request.
@@ -21,11 +24,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Cloud action failures can be retried.** Power and restart errors now offer a Retry action, and provider resource IDs are kept inside their intended URL path segments.
 - **Host actions keep error details private.** VNC connect and host-delete failures no longer show raw exception text, and their messages provide a Retry action.
 - **Import, export, sync, and log errors stay readable.** These screens now use localized inline, dialog, or Snackbar feedback without exposing exception text.
+- **Action feedback stays on screen.** Interactive status and error messages use localized Snackbars, inline states, or dialogs instead of disappearing Toast popups.
 - **Connection monitoring errors offer Retry.** Performance monitoring and virt-viewer VNC connection failures no longer expose exception details; retrying a saved VNC host reuses its existing profile.
 - **Identity password saves are checked.** Create and edit now report a secure-store failure instead of claiming success when Keystore persistence returns false.
 - **Multi-line paste keeps your lines.** Where each line break would run a command, the text is shown first: send it as copied (Ctrl+Enter), join it into one line, or cancel.
 - **The log screens open again.** Opening the application log or the audit log closed the app.
-- **Libraries updated.** Kotlin 2.5.0, newer AndroidX, Material and BouncyCastle releases, built against Android SDK 36.
+- **Libraries updated.** Kotlin 2.5.0, OkHttp 5.5.1, newer AndroidX, Material and BouncyCastle releases, built against Android SDK 37.
 - **Cluster Commands without connections.** The empty message no longer draws on top of the command form.
 - **SSH library updated to JSch 2.28.10.** It includes a security fix that limits the size of decompressed data, and login with an OpenSSH certificate now works.
 - **More translated messages.** Errors and results from container hosts, cloud providers, hypervisors, VNC and connection files now appear in German, Spanish and French.

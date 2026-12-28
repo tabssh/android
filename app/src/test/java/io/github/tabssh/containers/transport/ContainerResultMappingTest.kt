@@ -1,9 +1,9 @@
 package io.github.tabssh.containers.transport
 
 import io.github.tabssh.containers.ContainerEngine
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Stderr → ContainerResult failure-class mapping for the CLI tier, including

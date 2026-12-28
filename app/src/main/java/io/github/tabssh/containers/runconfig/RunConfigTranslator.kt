@@ -101,8 +101,11 @@ object RunConfigTranslator {
             for (i in 0 until arr.length()) {
                 val entry = arr.optString(i)
                 val eq = entry.indexOf('=')
-                if (eq >= 0) env[entry.substring(0, eq)] = entry.substring(eq + 1)
-                else if (entry.isNotEmpty()) env[entry] = ""
+                if (eq >= 0) {
+                    env[entry.substring(0, eq)] = entry.substring(eq + 1)
+                } else if (entry.isNotEmpty()) {
+                    env[entry] = ""
+                }
             }
         }
 
@@ -129,8 +132,11 @@ object RunConfigTranslator {
                     // 0.0.0.0 / :: are the implicit any-address defaults —
                     // only an explicit bind address is worth preserving.
                     val entry =
-                        if (hostIp.isEmpty() || hostIp == "0.0.0.0" || hostIp == "::") base
-                        else "$hostIp:$base"
+                        if (hostIp.isEmpty() || hostIp == "0.0.0.0" || hostIp == "::") {
+                            base
+                        } else {
+                            "$hostIp:$base"
+                        }
                     ports += entry + suffix
                 }
             }
@@ -161,8 +167,11 @@ object RunConfigTranslator {
                 // "rwm" is the docker default permission set — omit it.
                 val permSuffix = if (perms.isEmpty() || perms == "rwm") "" else ":$perms"
                 if (host.isNotEmpty()) {
-                    devices += if (ctr.isEmpty() || ctr == host) host + permSuffix
-                    else "$host:$ctr$permSuffix"
+                    devices += if (ctr.isEmpty() || ctr == host) {
+                        host + permSuffix
+                    } else {
+                        "$host:$ctr$permSuffix"
+                    }
                 }
             }
         }
@@ -229,13 +238,14 @@ object RunConfigTranslator {
     }
 
     /** A healthcheck duration field (nanoseconds in inspect) as a `docker run` duration, or null when unset. */
-    private fun healthDuration(health: JSONObject, key: String): String? =
-        health.optLong(key, 0L).takeIf { it > 0L }?.let { "${it}ns" }
+    private fun healthDuration(health: JSONObject, key: String): String? = health.optLong(key, 0L).takeIf { it > 0L }?.let { "${it}ns" }
 
     /** [token] as one shell word of an exec-form healthcheck command, quoted only when it needs it. */
-    private fun shellWord(token: String): String =
-        if (token.isNotEmpty() && token.all { it.isLetterOrDigit() || it in "_-./:=@%+," }) token
-        else "'" + token.replace("'", "'\\''") + "'"
+    private fun shellWord(token: String): String = if (token.isNotEmpty() && token.all { it.isLetterOrDigit() || it in "_-./:=@%+," }) {
+        token
+    } else {
+        "'" + token.replace("'", "'\\''") + "'"
+    }
 
     // Read an optional JSON array of strings; JSON null and a missing key
     // both mean an empty list (docker emits null for unset array fields).

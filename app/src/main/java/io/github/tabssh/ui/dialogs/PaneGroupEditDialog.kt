@@ -9,7 +9,6 @@ import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -25,12 +24,12 @@ import io.github.tabssh.storage.database.entities.PaneGroup
 import io.github.tabssh.storage.database.entities.PaneWindowConfig
 import io.github.tabssh.storage.registry.ConnectableHostRegistry
 import io.github.tabssh.ui.views.PanesLayout
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 /**
  * Create/edit dialog for a saved Panes group — two steps:
@@ -86,7 +85,10 @@ object PaneGroupEditDialog {
                 }
             }
             if (hosts.isEmpty()) {
-                Toast.makeText(context, R.string.terminal_connection_not_found, Toast.LENGTH_SHORT).show()
+                MaterialAlertDialogBuilder(context)
+                    .setMessage(R.string.terminal_connection_not_found)
+                    .setPositiveButton(R.string.ok, null)
+                    .show()
                 return@launch
             }
 
@@ -113,7 +115,9 @@ object PaneGroupEditDialog {
 
         val counts = (MIN_WINDOWS..MAX_WINDOWS).toList()
         countSpinner.adapter = ArrayAdapter(
-            context, android.R.layout.simple_spinner_dropdown_item, counts
+            context,
+            android.R.layout.simple_spinner_dropdown_item,
+            counts
         )
         val initialCount = existingWindows.size.coerceIn(MIN_WINDOWS, MAX_WINDOWS)
         countSpinner.setSelection(counts.indexOf(initialCount).coerceAtLeast(0))
@@ -137,7 +141,11 @@ object PaneGroupEditDialog {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val name = nameInput.text.toString().trim()
             if (name.isBlank()) {
-                Toast.makeText(context, R.string.xcpng_name_required, Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(
+                    dialogView,
+                    R.string.xcpng_name_required,
+                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                ).show()
                 return@setOnClickListener
             }
             val windowCount = counts[countSpinner.selectedItemPosition]
@@ -264,7 +272,11 @@ object PaneGroupEditDialog {
 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (slots.any { it.hostId.isBlank() }) {
-                Toast.makeText(context, R.string.pane_group_window_host_required_toast, Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(
+                    dialogView,
+                    R.string.pane_group_window_host_required_toast,
+                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                ).show()
                 return@setOnClickListener
             }
             val splitDirection = if (windowCount >= 2) {
@@ -337,7 +349,8 @@ object PaneGroupEditDialog {
         override fun onBindViewHolder(holder: VH, position: Int) {
             val slot = slots[position]
             holder.label.text = holder.itemView.context.getString(
-                R.string.pane_group_window_n_fmt, position + 1
+                R.string.pane_group_window_n_fmt,
+                position + 1
             )
 
             // Detach the previous row's listener before changing the adapter
@@ -353,7 +366,10 @@ object PaneGroupEditDialog {
             holder.hostSpinner.setOnItemSelectedListener(
                 object : android.widget.AdapterView.OnItemSelectedListener {
                     override fun onItemSelected(
-                        parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long
+                        parent: android.widget.AdapterView<*>?,
+                        view: View?,
+                        pos: Int,
+                        id: Long
                     ) {
                         val row = holder.bindingAdapterPosition
                         if (row == RecyclerView.NO_POSITION) {

@@ -3,8 +3,8 @@ package io.github.tabssh.storage.database.entities
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import kotlinx.serialization.Serializable
 import java.util.UUID
+import kotlinx.serialization.Serializable
 
 /**
  * Database entity representing a command snippet
@@ -60,12 +60,10 @@ data class Snippet(
     /**
      * Get tags as a list
      */
-    fun getTagsList(): List<String> {
-        return if (tags.isBlank()) {
-            emptyList()
-        } else {
-            tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        }
+    fun getTagsList(): List<String> = if (tags.isBlank()) {
+        emptyList()
+    } else {
+        tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     /**
@@ -77,14 +75,10 @@ data class Snippet(
      *   {?name|hint}           — prompt with hint text
      *   {?name:default|hint}   — prompt with default + hint
      */
-    fun hasVariables(): Boolean {
-        return command.contains(Regex("\\{[?]?[^}]+\\}"))
-    }
+    fun hasVariables(): Boolean = command.contains(Regex("\\{[?]?[^}]+\\}"))
 
     /** Get distinct variable names in source order (preserves backward compat). */
-    fun getVariables(): List<String> {
-        return getVariableSpecs().map { it.name }.distinct()
-    }
+    fun getVariables(): List<String> = getVariableSpecs().map { it.name }.distinct()
 
     /**
      * Wave 2.1 — rich variable specs with optional default + hint.
@@ -138,7 +132,7 @@ data class Snippet(
             "secret",
             "token",
             "apikey",
-            "api_key",
+            "api_key"
         )
     }
 

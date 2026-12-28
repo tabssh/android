@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
  */
 @Dao
 interface KeyDao {
-    
+
     @Query("SELECT * FROM stored_keys ORDER BY name")
     fun getAllKeys(): Flow<List<StoredKey>>
 
@@ -21,25 +21,25 @@ interface KeyDao {
 
     @Query("SELECT * FROM stored_keys WHERE keyId = :keyId")
     suspend fun getKey(keyId: String): StoredKey?
-    
+
     @Query("SELECT * FROM stored_keys WHERE name = :name")
     suspend fun getKeyByName(name: String): StoredKey?
-    
+
     @Query("SELECT * FROM stored_keys WHERE fingerprint = :fingerprint")
     suspend fun getKeyByFingerprint(fingerprint: String): StoredKey?
-    
+
     @Query("SELECT * FROM stored_keys WHERE key_type = :keyType ORDER BY name")
     suspend fun getKeysByType(keyType: String): List<StoredKey>
-    
+
     @Query("SELECT * FROM stored_keys ORDER BY last_used DESC LIMIT :limit")
     suspend fun getRecentlyUsedKeys(limit: Int = 5): List<StoredKey>
-    
+
     @Query("SELECT COUNT(*) FROM stored_keys")
     suspend fun getKeyCount(): Int
-    
+
     @Insert
     suspend fun insertKey(key: StoredKey)
-    
+
     @Insert
     suspend fun insertKeys(keys: List<StoredKey>)
 
@@ -49,22 +49,22 @@ interface KeyDao {
     // nothing; REPLACE writes the row either way.
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertKey(key: StoredKey)
-    
+
     @Update
     suspend fun updateKey(key: StoredKey)
-    
+
     @Delete
     suspend fun deleteKey(key: StoredKey)
-    
+
     @Query("DELETE FROM stored_keys WHERE keyId = :keyId")
     suspend fun deleteKeyById(keyId: String)
-    
+
     @Query("DELETE FROM stored_keys")
     suspend fun deleteAllKeys()
-    
+
     @Query("UPDATE stored_keys SET last_used = :timestamp WHERE keyId = :keyId")
     suspend fun updateLastUsed(keyId: String, timestamp: Long = System.currentTimeMillis())
-    
+
     @Query("SELECT DISTINCT key_type FROM stored_keys")
     suspend fun getAllKeyTypes(): List<String>
 

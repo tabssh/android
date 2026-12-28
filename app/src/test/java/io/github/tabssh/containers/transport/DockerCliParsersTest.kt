@@ -1,8 +1,8 @@
 package io.github.tabssh.containers.transport
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * NDJSON fixture parsing for `docker ps/images/volume ls/network ls/stats/

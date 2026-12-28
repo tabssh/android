@@ -58,14 +58,16 @@ interface SnippetDao {
      *
      * FTS5 would replace the scan, at the cost of a schema migration.
      */
-    @Query("""
+    @Query(
+        """
         SELECT * FROM snippets
         WHERE name LIKE '%' || :query || '%'
            OR command LIKE '%' || :query || '%'
            OR tags LIKE '%' || :query || '%'
         ORDER BY usage_count DESC, name ASC
         LIMIT :limit
-    """)
+    """
+    )
     fun searchSnippets(query: String, limit: Int = 200): Flow<List<Snippet>>
 
     /**

@@ -38,7 +38,10 @@ class FilterSheetFragment : BottomSheetDialogFragment() {
             chip.id = View.generateViewId()
             chip.text = label
             chip.isChecked = index == filter
-            chip.setOnClickListener { filter = index; publish(view) }
+            chip.setOnClickListener {
+                filter = index
+                publish(view)
+            }
             chips.addView(chip)
         }
         val sorts = view.findViewById<RadioGroup>(R.id.sheet_sort_group)
@@ -52,7 +55,10 @@ class FilterSheetFragment : BottomSheetDialogFragment() {
                 text = label
                 isChecked = index == sort
                 minHeight = resources.getDimensionPixelSize(R.dimen.min_touch_target)
-                setOnClickListener { sort = index; publish(view) }
+                setOnClickListener {
+                    sort = index
+                    publish(view)
+                }
             }
             sorts.addView(radio)
         }
@@ -89,8 +95,10 @@ class FilterSheetFragment : BottomSheetDialogFragment() {
         fun show(manager: FragmentManager, filters: List<String>, sorts: List<String>, filter: Int, sort: Int) {
             FilterSheetFragment().apply {
                 arguments = bundleOf(
-                    ARG_FILTERS to ArrayList(filters), ARG_SORTS to ArrayList(sorts),
-                    ARG_FILTER to filter, ARG_SORT to sort
+                    ARG_FILTERS to ArrayList(filters),
+                    ARG_SORTS to ArrayList(sorts),
+                    ARG_FILTER to filter,
+                    ARG_SORT to sort
                 )
             }.show(manager, "list_filter_sheet")
         }

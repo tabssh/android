@@ -37,8 +37,7 @@ object Format {
      * A count with the current locale's grouping separators, e.g. `12,847` in
      * en-US and `12.847` in de-DE.
      */
-    fun count(value: Int): String =
-        NumberFormat.getIntegerInstance(Locale.getDefault()).format(value.toLong())
+    fun count(value: Int): String = NumberFormat.getIntegerInstance(Locale.getDefault()).format(value.toLong())
 
     /**
      * A byte count as a human-readable size on 1024 boundaries with full unit
@@ -112,8 +111,7 @@ object Format {
      * A per-second rate built from an already-formatted value, e.g. `2.5 megabytes/s`.
      * The suffix lives in a string resource so translations control its placement.
      */
-    fun rate(context: Context, bytesPerSecond: Long): String =
-        context.getString(R.string.format_rate_fmt, size(context, bytesPerSecond))
+    fun rate(context: Context, bytesPerSecond: Long): String = context.getString(R.string.format_rate_fmt, size(context, bytesPerSecond))
 
     /**
      * A past event timestamp in hybrid style: relative within the last week
@@ -144,16 +142,14 @@ object Format {
      * `Connected 1 time` / `Connected 5 times`, via a plurals resource so
      * translations control the forms.
      */
-    fun connectedTimes(context: Context, count: Int): String =
-        context.resources.getQuantityString(R.plurals.format_connected_times, count, count)
+    fun connectedTimes(context: Context, count: Int): String = context.resources.getQuantityString(R.plurals.format_connected_times, count, count)
 
     /** A single quantified unit, e.g. `3 minutes`. */
-    private fun unit(context: Context, pluralRes: Int, amount: Long): String =
-        context.resources.getQuantityString(
-            pluralRes,
-            pluralQuantity(amount.toDouble()),
-            decimal(amount.toDouble())
-        )
+    private fun unit(context: Context, pluralRes: Int, amount: Long): String = context.resources.getQuantityString(
+        pluralRes,
+        pluralQuantity(amount.toDouble()),
+        decimal(amount.toDouble())
+    )
 
     /**
      * Two quantified units joined by a locale-controlled separator; the smaller
@@ -179,16 +175,14 @@ object Format {
      * takes the plural form, and 2 is the smallest integer that selects
      * `other` in every CLDR language rule set.
      */
-    private fun pluralQuantity(value: Double): Int =
-        if (value == floor(value)) value.toInt() else 2
+    private fun pluralQuantity(value: Double): Int = if (value == floor(value)) value.toInt() else 2
 
     /** The number itself, locale-formatted, with a trailing `.0` dropped. */
-    private fun decimal(value: Double): String =
-        if (value == floor(value)) {
-            NumberFormat.getIntegerInstance(Locale.getDefault()).format(value.toLong())
-        } else {
-            String.format(Locale.getDefault(), "%.1f", value)
-        }
+    private fun decimal(value: Double): String = if (value == floor(value)) {
+        NumberFormat.getIntegerInstance(Locale.getDefault()).format(value.toLong())
+    } else {
+        String.format(Locale.getDefault(), "%.1f", value)
+    }
 
     private fun roundToOneDecimal(value: Double): Double = (value * 10.0).roundToLong() / 10.0
 }

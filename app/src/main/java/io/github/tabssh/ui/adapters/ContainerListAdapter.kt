@@ -11,8 +11,8 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.MaterialColors
 import io.github.tabssh.R
-import io.github.tabssh.ui.utils.ContainerText
 import io.github.tabssh.containers.transport.ContainerSummary
+import io.github.tabssh.ui.utils.ContainerText
 
 /**
  * Container list rows: status dot, name, image, ports, the pending-update
@@ -57,10 +57,8 @@ class ContainerListAdapter(
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = old.size
             override fun getNewListSize(): Int = newList.size
-            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition].id == newList[newItemPosition].id
-            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition] == newList[newItemPosition]
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition].id == newList[newItemPosition].id
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition] == newList[newItemPosition]
         })
         containers = newList
         diff.dispatchUpdatesTo(this)
@@ -102,7 +100,10 @@ class ContainerListAdapter(
                 current()?.let { onItemClickListener?.invoke(it) }
             }
             itemView.setOnLongClickListener {
-                current()?.let { onMoreClickListener?.invoke(it); true } ?: false
+                current()?.let {
+                    onMoreClickListener?.invoke(it)
+                    true
+                } ?: false
             }
             buttonPrimary.setOnClickListener {
                 current()?.let { onPrimaryActionListener?.invoke(it) }
@@ -145,10 +146,14 @@ class ContainerListAdapter(
             // paused/restarting, red exited/dead, outline grey otherwise.
             val dotColor = when (container.state) {
                 "running" -> ContextCompat.getColor(context, R.color.status_success)
+
                 "paused", "restarting" -> ContextCompat.getColor(context, R.color.status_warning)
+
                 "exited", "dead" -> ContextCompat.getColor(context, R.color.status_error)
+
                 else -> MaterialColors.getColor(
-                    itemView, com.google.android.material.R.attr.colorOutline
+                    itemView,
+                    com.google.android.material.R.attr.colorOutline
                 )
             }
             viewStatus.backgroundTintList = ColorStateList.valueOf(dotColor)
@@ -161,10 +166,12 @@ class ContainerListAdapter(
                     buttonPrimary.setImageResource(R.drawable.ic_stop)
                     context.getString(R.string.container_action_stop)
                 }
+
                 paused -> {
                     buttonPrimary.setImageResource(R.drawable.ic_play)
                     context.getString(R.string.container_action_unpause)
                 }
+
                 else -> {
                     buttonPrimary.setImageResource(R.drawable.ic_play)
                     context.getString(R.string.container_action_start)
@@ -178,15 +185,18 @@ class ContainerListAdapter(
                 context.getString(R.string.container_row_action_desc_fmt, primaryLabel, name)
             buttonLogs.contentDescription = context.getString(
                 R.string.container_row_action_desc_fmt,
-                context.getString(R.string.container_action_logs), name
+                context.getString(R.string.container_action_logs),
+                name
             )
             buttonTerminal.contentDescription = context.getString(
                 R.string.container_row_action_desc_fmt,
-                context.getString(R.string.container_action_terminal), name
+                context.getString(R.string.container_action_terminal),
+                name
             )
             buttonMore.contentDescription = context.getString(
                 R.string.container_row_action_desc_fmt,
-                context.getString(R.string.container_more_actions_desc), name
+                context.getString(R.string.container_more_actions_desc),
+                name
             )
 
             textUpdateBadge.visibility =

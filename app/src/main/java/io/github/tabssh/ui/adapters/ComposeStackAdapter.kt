@@ -42,10 +42,8 @@ class ComposeStackAdapter(
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = old.size
             override fun getNewListSize(): Int = newList.size
-            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition].listKey == newList[newItemPosition].listKey
-            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition] == newList[newItemPosition]
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition].listKey == newList[newItemPosition].listKey
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition] == newList[newItemPosition]
         })
         items = newList
         diff.dispatchUpdatesTo(this)
@@ -102,8 +100,10 @@ class ComposeStackAdapter(
             textPath.text = ContainerText.display(item.statusLine)
             val status = when (item) {
                 is StackListItem.Tracked -> item.stack.lastKnownStatus
+
                 is StackListItem.External -> itemView.context.getString(
-                    R.string.container_stack_external_status, item.entry.status
+                    R.string.container_stack_external_status,
+                    item.entry.status
                 )
             }
             if (status.isNullOrBlank()) {

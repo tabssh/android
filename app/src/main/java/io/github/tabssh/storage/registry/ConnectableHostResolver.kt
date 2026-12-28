@@ -47,8 +47,7 @@ object ConnectableHostResolver {
     private const val TAG = "ConnectableHostResolver"
 
     /** Keystore alias for per-cloud-instance SSH credentials JSON. */
-    fun cloudHostCredKey(accountId: String, instanceId: String) =
-        "cloud_host_creds_${accountId}_${instanceId}"
+    fun cloudHostCredKey(accountId: String, instanceId: String) = "cloud_host_creds_${accountId}_$instanceId"
 
     suspend fun resolveProfile(app: TabSSHApplication, host: ConnectableHost): ConnectionProfile? {
         return when (host.sourceType) {
@@ -59,7 +58,9 @@ object ConnectableHostResolver {
                         null
                     }
             }
+
             ConnectableHost.SOURCE_CLOUD_INSTANCE -> resolveCloudInstance(app, host)
+
             ConnectableHost.SOURCE_TELNET_HOST -> {
                 val telnetHost = withContext(Dispatchers.IO) { app.database.telnetHostDao().getById(host.id) }
                     ?: run {
@@ -79,7 +80,9 @@ object ConnectableHostResolver {
                     savePassword = telnetHost.savePassword
                 )
             }
+
             ConnectableHost.SOURCE_CONTAINER_HOST -> resolveContainerHost(app, host)
+
             else -> {
                 Logger.w(TAG, "resolveProfile: unknown source type ${host.sourceType}")
                 null
@@ -145,7 +148,9 @@ object ConnectableHostResolver {
         if (password != null) {
             withContext(Dispatchers.IO) {
                 app.securePasswordManager.storePassword(
-                    host.id, password, SecurePasswordManager.StorageLevel.SESSION_ONLY
+                    host.id,
+                    password,
+                    SecurePasswordManager.StorageLevel.SESSION_ONLY
                 )
             }
         }

@@ -20,10 +20,10 @@ import io.github.tabssh.ui.activities.TabTerminalActivity
 import io.github.tabssh.ui.adapters.PaneGroupAdapter
 import io.github.tabssh.ui.dialogs.PaneGroupEditDialog
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /** Panes tab — saved groups of up to 6 terminal connections tiled into one slot. */
 class PanesFragment : Fragment() {

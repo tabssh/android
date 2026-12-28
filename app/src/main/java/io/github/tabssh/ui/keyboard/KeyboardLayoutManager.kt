@@ -52,6 +52,7 @@ object KeyboardLayoutManager {
                             keyId = item.getString("id")
                             widthMultiplier = item.optDouble("w", 1.0).toFloat()
                         }
+
                         else -> {
                             keyId = item.toString()
                             widthMultiplier = 1f
@@ -60,8 +61,11 @@ object KeyboardLayoutManager {
                     val key = allKeys.find { it.id == keyId }
                     if (key != null) {
                         row.add(
-                            if (widthMultiplier != 1f) key.copy(widthMultiplier = widthMultiplier)
-                            else key
+                            if (widthMultiplier != 1f) {
+                                key.copy(widthMultiplier = widthMultiplier)
+                            } else {
+                                key
+                            }
                         )
                     } else {
                         Logger.w("KeyboardLayoutManager", "Unknown key id '$keyId' in saved layout — skipped")

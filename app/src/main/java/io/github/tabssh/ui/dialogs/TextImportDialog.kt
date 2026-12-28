@@ -4,7 +4,6 @@ import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.view.LayoutInflater
-import android.widget.Toast
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -45,9 +44,11 @@ object TextImportDialog {
             val clip = cm.primaryClip
             val text = if (clip != null && clip.itemCount > 0) {
                 clip.getItemAt(0).coerceToText(context)?.toString()
-            } else null
+            } else {
+                null
+            }
             if (text.isNullOrBlank()) {
-                Toast.makeText(context, R.string.text_import_clipboard_empty, Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(view, R.string.text_import_clipboard_empty, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             } else {
                 editText.setText(text)
                 editText.setSelection(text.length)
@@ -57,7 +58,7 @@ object TextImportDialog {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val text = editText.text?.toString().orEmpty()
             if (text.isBlank()) {
-                Toast.makeText(context, R.string.text_import_empty_error, Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(view, R.string.text_import_empty_error, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             } else {
                 dialog.dismiss()
                 onImport(text)

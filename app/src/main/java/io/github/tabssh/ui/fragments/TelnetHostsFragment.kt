@@ -18,8 +18,8 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.TelnetHost
 import io.github.tabssh.ui.activities.ConnectionEditActivity
 import io.github.tabssh.ui.utils.HostContextActions
-import kotlinx.coroutines.launch
 import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.launch
 
 /**
  * Hosts tab's Telnet sub-tab — list/CRUD for [TelnetHost] rows backed by

@@ -1,5 +1,8 @@
 # What's New
 
+- Terminal reverse-wrap follows DECSET 45 while preserving the existing enabled default; hosts can disable it with DECSET 45 reset.
+- Google Cloud restart waits for shutdown to complete instead of failing while the instance is still transitioning.
+- Periodic host checks, renewal reminders, container updates, app updates and sync recover after a reboot or app update.
 - Notification permission is requested when you enable notifications in Settings > General, not when TabSSH starts.
 - If Android permanently blocks local file access, TabSSH offers a link to app settings and keeps the folder picker available.
 - QR pairing explains its camera request and offers app settings after Android blocks it.
@@ -12,6 +15,7 @@
 - Cloud power and restart failures now offer Retry, and provider resource IDs cannot alter request URL paths.
 - VNC connect and host-delete errors now offer Retry without showing raw technical details.
 - Import, export, sync, and log failures now use localized inline, dialog, or Snackbar messages without exposing exception details.
+- Success and error feedback stays visible in the screen as Snackbars, inline messages, or dialogs instead of disappearing Toast popups.
 - Performance monitoring and virt-viewer connection errors also offer Retry without exposing exception details.
 - Identity creation and password edits now report when secure password storage fails instead of showing a success message.
 ## Wave 81 — updates, dashboard and reliability

@@ -1,26 +1,26 @@
 package io.github.tabssh
 
-import io.github.tabssh.storage.snippets.BuiltInSnippets
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.os.Bundle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import org.bouncycastle.jce.provider.BouncyCastleProvider
-import java.security.Security
-import io.github.tabssh.storage.database.TabSSHDatabase
-import java.lang.ref.WeakReference
-import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.crypto.keys.KeyStorage
+import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.ssh.connection.SSHSessionManager
-import io.github.tabssh.themes.definitions.ThemeManager
+import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.preferences.PreferenceManager
+import io.github.tabssh.storage.snippets.BuiltInSnippets
+import io.github.tabssh.themes.definitions.ThemeManager
+import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.performance.PerformanceManager
+import java.lang.ref.WeakReference
+import java.security.Security
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
-import io.github.tabssh.utils.localized
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 
 /**
  * Main application class for TabSSH
@@ -35,9 +35,9 @@ class TabSSHApplication : Application() {
 
         const val STARTUP_PREFS = "tabssh_startup"
         const val KEY_STARTUP_ERROR = "startup_error"
-        const val KEY_LAST_CRASH   = "last_crash"
+        const val KEY_LAST_CRASH = "last_crash"
         const val KEY_CRASH_THREAD = "crash_thread"
-        const val KEY_CRASH_TIME   = "crash_time"
+        const val KEY_CRASH_TIME = "crash_time"
         const val KEY_LAST_LOGGED_COMMIT = "last_logged_commit"
 
         // Scrollback budget under memory pressure: a quarter of the heap the
@@ -69,9 +69,9 @@ class TabSSHApplication : Application() {
         // Intent extras used to pass crash data directly to CrashReportActivity.
         // Preferred over SharedPreferences because they are in-process and not
         // subject to disk-write races; SharedPreferences is kept as a fallback.
-        const val EXTRA_CRASH_TRACE  = "extra_crash_trace"
+        const val EXTRA_CRASH_TRACE = "extra_crash_trace"
         const val EXTRA_CRASH_THREAD = "extra_crash_thread"
-        const val EXTRA_CRASH_TIME   = "extra_crash_time"
+        const val EXTRA_CRASH_TIME = "extra_crash_time"
 
         // Lightweight Application singleton — set in onCreate, used by
         // helpers that don't have a Context (notably SSHTab when it
@@ -90,6 +90,7 @@ class TabSSHApplication : Application() {
     // Core components - initialized lazily
     val database by lazy { TabSSHDatabase.getDatabase(this) }
     val preferencesManager by lazy { PreferenceManager(this) }
+
     // Held as an explicit Lazy so teardown can ask whether it was ever built:
     // touching it from onTerminate() would otherwise open the Android Keystore
     // just to clear data that was never created
@@ -100,6 +101,7 @@ class TabSSHApplication : Application() {
     val sshSessionManager: SSHSessionManager by sshSessionManagerLazy
     val themeManager by lazy { ThemeManager(this) }
     val performanceManager by lazy { PerformanceManager(this) }
+
     /** Owns the lifecycle of saved, persistent port forwards (start/stop,
      *  session reuse, auto-start on boot). Standalone from connections. */
     val portForwardCoordinator by lazy {
@@ -113,6 +115,7 @@ class TabSSHApplication : Application() {
     }
     val sessionPersistenceManager: io.github.tabssh.background.SessionPersistenceManager
         by sessionPersistenceManagerLazy
+
     /** App-wide network state observer. Single instance so every connection
      *  type (SSH, VNC, Telnet) shares one [ConnectivityManager] callback. */
     val networkDetector by lazy { io.github.tabssh.network.detection.NetworkDetector(this) }
@@ -230,7 +233,7 @@ class TabSSHApplication : Application() {
 
         // Create notification channels
         io.github.tabssh.utils.NotificationHelper.createNotificationChannels(this)
-        
+
         // Register activity lifecycle callbacks. Beyond foreground tracking,
         // this is also where we apply screen-level security flags (FLAG_SECURE
         // for screenshot blocking, FLAG_KEEP_SCREEN_ON for screen wake) so
@@ -316,7 +319,9 @@ class TabSSHApplication : Application() {
             applicationScope.launch {
                 database.containerAutoUpdatePolicyDao().observePending().collect { pending ->
                     io.github.tabssh.utils.NotificationHelper.refreshContainerUpdatesAvailable(
-                        this@TabSSHApplication, pending.size, pending.map { it.containerHostId }.toSet().size
+                        this@TabSSHApplication,
+                        pending.size,
+                        pending.map { it.containerHostId }.toSet().size
                     )
                 }
             }
@@ -327,6 +332,7 @@ class TabSSHApplication : Application() {
             migrateLegacyPrefixKeyPref()
             migrateInlineProxiesToRoutes()
             migratePlaintextConnectionPasswords()
+            migrateLegacyIdentityPasswords()
             migrateProfileKeyedOciSecrets()
             migrateContainerHostAliases()
             migrateDockerNamingToContainer()
@@ -444,6 +450,18 @@ class TabSSHApplication : Application() {
         if (complete) prefs.edit().putBoolean(KEY_CONNECTION_PASSWORDS_MIGRATED, true).apply()
     }
 
+    /** Move compatibility-column identity passwords into Keystore before UI use. */
+    private suspend fun migrateLegacyIdentityPasswords() {
+        try {
+            io.github.tabssh.crypto.storage.LegacySecretMigrations
+                .migrateIdentityPasswords(database, securePasswordManager)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.e("TabSSHApplication", "Legacy identity password migration failed", e)
+        }
+    }
+
     /**
      * One-time secret migration: move profile-keyed OCI API-key secrets onto
      * the account-scoped aliases, creating and linking the HypervisorAccount
@@ -517,7 +535,9 @@ class TabSSHApplication : Application() {
                     if (dupe.id == keeper.id) continue
                     dao.deleteSnippetById(dupe.id)
                     io.github.tabssh.sync.tombstone.TombstoneRecorder.record(
-                        this, io.github.tabssh.sync.tombstone.TombstoneRecorder.SNIPPET, dupe.id
+                        this,
+                        io.github.tabssh.sync.tombstone.TombstoneRecorder.SNIPPET,
+                        dupe.id
                     )
                 }
                 Logger.i("TabSSHApplication", "Merged ${group.size} duplicate snippets: ${keeper.name}")
@@ -540,15 +560,23 @@ class TabSSHApplication : Application() {
             val existing = dao.getAllSnippetsOnce().associateBy { it.id }
             val rows = BuiltInSnippets.all().mapNotNull { builtIn ->
                 val current = existing[builtIn.id]
-                val wanted = if (current == null) builtIn else builtIn.copy(
-                    usageCount = current.usageCount,
-                    isFavorite = current.isFavorite,
-                    createdAt = current.createdAt
-                )
+                val wanted = if (current == null) {
+                    builtIn
+                } else {
+                    builtIn.copy(
+                        usageCount = current.usageCount,
+                        isFavorite = current.isFavorite,
+                        createdAt = current.createdAt
+                    )
+                }
                 if (current != null && current.name == wanted.name && current.command == wanted.command &&
                     current.description == wanted.description && current.category == wanted.category &&
                     current.sortOrder == wanted.sortOrder
-                ) null else wanted
+                ) {
+                    null
+                } else {
+                    wanted
+                }
             }
             if (rows.isNotEmpty()) dao.insertSnippets(rows)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -652,14 +680,14 @@ class TabSSHApplication : Application() {
             promptHostKey(
                 title = localized(io.github.tabssh.R.string.host_key_dialog_new_title),
                 message = info.getDisplayMessage(localized()),
-                changedHost = false,
+                changedHost = false
             )
         }
         sshSessionManager.hostKeyChangedCallback = { info ->
             promptHostKey(
                 title = localized(io.github.tabssh.R.string.host_key_dialog_changed_title),
                 message = info.getDisplayMessage(localized()),
-                changedHost = true,
+                changedHost = true
             )
         }
     }
@@ -677,12 +705,14 @@ class TabSSHApplication : Application() {
     private fun promptHostKey(
         title: String,
         message: String,
-        changedHost: Boolean,
+        changedHost: Boolean
     ): io.github.tabssh.ssh.connection.HostKeyAction {
         val activity = currentActivityRef?.get()
         if (activity == null || activity.isFinishing || activity.isDestroyed) {
-            Logger.w("TabSSHApplication",
-                "No foreground activity to show host-key dialog — rejecting (${if (changedHost) "changed" else "new"})")
+            Logger.w(
+                "TabSSHApplication",
+                "No foreground activity to show host-key dialog — rejecting (${if (changedHost) "changed" else "new"})"
+            )
             return io.github.tabssh.ssh.connection.HostKeyAction.REJECT_CONNECTION
         }
         var userAction = io.github.tabssh.ssh.connection.HostKeyAction.REJECT_CONNECTION
@@ -731,10 +761,14 @@ class TabSSHApplication : Application() {
                 latch.countDown()
             }
         }
-        try { latch.await() } catch (swallowed: InterruptedException) { io.github.tabssh.utils.logging.Logger.d("TabSSHApplication", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+        try {
+            latch.await()
+        } catch (swallowed: InterruptedException) {
+            io.github.tabssh.utils.logging.Logger.d("TabSSHApplication", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
         return userAction
     }
-    
+
     private fun initializeCoreComponents() {
         // Clear any previous startup errors
         io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS).edit().remove(KEY_STARTUP_ERROR).apply()
@@ -743,29 +777,28 @@ class TabSSHApplication : Application() {
             try {
                 block()
             } catch (e: Exception) {
-                val msg = "$name: ${e::class.simpleName}: ${e.message}"
                 Logger.e("TabSSHApplication", "Failed to initialize $name", e)
-                // Persist error so MainActivity can surface it on-screen without ADB
+                // Persist only the failed component name for the startup warning.
                 val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
                 val existing = prefs.getString(KEY_STARTUP_ERROR, "")
                 prefs.edit().putString(
                     KEY_STARTUP_ERROR,
-                    if (existing.isNullOrEmpty()) msg else "$existing\n$msg"
+                    if (existing.isNullOrEmpty()) name else "$existing\n$name"
                 ).apply()
             }
         }
 
-        tryInit("Preferences")  { preferencesManager.initialize() }
-        tryInit("Themes")       { themeManager.initialize() }
-        tryInit("Passwords")    { securePasswordManager.initialize() }
-        tryInit("KeyStorage")   { keyStorage.initialize() }
-        tryInit("SSHSession")   { sshSessionManager.initialize() }
-        tryInit("Performance")  { performanceManager.initialize() }
+        tryInit("Preferences") { preferencesManager.initialize() }
+        tryInit("Themes") { themeManager.initialize() }
+        tryInit("Passwords") { securePasswordManager.initialize() }
+        tryInit("KeyStorage") { keyStorage.initialize() }
+        tryInit("SSHSession") { sshSessionManager.initialize() }
+        tryInit("Performance") { performanceManager.initialize() }
         // Issue #158 — pre-open the Room DB on the background scope so the
         // first Flow subscription from ConnectionsFragment doesn't pay for
         // open + migrations on the main thread. Touching writableDatabase
         // forces SupportSQLiteOpenHelper to run the migration chain now.
-        tryInit("Database")     { database.openHelper.writableDatabase }
+        tryInit("Database") { database.openHelper.writableDatabase }
 
         // Schedule background host availability checks via WorkManager.
         // Uses ExistingPeriodicWorkPolicy.KEEP — idempotent, safe to call on
@@ -811,7 +844,7 @@ class TabSSHApplication : Application() {
 
         Logger.d("TabSSHApplication", "Core components initialized")
     }
-    
+
     /**
      * App-lock guard — invoked from `onActivityStarted` for every Activity.
      *
@@ -852,8 +885,10 @@ class TabSSHApplication : Application() {
             val timeoutSec = prefs.getAutoLockTimeout()
             val elapsed = (System.currentTimeMillis() - backgroundedAt) / 1000
             if (elapsed < timeoutSec) return false
-            Logger.i("TabSSHApplication",
-                "Auto-lock triggered after ${elapsed}s background (limit ${timeoutSec}s)")
+            Logger.i(
+                "TabSSHApplication",
+                "Auto-lock triggered after ${elapsed}s background (limit ${timeoutSec}s)"
+            )
         } else {
             Logger.i("TabSSHApplication", "App lock: PIN required on launch")
         }
@@ -958,9 +993,9 @@ class TabSSHApplication : Application() {
         try {
             val theme = preferencesManager.getAppTheme()
             val mode = when (theme) {
-                "light"  -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
-                "dark"   -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
-                else     -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                "light" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+                "dark" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
             }
             androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(mode)
             Logger.d("TabSSHApplication", "Applied saved theme: $theme (mode=$mode)")
@@ -999,31 +1034,32 @@ class TabSSHApplication : Application() {
     private fun setupExceptionHandler() {
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            val threadName = Logger.sanitize(thread.name)
             // Write synchronously before anything else
             Logger.writeCrashSync(thread, throwable)
-            Logger.e("TabSSHApplication", "Uncaught exception in thread ${thread.name}", throwable)
+            Logger.e(
+                "TabSSHApplication",
+                "Uncaught exception in thread $threadName: ${Logger.sanitize(throwable.javaClass.name)}"
+            )
 
             if (BuildConfig.DEBUG_LOG) {
                 try {
-                    val trace     = android.util.Log.getStackTraceString(throwable)
+                    val trace = Logger.sanitize(android.util.Log.getStackTraceString(throwable))
                     val crashTime = System.currentTimeMillis()
 
                     // Primary path: pass data directly via Intent extras (in-process,
                     // no disk I/O, no race between write and read).
                     // Secondary path: SharedPreferences on disk as a fallback for the
                     // case where Android restarts CrashReportActivity in a new process.
-                    // Sanitize before persisting to disk — the Intent extra
-                    // path below stays raw for in-process developer
-                    // readability, but the SharedPreferences fallback
-                    // survives a process restart and must not carry
-                    // hostnames/IPs/credentials in plaintext.
+                    // Keep the Intent and SharedPreferences copies equally
+                    // sanitized because either may survive process teardown.
                     // Synchronous on purpose: the process is about to die, so an
                     // async apply() would very likely be lost. Ignore the return
                     // value — Intent extras below are the primary path.
                     io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS).edit()
-                        .putString(KEY_LAST_CRASH,   Logger.sanitize(trace))
-                        .putString(KEY_CRASH_THREAD, thread.name)
-                        .putLong(KEY_CRASH_TIME,     crashTime)
+                        .putString(KEY_LAST_CRASH, trace)
+                        .putString(KEY_CRASH_THREAD, threadName)
+                        .putLong(KEY_CRASH_TIME, crashTime)
                         .commit()
 
                     startActivity(
@@ -1032,10 +1068,10 @@ class TabSSHApplication : Application() {
                             io.github.tabssh.ui.activities.CrashReportActivity::class.java
                         ).apply {
                             flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                                    android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
-                            putExtra(EXTRA_CRASH_TRACE,  trace)
-                            putExtra(EXTRA_CRASH_THREAD, thread.name)
-                            putExtra(EXTRA_CRASH_TIME,   crashTime)
+                                android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+                            putExtra(EXTRA_CRASH_TRACE, trace)
+                            putExtra(EXTRA_CRASH_THREAD, threadName)
+                            putExtra(EXTRA_CRASH_TIME, crashTime)
                         }
                     )
                 } catch (e: Exception) {
@@ -1063,7 +1099,7 @@ class TabSSHApplication : Application() {
             defaultHandler?.uncaughtException(thread, throwable)
         }
     }
-    
+
     override fun onTerminate() {
         Logger.d("TabSSHApplication", "Application terminating...")
 
@@ -1086,7 +1122,7 @@ class TabSSHApplication : Application() {
 
         super.onTerminate()
     }
-    
+
     // TRIM_MEMORY_MODERATE/TRIM_MEMORY_COMPLETE are deprecated (API 34) with no
     // replacement constant carrying the same meaning — apps targeting SDK 34+
     // simply stop receiving them reliably, so this branch is kept as a
@@ -1104,6 +1140,7 @@ class TabSSHApplication : Application() {
                 themeManager.clearCache()
                 Logger.d("TabSSHApplication", "Memory trimmed due to level $level")
             }
+
             TRIM_MEMORY_RUNNING_CRITICAL,
             TRIM_MEMORY_RUNNING_LOW,
             TRIM_MEMORY_RUNNING_MODERATE -> {
@@ -1120,6 +1157,7 @@ class TabSSHApplication : Application() {
         when (level) {
             TRIM_MEMORY_RUNNING_CRITICAL,
             TRIM_MEMORY_COMPLETE -> trimTerminalScrollback(level)
+
             TRIM_MEMORY_BACKGROUND,
             TRIM_MEMORY_MODERATE,
             TRIM_MEMORY_UI_HIDDEN,

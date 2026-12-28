@@ -1,7 +1,7 @@
 package io.github.tabssh.containers.registry
 
-import org.junit.Test
 import kotlin.test.assertEquals
+import org.junit.Test
 
 class UpdateSettingsResolverTest {
 

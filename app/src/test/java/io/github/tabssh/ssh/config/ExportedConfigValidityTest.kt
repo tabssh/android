@@ -1,10 +1,10 @@
 package io.github.tabssh.ssh.config
 
 import io.github.tabssh.storage.database.entities.ConnectionProfile
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * The exported ssh_config must stay valid OpenSSH config whatever TabSSH-only data a connection carries (tracker
@@ -17,8 +17,7 @@ class ExportedConfigValidityTest {
         "IdentityFile", "ProxyJump", "SetEnv", "SendEnv", "RemoteCommand", "RequestTTY"
     )
 
-    private fun conn(name: String, host: String, user: String = "root", port: Int = 22, vps: String? = null) =
-        ConnectionProfile(id = name, name = name, host = host, username = user, port = port, vpsLink = vps)
+    private fun conn(name: String, host: String, user: String = "root", port: Int = 22, vps: String? = null) = ConnectionProfile(id = name, name = name, host = host, username = user, port = port, vpsLink = vps)
 
     @Test
     fun `tracker links and other TabSSH-only data never reach the config`() {

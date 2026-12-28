@@ -10,13 +10,13 @@ import androidx.preference.SeekBarPreference
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.R
 import io.github.tabssh.storage.preferences.bindPreferencesToWrapper
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 
 /** The terminal font size chosen in Settings must survive leaving and re-opening the screen (issue 16). */
 @RunWith(RobolectricTestRunner::class)

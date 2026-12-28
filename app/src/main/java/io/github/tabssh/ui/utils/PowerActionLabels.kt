@@ -22,6 +22,5 @@ object PowerActionLabels {
     }
 
     /** The localized name of [action]; an unknown wire value is shown as it is. */
-    fun label(context: Context, action: String): String =
-        labelRes(action)?.let { context.getString(it) } ?: action
+    fun label(context: Context, action: String): String = labelRes(action)?.let { context.getString(it) } ?: action
 }

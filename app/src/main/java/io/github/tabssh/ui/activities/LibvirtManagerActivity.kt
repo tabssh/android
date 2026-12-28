@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
@@ -15,10 +14,12 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.HypervisorPasswordStore
 import io.github.tabssh.crypto.storage.SecurePasswordManager
+import io.github.tabssh.hypervisor.HypervisorInventorySnapshotMapper
 import io.github.tabssh.hypervisor.libvirt.LibvirtApiClient
 import io.github.tabssh.hypervisor.libvirt.LibvirtException
 import io.github.tabssh.hypervisor.libvirt.LibvirtNoCredentialsException
@@ -30,15 +31,15 @@ import io.github.tabssh.storage.database.SystemGroupHelper
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.HypervisorProfile
 import io.github.tabssh.ui.dialogs.DialogFields
+import io.github.tabssh.ui.dialogs.promptSshKeyboardInteractive
+import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.replaceAllWithDiff
-import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
-import io.github.tabssh.ui.dialogs.promptSshKeyboardInteractive
 
 /**
  * Displays the list of libvirt domains on a QEMU/KVM hypervisor and lets the
@@ -51,6 +52,9 @@ import io.github.tabssh.ui.dialogs.promptSshKeyboardInteractive
  * Receives [EXTRA_HYPERVISOR_ID] (Long) in its launch intent.
  */
 class LibvirtManagerActivity : TabSSHActivity() {
+    private fun showFeedback(message: String) {
+        Snackbar.make(findViewById(android.R.id.content), message, Snackbar.LENGTH_SHORT).show()
+    }
 
     companion object {
         private const val TAG = "LibvirtManagerActivity"
@@ -212,7 +216,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
 
     private fun refresh() {
         val client = apiClient ?: run {
-            Toast.makeText(this, getString(R.string.hypervisor_not_connected_wait), Toast.LENGTH_SHORT).show()
+            showFeedback(getString(R.string.hypervisor_not_connected_wait))
             return
         }
         lifecycleScope.launch { loadDomains(client) }
@@ -221,10 +225,26 @@ class LibvirtManagerActivity : TabSSHActivity() {
     private suspend fun loadDomains(client: LibvirtApiClient) {
         showProgress(getString(R.string.libvirt_loading_domains))
         try {
+            val cacheDao = app.database.hypervisorInventorySnapshotDao()
+            val cached = cacheDao.getForProfile(currentHypervisorId, HypervisorInventorySnapshotMapper.LIBVIRT)
+            if (cached.isNotEmpty()) {
+                adapter.replaceAllWithDiff(
+                    items = vms,
+                    newItems = HypervisorInventorySnapshotMapper.toLibvirt(cached),
+                    areItemsTheSame = { a, b -> a.name == b.name }
+                )
+            }
             val domains = withContext(Dispatchers.IO) { client.listDomains() }
+            cacheDao.replaceForProfile(
+                currentHypervisorId,
+                HypervisorInventorySnapshotMapper.fromLibvirt(currentHypervisorId, domains)
+            )
+            val storedDomains = HypervisorInventorySnapshotMapper.toLibvirt(
+                cacheDao.getForProfile(currentHypervisorId, HypervisorInventorySnapshotMapper.LIBVIRT)
+            )
             adapter.replaceAllWithDiff(
                 items = vms,
-                newItems = domains,
+                newItems = storedDomains,
                 areItemsTheSame = { a, b -> a.name == b.name }
             )
             hideProgress()
@@ -257,34 +277,39 @@ class LibvirtManagerActivity : TabSSHActivity() {
         if (powerActionInFlight) return
         powerActionInFlight = true
         val vmLabel = safeText(vm.name, 64)
-        // Progress copy and the past-tense confirmation toast both key off the
+        // Progress copy and the Snackbar confirmation both key off the
         // action verb — resolved once here so neither needs an English-only
         // string concatenation ("${action}ing") that would break translations.
         val (progressFmtRes, actionLabelRes) = when (action) {
-            "start"  -> R.string.libvirt_power_action_start_progress_fmt to R.string.container_action_start
-            "stop"   -> R.string.libvirt_power_action_stop_progress_fmt to R.string.container_action_stop
+            "start" -> R.string.libvirt_power_action_start_progress_fmt to R.string.container_action_start
+            "stop" -> R.string.libvirt_power_action_stop_progress_fmt to R.string.container_action_stop
             "reboot" -> R.string.libvirt_power_action_reboot_progress_fmt to R.string.hypervisor_vm_action_reboot
-            else     -> R.string.libvirt_power_action_reset_progress_fmt to R.string.libvirt_reset_button
+            else -> R.string.libvirt_power_action_reset_progress_fmt to R.string.libvirt_reset_button
         }
         lifecycleScope.launch {
             showProgress(getString(progressFmtRes, vmLabel))
             try {
                 withContext(Dispatchers.IO) {
                     when (action) {
-                        "start"  -> client.startDomain(vm.name)
+                        "start" -> client.startDomain(vm.name)
+
                         // The button is labelled "Shutdown", so it must issue the
                         // graceful `virsh shutdown`; `virsh destroy` cuts power and
                         // belongs behind the confirmed hard-reset path only.
-                        "stop"   -> client.shutdownDomain(vm.name)
+                        "stop" -> client.shutdownDomain(vm.name)
+
                         "reboot" -> client.rebootDomain(vm.name)
-                        "reset"  -> client.resetDomain(vm.name)
+
+                        "reset" -> client.resetDomain(vm.name)
                     }
                 }
                 if (!isFinishing && !isDestroyed) {
                     val sentMessage = getString(
-                        R.string.libvirt_power_action_sent_fmt, vmLabel, getString(actionLabelRes)
+                        R.string.libvirt_power_action_sent_fmt,
+                        vmLabel,
+                        getString(actionLabelRes)
                     )
-                    Toast.makeText(this@LibvirtManagerActivity, sentMessage, Toast.LENGTH_SHORT).show()
+                    showFeedback(sentMessage)
                 }
                 loadDomains(client)
             } catch (e: LibvirtException) {
@@ -366,11 +391,13 @@ class LibvirtManagerActivity : TabSSHActivity() {
                 val tab = app.tabManager.createVncTab(vncHost = null, ephemeralDisplayName = vm.name)
                 hideProgress()
                 if (tab == null) {
-                    try { rfbClient.stop() } catch (e: Exception) {
+                    try {
+                        rfbClient.stop()
+                    } catch (e: Exception) {
                         Logger.d(TAG, "rfbClient.stop() suppressed after max-tabs reject: ${safeText(e.message)}")
                     }
                     vncChannel.close()
-                    Toast.makeText(this@LibvirtManagerActivity, getString(R.string.virt_viewer_max_tabs), Toast.LENGTH_SHORT).show()
+                    showFeedback(getString(R.string.virt_viewer_max_tabs))
                     return@launch
                 }
                 tab.rfbClient = rfbClient
@@ -438,7 +465,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
         hideProgress()
         if (tab == null) {
             client.stopSpiceForward(display.localPort)
-            Toast.makeText(this, getString(R.string.virt_viewer_max_tabs), Toast.LENGTH_SHORT).show()
+            showFeedback(getString(R.string.virt_viewer_max_tabs))
             return
         }
         val spiceClient = io.github.tabssh.hypervisor.spice.SpiceClient(display.params)
@@ -469,18 +496,17 @@ class LibvirtManagerActivity : TabSSHActivity() {
      * is validated before it can reach a stored profile or the SSH transport; a
      * probe failure is not fatal and simply yields null.
      */
-    private suspend fun detectVmIp(vm: LibvirtVm, client: LibvirtApiClient): String? =
-        withContext(Dispatchers.IO) {
-            val raw = try {
-                client.getVmIpAddress(vm.name)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logger.d(TAG, "IP probe failed for ${safeText(vm.name, 64)}: ${safeText(e.message)}")
-                null
-            }
-            raw?.trim()?.takeIf { BulkImportParser.isValidHostValue(it) }
+    private suspend fun detectVmIp(vm: LibvirtVm, client: LibvirtApiClient): String? = withContext(Dispatchers.IO) {
+        val raw = try {
+            client.getVmIpAddress(vm.name)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.d(TAG, "IP probe failed for ${safeText(vm.name, 64)}: ${safeText(e.message)}")
+            null
         }
+        raw?.trim()?.takeIf { BulkImportParser.isValidHostValue(it) }
+    }
 
     /**
      * Called when VNC is not available. Attempts to auto-detect the VM's IP via
@@ -544,7 +570,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
                 // so renaming the profile in Hosts never breaks the mapping —
                 // getByName remains only as a one-time legacy fallback for
                 // rows created before the deterministic id existed.
-                val profileId = "libvirt-vm:${currentHypervisorId}:${vm.name}"
+                val profileId = "libvirt-vm:$currentHypervisorId:${vm.name}"
                 var existing = withContext(Dispatchers.IO) {
                     app.database.connectionDao().getConnectionById(profileId)
                         ?: app.database.connectionDao().getByName(connectionName)
@@ -552,8 +578,11 @@ class LibvirtManagerActivity : TabSSHActivity() {
                 val host = ip ?: existing?.host ?: ""
 
                 // Jump-host auth mirrors the hypervisor profile's own auth method.
-                val proxyAuthType = if (hvProfile.sshIdentityId != null)
-                    AuthType.PUBLIC_KEY.name else AuthType.PASSWORD.name
+                val proxyAuthType = if (hvProfile.sshIdentityId != null) {
+                    AuthType.PUBLIC_KEY.name
+                } else {
+                    AuthType.PASSWORD.name
+                }
                 val proxyKeyId = hvProfile.sshIdentityId
 
                 val isNewProfile = existing == null
@@ -564,7 +593,10 @@ class LibvirtManagerActivity : TabSSHActivity() {
                     // let the user configure the right auth method for their VM.
                     val vmHostsGroupId = withContext(Dispatchers.IO) {
                         SystemGroupHelper.getOrCreateSystemGroupId(
-                            app.database, "vm_hosts", getString(R.string.vmware_group_name_vm_hosts), "vm"
+                            app.database,
+                            "vm_hosts",
+                            getString(R.string.vmware_group_name_vm_hosts),
+                            "vm"
                         )
                     }
                     existing = ConnectionProfile(
@@ -629,13 +661,16 @@ class LibvirtManagerActivity : TabSSHActivity() {
                     // username and auth method before connecting. Auto-connecting
                     // with default credentials always fails.
                     val intent = ConnectionEditActivity.createIntent(
-                        this@LibvirtManagerActivity, connectionId = existing.id
+                        this@LibvirtManagerActivity,
+                        connectionId = existing.id
                     )
                     startActivity(intent)
                     Logger.i(TAG, "Opened SSH editor for new VM profile $vmLabel — user must set credentials")
                 } else {
                     val intent = TabTerminalActivity.createIntent(
-                        this@LibvirtManagerActivity, existing, autoConnect = host.isNotBlank()
+                        this@LibvirtManagerActivity,
+                        existing,
+                        autoConnect = host.isNotBlank()
                     )
                     startActivity(intent)
                     Logger.i(TAG, "Launched SSH fallback for $vmLabel via jump:${hvProfile.host}:${hvProfile.port}")
@@ -740,6 +775,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
                 dialogProgress.visibility = View.GONE
 
                 if (snapshots.isEmpty()) {
+                    emptyStateText.setOnClickListener(null)
                     emptyStateText.visibility = View.VISIBLE
                     snapshotRecycler.visibility = View.GONE
                 } else {
@@ -754,7 +790,8 @@ class LibvirtManagerActivity : TabSSHActivity() {
             } catch (e: Exception) {
                 Logger.e(TAG, "Failed to load snapshots for $vmLabel", e)
                 dialogProgress.visibility = View.GONE
-                emptyStateText.text = getString(R.string.hypervisor_error_loading_snapshots)
+                emptyStateText.text = getString(R.string.hypervisor_error_loading_snapshots_retry)
+                emptyStateText.setOnClickListener { showSnapshotDialog(vm, client) }
                 emptyStateText.visibility = View.VISIBLE
             }
         }
@@ -786,17 +823,17 @@ class LibvirtManagerActivity : TabSSHActivity() {
             .setPositiveButton(getString(R.string.container_create)) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isEmpty()) {
-                    Toast.makeText(this, getString(R.string.hypervisor_snapshot_name_empty), Toast.LENGTH_SHORT).show()
+                    showDomainError(getString(R.string.status_error), getString(R.string.hypervisor_snapshot_name_empty))
                     return@setPositiveButton
                 }
                 if (name.any { it.isWhitespace() }) {
-                    Toast.makeText(this, getString(R.string.libvirt_snapshot_name_no_spaces), Toast.LENGTH_SHORT).show()
+                    showDomainError(getString(R.string.status_error), getString(R.string.libvirt_snapshot_name_no_spaces))
                     return@setPositiveButton
                 }
                 lifecycleScope.launch {
                     try {
                         withContext(Dispatchers.IO) { client.createSnapshot(vm.name, name) }
-                        Toast.makeText(this@LibvirtManagerActivity, getString(R.string.hypervisor_snapshot_created), Toast.LENGTH_SHORT).show()
+                        showFeedback(getString(R.string.hypervisor_snapshot_created))
                         parentDialog.dismiss()
                         // Refresh
                         showSnapshotDialog(vm, client)
@@ -835,7 +872,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
                         lifecycleScope.launch {
                             try {
                                 withContext(Dispatchers.IO) { client.revertSnapshot(vm.name, snapshot.name) }
-                                Toast.makeText(this@LibvirtManagerActivity, getString(R.string.hypervisor_vm_reverted), Toast.LENGTH_SHORT).show()
+                                showFeedback(getString(R.string.hypervisor_vm_reverted))
                                 parentDialog.dismiss()
                                 // Reverting can change the domain's power state — refresh the list
                                 loadDomains(client)
@@ -850,6 +887,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
                     .setNegativeButton(getString(R.string.cancel), null)
                     .show()
             }
+
             "delete" -> {
                 MaterialAlertDialogBuilder(this)
                     .setTitle(getString(R.string.hypervisor_delete_snapshot_title))
@@ -858,7 +896,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
                         lifecycleScope.launch {
                             try {
                                 withContext(Dispatchers.IO) { client.deleteSnapshot(vm.name, snapshot.name) }
-                                Toast.makeText(this@LibvirtManagerActivity, getString(R.string.hypervisor_snapshot_deleted), Toast.LENGTH_SHORT).show()
+                                showFeedback(getString(R.string.hypervisor_snapshot_deleted))
                                 parentDialog.dismiss()
                                 // Refresh
                                 showSnapshotDialog(vm, client)
@@ -962,6 +1000,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
                     holder.btnReboot.visibility = View.VISIBLE
                     holder.btnReset.visibility = View.VISIBLE
                 }
+
                 "shut off" -> {
                     holder.btnConsole.visibility = View.GONE
                     holder.btnSsh.visibility = View.GONE
@@ -970,6 +1009,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
                     holder.btnReboot.visibility = View.GONE
                     holder.btnReset.visibility = View.GONE
                 }
+
                 "paused" -> {
                     holder.btnConsole.visibility = View.GONE
                     holder.btnSsh.visibility = View.GONE
@@ -978,6 +1018,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
                     holder.btnReboot.visibility = View.GONE
                     holder.btnReset.visibility = View.GONE
                 }
+
                 else -> {
                     holder.btnConsole.visibility = View.GONE
                     holder.btnSsh.visibility = View.GONE
@@ -993,7 +1034,10 @@ class LibvirtManagerActivity : TabSSHActivity() {
             holder.rowSecondary.visibility = if (holder.btnReboot.visibility == View.VISIBLE || holder.btnReset.visibility == View.VISIBLE) View.VISIBLE else View.GONE
 
             // Long-press opens the snapshot management dialog for this domain
-            holder.itemView.setOnLongClickListener { showSnapshotDialog(vm, client); true }
+            holder.itemView.setOnLongClickListener {
+                showSnapshotDialog(vm, client)
+                true
+            }
 
             holder.btnConsole.setOnClickListener { openConsole(vm, client) }
             holder.btnSsh.setOnClickListener { directSshToVm(vm, client) }
@@ -1004,19 +1048,19 @@ class LibvirtManagerActivity : TabSSHActivity() {
         }
 
         private fun stateColor(state: String): Int = when (state) {
-            "running"    -> androidx.core.content.ContextCompat.getColor(this@LibvirtManagerActivity, R.color.status_success)
-            "shut off"   -> androidx.core.content.ContextCompat.getColor(this@LibvirtManagerActivity, R.color.status_error)
-            "paused"     -> androidx.core.content.ContextCompat.getColor(this@LibvirtManagerActivity, R.color.status_warning)
+            "running" -> androidx.core.content.ContextCompat.getColor(this@LibvirtManagerActivity, R.color.status_success)
+            "shut off" -> androidx.core.content.ContextCompat.getColor(this@LibvirtManagerActivity, R.color.status_error)
+            "paused" -> androidx.core.content.ContextCompat.getColor(this@LibvirtManagerActivity, R.color.status_warning)
             "restarting" -> androidx.core.content.ContextCompat.getColor(this@LibvirtManagerActivity, R.color.status_warning)
-            else         -> androidx.core.content.ContextCompat.getColor(this@LibvirtManagerActivity, R.color.status_neutral)
+            else -> androidx.core.content.ContextCompat.getColor(this@LibvirtManagerActivity, R.color.status_neutral)
         }
 
         private fun stateLabel(state: String): String = when (state) {
-            "running"    -> getString(R.string.vm_state_running)
-            "shut off"   -> getString(R.string.vm_state_stopped)
-            "paused"     -> getString(R.string.vm_state_paused)
+            "running" -> getString(R.string.vm_state_running)
+            "shut off" -> getString(R.string.vm_state_stopped)
+            "paused" -> getString(R.string.vm_state_paused)
             "restarting" -> getString(R.string.vm_state_restarting)
-            else         -> safeText(state, 24).replaceFirstChar { it.uppercase() }
+            else -> safeText(state, 24).replaceFirstChar { it.uppercase() }
         }
     }
 }

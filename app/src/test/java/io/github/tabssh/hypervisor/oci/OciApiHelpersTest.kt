@@ -52,4 +52,43 @@ class OciApiHelpersTest {
             OciApiClient.requireValidOcid("ocid1.instance.oc1..".padEnd(300, 'a'))
         }
     }
+
+    @Test
+    fun `list response status rejects HTTP failures instead of treating them as empty results`() {
+        assertThrows(java.io.IOException::class.java) {
+            OciApiClient.requireSuccessfulListStatus(403)
+        }
+    }
+
+    @Test
+    fun `list response status accepts successful HTTP status`() {
+        OciApiClient.requireSuccessfulListStatus(200)
+    }
+
+    @Test
+    fun `pagination accepts a new next page token`() {
+        val seen = mutableSetOf<String>()
+        OciApiClient.validateNextPageToken("page-1", seen, pageCount = 1, maxPages = 2)
+        assertEquals(setOf("page-1"), seen)
+    }
+
+    @Test
+    fun `pagination rejects a repeated next page token`() {
+        val seen = mutableSetOf("page-1")
+        assertThrows(java.io.IOException::class.java) {
+            OciApiClient.validateNextPageToken("page-1", seen, pageCount = 2, maxPages = 5)
+        }
+    }
+
+    @Test
+    fun `pagination rejects a next page beyond the configured limit`() {
+        assertThrows(java.io.IOException::class.java) {
+            OciApiClient.validateNextPageToken("page-3", mutableSetOf(), pageCount = 3, maxPages = 3)
+        }
+    }
+
+    @Test
+    fun `pagination accepts the final page without a next token`() {
+        OciApiClient.validateNextPageToken(null, mutableSetOf(), pageCount = 3, maxPages = 3)
+    }
 }

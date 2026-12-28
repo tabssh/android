@@ -110,36 +110,33 @@ class CliExecTransport(
 
     // ── Containers ───────────────────────────────────────────────────────────
 
-    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> =
-        cli(uiText(R.string.err_ct_list_containers), "ps${if (all) " -a" else ""} --format '{{json .}}'") { out ->
-            DockerCliParsers.parseNdjson(out, DockerCliParsers::parseContainerLine)
-        }
+    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> = cli(uiText(R.string.err_ct_list_containers), "ps${if (all) " -a" else ""} --format '{{json .}}'") { out ->
+        DockerCliParsers.parseNdjson(out, DockerCliParsers::parseContainerLine)
+    }
 
-    override suspend fun inspectContainer(id: String): ContainerResult<String> =
-        cli(uiText(R.string.err_ct_inspect_container), "inspect ${q(id)}") { it.trim() }
+    override suspend fun inspectContainer(id: String): ContainerResult<String> = cli(uiText(R.string.err_ct_inspect_container), "inspect ${q(id)}") { it.trim() }
 
-    override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> =
-        inspectMany(uiText(R.string.err_ct_inspect_containers), "inspect --type container", CONTAINER_INSPECT_FORMAT, ids) { item, obj ->
-            obj.optString("Name").trimStart('/') == item || idMatches(obj.optString("Id"), item)
-        }
+    override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> = inspectMany(uiText(R.string.err_ct_inspect_containers), "inspect --type container", CONTAINER_INSPECT_FORMAT, ids) { item, obj ->
+        obj.optString("Name").trimStart('/') == item || idMatches(obj.optString("Id"), item)
+    }
 
-    override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> =
-        cli(uiText(R.string.err_ct_action_container, action.verb), "${action.verb} ${q(id)}", ACTION_TIMEOUT_MS) { }
+    override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> = cli(uiText(R.string.err_ct_action_container, action.verb), "${action.verb} ${q(id)}", ACTION_TIMEOUT_MS) { }
 
-    override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> =
-        cli(uiText(R.string.err_ct_rename_container), "rename ${q(id)} ${q(newName)}") { }
+    override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> = cli(uiText(R.string.err_ct_rename_container), "rename ${q(id)} ${q(newName)}") { }
 
-    override suspend fun removeContainer(id: String, force: Boolean): ContainerResult<Unit> =
-        cli(uiText(R.string.err_ct_remove_container), "rm${if (force) " -f" else ""} ${q(id)}", ACTION_TIMEOUT_MS) { }
+    override suspend fun removeContainer(id: String, force: Boolean): ContainerResult<Unit> = cli(uiText(R.string.err_ct_remove_container), "rm${if (force) " -f" else ""} ${q(id)}", ACTION_TIMEOUT_MS) { }
 
+    // The CLI tier consumes the argv half of the recreate plan; the "run"…"-d"…"--name" tokens already carry the
+    // container name.
     override suspend fun createAndStartContainer(
         name: String,
         createBody: JSONObject,
         runArgv: List<String>
-    ): ContainerResult<Unit> =
-        // The CLI tier consumes the argv half of the recreate plan — the
-        // "run"…"-d"…"--name" tokens already carry the container name.
-        cli(uiText(R.string.err_ct_run_container, name), runArgv.joinToString(" ") { q(it) }, ACTION_TIMEOUT_MS) { }
+    ): ContainerResult<Unit> = cli(
+        uiText(R.string.err_ct_run_container, name),
+        runArgv.joinToString(" ") { q(it) },
+        ACTION_TIMEOUT_MS
+    ) { }
 
     override fun streamLogs(id: String, tail: Int?): Flow<String> {
         val tailArg = tail?.let { " --tail $it" } ?: ""
@@ -177,18 +174,15 @@ class CliExecTransport(
 
     // ── Images ───────────────────────────────────────────────────────────────
 
-    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> =
-        cli(uiText(R.string.err_ct_list_images), "images --format '{{json .}}'") { out ->
-            DockerCliParsers.parseNdjson(out, DockerCliParsers::parseImageLine)
-        }
+    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> = cli(uiText(R.string.err_ct_list_images), "images --format '{{json .}}'") { out ->
+        DockerCliParsers.parseNdjson(out, DockerCliParsers::parseImageLine)
+    }
 
-    override suspend fun inspectImage(ref: String): ContainerResult<String> =
-        cli(uiText(R.string.err_ct_inspect_image), "image inspect ${q(ref)}") { it.trim() }
+    override suspend fun inspectImage(ref: String): ContainerResult<String> = cli(uiText(R.string.err_ct_inspect_image), "image inspect ${q(ref)}") { it.trim() }
 
-    override suspend fun inspectImages(refs: List<String>): ContainerResult<Map<String, String>> =
-        inspectMany(uiText(R.string.err_ct_inspect_images), "image inspect", IMAGE_INSPECT_FORMAT, refs) { item, obj ->
-            idMatches(obj.optString("Id"), item)
-        }
+    override suspend fun inspectImages(refs: List<String>): ContainerResult<Map<String, String>> = inspectMany(uiText(R.string.err_ct_inspect_images), "image inspect", IMAGE_INSPECT_FORMAT, refs) { item, obj ->
+        idMatches(obj.optString("Id"), item)
+    }
 
     /** True when [item] names the object whose full id is [fullId] (the whole id or an unambiguous prefix of it). */
     private fun idMatches(fullId: String, item: String): Boolean {
@@ -214,9 +208,12 @@ class CliExecTransport(
         val found = LinkedHashMap<String, String>(items.size)
         for (chunk in items.chunked(INSPECT_BATCH)) {
             val names = chunk.joinToString(" ") { q(it) }
-            val objects = when (val result = cli(
-                context, "$subcommand --format ${q(format)} $names 2>/dev/null; true"
-            ) { out -> out.lineSequence().map { it.trim() }.filter { it.startsWith("{") }.toList() }) {
+            val objects = when (
+                val result = cli(
+                    context,
+                    "$subcommand --format ${q(format)} $names 2>/dev/null; true"
+                ) { out -> out.lineSequence().map { it.trim() }.filter { it.startsWith("{") }.toList() }
+            ) {
                 is ContainerResult.Success -> result.value
                 else -> return result.map { emptyMap() }
             }
@@ -254,58 +251,47 @@ class CliExecTransport(
         }
     }
 
-    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> =
-        cli(uiText(R.string.err_ct_remove_image), "rmi${if (force) " -f" else ""} ${q(ref)}", ACTION_TIMEOUT_MS) { }
+    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> = cli(uiText(R.string.err_ct_remove_image), "rmi${if (force) " -f" else ""} ${q(ref)}", ACTION_TIMEOUT_MS) { }
 
-    override suspend fun pruneImages(): ContainerResult<Unit> =
-        cli(uiText(R.string.err_ct_prune_images), "image prune -f", ACTION_TIMEOUT_MS) { }
+    override suspend fun pruneImages(): ContainerResult<Unit> = cli(uiText(R.string.err_ct_prune_images), "image prune -f", ACTION_TIMEOUT_MS) { }
 
     // ── Volumes ──────────────────────────────────────────────────────────────
 
-    override suspend fun listVolumes(): ContainerResult<List<ContainerVolumeSummary>> =
-        cli(uiText(R.string.err_ct_list_volumes), "volume ls --format '{{json .}}'") { out ->
-            DockerCliParsers.parseNdjson(out, DockerCliParsers::parseVolumeLine)
-        }
+    override suspend fun listVolumes(): ContainerResult<List<ContainerVolumeSummary>> = cli(uiText(R.string.err_ct_list_volumes), "volume ls --format '{{json .}}'") { out ->
+        DockerCliParsers.parseNdjson(out, DockerCliParsers::parseVolumeLine)
+    }
 
-    override suspend fun inspectVolume(name: String): ContainerResult<String> =
-        cli(uiText(R.string.err_ct_inspect_volume), "volume inspect ${q(name)}") { it.trim() }
+    override suspend fun inspectVolume(name: String): ContainerResult<String> = cli(uiText(R.string.err_ct_inspect_volume), "volume inspect ${q(name)}") { it.trim() }
 
     override suspend fun createVolume(name: String, driver: String?): ContainerResult<Unit> {
         val driverArg = driver?.takeIf { it.isNotBlank() }?.let { " -d ${q(it)}" } ?: ""
         return cli(uiText(R.string.err_ct_create_volume), "volume create$driverArg ${q(name)}") { }
     }
 
-    override suspend fun removeVolume(name: String, force: Boolean): ContainerResult<Unit> =
-        cli(uiText(R.string.err_ct_remove_volume), "volume rm${if (force) " -f" else ""} ${q(name)}") { }
+    override suspend fun removeVolume(name: String, force: Boolean): ContainerResult<Unit> = cli(uiText(R.string.err_ct_remove_volume), "volume rm${if (force) " -f" else ""} ${q(name)}") { }
 
-    override suspend fun pruneVolumes(): ContainerResult<Unit> =
-        cli(uiText(R.string.err_ct_prune_volumes), "volume prune -f", ACTION_TIMEOUT_MS) { }
+    override suspend fun pruneVolumes(): ContainerResult<Unit> = cli(uiText(R.string.err_ct_prune_volumes), "volume prune -f", ACTION_TIMEOUT_MS) { }
 
     // ── Networks ─────────────────────────────────────────────────────────────
 
-    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> =
-        cli(uiText(R.string.err_ct_list_networks), "network ls --format '{{json .}}'") { out ->
-            DockerCliParsers.parseNdjson(out, DockerCliParsers::parseNetworkLine)
-        }
+    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> = cli(uiText(R.string.err_ct_list_networks), "network ls --format '{{json .}}'") { out ->
+        DockerCliParsers.parseNdjson(out, DockerCliParsers::parseNetworkLine)
+    }
 
-    override suspend fun inspectNetwork(id: String): ContainerResult<String> =
-        cli(uiText(R.string.err_ct_inspect_network), "network inspect ${q(id)}") { it.trim() }
+    override suspend fun inspectNetwork(id: String): ContainerResult<String> = cli(uiText(R.string.err_ct_inspect_network), "network inspect ${q(id)}") { it.trim() }
 
     override suspend fun createNetwork(name: String, driver: String?): ContainerResult<Unit> {
         val driverArg = driver?.takeIf { it.isNotBlank() }?.let { " -d ${q(it)}" } ?: ""
         return cli(uiText(R.string.err_ct_create_network), "network create$driverArg ${q(name)}") { }
     }
 
-    override suspend fun removeNetwork(id: String): ContainerResult<Unit> =
-        cli(uiText(R.string.err_ct_remove_network), "network rm ${q(id)}") { }
+    override suspend fun removeNetwork(id: String): ContainerResult<Unit> = cli(uiText(R.string.err_ct_remove_network), "network rm ${q(id)}") { }
 
-    override suspend fun pruneNetworks(): ContainerResult<Unit> =
-        cli(uiText(R.string.err_ct_prune_networks), "network prune -f", ACTION_TIMEOUT_MS) { }
+    override suspend fun pruneNetworks(): ContainerResult<Unit> = cli(uiText(R.string.err_ct_prune_networks), "network prune -f", ACTION_TIMEOUT_MS) { }
 
     // ── Snapshots / profiles / projects (not docker CLI concepts) ────────────
 
-    override suspend fun listSnapshots(instance: String): ContainerResult<List<ContainerSnapshotSummary>> =
-        gate.refusal(EngineCapability.SNAPSHOTS).asResult()
+    override suspend fun listSnapshots(instance: String): ContainerResult<List<ContainerSnapshotSummary>> = gate.refusal(EngineCapability.SNAPSHOTS).asResult()
 
     override suspend fun createSnapshot(
         instance: String,
@@ -313,92 +299,68 @@ class CliExecTransport(
         stateful: Boolean
     ): ContainerResult<Unit> = gate.refusal(EngineCapability.SNAPSHOTS).asResult()
 
-    override suspend fun restoreSnapshot(instance: String, name: String): ContainerResult<Unit> =
-        gate.refusal(EngineCapability.SNAPSHOTS).asResult()
+    override suspend fun restoreSnapshot(instance: String, name: String): ContainerResult<Unit> = gate.refusal(EngineCapability.SNAPSHOTS).asResult()
 
-    override suspend fun removeSnapshot(instance: String, name: String): ContainerResult<Unit> =
-        gate.refusal(EngineCapability.SNAPSHOTS).asResult()
+    override suspend fun removeSnapshot(instance: String, name: String): ContainerResult<Unit> = gate.refusal(EngineCapability.SNAPSHOTS).asResult()
 
-    override suspend fun listProfiles(): ContainerResult<List<ContainerProfileSummary>> =
-        gate.refusal(EngineCapability.PROFILES).asResult()
+    override suspend fun listProfiles(): ContainerResult<List<ContainerProfileSummary>> = gate.refusal(EngineCapability.PROFILES).asResult()
 
-    override suspend fun inspectProfile(name: String): ContainerResult<String> =
-        gate.refusal(EngineCapability.PROFILES).asResult()
+    override suspend fun inspectProfile(name: String): ContainerResult<String> = gate.refusal(EngineCapability.PROFILES).asResult()
 
-    override suspend fun listProjects(): ContainerResult<List<ContainerProjectSummary>> =
-        gate.refusal(EngineCapability.PROJECTS).asResult()
+    override suspend fun listProjects(): ContainerResult<List<ContainerProjectSummary>> = gate.refusal(EngineCapability.PROJECTS).asResult()
 
-    override suspend fun inspectProject(name: String): ContainerResult<String> =
-        gate.refusal(EngineCapability.PROJECTS).asResult()
+    override suspend fun inspectProject(name: String): ContainerResult<String> = gate.refusal(EngineCapability.PROJECTS).asResult()
 
     override val activeProject: String? = null
 
-    override suspend fun selectProject(name: String): ContainerResult<Unit> =
-        gate.refusal(EngineCapability.PROJECTS).asResult()
+    override suspend fun selectProject(name: String): ContainerResult<Unit> = gate.refusal(EngineCapability.PROJECTS).asResult()
 
     // ── Engine ───────────────────────────────────────────────────────────────
 
-    override suspend fun engineInfo(): ContainerResult<ContainerEngineInfo> =
-        cli(uiText(R.string.err_ct_engine_info), "info --format '{{json .}}'") { out ->
-            DockerCliParsers.parseCliInfo(out)
-        }.flatMapNotNull(uiText(R.string.err_ct_engine_info_bad))
+    override suspend fun engineInfo(): ContainerResult<ContainerEngineInfo> = cli(uiText(R.string.err_ct_engine_info), "info --format '{{json .}}'") { out ->
+        DockerCliParsers.parseCliInfo(out)
+    }.flatMapNotNull(uiText(R.string.err_ct_engine_info_bad))
 
     override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
 
-    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> =
-        cli(uiText(R.string.err_ct_engine_version), "version --format '{{json .}}'") { out ->
-            DockerCliParsers.parseCliVersion(out)
-        }.flatMapNotNull(uiText(R.string.err_ct_engine_version_bad))
+    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = cli(uiText(R.string.err_ct_engine_version), "version --format '{{json .}}'") { out ->
+        DockerCliParsers.parseCliVersion(out)
+    }.flatMapNotNull(uiText(R.string.err_ct_engine_version_bad))
 
-    override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> =
-        gate.reject(EngineCapability.DISK_USAGE)
-            ?: cli(uiText(R.string.err_ct_disk_usage), "system df --format '{{json .}}'") { out ->
-                ContainerDiskUsage(DockerCliParsers.parseNdjson(out, DockerCliParsers::parseSystemDfLine))
-            }
+    override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> = gate.reject(EngineCapability.DISK_USAGE)
+        ?: cli(uiText(R.string.err_ct_disk_usage), "system df --format '{{json .}}'") { out ->
+            ContainerDiskUsage(DockerCliParsers.parseNdjson(out, DockerCliParsers::parseSystemDfLine))
+        }
 
     // ── Compose + remote files (shared RemoteExecOps) ────────────────────────
 
-    override suspend fun composeUp(stackDir: String): ContainerResult<String> =
-        remoteOps.composeUp(stackDir)
+    override suspend fun composeUp(stackDir: String): ContainerResult<String> = remoteOps.composeUp(stackDir)
 
-    override suspend fun composeDown(stackDir: String): ContainerResult<String> =
-        remoteOps.composeDown(stackDir)
+    override suspend fun composeDown(stackDir: String): ContainerResult<String> = remoteOps.composeDown(stackDir)
 
-    override suspend fun composeDelete(stackDir: String, runDown: Boolean): ContainerResult<String> =
-        remoteOps.composeDelete(stackDir, runDown)
+    override suspend fun composeDelete(stackDir: String, runDown: Boolean): ContainerResult<String> = remoteOps.composeDelete(stackDir, runDown)
 
-    override suspend fun composePull(stackDir: String): ContainerResult<String> =
-        remoteOps.composePull(stackDir)
+    override suspend fun composePull(stackDir: String): ContainerResult<String> = remoteOps.composePull(stackDir)
 
-    override suspend fun composeRestart(stackDir: String): ContainerResult<String> =
-        remoteOps.composeRestart(stackDir)
+    override suspend fun composeRestart(stackDir: String): ContainerResult<String> = remoteOps.composeRestart(stackDir)
 
-    override suspend fun composeUpdate(stackDir: String, onOutput: ((String) -> Unit)?): ContainerResult<String> =
-        remoteOps.composeUpdate(stackDir, onOutput)
+    override suspend fun composeUpdate(stackDir: String, onOutput: ((String) -> Unit)?): ContainerResult<String> = remoteOps.composeUpdate(stackDir, onOutput)
 
-    override suspend fun composePs(stackDir: String): ContainerResult<String> =
-        remoteOps.composePs(stackDir)
+    override suspend fun composePs(stackDir: String): ContainerResult<String> = remoteOps.composePs(stackDir)
 
-    override fun composeLogs(stackDir: String, service: String?, tail: Int): Flow<String> =
-        remoteOps.composeLogs(stackDir, service, tail)
+    override fun composeLogs(stackDir: String, service: String?, tail: Int): Flow<String> = remoteOps.composeLogs(stackDir, service, tail)
 
-    override suspend fun composeLs(): ContainerResult<List<ComposeLsEntry>> =
-        remoteOps.composeLs()
+    override suspend fun composeLs(): ContainerResult<List<ComposeLsEntry>> = remoteOps.composeLs()
 
-    override suspend fun composeUpByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composeUpByProject(name, configFile)
+    override suspend fun composeUpByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composeUpByProject(name, configFile)
 
-    override suspend fun composeDownByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composeDownByProject(name, configFile)
+    override suspend fun composeDownByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composeDownByProject(name, configFile)
 
-    override suspend fun composePullByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composePullByProject(name, configFile)
+    override suspend fun composePullByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composePullByProject(name, configFile)
 
-    override suspend fun composeRestartByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composeRestartByProject(name, configFile)
+    override suspend fun composeRestartByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composeRestartByProject(name, configFile)
 
-    override suspend fun composePsByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composePsByProject(name, configFile)
+    override suspend fun composePsByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composePsByProject(name, configFile)
 
     override fun composeLogsByProject(
         name: String,
@@ -407,20 +369,15 @@ class CliExecTransport(
         tail: Int
     ): Flow<String> = remoteOps.composeLogsByProject(name, configFile, service, tail)
 
-    override suspend fun detectComposeInvocation(): ContainerResult<ComposeInvocation> =
-        remoteOps.detectComposeInvocation()
+    override suspend fun detectComposeInvocation(): ContainerResult<ComposeInvocation> = remoteOps.detectComposeInvocation()
 
-    override suspend fun readRemoteFile(path: String): ContainerResult<String> =
-        remoteOps.readRemoteFile(path)
+    override suspend fun readRemoteFile(path: String): ContainerResult<String> = remoteOps.readRemoteFile(path)
 
-    override suspend fun writeRemoteFile(path: String, content: String): ContainerResult<Unit> =
-        remoteOps.writeRemoteFile(path, content)
+    override suspend fun writeRemoteFile(path: String, content: String): ContainerResult<Unit> = remoteOps.writeRemoteFile(path, content)
 
-    override suspend fun listRemoteDir(path: String): ContainerResult<List<RemoteDirEntry>> =
-        remoteOps.listRemoteDir(path)
+    override suspend fun listRemoteDir(path: String): ContainerResult<List<RemoteDirEntry>> = remoteOps.listRemoteDir(path)
 
-    override suspend fun expandRemotePath(path: String): ContainerResult<String> =
-        remoteOps.expandRemotePath(path)
+    override suspend fun expandRemotePath(path: String): ContainerResult<String> = remoteOps.expandRemotePath(path)
 
     // ── Lifecycle ────────────────────────────────────────────────────────────
 
@@ -430,13 +387,17 @@ class CliExecTransport(
 }
 
 /** Turn a Success(null) parse outcome into a typed Error result. */
-internal fun <T : Any> ContainerResult<T?>.flatMapNotNull(message: String): ContainerResult<T> =
-    when (this) {
-        is ContainerResult.Success -> value?.let { ContainerResult.Success(it) }
-            ?: ContainerResult.Error(message)
-        is ContainerResult.PermissionDenied -> this
-        is ContainerResult.NotFound -> this
-        is ContainerResult.EngineNotInstalled -> this
-        is ContainerResult.TransportUnavailable -> this
-        is ContainerResult.Error -> this
-    }
+internal fun <T : Any> ContainerResult<T?>.flatMapNotNull(message: String): ContainerResult<T> = when (this) {
+    is ContainerResult.Success -> value?.let { ContainerResult.Success(it) }
+        ?: ContainerResult.Error(message)
+
+    is ContainerResult.PermissionDenied -> this
+
+    is ContainerResult.NotFound -> this
+
+    is ContainerResult.EngineNotInstalled -> this
+
+    is ContainerResult.TransportUnavailable -> this
+
+    is ContainerResult.Error -> this
+}

@@ -9,8 +9,8 @@ import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.Identity
 import io.github.tabssh.storage.database.entities.TelnetHost
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.flow.first
 import java.util.UUID
+import kotlinx.coroutines.flow.first
 
 /**
  * Convert a decrypted [PairingPayload] into Room rows and insert via the
@@ -32,7 +32,7 @@ object PairingImporter {
         val connections: Int,
         val groups: Int,
         val identities: Int,
-        val skipped: List<String>,
+        val skipped: List<String>
     )
 
     suspend fun import(context: Context, payload: PairingPayload): ImportSummary {
@@ -77,7 +77,7 @@ object PairingImporter {
                     parentId = null,
                     icon = exported.icon,
                     color = exported.color,
-                    sortOrder = exported.sortOrder,
+                    sortOrder = exported.sortOrder
                 )
             )
         }
@@ -98,8 +98,8 @@ object PairingImporter {
                     // user re-associates a key after import
                     keyId = null,
                     // never carried over the wire
-                    password = null,
-                    description = exported.description,
+                    password = "",
+                    description = exported.description
                 )
             )
         }
@@ -122,7 +122,7 @@ object PairingImporter {
                                 username = exported.username,
                                 savePassword = false,
                                 groupId = exported.groupName?.let { groupsByName[it] },
-                                colorTag = exported.colorTag,
+                                colorTag = exported.colorTag
                             )
                         )
                     } else {
@@ -156,7 +156,7 @@ object PairingImporter {
                                 envVars = exported.envVars,
                                 agentForwarding = exported.agentForwarding,
                                 colorTag = exported.colorTag,
-                                groupId = exported.groupName?.let { groupsByName[it] },
+                                groupId = exported.groupName?.let { groupsByName[it] }
                             )
                         )
                     }
@@ -187,7 +187,7 @@ object PairingImporter {
             connections = connectionsImported,
             groups = groupsCreated,
             identities = identitiesCreated,
-            skipped = skipped,
+            skipped = skipped
         )
     }
 }

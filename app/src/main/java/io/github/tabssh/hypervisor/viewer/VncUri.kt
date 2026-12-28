@@ -109,7 +109,7 @@ object VncUri {
             tlsPort = 0,
             password = password,
             username = username,
-            title = params["title"]?.takeIf { it.isNotBlank() },
+            title = params["title"]?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -117,10 +117,9 @@ object VncUri {
      * Parse `uri`, returning null instead of throwing.
      */
     @JvmStatic
-    fun parseOrNull(uri: String): VirtViewerConnection? =
-        try {
-            parse(uri)
-        } catch (e: VirtViewerParseException) {
-            null
-        }
+    fun parseOrNull(uri: String): VirtViewerConnection? = try {
+        parse(uri)
+    } catch (e: VirtViewerParseException) {
+        null
+    }
 }

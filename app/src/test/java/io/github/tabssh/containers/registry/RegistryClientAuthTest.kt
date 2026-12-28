@@ -1,11 +1,11 @@
 package io.github.tabssh.containers.registry
 
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.Test
 
 /**
  * Pure auth helpers of [RegistryClient]: WWW-Authenticate challenge parsing

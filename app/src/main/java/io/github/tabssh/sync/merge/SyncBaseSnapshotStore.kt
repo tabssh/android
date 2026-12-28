@@ -8,26 +8,22 @@ import io.github.tabssh.storage.database.entities.ThemeDefinition
 import io.github.tabssh.sync.encryption.SyncEncryptor
 import io.github.tabssh.utils.BoundedTextReader
 import io.github.tabssh.utils.logging.Logger
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.File
 
 /**
  * Post-sync base state for the three-way merge (§9.6).
  *
- * Holds the reconciled values of exactly the four merge-tracked entity types
- * after a successful sync. On the next sync this becomes the `base` argument to
- * `MergeEngine`, so genuine divergence (both sides changed a field since the
- * shared ancestor) is detected as a conflict instead of degenerating to
- * last-write-wins.
+ * Holds canonical rows for every enabled user-authored sync domain after a
+ * successful sync. The local snapshot is encrypted at rest with the sync
+ * password and is not part of the V3 transport package.
  *
- * None of these four entities carry plaintext credentials: connection passwords
- * live in `PreferenceManager` (`conn_pw_{id}`) and SSH private key material is
- * Keystore-bound, neither of which is a column here. The snapshot is still
- * encrypted at rest with the sync password so it matches the sync-file posture.
+ * Secret values are not stored here; only SHA-256 hashes of secret aliases are
+ * retained for the existing secret conflict checks.
  */
 @Serializable
 data class SyncBaseSnapshot(
@@ -35,6 +31,10 @@ data class SyncBaseSnapshot(
     val keys: List<StoredKey> = emptyList(),
     val themes: List<ThemeDefinition> = emptyList(),
     val hostKeys: List<HostKeyEntry> = emptyList(),
+    /** Canonical JSON rows keyed by entity type and stable cross-device key. */
+    val entityRows: Map<String, Map<String, String>> = emptyMap(),
+    /** Sync Settings scopes present when this ancestor was recorded. */
+    val enabledScopes: Set<String> = emptySet(),
     /**
      * SHA-256 of every synced secret as it stood after the last sync, by sync alias. A secret has no
      * timestamp of its own, so this is what tells a value changed on this device since then from one
@@ -45,9 +45,8 @@ data class SyncBaseSnapshot(
 
 /** Hash used for [SyncBaseSnapshot.secretHashes]. */
 object SecretHashes {
-    fun of(value: String): String =
-        java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+    fun of(value: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
 }
 
 /**
@@ -68,7 +67,8 @@ class SyncBaseSnapshotStore(private val context: Context) {
 
     /**
      * Load the previous post-sync snapshot, or null on first sync / read error.
-     * A missing or unreadable snapshot degrades gracefully to last-write-wins.
+     * Without a base, divergent same-key rows become explicit conflicts; timestamps
+     * never pick a winner.
      */
     suspend fun load(password: String): SyncBaseSnapshot? = withContext(Dispatchers.IO) {
         val file = snapshotFile()

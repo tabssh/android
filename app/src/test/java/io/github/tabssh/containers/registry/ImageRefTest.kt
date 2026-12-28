@@ -1,11 +1,11 @@
 package io.github.tabssh.containers.registry
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Image reference parsing against the docker/distribution grammar subset the

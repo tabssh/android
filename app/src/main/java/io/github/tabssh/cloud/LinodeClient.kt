@@ -4,6 +4,8 @@ import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -11,8 +13,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /**
  * Wave 5.2 — Linode (Akamai) instance inventory.
@@ -46,7 +46,7 @@ class LinodeClient : CloudProvider {
         var page = 1
         while (true) {
             val root = doGet("https://api.linode.com/v4/linode/instances?page_size=200&page=$page", bearerToken)
-            val data = root.optJSONArray("data") ?: break
+            val data = requireCloudArray(root, "data")
             for (i in 0 until data.length()) {
                 val inst = data.optJSONObject(i) ?: continue
                 val label = inst.optString("label", "linode-${inst.optInt("id", 0)}")
@@ -81,57 +81,52 @@ class LinodeClient : CloudProvider {
         out
     }
 
-    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> =
-        withContext(Dispatchers.IO) {
-            val out = mutableListOf<CloudInstanceState>()
-            var page = 1
-            while (true) {
-                val root = doGet("https://api.linode.com/v4/linode/instances?page_size=200&page=$page", bearerToken)
-                val data = root.optJSONArray("data") ?: break
-                for (i in 0 until data.length()) {
-                    val inst = data.optJSONObject(i) ?: continue
-                    val rawStatus = inst.optString("status", "unknown")
-                    val normStatus = when (rawStatus) {
-                        "running" -> "running"
-                        "offline" -> "stopped"
-                        "stopped" -> "stopped"
-                        "booting" -> "starting"
-                        "shutting_down" -> "stopping"
-                        "rebooting" -> "rebooting"
-                        else -> "unknown"
-                    }
-                    val region = inst.optString("region", "")
-                    val publicV4 = pickPublicV4(inst)
-                    val privateV4 = pickPrivateV4(inst)
-                    out += CloudInstanceState(
-                        id = inst.optInt("id", 0).toString(),
-                        name = inst.optString("label", "linode-${inst.optInt("id", 0)}"),
-                        ip = publicV4,
-                        privateIp = privateV4,
-                        status = normStatus,
-                        rawStatus = rawStatus,
-                        region = region.ifBlank { null }
-                    )
+    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<CloudInstanceState>()
+        var page = 1
+        while (true) {
+            val root = doGet("https://api.linode.com/v4/linode/instances?page_size=200&page=$page", bearerToken)
+            val data = requireCloudArray(root, "data")
+            for (i in 0 until data.length()) {
+                val inst = data.optJSONObject(i) ?: continue
+                val rawStatus = inst.optString("status", "unknown")
+                val normStatus = when (rawStatus) {
+                    "running" -> "running"
+                    "offline" -> "stopped"
+                    "stopped" -> "stopped"
+                    "booting" -> "starting"
+                    "shutting_down" -> "stopping"
+                    "rebooting" -> "rebooting"
+                    else -> "unknown"
                 }
-                val totalPages = root.optInt("pages", 1)
-                if (page >= totalPages) break
-                page++
+                val region = inst.optString("region", "")
+                val publicV4 = pickPublicV4(inst)
+                val privateV4 = pickPrivateV4(inst)
+                out += CloudInstanceState(
+                    id = inst.optInt("id", 0).toString(),
+                    name = inst.optString("label", "linode-${inst.optInt("id", 0)}"),
+                    ip = publicV4,
+                    privateIp = privateV4,
+                    status = normStatus,
+                    rawStatus = rawStatus,
+                    region = region.ifBlank { null }
+                )
             }
-            out
+            val totalPages = root.optInt("pages", 1)
+            if (page >= totalPages) break
+            page++
         }
+        out
+    }
 
-    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean =
-        postLinodeAction(bearerToken, "/v4/linode/instances/$instanceId/boot")
+    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean = postLinodeAction(bearerToken, instanceId, "boot")
 
-    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean =
-        postLinodeAction(bearerToken, "/v4/linode/instances/$instanceId/shutdown")
+    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean = postLinodeAction(bearerToken, instanceId, "shutdown")
 
-    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean =
-        postLinodeAction(bearerToken, "/v4/linode/instances/$instanceId/reboot")
+    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean = postLinodeAction(bearerToken, instanceId, "reboot")
 
     /** Linode has no separate hard reset — same endpoint as graceful reboot. */
-    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean =
-        postLinodeAction(bearerToken, "/v4/linode/instances/$instanceId/reboot")
+    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean = postLinodeAction(bearerToken, instanceId, "reboot")
 
     private fun doGet(url: String, bearerToken: String): JSONObject {
         val req = Request.Builder()
@@ -152,22 +147,21 @@ class LinodeClient : CloudProvider {
         return JSONObject(body)
     }
 
-    private suspend fun postLinodeAction(bearerToken: String, path: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val body = "{}".toRequestBody("application/json".toMediaTypeOrNull())
-            val req = Request.Builder()
-                .url("https://api.linode.com$path")
-                .header("Authorization", "Bearer $bearerToken")
-                .header("Accept", "application/json")
-                .post(body)
-                .build()
-            http.newCall(req).execute().use { resp ->
-                if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_linode_rejected, resp.code))
-                }
-                resp.code == 200 || resp.isSuccessful
+    private suspend fun postLinodeAction(bearerToken: String, instanceId: String, action: String): Boolean = withContext(Dispatchers.IO) {
+        val body = "{}".toRequestBody("application/json".toMediaTypeOrNull())
+        val req = Request.Builder()
+            .url(cloudActionUrl("https://api.linode.com", "v4", "linode", "instances", instanceId, action))
+            .header("Authorization", "Bearer $bearerToken")
+            .header("Accept", "application/json")
+            .post(body)
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (resp.code == 401 || resp.code == 403) {
+                throw CloudAuthException(uiText(R.string.err_cloud_linode_rejected, resp.code))
             }
+            resp.code == 200 || resp.isSuccessful
         }
+    }
 
     private fun pickPublicV4(instance: JSONObject): String? {
         val arr = instance.optJSONArray("ipv4") ?: return null
@@ -190,9 +184,7 @@ class LinodeClient : CloudProvider {
         return null
     }
 
-    private fun isPrivateRange(ip: String): Boolean {
-        return ip.startsWith("10.") ||
-            ip.startsWith("192.168.") ||
-            (ip.startsWith("172.") && ip.split('.').getOrNull(1)?.toIntOrNull() in 16..31)
-    }
+    private fun isPrivateRange(ip: String): Boolean = ip.startsWith("10.") ||
+        ip.startsWith("192.168.") ||
+        (ip.startsWith("172.") && ip.split('.').getOrNull(1)?.toIntOrNull() in 16..31)
 }

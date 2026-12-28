@@ -22,10 +22,11 @@
 #
 # Usage:
 #   docker build -t tabssh/spice-build spice/
-#   docker run --rm -v $(pwd)/spice:/work tabssh/spice-build \
+#   docker run --rm -v "$PWD/deps/prereqs/spice:/work:ro" \
+#     -v "$PROJECT_TMP_DIR/runs/native-build:/output" -e OUT_DIR=/output tabssh/spice-build \
 #     /work/build-android.sh arm64-v8a
 #
-# Output: /work/out/<abi>/libtabssh_native.so
+# Output: $PROJECT_TMP_DIR/runs/native-build/<abi>/libtabssh_native.so
 #
 # NOTE: cross-compiling glib + spice-gtk for Android via meson is
 # genuinely fiddly (meson cross-file properties, disabled i18n/introspection,

@@ -4,6 +4,8 @@ import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -11,8 +13,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /**
  * Wave 5.1 — DigitalOcean droplet inventory.
@@ -46,8 +46,9 @@ class DigitalOceanClient : CloudProvider {
         // Follow the page-numbered pagination via links.pages.next until exhausted.
         var url: String? = "https://api.digitalocean.com/v2/droplets?per_page=200"
         while (url != null) {
-            val root = doGet(url, bearerToken)
-            val droplets = root.optJSONArray("droplets") ?: break
+            val currentUrl = url
+            val root = doGet(currentUrl, bearerToken)
+            val droplets = requireCloudArray(root, "droplets")
             for (i in 0 until droplets.length()) {
                 val d = droplets.optJSONObject(i) ?: continue
                 val name = d.optString("name", "do-${d.optInt("id", 0)}")
@@ -78,57 +79,55 @@ class DigitalOceanClient : CloudProvider {
             }
             url = root.optJSONObject("links")?.optJSONObject("pages")
                 ?.optString("next")?.takeIf { it.isNotBlank() }
+                ?.let { cloudPaginationUrl(currentUrl, it) }
         }
         Logger.i("DigitalOceanClient", "Fetched ${out.size} droplets for account=$accountName")
         out
     }
 
-    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> =
-        withContext(Dispatchers.IO) {
-            val out = mutableListOf<CloudInstanceState>()
-            var url: String? = "https://api.digitalocean.com/v2/droplets?per_page=200"
-            while (url != null) {
-                val root = doGet(url, bearerToken)
-                val droplets = root.optJSONArray("droplets") ?: break
-                for (i in 0 until droplets.length()) {
-                    val d = droplets.optJSONObject(i) ?: continue
-                    val rawStatus = d.optString("status", "unknown")
-                    // DO statuses: new → starting, active → running, off/archive → stopped
-                    val normStatus = when (rawStatus) {
-                        "active" -> "running"
-                        "off", "archive" -> "stopped"
-                        "new" -> "starting"
-                        else -> "unknown"
-                    }
-                    val region = d.optJSONObject("region")?.optString("slug")
-                    val publicIp = pickAddress(d)
-                    out += CloudInstanceState(
-                        id = d.optInt("id", 0).toString(),
-                        name = d.optString("name", "do-${d.optInt("id", 0)}"),
-                        ip = publicIp,
-                        privateIp = pickPrivateAddress(d),
-                        status = normStatus,
-                        rawStatus = rawStatus,
-                        region = region
-                    )
+    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<CloudInstanceState>()
+        var url: String? = "https://api.digitalocean.com/v2/droplets?per_page=200"
+        while (url != null) {
+            val currentUrl = url
+            val root = doGet(currentUrl, bearerToken)
+            val droplets = requireCloudArray(root, "droplets")
+            for (i in 0 until droplets.length()) {
+                val d = droplets.optJSONObject(i) ?: continue
+                val rawStatus = d.optString("status", "unknown")
+                // DO statuses: new → starting, active → running, off/archive → stopped
+                val normStatus = when (rawStatus) {
+                    "active" -> "running"
+                    "off", "archive" -> "stopped"
+                    "new" -> "starting"
+                    else -> "unknown"
                 }
-                url = root.optJSONObject("links")?.optJSONObject("pages")
-                    ?.optString("next")?.takeIf { it.isNotBlank() }
+                val region = d.optJSONObject("region")?.optString("slug")
+                val publicIp = pickAddress(d)
+                out += CloudInstanceState(
+                    id = d.optInt("id", 0).toString(),
+                    name = d.optString("name", "do-${d.optInt("id", 0)}"),
+                    ip = publicIp,
+                    privateIp = pickPrivateAddress(d),
+                    status = normStatus,
+                    rawStatus = rawStatus,
+                    region = region
+                )
             }
-            out
+            url = root.optJSONObject("links")?.optJSONObject("pages")
+                ?.optString("next")?.takeIf { it.isNotBlank() }
+                ?.let { cloudPaginationUrl(currentUrl, it) }
         }
+        out
+    }
 
-    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean =
-        postDropletAction(bearerToken, instanceId, """{"type":"power_on"}""")
+    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean = postDropletAction(bearerToken, instanceId, """{"type":"power_on"}""")
 
-    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean =
-        postDropletAction(bearerToken, instanceId, """{"type":"shutdown"}""")
+    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean = postDropletAction(bearerToken, instanceId, """{"type":"shutdown"}""")
 
-    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean =
-        postDropletAction(bearerToken, instanceId, """{"type":"reboot"}""")
+    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean = postDropletAction(bearerToken, instanceId, """{"type":"reboot"}""")
 
-    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean =
-        postDropletAction(bearerToken, instanceId, """{"type":"power_cycle"}""")
+    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean = postDropletAction(bearerToken, instanceId, """{"type":"power_cycle"}""")
 
     private fun doGet(url: String, bearerToken: String): JSONObject {
         val req = Request.Builder()
@@ -156,7 +155,7 @@ class DigitalOceanClient : CloudProvider {
     ): Boolean = withContext(Dispatchers.IO) {
         val body = jsonBody.toRequestBody("application/json".toMediaTypeOrNull())
         val req = Request.Builder()
-            .url("https://api.digitalocean.com/v2/droplets/$instanceId/actions")
+            .url(cloudActionUrl("https://api.digitalocean.com", "v2", "droplets", instanceId, "actions"))
             .header("Authorization", "Bearer $bearerToken")
             .header("Accept", "application/json")
             .post(body)

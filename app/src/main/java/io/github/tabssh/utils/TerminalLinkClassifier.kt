@@ -70,10 +70,14 @@ object TerminalLinkClassifier {
         return when (scheme) {
             "ssh" -> parseSsh(url)?.let { (username, host, port) -> LinkAction.Ssh(url, username, host, port) }
                 ?: LinkAction.Browser(url)
+
             "sftp" -> parseSftp(url)?.let { (username, host, port, path) -> LinkAction.Sftp(url, username, host, port, path) }
                 ?: LinkAction.Browser(url)
+
             "file" -> LinkAction.RemoteFile(url, extractFilePath(url))
+
             "git", "ftp", "ftps", "svn", "telnet", "vnc", "spice" -> LinkAction.ExternalScheme(url, scheme)
+
             else -> LinkAction.Browser(url)
         }
     }

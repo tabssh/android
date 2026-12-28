@@ -9,21 +9,22 @@ import com.termux.terminal.TerminalOutput
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Transport-agnostic write target for broadcast/sync input (Wave 2.7 tab
@@ -101,7 +102,10 @@ class TermuxBridge(
             // find the lead byte of the trailing sequence.
             var i = len - 1
             var back = 0
-            while (i >= 0 && back < 3 && (buf[i].toInt() and 0xC0) == 0x80) { i--; back++ }
+            while (i >= 0 && back < 3 && (buf[i].toInt() and 0xC0) == 0x80) {
+                i--
+                back++
+            }
             if (i < 0) return 0
             val lead = buf[i].toInt() and 0xFF
             val seqLen = when {
@@ -118,8 +122,13 @@ class TermuxBridge(
         // ESC[?2004h (enable) and ESC[?2004l (disable) — they differ only in
         // the final byte, so a trailing match against this prefix covers both.
         private val ESC_2004_PREFIX = byteArrayOf(
-            0x1B, '['.code.toByte(), '?'.code.toByte(), '2'.code.toByte(),
-            '0'.code.toByte(), '0'.code.toByte(), '4'.code.toByte()
+            0x1B,
+            '['.code.toByte(),
+            '?'.code.toByte(),
+            '2'.code.toByte(),
+            '0'.code.toByte(),
+            '0'.code.toByte(),
+            '4'.code.toByte()
         )
 
         /**
@@ -141,7 +150,10 @@ class TermuxBridge(
             for (k in maxCheck downTo 1) {
                 var matches = true
                 for (j in 0 until k) {
-                    if (buf[len - k + j] != ESC_2004_PREFIX[j]) { matches = false; break }
+                    if (buf[len - k + j] != ESC_2004_PREFIX[j]) {
+                        matches = false
+                        break
+                    }
                 }
                 if (matches) return k
             }
@@ -231,43 +243,77 @@ class TermuxBridge(
         private fun controlByteFor(keyCode: Int): Byte? = when (keyCode) {
             in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z ->
                 (keyCode - KeyEvent.KEYCODE_A + 1).toByte()
+
             KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_AT -> 0
+
             KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.KEYCODE_ESCAPE -> 27
+
             KeyEvent.KEYCODE_BACKSLASH -> 28
+
             KeyEvent.KEYCODE_RIGHT_BRACKET -> 29
+
             KeyEvent.KEYCODE_6 -> 30
+
             KeyEvent.KEYCODE_MINUS -> 31
+
             KeyEvent.KEYCODE_DEL -> 8
+
             else -> null
         }
 
         private fun baseSequenceFor(keyCode: Int, isShift: Boolean): ByteArray = when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> escapeSequence("[A")
+
             KeyEvent.KEYCODE_DPAD_DOWN -> escapeSequence("[B")
+
             KeyEvent.KEYCODE_DPAD_RIGHT -> escapeSequence("[C")
+
             KeyEvent.KEYCODE_DPAD_LEFT -> escapeSequence("[D")
+
             KeyEvent.KEYCODE_MOVE_HOME -> escapeSequence("[1~")
+
             KeyEvent.KEYCODE_MOVE_END -> escapeSequence("[4~")
+
             KeyEvent.KEYCODE_PAGE_UP -> escapeSequence("[5~")
+
             KeyEvent.KEYCODE_PAGE_DOWN -> escapeSequence("[6~")
+
             KeyEvent.KEYCODE_FORWARD_DEL -> escapeSequence("[3~")
+
             KeyEvent.KEYCODE_INSERT -> escapeSequence("[2~")
+
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> byteArrayOf(13)
+
             KeyEvent.KEYCODE_TAB -> byteArrayOf(9)
+
             KeyEvent.KEYCODE_DEL -> byteArrayOf(127)
+
             KeyEvent.KEYCODE_ESCAPE -> byteArrayOf(ESC)
+
             KeyEvent.KEYCODE_F1 -> escapeSequence("OP")
+
             KeyEvent.KEYCODE_F2 -> escapeSequence("OQ")
+
             KeyEvent.KEYCODE_F3 -> escapeSequence("OR")
+
             KeyEvent.KEYCODE_F4 -> escapeSequence("OS")
+
             KeyEvent.KEYCODE_F5 -> escapeSequence("[15~")
+
             KeyEvent.KEYCODE_F6 -> escapeSequence("[17~")
+
             KeyEvent.KEYCODE_F7 -> escapeSequence("[18~")
+
             KeyEvent.KEYCODE_F8 -> escapeSequence("[19~")
+
             KeyEvent.KEYCODE_F9 -> escapeSequence("[20~")
+
             KeyEvent.KEYCODE_F10 -> escapeSequence("[21~")
+
             KeyEvent.KEYCODE_F11 -> escapeSequence("[23~")
+
             KeyEvent.KEYCODE_F12 -> escapeSequence("[24~")
+
             else -> {
                 val ch = printableCharFor(keyCode, isShift)
                 if (ch == null) ByteArray(0) else ch.toString().toByteArray(Charsets.UTF_8)
@@ -279,25 +325,46 @@ class TermuxBridge(
                 val base = 'a' + (keyCode - KeyEvent.KEYCODE_A)
                 if (isShift) base.uppercaseChar() else base
             }
+
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ->
-                if (isShift) SHIFTED_DIGITS[keyCode - KeyEvent.KEYCODE_0]
-                else '0' + (keyCode - KeyEvent.KEYCODE_0)
+                if (isShift) {
+                    SHIFTED_DIGITS[keyCode - KeyEvent.KEYCODE_0]
+                } else {
+                    '0' + (keyCode - KeyEvent.KEYCODE_0)
+                }
+
             KeyEvent.KEYCODE_SPACE -> ' '
+
             KeyEvent.KEYCODE_COMMA -> if (isShift) '<' else ','
+
             KeyEvent.KEYCODE_PERIOD -> if (isShift) '>' else '.'
+
             KeyEvent.KEYCODE_GRAVE -> if (isShift) '~' else '`'
+
             KeyEvent.KEYCODE_MINUS -> if (isShift) '_' else '-'
+
             KeyEvent.KEYCODE_EQUALS -> if (isShift) '+' else '='
+
             KeyEvent.KEYCODE_LEFT_BRACKET -> if (isShift) '{' else '['
+
             KeyEvent.KEYCODE_RIGHT_BRACKET -> if (isShift) '}' else ']'
+
             KeyEvent.KEYCODE_BACKSLASH -> if (isShift) '|' else '\\'
+
             KeyEvent.KEYCODE_SEMICOLON -> if (isShift) ':' else ';'
+
             KeyEvent.KEYCODE_APOSTROPHE -> if (isShift) '"' else '\''
+
             KeyEvent.KEYCODE_SLASH -> if (isShift) '?' else '/'
+
             KeyEvent.KEYCODE_AT -> '@'
+
             KeyEvent.KEYCODE_PLUS -> '+'
+
             KeyEvent.KEYCODE_STAR -> '*'
+
             KeyEvent.KEYCODE_POUND -> '#'
+
             else -> null
         }
 
@@ -377,7 +444,7 @@ class TermuxBridge(
      */
     val moshFailedFast: Boolean
         get() = moshLastExitCode != 0 && moshLastExitCode != -1 &&
-                System.currentTimeMillis() - moshSessionStartMs < 120_000L
+            System.currentTimeMillis() - moshSessionStartMs < 120_000L
 
     // I/O streams from SSH.
     // @Volatile — assigned by connect()/disconnect() on the caller's
@@ -385,6 +452,7 @@ class TermuxBridge(
     // and by writeScope coroutines on Dispatchers.IO.
     @Volatile
     private var inputStream: InputStream? = null
+
     @Volatile
     private var outputStream: OutputStream? = null
 
@@ -401,8 +469,9 @@ class TermuxBridge(
                 writeLock.withLock {
                     val ms = moshSession
                     if (ms != null) {
-                        try { ms.write(copy, 0, copy.size) }
-                        catch (e: Exception) {
+                        try {
+                            ms.write(copy, 0, copy.size)
+                        } catch (e: Exception) {
                             Logger.w(TAG, "Broadcast to mosh PTY failed: ${e.message}")
                         }
                     } else {
@@ -606,16 +675,18 @@ class TermuxBridge(
      * Return the OSC 8 URL at the given screen position, or null if no link
      * covers that cell.  Safe to call from any thread.
      */
-    fun getOsc8UrlAt(row: Int, col: Int): String? =
-        osc8Links.firstOrNull { link ->
-            when {
-                link.startRow == link.endRow ->
-                    row == link.startRow && col in link.startCol until link.endCol
-                row == link.startRow -> col >= link.startCol
-                row == link.endRow   -> col < link.endCol
-                else -> row in (link.startRow + 1) until link.endRow
-            }
-        }?.url
+    fun getOsc8UrlAt(row: Int, col: Int): String? = osc8Links.firstOrNull { link ->
+        when {
+            link.startRow == link.endRow ->
+                row == link.startRow && col in link.startCol until link.endCol
+
+            row == link.startRow -> col >= link.startCol
+
+            row == link.endRow -> col < link.endCol
+
+            else -> row in (link.startRow + 1) until link.endRow
+        }
+    }?.url
 
     /**
      * Return all OSC 8 link ranges that intersect [row] as
@@ -628,10 +699,13 @@ class TermuxBridge(
             when {
                 link.startRow == link.endRow && link.startRow == row ->
                     result.add(Triple(link.startCol, link.endCol, link.url))
+
                 link.startRow == row && link.startRow < link.endRow ->
                     result.add(Triple(link.startCol, currentColumns, link.url))
+
                 link.endRow == row && link.startRow < link.endRow ->
                     result.add(Triple(0, link.endCol, link.url))
+
                 link.startRow < row && row < link.endRow ->
                     result.add(Triple(0, currentColumns, link.url))
             }
@@ -659,8 +733,7 @@ class TermuxBridge(
      * When rows scroll off the top during the append, all stored link row
      * indices are adjusted downward to stay aligned with screen coordinates.
      */
-    private fun appendWithOsc8Tracking(em: TerminalEmulator, rawData: ByteArray, rawLength: Int) =
-        synchronized(emulatorLock) { appendWithOsc8TrackingLocked(em, rawData, rawLength) }
+    private fun appendWithOsc8Tracking(em: TerminalEmulator, rawData: ByteArray, rawLength: Int) = synchronized(emulatorLock) { appendWithOsc8TrackingLocked(em, rawData, rawLength) }
 
     /**
      * Body of [appendWithOsc8Tracking]. Callers must hold [emulatorLock]: this
@@ -711,7 +784,10 @@ class TermuxBridge(
         // copy); keep the two in sync.
         var hasEsc = false
         for (i in 0 until length) {
-            if ((data[i].toInt() and 0xFF) == 0x1B) { hasEsc = true; break }
+            if ((data[i].toInt() and 0xFF) == 0x1B) {
+                hasEsc = true
+                break
+            }
         }
         if (!hasEsc) {
             val prevTranscript = em.screen?.activeTranscriptRows ?: 0
@@ -721,8 +797,11 @@ class TermuxBridge(
                 osc8Links = CopyOnWriteArrayList(
                     osc8Links.mapNotNull { link ->
                         val newEnd = link.endRow - scrolled
-                        if (newEnd < 0) null
-                        else link.copy(startRow = link.startRow - scrolled, endRow = newEnd)
+                        if (newEnd < 0) {
+                            null
+                        } else {
+                            link.copy(startRow = link.startRow - scrolled, endRow = newEnd)
+                        }
                     }
                 )
             }
@@ -733,7 +812,7 @@ class TermuxBridge(
 
         // Track DEC private mode ?2004 (bracketed paste).  When both enable and
         // disable appear in the same buffer, the later occurrence wins.
-        val lastEnable  = text.lastIndexOf("\u001b[?2004h")
+        val lastEnable = text.lastIndexOf("\u001b[?2004h")
         val lastDisable = text.lastIndexOf("\u001b[?2004l")
         if (lastEnable >= 0 || lastDisable >= 0) {
             bracketedPasteActive = lastEnable > lastDisable
@@ -753,8 +832,11 @@ class TermuxBridge(
                 osc8Links = CopyOnWriteArrayList(
                     osc8Links.mapNotNull { link ->
                         val newEnd = link.endRow - scrolled
-                        if (newEnd < 0) null
-                        else link.copy(startRow = link.startRow - scrolled, endRow = newEnd)
+                        if (newEnd < 0) {
+                            null
+                        } else {
+                            link.copy(startRow = link.startRow - scrolled, endRow = newEnd)
+                        }
                     }
                 )
             }
@@ -767,7 +849,7 @@ class TermuxBridge(
 
         var pos = 0
         for (match in matches) {
-            val url    = match.groupValues[2]
+            val url = match.groupValues[2]
             val anchor = match.groupValues[3]
 
             // Feed everything that came before this OSC 8 sequence.
@@ -823,6 +905,7 @@ class TermuxBridge(
     // values to log cursor positions and forward to the PTY/SSH side.
     @Volatile
     private var currentColumns = columns
+
     @Volatile
     private var currentRows = rows
 
@@ -964,7 +1047,11 @@ class TermuxBridge(
             // Termux parses OSC 0/1/2 → title; surface it to listeners
             // so the foreground service can rebuild the per-host
             // notification ("Connected to {host}:{title}").
-            val newTitle = try { changedSession.title ?: "" } catch (_: Exception) { "" }
+            val newTitle = try {
+                changedSession.title ?: ""
+            } catch (_: Exception) {
+                ""
+            }
             runOnMain {
                 listeners.forEach { it.onTitleChanged(newTitle) }
             }
@@ -974,7 +1061,11 @@ class TermuxBridge(
             val code = finishedSession.getExitStatus()
             moshLastExitCode = code
             // Mosh PTY is gone — watchdog is no longer needed.
-            try { moshWatchdog?.cancel() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                moshWatchdog?.cancel()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             moshWatchdog = null
             Logger.i(TAG, "Session finished (exit=$code)")
             runOnMain {
@@ -1046,7 +1137,7 @@ class TermuxBridge(
      * Initialize the Termux emulator
      */
     fun initialize() {
-        Logger.i(TAG, "Initializing Termux emulator ${currentColumns}x${currentRows}")
+        Logger.i(TAG, "Initializing Termux emulator ${currentColumns}x$currentRows")
 
         // Constructor: (TerminalOutput, columns, rows, transcriptRows, TerminalSessionClient)
         emulator = TerminalEmulator(
@@ -1073,16 +1164,13 @@ class TermuxBridge(
             Logger.i(TAG, "Emulator was null, initializing...")
             initialize()
         }
-        Logger.i(TAG, "Emulator ready: ${emulator != null}, size: ${currentColumns}x${currentRows}")
+        Logger.i(TAG, "Emulator ready: ${emulator != null}, size: ${currentColumns}x$currentRows")
 
         // Store streams
         this.inputStream = sshInputStream
         this.outputStream = sshOutputStream
         _isConnected.value = true
 
-        // Start read loop
-        Logger.i(TAG, "Starting read loop...")
-        startReadLoop()
         pushPtySizeToRemote()
 
         // Notify listeners
@@ -1091,6 +1179,11 @@ class TermuxBridge(
             listeners.forEach { it.onConnected() }
         }
 
+        // Start reading after the connected callback is queued, so an immediate
+        // EOF cannot report disconnect before the UI sees connection success.
+        Logger.i(TAG, "Starting read loop...")
+        startReadLoop()
+
         Logger.i(TAG, "=== SSH STREAMS CONNECTED SUCCESSFULLY ===")
     }
 
@@ -1098,9 +1191,7 @@ class TermuxBridge(
      * Start the background read loop for SSH input
      */
     private fun startReadLoop() {
-        readJob?.cancel()
-
-        readJob = sessionScope.launch {
+        val job = sessionScope.launch(start = CoroutineStart.LAZY) {
             val buffer = ByteArray(READ_BUFFER_SIZE)
 
             Logger.d(TAG, "Read loop started")
@@ -1195,6 +1286,15 @@ class TermuxBridge(
                     disconnect()
                 }
             }
+        }
+        synchronized(disconnectLock) {
+            if (!_isConnected.value) {
+                job.cancel()
+                return
+            }
+            readJob?.cancel()
+            readJob = job
+            job.start()
         }
     }
 
@@ -1342,21 +1442,20 @@ class TermuxBridge(
      * without it this walks the buffer while the SSH read loop appends to it,
      * and a torn read is then persisted as the tab's restored history.
      */
-    fun getScrollbackContent(maxRows: Int = PERSISTED_SCROLLBACK_MAX_ROWS): String =
-        synchronized(emulatorLock) {
-            val screen = emulator?.screen ?: return ""
-            try {
-                val transcriptRows = screen.activeTranscriptRows.coerceAtMost(maxRows)
-                if (transcriptRows > 0) {
-                    screen.getSelectedText(0, -transcriptRows, currentColumns, -1) ?: ""
-                } else {
-                    ""
-                }
-            } catch (e: Exception) {
-                Logger.w(TAG, "Error getting scrollback content", e)
+    fun getScrollbackContent(maxRows: Int = PERSISTED_SCROLLBACK_MAX_ROWS): String = synchronized(emulatorLock) {
+        val screen = emulator?.screen ?: return ""
+        try {
+            val transcriptRows = screen.activeTranscriptRows.coerceAtMost(maxRows)
+            if (transcriptRows > 0) {
+                screen.getSelectedText(0, -transcriptRows, currentColumns, -1) ?: ""
+            } else {
                 ""
             }
+        } catch (e: Exception) {
+            Logger.w(TAG, "Error getting scrollback content", e)
+            ""
         }
+    }
 
     /**
      * Rough heap cost of this session's scrollback, in bytes.
@@ -1415,30 +1514,22 @@ class TermuxBridge(
     /**
      * Get the terminal screen buffer for rendering
      */
-    fun getScreen(): TerminalBuffer? {
-        return emulator?.screen
-    }
+    fun getScreen(): TerminalBuffer? = emulator?.screen
 
     /**
      * Get cursor row position
      */
-    fun getCursorRow(): Int {
-        return emulator?.cursorRow ?: 0
-    }
+    fun getCursorRow(): Int = emulator?.cursorRow ?: 0
 
     /**
      * Get cursor column position
      */
-    fun getCursorCol(): Int {
-        return emulator?.cursorCol ?: 0
-    }
+    fun getCursorCol(): Int = emulator?.cursorCol ?: 0
 
     /**
      * Check if cursor should be visible
      */
-    fun isCursorVisible(): Boolean {
-        return emulator?.shouldCursorBeVisible() ?: true
-    }
+    fun isCursorVisible(): Boolean = emulator?.shouldCursorBeVisible() ?: true
 
     /**
      * Get cursor style
@@ -1535,14 +1626,18 @@ class TermuxBridge(
         if (newColumns != currentColumns || newRows != currentRows) {
             currentColumns = newColumns
             currentRows = newRows
-            Logger.d(TAG, "Resized to ${newColumns}x${newRows}")
+            Logger.d(TAG, "Resized to ${newColumns}x$newRows")
 
             val ms = moshSession
             if (ms != null) {
                 // In mosh mode: updateSize() resizes both the TerminalEmulator
                 // and the PTY (via ioctl TIOCSWINSZ → SIGWINCH to mosh-client).
                 // No SSH resize callback is needed.
-                try { ms.updateSize(newColumns, newRows) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    ms.updateSize(newColumns, newRows)
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 // Belt and braces: also signal mosh-client explicitly. On-device
                 // evidence (Android 16, debug log "Terminal resized: 37x90" with
                 // mosh still painting 27 rows) shows the kernel-generated SIGWINCH
@@ -1643,7 +1738,11 @@ class TermuxBridge(
 
         // Mosh PTY session — finishIfRunning() sends SIGHUP to the child
         // process and closes the master PTY fd.
-        try { moshSession?.finishIfRunning() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+        try {
+            moshSession?.finishIfRunning()
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
         moshSession = null
 
         // OSC 8 links and bracketed paste state are session-scoped — clear them
@@ -1671,8 +1770,13 @@ class TermuxBridge(
      */
     fun cleanup() {
         disconnect()
-        emulator = null
-        listeners.clear()
+        // disconnect() can post onDisconnected() from an IO caller. Post
+        // UI-owned listener/emulator teardown after it so callbacks are not
+        // dropped and views never race a background write to emulator.
+        runOnMain {
+            emulator = null
+            listeners.clear()
+        }
         // The bridge is being permanently destroyed — cancel writeScope
         // so any queued writeLock.withLock { ... } blocks unwind instead
         // of holding the JSch session reference past the bridge's life.
@@ -1757,7 +1861,11 @@ class TermuxBridge(
         // a mosh handoff failure), tear it down before creating a new one.
         // Without this the old TerminalSession holds an open PTY fd and the
         // mosh-client child process is never sent SIGHUP.
-        try { moshSession?.finishIfRunning() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+        try {
+            moshSession?.finishIfRunning()
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
         moshSession = null
 
         val envList = arrayOf(
@@ -1828,7 +1936,11 @@ class TermuxBridge(
      * leave the outcome to mosh-client.
      */
     private fun startMoshFailWatchdog() {
-        try { moshWatchdog?.cancel() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+        try {
+            moshWatchdog?.cancel()
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
         moshWatchdog = sessionScope.launch {
             val startedAt = System.currentTimeMillis()
             // Minimum age before an on-screen failure string is trusted.
@@ -1848,16 +1960,24 @@ class TermuxBridge(
                     val elapsed = System.currentTimeMillis() - startedAt
                     val session = moshSession ?: return@launch
                     if (!session.isRunning()) return@launch
-                    val screen = try { getScreenContent() } catch (_: Exception) { "" }
+                    val screen = try {
+                        getScreenContent()
+                    } catch (_: Exception) {
+                        ""
+                    }
                     // Real, mosh-reported UDP failures. Either string is proof
                     // the server can't be reached — the only case we fast-fail.
                     val sawRealError = elapsed >= minFailureAgeMs && (
                         screen.contains("Nothing received from server", ignoreCase = true) ||
-                        screen.contains("Timed out waiting for server", ignoreCase = true)
-                    )
+                            screen.contains("Timed out waiting for server", ignoreCase = true)
+                        )
                     if (sawRealError) {
                         Logger.i(TAG, "Mosh watchdog: mosh-client reported a UDP failure on screen after ${elapsed}ms — killing PTY for fast SSH fallback")
-                        try { session.finishIfRunning() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                        try {
+                            session.finishIfRunning()
+                        } catch (swallowed: Exception) {
+                            io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                        }
                         return@launch
                     }
                     // Cheap short-circuit: if the emulator has rendered
@@ -1867,7 +1987,7 @@ class TermuxBridge(
                     val looksConnected = nonWs > 4 &&
                         !screen.contains("Nothing received", ignoreCase = true)
                     if (looksConnected) {
-                        Logger.i(TAG, "Mosh watchdog: ${elapsed}ms — remote content visible (${nonWs} chars), leaving session alone")
+                        Logger.i(TAG, "Mosh watchdog: ${elapsed}ms — remote content visible ($nonWs chars), leaving session alone")
                         return@launch
                     }
                     if (elapsed >= stopWatchingMs) {
@@ -1904,7 +2024,11 @@ class TermuxBridge(
         if (session.getEmulator() == null) {
             session.initializeEmulator(currentColumns, currentRows)
         } else {
-            try { session.updateSize(currentColumns, currentRows) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                session.updateSize(currentColumns, currentRows)
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("TermuxBridge", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             // Same belt-and-braces explicit SIGWINCH as resize() — see the
             // comment there for the on-device evidence and safety argument.
             sendSigwinch(session)

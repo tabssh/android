@@ -2,7 +2,6 @@ package io.github.tabssh.backup
 
 import io.github.tabssh.backup.export.BackupExporter
 import io.github.tabssh.sync.encryption.SyncEncryptor
-import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -15,6 +14,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Pure-JVM tests for the backup container primitives in [BackupManager]'s

@@ -50,21 +50,21 @@ object StorageAccessHelper {
      * Returns true when the app can already read/write the shared filesystem
      * directly (no SAF `DocumentFile` indirection needed).
      */
-    fun hasFullAccess(context: Context): Boolean {
-        return when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
-                Environment.isExternalStorageManager()
-            // API 29: requestLegacyExternalStorage keeps the pre-scoped-storage model,
-            // so direct access works when legacy mode is active and both perms are held
-            Build.VERSION.SDK_INT == Build.VERSION_CODES.Q ->
-                Environment.isExternalStorageLegacy() && LEGACY_PERMISSIONS.all {
-                    ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-                }
-            else ->
-                LEGACY_PERMISSIONS.all {
-                    ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-                }
-        }
+    fun hasFullAccess(context: Context): Boolean = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+            Environment.isExternalStorageManager()
+
+        // API 29: requestLegacyExternalStorage keeps the pre-scoped-storage model,
+        // so direct access works when legacy mode is active and both perms are held
+        Build.VERSION.SDK_INT == Build.VERSION_CODES.Q ->
+            Environment.isExternalStorageLegacy() && LEGACY_PERMISSIONS.all {
+                ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+            }
+
+        else ->
+            LEGACY_PERMISSIONS.all {
+                ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+            }
     }
 
     /**
@@ -103,19 +103,61 @@ object StorageAccessHelper {
             return
         }
 
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+            val preferenceManager = io.github.tabssh.storage.preferences.PreferenceManager.of(activity)
+            val shouldShowRationale = LEGACY_PERMISSIONS.any { permission ->
+                ContextCompat.checkSelfPermission(activity, permission) != PackageManager.PERMISSION_GRANTED &&
+                    activity.shouldShowRequestPermissionRationale(permission)
+            }
+            when (PermissionRequestPolicy.action(shouldShowRationale, preferenceManager.wasSftpLegacyPermissionRequested())) {
+                PermissionRequestAction.OPEN_SETTINGS -> {
+                    MaterialAlertDialogBuilder(activity)
+                        .setTitle(activity.getString(R.string.storage_helper_exemption_title))
+                        .setMessage(activity.getString(R.string.storage_helper_legacy_settings_message))
+                        .setPositiveButton(activity.getString(R.string.storage_helper_open_settings)) { _, _ ->
+                            openAppPermissionSettings(activity)
+                        }
+                        .setNegativeButton(activity.getString(R.string.fileopen_not_now), null)
+                        .show()
+                    return
+                }
+
+                PermissionRequestAction.REQUEST,
+                PermissionRequestAction.SHOW_RATIONALE -> Unit
+            }
+        }
+
         MaterialAlertDialogBuilder(activity)
             .setTitle(activity.getString(R.string.storage_helper_exemption_title))
-            .setMessage(activity.getString(R.string.storage_helper_exemption_message))
+            .setMessage(
+                activity.getString(
+                    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+                        R.string.storage_helper_legacy_rationale
+                    } else {
+                        R.string.storage_helper_exemption_message
+                    }
+                )
+            )
             .setPositiveButton(activity.getString(R.string.ok)) { _, _ ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     onSettingsLaunched()
                     openManageAllFilesSettings(activity)
                 } else {
+                    io.github.tabssh.storage.preferences.PreferenceManager.of(activity)
+                        .setSftpLegacyPermissionRequested(true)
                     legacyPermissionLauncher.launch(LEGACY_PERMISSIONS)
                 }
             }
             .setNegativeButton(activity.getString(R.string.fileopen_not_now), null)
             .show()
+    }
+
+    private fun openAppPermissionSettings(context: Context) {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
     }
 
     /**

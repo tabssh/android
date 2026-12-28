@@ -162,49 +162,46 @@ class IncusCliTransport(
 
     // ── Instances ────────────────────────────────────────────────────────────
 
-    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> =
-        verb(uiText(R.string.err_ct_list_instances), "list --format json") { out ->
-            val instances = IncusCliParsers.parseInstanceList(out)
-            if (all) instances else instances.filter { it.state == "running" }
-        }
+    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> = verb(uiText(R.string.err_ct_list_instances), "list --format json") { out ->
+        val instances = IncusCliParsers.parseInstanceList(out)
+        if (all) instances else instances.filter { it.state == "running" }
+    }
 
-    override suspend fun inspectContainer(id: String): ContainerResult<String> =
-        query(uiText(R.string.err_ct_inspect_instance), "$API_ROOT/instances/$id") { it.trim() }
+    override suspend fun inspectContainer(id: String): ContainerResult<String> = query(uiText(R.string.err_ct_inspect_instance), "$API_ROOT/instances/$id") { it.trim() }
 
-    override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> =
-        when (action) {
-            // Freeze and thaw are the two verbs the two binaries spell
-            // differently, so they go through the REST path both understand.
-            ContainerAction.PAUSE, ContainerAction.UNPAUSE -> mutate(
-                uiText(R.string.err_ct_action_instance, action.verb),
-                "$API_ROOT/instances/$id/state",
-                "PUT",
-                JSONObject()
-                    .put("action", if (action == ContainerAction.PAUSE) "freeze" else "unfreeze")
-                    .put("timeout", -1)
-            )
-            // There is no kill verb; a forced stop is the kill.
-            ContainerAction.KILL -> verb(
-                uiText(R.string.err_ct_kill_instance),
-                "stop --force ${q(id)}",
-                ACTION_TIMEOUT_MS
-            ) { }
-            else -> verb(
-                uiText(R.string.err_ct_action_instance, action.verb),
-                "${action.verb} ${q(id)}",
-                ACTION_TIMEOUT_MS
-            ) { }
-        }
+    override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> = when (action) {
+        // Freeze and thaw are the two verbs the two binaries spell
+        // differently, so they go through the REST path both understand.
+        ContainerAction.PAUSE, ContainerAction.UNPAUSE -> mutate(
+            uiText(R.string.err_ct_action_instance, action.verb),
+            "$API_ROOT/instances/$id/state",
+            "PUT",
+            JSONObject()
+                .put("action", if (action == ContainerAction.PAUSE) "freeze" else "unfreeze")
+                .put("timeout", -1)
+        )
 
-    override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> =
-        verb(uiText(R.string.err_ct_rename_instance), "rename ${q(id)} ${q(newName)}") { }
-
-    override suspend fun removeContainer(id: String, force: Boolean): ContainerResult<Unit> =
-        verb(
-            uiText(R.string.err_ct_remove_instance),
-            "delete${if (force) " --force" else ""} ${q(id)}",
+        // There is no kill verb; a forced stop is the kill.
+        ContainerAction.KILL -> verb(
+            uiText(R.string.err_ct_kill_instance),
+            "stop --force ${q(id)}",
             ACTION_TIMEOUT_MS
         ) { }
+
+        else -> verb(
+            uiText(R.string.err_ct_action_instance, action.verb),
+            "${action.verb} ${q(id)}",
+            ACTION_TIMEOUT_MS
+        ) { }
+    }
+
+    override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> = verb(uiText(R.string.err_ct_rename_instance), "rename ${q(id)} ${q(newName)}") { }
+
+    override suspend fun removeContainer(id: String, force: Boolean): ContainerResult<Unit> = verb(
+        uiText(R.string.err_ct_remove_instance),
+        "delete${if (force) " --force" else ""} ${q(id)}",
+        ACTION_TIMEOUT_MS
+    ) { }
 
     override suspend fun createAndStartContainer(
         name: String,
@@ -276,20 +273,17 @@ class IncusCliTransport(
         }
     }.flowOn(Dispatchers.IO)
 
-    private suspend fun instanceConfig(id: String): Map<String, String> =
-        query(uiText(R.string.err_ct_instance_config), "$API_ROOT/instances/$id") {
-            IncusCliParsers.parseInstanceConfig(it)
-        }.valueOrNull().orEmpty()
+    private suspend fun instanceConfig(id: String): Map<String, String> = query(uiText(R.string.err_ct_instance_config), "$API_ROOT/instances/$id") {
+        IncusCliParsers.parseInstanceConfig(it)
+    }.valueOrNull().orEmpty()
 
     // ── Images ───────────────────────────────────────────────────────────────
 
-    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> =
-        verb(uiText(R.string.err_ct_list_images), "image list --format json") { out ->
-            IncusCliParsers.parseImageList(out)
-        }
+    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> = verb(uiText(R.string.err_ct_list_images), "image list --format json") { out ->
+        IncusCliParsers.parseImageList(out)
+    }
 
-    override suspend fun inspectImage(ref: String): ContainerResult<String> =
-        query(uiText(R.string.err_ct_inspect_image), "$API_ROOT/images/$ref") { it.trim() }
+    override suspend fun inspectImage(ref: String): ContainerResult<String> = query(uiText(R.string.err_ct_inspect_image), "$API_ROOT/images/$ref") { it.trim() }
 
     /**
      * Copy a remote image into the local store. The CLI writes its progress to
@@ -311,11 +305,9 @@ class IncusCliTransport(
             .flowOn(Dispatchers.IO)
     }
 
-    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> =
-        verb(uiText(R.string.err_ct_remove_image), "image delete ${q(ref)}", ACTION_TIMEOUT_MS) { }
+    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> = verb(uiText(R.string.err_ct_remove_image), "image delete ${q(ref)}", ACTION_TIMEOUT_MS) { }
 
-    override suspend fun pruneImages(): ContainerResult<Unit> =
-        gate.refusal(EngineCapability.DISK_USAGE).asResult()
+    override suspend fun pruneImages(): ContainerResult<Unit> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
     // ── Volumes ──────────────────────────────────────────────────────────────
 
@@ -330,6 +322,7 @@ class IncusCliTransport(
             ) { IncusCliParsers.parseVolumeList(it, pool, driver) }
             when (volumes) {
                 is ContainerResult.Success -> all += volumes.value
+
                 // A pool that is pending or unreachable on this cluster member
                 // must not blank the volumes of every healthy pool.
                 else -> Logger.w(TAG, "listVolumes: skipped a pool")
@@ -338,10 +331,9 @@ class IncusCliTransport(
         return ContainerResult.Success(all)
     }
 
-    private suspend fun storagePools(): ContainerResult<Map<String, String>> =
-        verb(uiText(R.string.err_ct_list_storage_pools), "storage list --format json") {
-            IncusCliParsers.parseStoragePools(it)
-        }
+    private suspend fun storagePools(): ContainerResult<Map<String, String>> = verb(uiText(R.string.err_ct_list_storage_pools), "storage list --format json") {
+        IncusCliParsers.parseStoragePools(it)
+    }
 
     override suspend fun inspectVolume(name: String): ContainerResult<String> {
         val (pool, volume) = splitVolumeRef(name)
@@ -379,8 +371,7 @@ class IncusCliTransport(
         ) { }
     }
 
-    override suspend fun pruneVolumes(): ContainerResult<Unit> =
-        gate.refusal(EngineCapability.DISK_USAGE).asResult()
+    override suspend fun pruneVolumes(): ContainerResult<Unit> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
     /**
      * Split a pool-qualified volume name ("default/data"); null when the name
@@ -396,13 +387,11 @@ class IncusCliTransport(
 
     // ── Networks ─────────────────────────────────────────────────────────────
 
-    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> =
-        verb(uiText(R.string.err_ct_list_networks), "network list --format json") { out ->
-            IncusCliParsers.parseNetworkList(out)
-        }
+    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> = verb(uiText(R.string.err_ct_list_networks), "network list --format json") { out ->
+        IncusCliParsers.parseNetworkList(out)
+    }
 
-    override suspend fun inspectNetwork(id: String): ContainerResult<String> =
-        query(uiText(R.string.err_ct_inspect_network), "$API_ROOT/networks/$id") { it.trim() }
+    override suspend fun inspectNetwork(id: String): ContainerResult<String> = query(uiText(R.string.err_ct_inspect_network), "$API_ROOT/networks/$id") { it.trim() }
 
     override suspend fun createNetwork(name: String, driver: String?): ContainerResult<Unit> {
         val type = driver?.takeIf { it.isNotBlank() } ?: DEFAULT_NETWORK_TYPE
@@ -413,19 +402,16 @@ class IncusCliTransport(
         ) { }
     }
 
-    override suspend fun removeNetwork(id: String): ContainerResult<Unit> =
-        verb(uiText(R.string.err_ct_remove_network), "network delete ${q(id)}", ACTION_TIMEOUT_MS) { }
+    override suspend fun removeNetwork(id: String): ContainerResult<Unit> = verb(uiText(R.string.err_ct_remove_network), "network delete ${q(id)}", ACTION_TIMEOUT_MS) { }
 
-    override suspend fun pruneNetworks(): ContainerResult<Unit> =
-        gate.refusal(EngineCapability.DISK_USAGE).asResult()
+    override suspend fun pruneNetworks(): ContainerResult<Unit> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
     // ── Snapshots ────────────────────────────────────────────────────────────
 
-    override suspend fun listSnapshots(instance: String): ContainerResult<List<ContainerSnapshotSummary>> =
-        gate.reject(EngineCapability.SNAPSHOTS) ?: query(
-            uiText(R.string.err_ct_list_snapshots),
-            "$API_ROOT/instances/$instance/snapshots?recursion=1"
-        ) { IncusCliParsers.parseSnapshotList(it, instance) }
+    override suspend fun listSnapshots(instance: String): ContainerResult<List<ContainerSnapshotSummary>> = gate.reject(EngineCapability.SNAPSHOTS) ?: query(
+        uiText(R.string.err_ct_list_snapshots),
+        "$API_ROOT/instances/$instance/snapshots?recursion=1"
+    ) { IncusCliParsers.parseSnapshotList(it, instance) }
 
     override suspend fun createSnapshot(
         instance: String,
@@ -438,48 +424,42 @@ class IncusCliTransport(
         JSONObject().put("name", name).put("stateful", stateful)
     )
 
-    override suspend fun restoreSnapshot(instance: String, name: String): ContainerResult<Unit> =
-        gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
-            uiText(R.string.err_ct_restore_snapshot),
-            "$API_ROOT/instances/$instance",
-            "PUT",
-            JSONObject().put("restore", name)
-        )
+    override suspend fun restoreSnapshot(instance: String, name: String): ContainerResult<Unit> = gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
+        uiText(R.string.err_ct_restore_snapshot),
+        "$API_ROOT/instances/$instance",
+        "PUT",
+        JSONObject().put("restore", name)
+    )
 
-    override suspend fun removeSnapshot(instance: String, name: String): ContainerResult<Unit> =
-        gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
-            uiText(R.string.err_ct_remove_snapshot),
-            "$API_ROOT/instances/$instance/snapshots/$name",
-            "DELETE"
-        )
+    override suspend fun removeSnapshot(instance: String, name: String): ContainerResult<Unit> = gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
+        uiText(R.string.err_ct_remove_snapshot),
+        "$API_ROOT/instances/$instance/snapshots/$name",
+        "DELETE"
+    )
 
     // ── Profiles ─────────────────────────────────────────────────────────────
 
-    override suspend fun listProfiles(): ContainerResult<List<ContainerProfileSummary>> =
-        gate.reject(EngineCapability.PROFILES) ?: verb(
-            uiText(R.string.err_ct_list_profiles),
-            "profile list --format json"
-        ) { IncusCliParsers.parseProfileList(it) }
+    override suspend fun listProfiles(): ContainerResult<List<ContainerProfileSummary>> = gate.reject(EngineCapability.PROFILES) ?: verb(
+        uiText(R.string.err_ct_list_profiles),
+        "profile list --format json"
+    ) { IncusCliParsers.parseProfileList(it) }
 
-    override suspend fun inspectProfile(name: String): ContainerResult<String> =
-        gate.reject(EngineCapability.PROFILES) ?: query(
-            uiText(R.string.err_ct_inspect_profile),
-            "$API_ROOT/profiles/$name"
-        ) { it.trim() }
+    override suspend fun inspectProfile(name: String): ContainerResult<String> = gate.reject(EngineCapability.PROFILES) ?: query(
+        uiText(R.string.err_ct_inspect_profile),
+        "$API_ROOT/profiles/$name"
+    ) { it.trim() }
 
     // ── Projects ─────────────────────────────────────────────────────────────
 
-    override suspend fun listProjects(): ContainerResult<List<ContainerProjectSummary>> =
-        gate.reject(EngineCapability.PROJECTS) ?: cli(
-            uiText(R.string.err_ct_list_projects),
-            " project list --format json"
-        ) { IncusCliParsers.parseProjectList(it, project) }
+    override suspend fun listProjects(): ContainerResult<List<ContainerProjectSummary>> = gate.reject(EngineCapability.PROJECTS) ?: cli(
+        uiText(R.string.err_ct_list_projects),
+        " project list --format json"
+    ) { IncusCliParsers.parseProjectList(it, project) }
 
-    override suspend fun inspectProject(name: String): ContainerResult<String> =
-        gate.reject(EngineCapability.PROJECTS) ?: cli(
-            uiText(R.string.err_ct_inspect_project),
-            " query ${q("$API_ROOT/projects/$name")}"
-        ) { it.trim() }
+    override suspend fun inspectProject(name: String): ContainerResult<String> = gate.reject(EngineCapability.PROJECTS) ?: cli(
+        uiText(R.string.err_ct_inspect_project),
+        " query ${q("$API_ROOT/projects/$name")}"
+    ) { it.trim() }
 
     override suspend fun selectProject(name: String): ContainerResult<Unit> {
         gate.reject(EngineCapability.PROJECTS)?.let { return it }
@@ -514,57 +494,41 @@ class IncusCliTransport(
 
     override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
 
-    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> =
-        cli(uiText(R.string.err_ct_engine_version), " query ${q(API_ROOT)}") {
-            IncusCliParsers.parseServerVersion(it)
-        }.flatMapNotNull(uiText(R.string.err_ct_engine_version_bad))
+    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = cli(uiText(R.string.err_ct_engine_version), " query ${q(API_ROOT)}") {
+        IncusCliParsers.parseServerVersion(it)
+    }.flatMapNotNull(uiText(R.string.err_ct_engine_version_bad))
 
-    override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> =
-        gate.refusal(EngineCapability.DISK_USAGE).asResult()
+    override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
     // ── Compose + remote files (shared RemoteExecOps) ────────────────────────
 
-    override suspend fun composeUp(stackDir: String): ContainerResult<String> =
-        remoteOps.composeUp(stackDir)
+    override suspend fun composeUp(stackDir: String): ContainerResult<String> = remoteOps.composeUp(stackDir)
 
-    override suspend fun composeDown(stackDir: String): ContainerResult<String> =
-        remoteOps.composeDown(stackDir)
+    override suspend fun composeDown(stackDir: String): ContainerResult<String> = remoteOps.composeDown(stackDir)
 
-    override suspend fun composeDelete(stackDir: String, runDown: Boolean): ContainerResult<String> =
-        remoteOps.composeDelete(stackDir, runDown)
+    override suspend fun composeDelete(stackDir: String, runDown: Boolean): ContainerResult<String> = remoteOps.composeDelete(stackDir, runDown)
 
-    override suspend fun composePull(stackDir: String): ContainerResult<String> =
-        remoteOps.composePull(stackDir)
+    override suspend fun composePull(stackDir: String): ContainerResult<String> = remoteOps.composePull(stackDir)
 
-    override suspend fun composeRestart(stackDir: String): ContainerResult<String> =
-        remoteOps.composeRestart(stackDir)
+    override suspend fun composeRestart(stackDir: String): ContainerResult<String> = remoteOps.composeRestart(stackDir)
 
-    override suspend fun composeUpdate(stackDir: String, onOutput: ((String) -> Unit)?): ContainerResult<String> =
-        remoteOps.composeUpdate(stackDir, onOutput)
+    override suspend fun composeUpdate(stackDir: String, onOutput: ((String) -> Unit)?): ContainerResult<String> = remoteOps.composeUpdate(stackDir, onOutput)
 
-    override suspend fun composePs(stackDir: String): ContainerResult<String> =
-        remoteOps.composePs(stackDir)
+    override suspend fun composePs(stackDir: String): ContainerResult<String> = remoteOps.composePs(stackDir)
 
-    override fun composeLogs(stackDir: String, service: String?, tail: Int): Flow<String> =
-        remoteOps.composeLogs(stackDir, service, tail)
+    override fun composeLogs(stackDir: String, service: String?, tail: Int): Flow<String> = remoteOps.composeLogs(stackDir, service, tail)
 
-    override suspend fun composeLs(): ContainerResult<List<ComposeLsEntry>> =
-        remoteOps.composeLs()
+    override suspend fun composeLs(): ContainerResult<List<ComposeLsEntry>> = remoteOps.composeLs()
 
-    override suspend fun composeUpByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composeUpByProject(name, configFile)
+    override suspend fun composeUpByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composeUpByProject(name, configFile)
 
-    override suspend fun composeDownByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composeDownByProject(name, configFile)
+    override suspend fun composeDownByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composeDownByProject(name, configFile)
 
-    override suspend fun composePullByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composePullByProject(name, configFile)
+    override suspend fun composePullByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composePullByProject(name, configFile)
 
-    override suspend fun composeRestartByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composeRestartByProject(name, configFile)
+    override suspend fun composeRestartByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composeRestartByProject(name, configFile)
 
-    override suspend fun composePsByProject(name: String, configFile: String): ContainerResult<String> =
-        remoteOps.composePsByProject(name, configFile)
+    override suspend fun composePsByProject(name: String, configFile: String): ContainerResult<String> = remoteOps.composePsByProject(name, configFile)
 
     override fun composeLogsByProject(
         name: String,
@@ -573,20 +537,15 @@ class IncusCliTransport(
         tail: Int
     ): Flow<String> = remoteOps.composeLogsByProject(name, configFile, service, tail)
 
-    override suspend fun detectComposeInvocation(): ContainerResult<ComposeInvocation> =
-        remoteOps.detectComposeInvocation()
+    override suspend fun detectComposeInvocation(): ContainerResult<ComposeInvocation> = remoteOps.detectComposeInvocation()
 
-    override suspend fun readRemoteFile(path: String): ContainerResult<String> =
-        remoteOps.readRemoteFile(path)
+    override suspend fun readRemoteFile(path: String): ContainerResult<String> = remoteOps.readRemoteFile(path)
 
-    override suspend fun writeRemoteFile(path: String, content: String): ContainerResult<Unit> =
-        remoteOps.writeRemoteFile(path, content)
+    override suspend fun writeRemoteFile(path: String, content: String): ContainerResult<Unit> = remoteOps.writeRemoteFile(path, content)
 
-    override suspend fun listRemoteDir(path: String): ContainerResult<List<RemoteDirEntry>> =
-        remoteOps.listRemoteDir(path)
+    override suspend fun listRemoteDir(path: String): ContainerResult<List<RemoteDirEntry>> = remoteOps.listRemoteDir(path)
 
-    override suspend fun expandRemotePath(path: String): ContainerResult<String> =
-        remoteOps.expandRemotePath(path)
+    override suspend fun expandRemotePath(path: String): ContainerResult<String> = remoteOps.expandRemotePath(path)
 
     // ── Lifecycle ────────────────────────────────────────────────────────────
 

@@ -2,6 +2,7 @@ package io.github.tabssh.ui.views
 
 import android.app.Application
 import android.graphics.Rect
+import android.os.Build
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import android.view.View
@@ -9,13 +10,13 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.R
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * AI.md PART 7, "Layouts by size class": every screen laid out for the size class it runs in. Each converted screen is
@@ -27,7 +28,7 @@ import kotlin.test.assertTrue
 @Config(application = Application::class)
 class ScreenLayoutBySizeClassTest {
 
-    private val widths = listOf(360, 700, 900, 1300)
+    private val widths = listOf(360, 700, 900, 1280)
 
     /** Light, dark, right-to-left and font scale 2.0, each at every width (AI.md PART 7, "Tests"). */
     private data class Env(val label: String, val night: Boolean, val rtl: Boolean, val fontScale: Float)
@@ -101,51 +102,84 @@ class ScreenLayoutBySizeClassTest {
     }
 
     private val keyShape = Regex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$")
+    private val bracePlaceholder = Regex("\\{[A-Za-z_][A-Za-z0-9_]*}")
+    private val formatPlaceholder = Regex("%(?:[1-9][0-9]*\\$)?[sd]")
+    private val invalidBareText = setOf("null", "undefined", "nan")
+
+    private fun isInvalidVisibleText(text: CharSequence?): Boolean {
+        val value = text?.toString()?.trim().orEmpty()
+        return value.isNotEmpty() && (
+            (
+                keyShape.matches(value) && value.substringAfterLast('.') !in setOf(
+                    "yaml", "yml", "json", "txt", "md", "xml", "sh", "conf", "cfg", "ini",
+                    "com", "org", "net", "io", "us", "st", "dev"
+                )
+                ) ||
+                value.lowercase() in invalidBareText ||
+                bracePlaceholder.containsMatchIn(value) ||
+                formatPlaceholder.containsMatchIn(value)
+            )
+    }
 
     @Test
     fun `every screen holds at every width in light, dark, right-to-left and at font scale 2`() {
         val problems = mutableListOf<String>()
-        for (name in screens) for (env in envs) for (width in widths) {
-            val where = "$name at ${width}dp (${env.label})"
-            val root = try {
-                inflate(name, width, env)
-            } catch (e: Exception) {
-                problems += "$where: cannot be inflated (${e.javaClass.simpleName}: ${e.message?.take(120)})"
-                continue
-            }
-            walk(root) { v ->
-                if (v is ViewGroup && v.visibility != View.GONE) {
-                    val kids = (0 until v.childCount).map { v.getChildAt(it) }.filter { it.visibility != View.GONE }
-                    // Nothing reaches past its parent sideways (a horizontal scroller scrolls its own content).
-                    if (v !is android.widget.HorizontalScrollView) {
-                        for (child in kids) if (child.left < 0 || child.right > v.width) {
-                            problems += "$where: ${child.javaClass.simpleName} spans ${child.left}..${child.right} in a parent ${v.width} wide"
+        for (name in screens) {
+            for (env in envs) {
+                for (width in widths) {
+                    val where = "$name at ${width}dp (${env.label})"
+                    val root = try {
+                        inflate(name, width, env)
+                    } catch (e: Exception) {
+                        problems += "$where: cannot be inflated (${e.javaClass.simpleName}: ${e.message?.take(120)})"
+                        continue
+                    }
+                    walk(root) { v ->
+                        if (v is ViewGroup && v.visibility != View.GONE) {
+                            val kids = (0 until v.childCount).map { v.getChildAt(it) }.filter { it.visibility != View.GONE }
+                            // Nothing reaches past its parent sideways (a horizontal scroller scrolls its own content).
+                            if (v !is android.widget.HorizontalScrollView) {
+                                for (child in kids) {
+                                    if (child.left < 0 || child.right > v.width) {
+                                        problems += "$where: ${child.javaClass.simpleName} spans ${child.left}..${child.right} in a parent ${v.width} wide"
+                                    }
+                                }
+                            }
+                            // Siblings in a column or a row never overlap.
+                            // A segmented toggle group draws its buttons one stroke width over each other on purpose.
+                            if ((v is LinearLayout || v is ColumnsLayout) && v !is com.google.android.material.button.MaterialButtonToggleGroup) {
+                                for (a in kids.indices) {
+                                    for (b in a + 1 until kids.size) {
+                                        val ra = Rect(kids[a].left, kids[a].top, kids[a].right, kids[a].bottom)
+                                        val rb = Rect(kids[b].left, kids[b].top, kids[b].right, kids[b].bottom)
+                                        if (!ra.isEmpty && !rb.isEmpty && Rect.intersects(ra, rb)) problems += "$where: $ra overlaps $rb"
+                                    }
+                                }
+                            }
+                        }
+                        // A width limited block sits centered with equal sides.
+                        val limited = v is ContentWidthNestedScrollView || v is ContentWidthScrollView ||
+                            v is ContentWidthFrameLayout || v is ContentWidthLinearLayout || v is ContentWidthRecyclerView
+                        if (limited && v.paddingLeft != v.paddingRight) problems += "$where: ${v.javaClass.simpleName} is off center"
+                        // No visible text, accessibility label or tooltip exposes a key or unfilled placeholder.
+                        if (v.visibility == View.VISIBLE && v.tag != "literal") {
+                            val text = (v as? android.widget.TextView)?.takeUnless { it is android.widget.EditText }?.text
+                            val tooltip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) v.tooltipText else null
+                            for ((kind, value) in listOf(
+                                "text" to text,
+                                "content description" to v.contentDescription,
+                                "tooltip" to tooltip
+                            )) {
+                                if (isInvalidVisibleText(value)) problems += "$where: $kind exposes \"$value\""
+                            }
+                        }
+                        // An icon-only control is named.
+                        if ((v is android.widget.ImageButton || (v is android.widget.ImageView && v.isClickable)) &&
+                            v.visibility == View.VISIBLE && v.contentDescription.isNullOrBlank()
+                        ) {
+                            problems += "$where: ${v.javaClass.simpleName} ${v.id} has no content description"
                         }
                     }
-                    // Siblings in a column or a row never overlap.
-                    // A segmented toggle group draws its buttons one stroke width over each other on purpose.
-                    if ((v is LinearLayout || v is ColumnsLayout) && v !is com.google.android.material.button.MaterialButtonToggleGroup) {
-                        for (a in kids.indices) for (b in a + 1 until kids.size) {
-                            val ra = Rect(kids[a].left, kids[a].top, kids[a].right, kids[a].bottom)
-                            val rb = Rect(kids[b].left, kids[b].top, kids[b].right, kids[b].bottom)
-                            if (!ra.isEmpty && !rb.isEmpty && Rect.intersects(ra, rb)) problems += "$where: $ra overlaps $rb"
-                        }
-                    }
-                }
-                // A width limited block sits centered with equal sides.
-                val limited = v is ContentWidthNestedScrollView || v is ContentWidthScrollView ||
-                    v is ContentWidthFrameLayout || v is ContentWidthLinearLayout || v is ContentWidthRecyclerView
-                if (limited && v.paddingLeft != v.paddingRight) problems += "$where: ${v.javaClass.simpleName} is off center"
-                // No visible text shows a key-shaped value; a literal host name, file name, protocol name or URL carries the tag "literal".
-                if (v is android.widget.TextView && v.visibility == View.VISIBLE && v !is android.widget.EditText && v.tag != "literal") {
-                    val text = v.text?.toString().orEmpty()
-                    if (keyShape.matches(text)) problems += "$where: text shows a key-shaped value \"$text\""
-                }
-                // An icon-only control is named.
-                if ((v is android.widget.ImageButton || (v is android.widget.ImageView && v.isClickable)) &&
-                    v.visibility == View.VISIBLE && v.contentDescription.isNullOrBlank()
-                ) {
-                    problems += "$where: ${v.javaClass.simpleName} ${v.id} has no content description"
                 }
             }
         }
@@ -155,15 +189,21 @@ class ScreenLayoutBySizeClassTest {
     @Test
     fun `every interactive control is at least 48 dp`() {
         val problems = mutableListOf<String>()
-        for (name in screens) for (width in listOf(360, 1300)) {
-            val root = try { inflate(name, width, envs[0]) } catch (e: Exception) { continue }
-            walk(root) { v ->
-                val visible = v.visibility == View.VISIBLE && v.width > 0 && v.height > 0
-                val interactive = (v.isClickable || v is android.widget.CompoundButton) && v.isEnabled
-                // A row, card or text field is tapped as a whole; the rule is for the controls themselves.
-                val control = v is android.widget.Button || v is android.widget.ImageButton || v is android.widget.CompoundButton
-                if (visible && interactive && control && (v.width < 48 || v.height < 48)) {
-                    problems += "$name at ${width}dp: ${v.javaClass.simpleName} ${v.id} is ${v.width}x${v.height}"
+        for (name in screens) {
+            for (width in listOf(360, 1280)) {
+                val root = try {
+                    inflate(name, width, envs[0])
+                } catch (e: Exception) {
+                    continue
+                }
+                walk(root) { v ->
+                    val visible = v.visibility == View.VISIBLE && v.width > 0 && v.height > 0
+                    val interactive = (v.isClickable || v is android.widget.CompoundButton) && v.isEnabled
+                    // A row, card or text field is tapped as a whole; the rule is for the controls themselves.
+                    val control = v is android.widget.Button || v is android.widget.ImageButton || v is android.widget.CompoundButton
+                    if (visible && interactive && control && (v.width < 48 || v.height < 48)) {
+                        problems += "$name at ${width}dp: ${v.javaClass.simpleName} ${v.id} is ${v.width}x${v.height}"
+                    }
                 }
             }
         }
@@ -189,7 +229,7 @@ class ScreenLayoutBySizeClassTest {
     fun `a wide window leaves side room around a width limited block and a phone does not`() {
         for (name in listOf("activity_domain_edit", "activity_known_hosts")) {
             val narrow = inflate(name, 360, envs[0])
-            val wide = inflate(name, 1300, envs[0])
+            val wide = inflate(name, 1280, envs[0])
             fun side(root: View): Int {
                 var found = 0
                 walk(root) { v ->
@@ -197,7 +237,7 @@ class ScreenLayoutBySizeClassTest {
                 }
                 return found
             }
-            assertTrue(side(wide) > side(narrow), "$name: no side room at 1300dp")
+            assertTrue(side(wide) > side(narrow), "$name: no side room at 1280dp")
         }
     }
 
@@ -234,9 +274,11 @@ class ScreenLayoutBySizeClassTest {
             "activity_vmware_manager", "activity_xcpng_manager", "activity_stack_detail", "fragment_container_list",
             "fragment_container_hosts", "fragment_hypervisors"
         )
-        for (name in liveLists) for (width in widths) {
-            walk(inflate(name, width, envs[0])) { v ->
-                if (v is ColumnsLayout) assertEquals(1, v.effectiveColumns, "$name: live list has ${v.effectiveColumns} columns at ${width}dp")
+        for (name in liveLists) {
+            for (width in widths) {
+                walk(inflate(name, width, envs[0])) { v ->
+                    if (v is ColumnsLayout) assertEquals(1, v.effectiveColumns, "$name: live list has ${v.effectiveColumns} columns at ${width}dp")
+                }
             }
         }
     }
@@ -265,7 +307,7 @@ class ScreenLayoutBySizeClassTest {
     @Test
     fun `the cards of one grid share their end edges and their actions end at the same inset`() {
         for (name in screens) {
-            val root = inflate(name, 1300, envs[0])
+            val root = inflate(name, 1280, envs[0])
             walk(root) { v ->
                 if (v is ColumnsLayout && v.effectiveColumns > 1) {
                     val cards = (0 until v.childCount).map { v.getChildAt(it) }.filter { it.visibility != View.GONE }
@@ -279,7 +321,10 @@ class ScreenLayoutBySizeClassTest {
                             last?.let { b ->
                                 var right = b.right
                                 var p = b.parent as? View
-                                while (p != null && p !== card) { right += p.left; p = p.parent as? View }
+                                while (p != null && p !== card) {
+                                    right += p.left
+                                    p = p.parent as? View
+                                }
                                 card.width - right
                             }
                         }

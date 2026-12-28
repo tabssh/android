@@ -2,11 +2,11 @@ package io.github.tabssh.ui.tabs
 
 import io.github.tabssh.hypervisor.console.rfb.RfbClient
 import io.github.tabssh.hypervisor.vnc.VncBackgroundSessionStore
+import io.github.tabssh.ssh.connection.ConnectionState
+import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.terminal.TermuxBridge
-import io.github.tabssh.ssh.connection.ConnectionState
-import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,8 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -96,6 +96,7 @@ class TabManager(
     // path in TabTerminalActivity.updateTabIcon() never fires (Issue #50).
     private val tabObserverScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val tabObservers = mutableMapOf<String, Job>()
+
     // Pane cleanup must outlive Activity recreation with the app-owned tabs.
     private val panesTabObservers = mutableMapOf<String, Job>()
 
@@ -113,6 +114,7 @@ class TabManager(
      * Get active tab index
      */
     fun getActiveTabIndex(): Int = synchronized(tabsLock) { activeTabIndex }
+
     // CopyOnWriteArrayList: add/remove happens on UI thread; the four
     // notify* helpers may be called from whichever thread published a
     // state change — matching the pattern used by SSHSessionManager,
@@ -185,22 +187,24 @@ class TabManager(
             // StateFlow is already distinct so no distinctUntilChanged()
             // (Kotlin coroutines flags it as a deprecated no-op).
             tab.connectionState.collect { state ->
-                    when (state) {
-                        io.github.tabssh.ssh.connection.ConnectionState.CONNECTED -> {
-                            hasBeenConnected = true
+                when (state) {
+                    io.github.tabssh.ssh.connection.ConnectionState.CONNECTED -> {
+                        hasBeenConnected = true
+                        notifyTabConnectionStateChanged(tab, state)
+                    }
+
+                    io.github.tabssh.ssh.connection.ConnectionState.DISCONNECTED -> {
+                        if (hasBeenConnected) {
                             notifyTabConnectionStateChanged(tab, state)
                         }
-                        io.github.tabssh.ssh.connection.ConnectionState.DISCONNECTED -> {
-                            if (hasBeenConnected) {
-                                notifyTabConnectionStateChanged(tab, state)
-                            }
-                            // else: initial replay or pre-connect; suppress.
-                        }
-                        else -> {
-                            notifyTabConnectionStateChanged(tab, state)
-                        }
+                        // else: initial replay or pre-connect; suppress.
+                    }
+
+                    else -> {
+                        notifyTabConnectionStateChanged(tab, state)
                     }
                 }
+            }
         }
 
         Logger.d("TabManager", "Created new tab: ${profile.name}")
@@ -381,7 +385,10 @@ class TabManager(
                     val tab = entry.vncTab
                     val keepAlive = tab.vncHost?.keepAliveInBackground ?: true
                     if (keepAlive && parkOne(
-                            tab.storeKey, tab.getDisplayTitle(), tab.rfbClient, tab.connectionState.value,
+                            tab.storeKey,
+                            tab.getDisplayTitle(),
+                            tab.rfbClient,
+                            tab.connectionState.value,
                             // The tab object outlives the park, so capturing it is safe;
                             // the hook is what closes an SSH channel or port forward
                             // behind an RFB stream the store has no Socket for.
@@ -391,11 +398,15 @@ class TabManager(
                         parkedAny = true
                     }
                 }
+
                 is Tab.Console -> {
                     val tab = entry.consoleTab
                     if (tab.isGraphicalMode.value &&
                         parkOne(
-                            tab.storeKey, tab.getDisplayTitle(), tab.rfbClient, tab.connectionState.value,
+                            tab.storeKey,
+                            tab.getDisplayTitle(),
+                            tab.rfbClient,
+                            tab.connectionState.value,
                             // A graphical console tab's RFB stream is carried by the
                             // manager's WebSocket, not a Socket — only disconnect()
                             // releases it.
@@ -408,7 +419,9 @@ class TabManager(
                         parkedAny = true
                     }
                 }
+
                 is Tab.Ssh -> Unit
+
                 // Panes tabs use their own park mechanism (parkPanesTab/
                 // reclaimParkedPanesTab) — SSH sessions need no RFB-style
                 // pause, so this VNC/console-specific path skips them.
@@ -461,11 +474,14 @@ class TabManager(
                     val tab = entry.vncTab
                     reclaimOne(tab.storeKey) { tab.setConnectionState(it) }
                 }
+
                 is Tab.Console -> {
                     val tab = entry.consoleTab
                     reclaimOne(tab.storeKey) { tab.setConnectionState(it) }
                 }
+
                 is Tab.Ssh -> Unit
+
                 is Tab.Panes -> Unit
             }
         }
@@ -572,7 +588,7 @@ class TabManager(
                     entries.isNotEmpty() && entries.all { window ->
                         window.sshTab?.tabId?.let(disconnectedIds::contains) == true
                     }
-                )
+                    )
             }.first { it }
             closeTabByIdSealed(tab.tabId)
         }
@@ -604,8 +620,7 @@ class TabManager(
      * @return the closed [SSHTab], or null if no tab with that id exists
      *   (already closed — e.g. a stale notification action).
      */
-    fun closeTabById(tabId: String): SSHTab? =
-        (closeTabByIdSealed(tabId) as? Tab.Ssh)?.sshTab
+    fun closeTabById(tabId: String): SSHTab? = (closeTabByIdSealed(tabId) as? Tab.Ssh)?.sshTab
 
     /**
      * Switch to tab by index
@@ -648,7 +663,9 @@ class TabManager(
     fun getActiveTabSealed(): Tab? = synchronized(tabsLock) {
         if (activeTabIndex in 0 until tabs.size) {
             tabs[activeTabIndex]
-        } else null
+        } else {
+            null
+        }
     }
 
     /**
@@ -672,15 +689,16 @@ class TabManager(
      * tab it belongs to. A Panes tab contributes one entry per window, so a
      * 6-window group is accounted for as six sessions rather than one.
      */
-    private fun terminalSessions(): List<Pair<String, TermuxBridge>> =
-        getAllTabsSealed().flatMap { tab ->
-            when (tab) {
-                is Tab.Ssh -> listOf(tab.tabId to tab.sshTab.termuxBridge)
-                is Tab.Panes -> tab.panesTab.currentEntries()
-                    .mapNotNull { window -> window.sshTab?.let { tab.tabId to it.termuxBridge } }
-                is Tab.Vnc, is Tab.Console -> emptyList()
-            }
+    private fun terminalSessions(): List<Pair<String, TermuxBridge>> = getAllTabsSealed().flatMap { tab ->
+        when (tab) {
+            is Tab.Ssh -> listOf(tab.tabId to tab.sshTab.termuxBridge)
+
+            is Tab.Panes -> tab.panesTab.currentEntries()
+                .mapNotNull { window -> window.sshTab?.let { tab.tabId to it.termuxBridge } }
+
+            is Tab.Vnc, is Tab.Console -> emptyList()
         }
+    }
 
     /**
      * Whether any live tab or pane window still holds a session on
@@ -700,16 +718,17 @@ class TabManager(
      * [PanesTab.closeWindow], not by disconnecting) but must not count as
      * "still using" the profile it just lost.
      */
-    fun isProfileInUse(profileId: String, exclude: SSHTab? = null): Boolean =
-        getAllTabsSealed().any { tab ->
-            when (tab) {
-                is Tab.Ssh -> tab.sshTab !== exclude && tab.sshTab.profile.id == profileId
-                is Tab.Panes -> tab.panesTab.currentEntries().any { window ->
-                    window.sshTab != null && window.sshTab !== exclude && window.sshTab?.profile?.id == profileId
-                }
-                is Tab.Vnc, is Tab.Console -> false
+    fun isProfileInUse(profileId: String, exclude: SSHTab? = null): Boolean = getAllTabsSealed().any { tab ->
+        when (tab) {
+            is Tab.Ssh -> tab.sshTab !== exclude && tab.sshTab.profile.id == profileId
+
+            is Tab.Panes -> tab.panesTab.currentEntries().any { window ->
+                window.sshTab != null && window.sshTab !== exclude && window.sshTab?.profile?.id == profileId
             }
+
+            is Tab.Vnc, is Tab.Console -> false
         }
+    }
 
     /**
      * Most recent terminal activity on this tab, used to pick trim victims.
@@ -719,9 +738,11 @@ class TabManager(
      */
     private fun Tab.lastTerminalActivity(): Long = when (this) {
         is Tab.Ssh -> sshTab.lastActivity.value
+
         is Tab.Panes -> panesTab.currentEntries()
             .mapNotNull { it.sshTab?.lastActivity?.value }
             .maxOrNull() ?: 0L
+
         is Tab.Vnc, is Tab.Console -> 0L
     }
 
@@ -730,8 +751,7 @@ class TabManager(
      * tab, in bytes. See [TermuxBridge.estimateTranscriptBytes] for where the
      * per-cell figure comes from.
      */
-    fun estimateTranscriptMemoryBytes(): Long =
-        terminalSessions().sumOf { (_, bridge) -> bridge.estimateTranscriptBytes() }
+    fun estimateTranscriptMemoryBytes(): Long = terminalSessions().sumOf { (_, bridge) -> bridge.estimateTranscriptBytes() }
 
     /**
      * Drops scrollback from the least-recently-active tabs until the total
@@ -829,6 +849,7 @@ class TabManager(
             // Adjust active index
             when {
                 activeTabIndex == fromIndex -> activeTabIndex = toIndex
+
                 activeTabIndex in (minOf(fromIndex, toIndex) + 1)..maxOf(fromIndex, toIndex) -> {
                     activeTabIndex += if (fromIndex < toIndex) -1 else 1
                 }
@@ -982,28 +1003,42 @@ class TabManager(
         tabObservers.clear()
         panesTabObservers.values.forEach { it.cancel() }
         panesTabObservers.clear()
-        // cleanup() also tears down each tab's connectionScope and the
-        // Termux bridge (SSHTab) or rfbClient + parked session (VncTab) —
-        // disconnect() alone leaked both.
+        val activeEntries: List<Tab>
+        val parkedEntries: List<PanesTab>
         synchronized(tabsLock) {
-            tabs.forEach { entry ->
-                when (entry) {
-                    is Tab.Ssh -> entry.sshTab.cleanup()
-                    is Tab.Vnc -> entry.vncTab.cleanup()
-                    is Tab.Console -> entry.consoleTab.cleanup()
-                    is Tab.Panes -> entry.panesTab.cleanup()
-                }
-            }
+            activeEntries = tabs.toList()
+            parkedEntries = parkedPanesTabs.values.toList()
             tabs.clear()
-            parkedPanesTabs.values.forEach { it.cleanup() }
             parkedPanesTabs.clear()
+            publishTabs()
         }
         listeners.clear()
-        // Publish so the Connections-tab "Active Sessions" strip — and any
-        // other tabsFlow consumer — gets the empty-list emission and can
-        // hide itself. Otherwise the strip would show stale entries until
-        // a future `createTab` / `closeTab` triggers a publish.
-        publishTabs()
+        // cleanup() also tears down each tab's connection scope, terminal
+        // bridge, recorder writers and graphical transport. Keep that work
+        // out of a caller's UI thread and outside tabsLock.
+        ioScope.launch {
+            activeEntries.forEach(::cleanupEntry)
+            parkedEntries.forEach { panesTab ->
+                try {
+                    panesTab.cleanup()
+                } catch (e: Exception) {
+                    Logger.w("TabManager", "Parked panes cleanup failed: ${e.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
+    private fun cleanupEntry(entry: Tab) {
+        try {
+            when (entry) {
+                is Tab.Ssh -> entry.sshTab.cleanup()
+                is Tab.Vnc -> entry.vncTab.cleanup()
+                is Tab.Console -> entry.consoleTab.cleanup()
+                is Tab.Panes -> entry.panesTab.cleanup()
+            }
+        } catch (e: Exception) {
+            Logger.w("TabManager", "Tab cleanup failed: ${e.javaClass.simpleName}")
+        }
     }
 }
 
@@ -1013,6 +1048,7 @@ class TabManager(
 interface TabManagerListener {
     fun onTabCreated(tab: SSHTab) {}
     fun onTabClosed(tab: SSHTab, index: Int) {}
+
     // Sealed-aware close callback for Vnc/Console tabs — the SSH-typed
     // onTabClosed can never carry them. Fired with the unified-list index
     // the tab occupied, matching onTabClosed's contract.

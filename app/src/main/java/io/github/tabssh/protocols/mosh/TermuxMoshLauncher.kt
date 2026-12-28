@@ -49,10 +49,13 @@ object TermuxMoshLauncher {
     sealed class Status {
         /** Termux not installed at all. Show "Install Termux" CTA. */
         object TermuxMissing : Status()
+
         /** Termux installed but mosh-client binary not present. Show "pkg install mosh". */
         object MoshNotInstalled : Status()
+
         /** Cannot tell — can happen on devices that hide other-app data dirs. Try anyway. */
         object Unknown : Status()
+
         /** Ready to launch. */
         object Ready : Status()
     }
@@ -61,7 +64,8 @@ object TermuxMoshLauncher {
     fun status(context: Context): Status {
         val pm = context.packageManager
         val installed = try {
-            pm.getPackageInfo(TERMUX_PKG, 0); true
+            pm.getPackageInfo(TERMUX_PKG, 0)
+            true
         } catch (_: PackageManager.NameNotFoundException) {
             false
         }
@@ -74,8 +78,10 @@ object TermuxMoshLauncher {
         val moshFile = File(MOSH_CLIENT_PATH)
         return when {
             moshFile.canExecute() -> Status.Ready
+
             // exists but not executable from our UID — Termux can still run it
             moshFile.exists() -> Status.Ready
+
             // most likely; SELinux blocks the existence check
             else -> Status.Unknown
         }
@@ -162,6 +168,10 @@ object TermuxMoshLauncher {
             Intent.ACTION_VIEW,
             android.net.Uri.parse("https://f-droid.org/en/packages/$TERMUX_PKG/")
         ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-        try { context.startActivity(webIntent) } catch (e: Exception) { Logger.d("TermuxMoshLauncher", "openTermuxListing failed: ${e.javaClass.simpleName}: ${e.message}") }
+        try {
+            context.startActivity(webIntent)
+        } catch (e: Exception) {
+            Logger.d("TermuxMoshLauncher", "openTermuxListing failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
     }
 }

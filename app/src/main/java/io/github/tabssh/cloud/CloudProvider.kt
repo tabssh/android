@@ -3,8 +3,12 @@ package io.github.tabssh.cloud
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.uiText
-import okhttp3.ResponseBody
 import java.io.IOException
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.ResponseBody
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Wave 5.1 — Cloud provider abstraction.
@@ -109,8 +113,8 @@ fun CloudProviderType.newClient(): CloudProvider = when (this) {
  * "transient server / network error — try again" (5xx, timeouts, parse).
  *
  * The cloud clients raise [CloudAuthException] only on HTTP 401/403 from the
- * provider — anything else still throws IllegalStateException so the existing
- * "Load failed: …" toast continues to surface the underlying message.
+ * provider. Other failures remain typed exceptions for callers to map to
+ * localized retry feedback without exposing raw provider messages.
  */
 class CloudAuthException(message: String) : RuntimeException(message)
 
@@ -131,6 +135,32 @@ internal fun readCloudResponseBody(body: ResponseBody?): String {
     }
     return source.readByteString().utf8()
 }
+
+/** Reject a malformed provider collection response instead of rendering it as an empty account. */
+internal fun requireCloudArray(root: JSONObject, fieldName: String): JSONArray = root.optJSONArray(fieldName) ?: throw IOException(uiText(R.string.err_cloud_invalid_response))
+
+/** Require a provider's object-wrapped collection without mistaking failure for zero results. */
+internal fun requireCloudNestedArray(root: JSONObject, objectName: String, fieldName: String): JSONArray = root.optJSONObject(objectName)?.let { requireCloudArray(it, fieldName) }
+    ?: throw IOException(uiText(R.string.err_cloud_invalid_response))
+
+/** Keep bearer-authenticated pagination on the original HTTPS provider origin. */
+internal fun cloudPaginationUrl(currentUrl: String, candidate: String): String {
+    val current = currentUrl.toHttpUrl()
+    val next = current.resolve(candidate)
+        ?: throw IOException(uiText(R.string.err_cloud_invalid_response))
+    if (current.scheme != "https" || next.scheme != current.scheme ||
+        next.host != current.host || next.port != current.port ||
+        next.username.isNotEmpty() || next.password.isNotEmpty()
+    ) {
+        throw IOException(uiText(R.string.err_cloud_invalid_response))
+    }
+    return next.toString()
+}
+
+/** Append each untrusted provider identifier as one encoded URL path segment. */
+internal fun cloudActionUrl(baseUrl: String, vararg pathSegments: String): HttpUrl = baseUrl.toHttpUrl().newBuilder().apply {
+    pathSegments.forEach(::addPathSegment)
+}.build()
 
 private const val MAX_CLOUD_RESPONSE_BYTES = 16L * 1024L * 1024L
 

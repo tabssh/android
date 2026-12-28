@@ -50,8 +50,16 @@ object DialogFields {
         helper: CharSequence? = null,
         inputType: Int = InputType.TYPE_CLASS_TEXT,
         monospace: Boolean = false
-    ): TextInputEditText = addField(form, hint, initial, helper, inputType,
-        singleLine = true, endIcon = TextInputLayout.END_ICON_NONE, monospace = monospace)
+    ): TextInputEditText = addField(
+        form,
+        hint,
+        initial,
+        helper,
+        inputType,
+        singleLine = true,
+        endIcon = TextInputLayout.END_ICON_NONE,
+        monospace = monospace
+    )
 
     /**
      * Appends an outlined password/token field with a visibility toggle.
@@ -63,9 +71,13 @@ object DialogFields {
         initial: CharSequence? = null,
         helper: CharSequence? = null
     ): TextInputEditText = addField(
-        form, hint, initial, helper,
+        form,
+        hint,
+        initial,
+        helper,
         InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
-        singleLine = true, endIcon = TextInputLayout.END_ICON_PASSWORD_TOGGLE,
+        singleLine = true,
+        endIcon = TextInputLayout.END_ICON_PASSWORD_TOGGLE,
         monospace = false
     )
 
@@ -83,9 +95,13 @@ object DialogFields {
         monospace: Boolean = false
     ): TextInputEditText {
         val edit = addField(
-            form, hint, initial, helper,
+            form,
+            hint,
+            initial,
+            helper,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
-            singleLine = false, endIcon = TextInputLayout.END_ICON_NONE,
+            singleLine = false,
+            endIcon = TextInputLayout.END_ICON_NONE,
             monospace = monospace
         )
         edit.minLines = minLines
@@ -94,10 +110,9 @@ object DialogFields {
     }
 
     /** The TextInputLayout wrapping [edit], for setting inline errors. */
-    fun layoutOf(edit: TextInputEditText): TextInputLayout? =
-        generateSequence(edit.parent) { it.parent }
-            .filterIsInstance<TextInputLayout>()
-            .firstOrNull()
+    fun layoutOf(edit: TextInputEditText): TextInputLayout? = generateSequence(edit.parent) { it.parent }
+        .filterIsInstance<TextInputLayout>()
+        .firstOrNull()
 
     private fun addField(
         form: Form,
@@ -111,7 +126,9 @@ object DialogFields {
     ): TextInputEditText {
         val context = form.column.context
         val til = TextInputLayout(
-            context, null, com.google.android.material.R.attr.textInputOutlinedStyle
+            context,
+            null,
+            com.google.android.material.R.attr.textInputOutlinedStyle
         ).apply {
             this.hint = hint
             helperText = helper

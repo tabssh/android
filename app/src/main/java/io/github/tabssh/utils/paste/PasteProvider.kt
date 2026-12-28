@@ -241,8 +241,7 @@ class CairnbinProvider(
          * 401/403, or an error body naming the token, means the token sent was not accepted. A 503 is the
          * server being in maintenance, which no token changes, so it is never read as a token problem.
          */
-        fun tokenRejected(): Boolean =
-            code != 503 && (code == 401 || code == 403 || (code !in 200..299 && body.contains("token", ignoreCase = true)))
+        fun tokenRejected(): Boolean = code != 503 && (code == 401 || code == 403 || (code !in 200..299 && body.contains("token", ignoreCase = true)))
 
         /** How long to wait before asking again, or null when the server asks for longer than is worth waiting here. */
         fun retryDelayMs(): Long? {
@@ -404,11 +403,9 @@ class AutoPasteProvider(
     private val baseUrl: String,
     private val providerFor: (String) -> PasteProvider
 ) : PasteProvider {
-    override suspend fun upload(title: String, content: String): String =
-        providerFor(PasteDetector.detect(baseUrl)).upload(title, content)
+    override suspend fun upload(title: String, content: String): String = providerFor(PasteDetector.detect(baseUrl)).upload(title, content)
 
-    override suspend fun create(title: String, content: String): PasteResult =
-        providerFor(PasteDetector.detect(baseUrl)).create(title, content)
+    override suspend fun create(title: String, content: String): PasteResult = providerFor(PasteDetector.detect(baseUrl)).create(title, content)
 }
 
 /** Keystore-backed token store; one owner token per server URL. */
@@ -448,8 +445,7 @@ class FallbackPasteProvider(
 }
 
 object PasteProviderFactory {
-    fun create(prefs: io.github.tabssh.storage.preferences.PreferenceManager): PasteProvider =
-        createForService(prefs.getPasteService(), prefs)
+    fun create(prefs: io.github.tabssh.storage.preferences.PreferenceManager): PasteProvider = createForService(prefs.getPasteService(), prefs)
 
     /**
      * Build a provider for [serviceId] (any id in [PasteServices.ALL]). A specific type
@@ -488,15 +484,15 @@ object PasteProviderFactory {
         url: String,
         prefs: io.github.tabssh.storage.preferences.PreferenceManager
     ): PasteProvider = when (type) {
-        PasteServices.CAIRNBIN    -> CairnbinProvider(url, PreferenceCairnbinTokens(prefs))
-        PasteServices.MICROBIN    -> MicroBinProvider(url)
-        PasteServices.LENPASTE    -> LenpasteProvider(url)
-        PasteServices.STIKKED     -> StikkedProvider(url)
-        PasteServices.PASTEBIN    -> PastebinProvider(prefs.getPastebinApiKey().ifBlank { "anonymous" }, url)
-        PasteServices.HASTEBIN    -> HastebinProvider(url)
-        PasteServices.DPASTE      -> DpasteProvider(url)
+        PasteServices.CAIRNBIN -> CairnbinProvider(url, PreferenceCairnbinTokens(prefs))
+        PasteServices.MICROBIN -> MicroBinProvider(url)
+        PasteServices.LENPASTE -> LenpasteProvider(url)
+        PasteServices.STIKKED -> StikkedProvider(url)
+        PasteServices.PASTEBIN -> PastebinProvider(prefs.getPastebinApiKey().ifBlank { "anonymous" }, url)
+        PasteServices.HASTEBIN -> HastebinProvider(url)
+        PasteServices.DPASTE -> DpasteProvider(url)
         PasteServices.NULLPOINTER -> NullPointerProvider(url)
-        PasteServices.TERMBIN     -> TermbinProvider(url)
+        PasteServices.TERMBIN -> TermbinProvider(url)
         else -> throw IllegalArgumentException(uiText(R.string.paste_error_service, type))
     }
 

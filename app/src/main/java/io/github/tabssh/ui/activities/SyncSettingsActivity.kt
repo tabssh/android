@@ -17,7 +17,6 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.tabssh.R
-import io.github.tabssh.ui.utils.secureWindow
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.PendingSyncConflictCodec
 import io.github.tabssh.sync.SAFSyncManager
@@ -30,56 +29,58 @@ import io.github.tabssh.sync.models.Conflict
 import io.github.tabssh.sync.models.ConflictResolution
 import io.github.tabssh.sync.worker.SyncWorkScheduler
 import io.github.tabssh.ui.dialogs.ConflictResolutionDialog
+import io.github.tabssh.ui.utils.secureWindow
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.showErrorSnackbar
+import java.io.IOException
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import kotlin.coroutines.resume
 
 class SyncSettingsActivity : TabSSHActivity() {
 
     companion object {
         private const val TAG = "SyncSettingsActivity"
-        private const val PREF_ENABLED       = "sync.enabled"
-        private const val PREF_WIFI_ONLY     = "sync.wifi_only"
-        private const val PREF_ON_CHANGE     = "sync.on_change"
-        private const val PREF_CONNECTIONS          = "sync.items.connections"
-        private const val PREF_IDENTITIES           = "sync.items.identities"
-        private const val PREF_KEYS                 = "sync.items.keys"
-        private const val PREF_SNIPPETS             = "sync.items.snippets"
-        private const val PREF_THEMES               = "sync.items.themes"
-        private const val PREF_HOST_KEYS            = "sync.items.host_keys"
-        private const val PREF_GROUPS               = "sync.items.groups"
-        private const val PREF_WORKSPACES           = "sync.items.workspaces"
-        private const val PREF_MACROS               = "sync.items.macros"
-        private const val PREF_MONITOR_SLOTS        = "sync.items.monitor_slots"
-        private const val PREF_HYPERVISORS          = "sync.items.hypervisors"
-        private const val PREF_HYPERVISOR_ACCOUNTS  = "sync.items.hypervisor_accounts"
-        private const val PREF_VNC_HOSTS            = "sync.items.vnc_hosts"
-        private const val PREF_VNC_IDENTITIES       = "sync.items.vnc_identities"
-        private const val PREF_CLOUD_ACCOUNTS       = "sync.items.cloud_accounts"
-        private const val PREF_CERTIFICATES         = "sync.items.certificates"
-        private const val PREF_DASHBOARD            = "sync.items.dashboard"
-        private const val PREF_PORT_FORWARDS        = "sync.items.port_forwards"
-        private const val PREF_NETWORK_ROUTES       = "sync.items.network_routes"
-        private const val PREF_PANE_GROUPS          = "sync.items.pane_groups"
-        private const val PREF_CONTAINERS           = "sync.items.containers"
-        private const val PREF_TELNET_HOSTS         = "sync.items.telnet_hosts"
-        private const val PREF_DOMAINS              = "sync.items.domains"
-        private const val PREF_VPS_HOSTS            = "sync.items.vps_hosts"
-        private const val PREF_FREQUENCY     = "sync.frequency"
+        private const val PREF_ENABLED = "sync.enabled"
+        private const val PREF_WIFI_ONLY = "sync.wifi_only"
+        private const val PREF_ON_CHANGE = "sync.on_change"
+        private const val PREF_CONNECTIONS = "sync.items.connections"
+        private const val PREF_IDENTITIES = "sync.items.identities"
+        private const val PREF_KEYS = "sync.items.keys"
+        private const val PREF_SNIPPETS = "sync.items.snippets"
+        private const val PREF_THEMES = "sync.items.themes"
+        private const val PREF_HOST_KEYS = "sync.items.host_keys"
+        private const val PREF_GROUPS = "sync.items.groups"
+        private const val PREF_WORKSPACES = "sync.items.workspaces"
+        private const val PREF_MACROS = "sync.items.macros"
+        private const val PREF_MONITOR_SLOTS = "sync.items.monitor_slots"
+        private const val PREF_HYPERVISORS = "sync.items.hypervisors"
+        private const val PREF_HYPERVISOR_ACCOUNTS = "sync.items.hypervisor_accounts"
+        private const val PREF_VNC_HOSTS = "sync.items.vnc_hosts"
+        private const val PREF_VNC_IDENTITIES = "sync.items.vnc_identities"
+        private const val PREF_CLOUD_ACCOUNTS = "sync.items.cloud_accounts"
+        private const val PREF_CERTIFICATES = "sync.items.certificates"
+        private const val PREF_DASHBOARD = "sync.items.dashboard"
+        private const val PREF_PORT_FORWARDS = "sync.items.port_forwards"
+        private const val PREF_NETWORK_ROUTES = "sync.items.network_routes"
+        private const val PREF_PANE_GROUPS = "sync.items.pane_groups"
+        private const val PREF_CONTAINERS = "sync.items.containers"
+        private const val PREF_TELNET_HOSTS = "sync.items.telnet_hosts"
+        private const val PREF_DOMAINS = "sync.items.domains"
+        private const val PREF_VPS_HOSTS = "sync.items.vps_hosts"
+        private const val PREF_FREQUENCY = "sync.frequency"
         private val FREQUENCY_LABELS = mapOf(
             "manual" to "Manual only",
-            "15min"  to "Every 15 minutes",
-            "30min"  to "Every 30 minutes",
-            "1h"     to "Every hour",
-            "3h"     to "Every 3 hours",
-            "6h"     to "Every 6 hours",
-            "12h"    to "Every 12 hours",
-            "24h"    to "Every 24 hours"
+            "15min" to "Every 15 minutes",
+            "30min" to "Every 30 minutes",
+            "1h" to "Every hour",
+            "3h" to "Every 3 hours",
+            "6h" to "Every 6 hours",
+            "12h" to "Every 12 hours",
+            "24h" to "Every 24 hours"
         )
         private val FREQUENCY_KEYS = FREQUENCY_LABELS.keys.toTypedArray()
         private val FREQUENCY_VALUES = FREQUENCY_LABELS.values.toTypedArray()
@@ -119,7 +120,7 @@ class SyncSettingsActivity : TabSSHActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_sync_settings)
 
-        syncManager   = SAFSyncManager(this)
+        syncManager = SAFSyncManager(this)
         workScheduler = SyncWorkScheduler(this)
         prefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
 
@@ -169,64 +170,76 @@ class SyncSettingsActivity : TabSSHActivity() {
             if (rows.isEmpty()) return@launch
 
             resolvingDeferredConflicts = true
-            val conflicts = rows.map { PendingSyncConflictCodec.toConflict(it) }
-            val resolutions = resolveConflictsInteractively(conflicts)
-            withContext(Dispatchers.IO) {
-                if (resolutions.isNotEmpty()) {
-                    ConflictResolver(this@SyncSettingsActivity, database).applyResolutions(resolutions)
+            try {
+                val conflicts = rows.map { PendingSyncConflictCodec.toConflict(it) }
+                val resolutions = resolveConflictsInteractively(conflicts)
+                withContext(Dispatchers.IO) {
+                    val result = ConflictResolver(this@SyncSettingsActivity, database)
+                        .applyResolutions(resolutions)
+                    val failedKeys = result.failedConflicts.map {
+                        it.entityType to it.entityId
+                    }.toSet()
+                    val resolvedKeys = resolutions
+                        .filterNot { (it.conflict.entityType to it.conflict.entityId) in failedKeys }
+                        .map { it.conflict.entityType to it.conflict.entityId }
+                        .toSet()
+                    rows.filter { (it.entityType to it.entityId) in resolvedKeys }
+                        .forEach { pendingDao.deleteById(it.id) }
                 }
-                pendingDao.deleteAll()
+                if (withContext(Dispatchers.IO) { pendingDao.getAll().isEmpty() }) {
+                    io.github.tabssh.utils.NotificationHelper.cancelSyncConflicts(this@SyncSettingsActivity)
+                    toast(getString(R.string.sync_settings_toast_deferred_resolved))
+                }
+            } finally {
+                resolvingDeferredConflicts = false
             }
-            resolvingDeferredConflicts = false
-            io.github.tabssh.utils.NotificationHelper.cancelSyncConflicts(this@SyncSettingsActivity)
-            toast(getString(R.string.sync_settings_toast_deferred_resolved))
         }
     }
 
     private fun bindViews() {
-        statusIcon          = findViewById(R.id.text_status_icon)
-        statusTitle         = findViewById(R.id.text_status_title)
-        statusSubtitle      = findViewById(R.id.text_status_subtitle)
-        btnSyncNow          = findViewById(R.id.btn_sync_now)
-        progressSync        = findViewById(R.id.progress_sync)
-        textLastSync        = findViewById(R.id.text_last_sync)
-        badgeLocation       = findViewById(R.id.badge_location)
+        statusIcon = findViewById(R.id.text_status_icon)
+        statusTitle = findViewById(R.id.text_status_title)
+        statusSubtitle = findViewById(R.id.text_status_subtitle)
+        btnSyncNow = findViewById(R.id.btn_sync_now)
+        progressSync = findViewById(R.id.progress_sync)
+        textLastSync = findViewById(R.id.text_last_sync)
+        badgeLocation = findViewById(R.id.badge_location)
         textLocationSummary = findViewById(R.id.text_location_summary)
-        badgePassword       = findViewById(R.id.badge_password)
+        badgePassword = findViewById(R.id.badge_password)
         textPasswordSummary = findViewById(R.id.text_password_summary)
-        textToggleHint      = findViewById(R.id.text_toggle_hint)
-        switchEnabled       = findViewById(R.id.switch_sync_enabled)
-        sectionOptions      = findViewById(R.id.section_options)
-        textFrequencyValue  = findViewById(R.id.text_frequency_value)
-        switchWifiOnly      = findViewById(R.id.switch_wifi_only)
-        switchOnChange      = findViewById(R.id.switch_sync_on_change)
+        textToggleHint = findViewById(R.id.text_toggle_hint)
+        switchEnabled = findViewById(R.id.switch_sync_enabled)
+        sectionOptions = findViewById(R.id.section_options)
+        textFrequencyValue = findViewById(R.id.text_frequency_value)
+        switchWifiOnly = findViewById(R.id.switch_wifi_only)
+        switchOnChange = findViewById(R.id.switch_sync_on_change)
 
         // Bind what-to-sync rows
         syncItems = listOf(
-            Triple(findViewById(R.id.row_sync_connections),        PREF_CONNECTIONS,         getString(R.string.sync_settings_subtitle_connections)),
-            Triple(findViewById(R.id.row_sync_identities),         PREF_IDENTITIES,          getString(R.string.sync_settings_subtitle_identities)),
-            Triple(findViewById(R.id.row_sync_keys),               PREF_KEYS,                getString(R.string.sync_settings_subtitle_keys)),
-            Triple(findViewById(R.id.row_sync_snippets),           PREF_SNIPPETS,            getString(R.string.sync_settings_subtitle_snippets)),
-            Triple(findViewById(R.id.row_sync_themes),             PREF_THEMES,              getString(R.string.sync_settings_subtitle_themes)),
-            Triple(findViewById(R.id.row_sync_host_keys),          PREF_HOST_KEYS,           getString(R.string.sync_settings_subtitle_host_keys)),
-            Triple(findViewById(R.id.row_sync_groups),             PREF_GROUPS,              getString(R.string.sync_settings_subtitle_groups)),
-            Triple(findViewById(R.id.row_sync_workspaces),         PREF_WORKSPACES,          getString(R.string.sync_settings_title_workspaces)),
-            Triple(findViewById(R.id.row_sync_macros),             PREF_MACROS,              getString(R.string.sync_settings_subtitle_macros)),
-            Triple(findViewById(R.id.row_sync_monitor_slots),      PREF_MONITOR_SLOTS,       getString(R.string.sync_settings_subtitle_monitor_slots)),
-            Triple(findViewById(R.id.row_sync_hypervisors),        PREF_HYPERVISORS,         getString(R.string.sync_settings_subtitle_hypervisors)),
-            Triple(findViewById(R.id.row_sync_hypervisor_accounts),PREF_HYPERVISOR_ACCOUNTS, getString(R.string.sync_settings_subtitle_hypervisor_accounts)),
-            Triple(findViewById(R.id.row_sync_vnc_hosts),          PREF_VNC_HOSTS,           getString(R.string.sync_settings_subtitle_vnc_hosts)),
-            Triple(findViewById(R.id.row_sync_vnc_identities),     PREF_VNC_IDENTITIES,      getString(R.string.sync_settings_subtitle_vnc_identities)),
-            Triple(findViewById(R.id.row_sync_cloud_accounts),     PREF_CLOUD_ACCOUNTS,      getString(R.string.sync_settings_subtitle_cloud_accounts)),
-            Triple(findViewById(R.id.row_sync_certificates),       PREF_CERTIFICATES,        getString(R.string.sync_settings_subtitle_certificates)),
-            Triple(findViewById(R.id.row_sync_dashboard),          PREF_DASHBOARD,           getString(R.string.sync_settings_subtitle_dashboard)),
-            Triple(findViewById(R.id.row_sync_port_forwards),      PREF_PORT_FORWARDS,       getString(R.string.sync_settings_subtitle_port_forwards)),
-            Triple(findViewById(R.id.row_sync_network_routes),     PREF_NETWORK_ROUTES,      getString(R.string.sync_network_routes_summary)),
-            Triple(findViewById(R.id.row_sync_containers),         PREF_CONTAINERS,          getString(R.string.sync_settings_subtitle_containers)),
-            Triple(findViewById(R.id.row_sync_pane_groups),        PREF_PANE_GROUPS,         getString(R.string.sync_settings_subtitle_pane_groups)),
-            Triple(findViewById(R.id.row_sync_telnet_hosts),       PREF_TELNET_HOSTS,        getString(R.string.sync_settings_subtitle_telnet_hosts)),
-            Triple(findViewById(R.id.row_sync_domains),            PREF_DOMAINS,             getString(R.string.sync_settings_subtitle_domains)),
-            Triple(findViewById(R.id.row_sync_vps_hosts),          PREF_VPS_HOSTS,           getString(R.string.sync_settings_subtitle_vps_hosts))
+            Triple(findViewById(R.id.row_sync_connections), PREF_CONNECTIONS, getString(R.string.sync_settings_subtitle_connections)),
+            Triple(findViewById(R.id.row_sync_identities), PREF_IDENTITIES, getString(R.string.sync_settings_subtitle_identities)),
+            Triple(findViewById(R.id.row_sync_keys), PREF_KEYS, getString(R.string.sync_settings_subtitle_keys)),
+            Triple(findViewById(R.id.row_sync_snippets), PREF_SNIPPETS, getString(R.string.sync_settings_subtitle_snippets)),
+            Triple(findViewById(R.id.row_sync_themes), PREF_THEMES, getString(R.string.sync_settings_subtitle_themes)),
+            Triple(findViewById(R.id.row_sync_host_keys), PREF_HOST_KEYS, getString(R.string.sync_settings_subtitle_host_keys)),
+            Triple(findViewById(R.id.row_sync_groups), PREF_GROUPS, getString(R.string.sync_settings_subtitle_groups)),
+            Triple(findViewById(R.id.row_sync_workspaces), PREF_WORKSPACES, getString(R.string.sync_settings_title_workspaces)),
+            Triple(findViewById(R.id.row_sync_macros), PREF_MACROS, getString(R.string.sync_settings_subtitle_macros)),
+            Triple(findViewById(R.id.row_sync_monitor_slots), PREF_MONITOR_SLOTS, getString(R.string.sync_settings_subtitle_monitor_slots)),
+            Triple(findViewById(R.id.row_sync_hypervisors), PREF_HYPERVISORS, getString(R.string.sync_settings_subtitle_hypervisors)),
+            Triple(findViewById(R.id.row_sync_hypervisor_accounts), PREF_HYPERVISOR_ACCOUNTS, getString(R.string.sync_settings_subtitle_hypervisor_accounts)),
+            Triple(findViewById(R.id.row_sync_vnc_hosts), PREF_VNC_HOSTS, getString(R.string.sync_settings_subtitle_vnc_hosts)),
+            Triple(findViewById(R.id.row_sync_vnc_identities), PREF_VNC_IDENTITIES, getString(R.string.sync_settings_subtitle_vnc_identities)),
+            Triple(findViewById(R.id.row_sync_cloud_accounts), PREF_CLOUD_ACCOUNTS, getString(R.string.sync_settings_subtitle_cloud_accounts)),
+            Triple(findViewById(R.id.row_sync_certificates), PREF_CERTIFICATES, getString(R.string.sync_settings_subtitle_certificates)),
+            Triple(findViewById(R.id.row_sync_dashboard), PREF_DASHBOARD, getString(R.string.sync_settings_subtitle_dashboard)),
+            Triple(findViewById(R.id.row_sync_port_forwards), PREF_PORT_FORWARDS, getString(R.string.sync_settings_subtitle_port_forwards)),
+            Triple(findViewById(R.id.row_sync_network_routes), PREF_NETWORK_ROUTES, getString(R.string.sync_network_routes_summary)),
+            Triple(findViewById(R.id.row_sync_containers), PREF_CONTAINERS, getString(R.string.sync_settings_subtitle_containers)),
+            Triple(findViewById(R.id.row_sync_pane_groups), PREF_PANE_GROUPS, getString(R.string.sync_settings_subtitle_pane_groups)),
+            Triple(findViewById(R.id.row_sync_telnet_hosts), PREF_TELNET_HOSTS, getString(R.string.sync_settings_subtitle_telnet_hosts)),
+            Triple(findViewById(R.id.row_sync_domains), PREF_DOMAINS, getString(R.string.sync_settings_subtitle_domains)),
+            Triple(findViewById(R.id.row_sync_vps_hosts), PREF_VPS_HOSTS, getString(R.string.sync_settings_subtitle_vps_hosts))
         )
         val titles = listOf(
             getString(R.string.prefcat_main_connections), getString(R.string.import_export_identities_action), getString(R.string.identity_ssh_keys_title), getString(R.string.nav_item_snippets), getString(R.string.sync_settings_title_themes),
@@ -246,7 +259,7 @@ class SyncSettingsActivity : TabSSHActivity() {
             true, true
         )
         syncItems.forEachIndexed { i, (row, prefKey, subtitle) ->
-            row.findViewById<TextView>(R.id.text_sync_item_title).text  = titles[i]
+            row.findViewById<TextView>(R.id.text_sync_item_title).text = titles[i]
             row.findViewById<TextView>(R.id.text_sync_item_subtitle).text = subtitle
             val sw = row.findViewById<MaterialSwitch>(R.id.switch_sync_item)
             sw.isChecked = prefs.getBoolean(prefKey, defaults[i])
@@ -351,16 +364,16 @@ class SyncSettingsActivity : TabSSHActivity() {
     private fun refresh() {
         val hasLocation = syncManager.getSyncUri() != null
         val hasPassword = syncManager.hasPassword()
-        val isEnabled   = syncManager.isConfigured() && switchEnabled.isChecked
-        val isReady     = hasLocation && hasPassword
+        val isEnabled = syncManager.isConfigured() && switchEnabled.isChecked
+        val isReady = hasLocation && hasPassword
 
         // Location badge
-        badgeLocation.visibility       = if (hasLocation) View.VISIBLE else View.GONE
+        badgeLocation.visibility = if (hasLocation) View.VISIBLE else View.GONE
         textLocationSummary.text = syncManager.getSyncLocationName()
             ?: getString(R.string.sync_settings_location_summary)
 
         // Password badge
-        badgePassword.visibility       = if (hasPassword) View.VISIBLE else View.GONE
+        badgePassword.visibility = if (hasPassword) View.VISIBLE else View.GONE
         textPasswordSummary.text = if (hasPassword) getString(R.string.sync_settings_password_summary_set) else getString(R.string.sync_settings_password_summary_required)
 
         // Enable toggle
@@ -369,7 +382,7 @@ class SyncSettingsActivity : TabSSHActivity() {
             !hasLocation && !hasPassword -> getString(R.string.sync_settings_toggle_hint_location_and_password)
             !hasLocation -> getString(R.string.sync_settings_toggle_hint_location)
             !hasPassword -> getString(R.string.sync_settings_toggle_hint_password)
-            else         -> getString(R.string.sync_settings_toggle_hint_ready)
+            else -> getString(R.string.sync_settings_toggle_hint_ready)
         }
 
         // Status card
@@ -382,6 +395,7 @@ class SyncSettingsActivity : TabSSHActivity() {
                 textLastSync.visibility = View.VISIBLE
                 textLastSync.text = getString(R.string.sync_settings_last_sync_short, formatLastSync(syncManager.getLastSyncTime()))
             }
+
             isReady -> {
                 statusIcon.text = "✅"
                 statusTitle.text = getString(R.string.sync_settings_status_ready)
@@ -389,6 +403,7 @@ class SyncSettingsActivity : TabSSHActivity() {
                 btnSyncNow.visibility = View.GONE
                 textLastSync.visibility = View.GONE
             }
+
             else -> {
                 statusIcon.text = "⚙️"
                 statusTitle.text = getString(R.string.sync_settings_status_not_configured)
@@ -423,7 +438,9 @@ class SyncSettingsActivity : TabSSHActivity() {
             .setItems(options.toTypedArray()) { _, which ->
                 when (which) {
                     0 -> createFileLauncher.launch(syncManager.getCreateFileIntent())
+
                     1 -> openFileLauncher.launch(syncManager.getOpenFileIntent())
+
                     2 -> lifecycleScope.launch {
                         withContext(Dispatchers.IO) { syncManager.clearConfiguration() }
                         refresh()
@@ -437,10 +454,10 @@ class SyncSettingsActivity : TabSSHActivity() {
 
     private fun showPasswordDialog() {
         val view = layoutInflater.inflate(R.layout.dialog_sync_password, null)
-        val passwordInput  = view.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.input_password)
-        val confirmInput   = view.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.input_confirm)
+        val passwordInput = view.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.input_password)
+        val confirmInput = view.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.input_confirm)
         val passwordLayout = view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.layout_password)
-        val confirmLayout  = view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.layout_confirm)
+        val confirmLayout = view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.layout_confirm)
 
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.sync_settings_password_dialog_title)
@@ -454,15 +471,17 @@ class SyncSettingsActivity : TabSSHActivity() {
         // Sync passphrase entry — always block screenshots.
         dialog.secureWindow()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val pw  = passwordInput?.text.toString()
+            val pw = passwordInput?.text.toString()
             val cfm = confirmInput?.text.toString()
             passwordLayout?.error = null
-            confirmLayout?.error  = null
+            confirmLayout?.error = null
             val errTooShort = getString(R.string.sync_password_too_short)
             val errMismatch = getString(R.string.sync_password_mismatch)
             when {
                 pw.length < 8 -> passwordLayout?.error = errTooShort
-                pw != cfm     -> confirmLayout?.error  = errMismatch
+
+                pw != cfm -> confirmLayout?.error = errMismatch
+
                 else -> {
                     lifecycleScope.launch {
                         withContext(Dispatchers.IO) { syncManager.setSyncPassword(pw) }
@@ -482,9 +501,9 @@ class SyncSettingsActivity : TabSSHActivity() {
      */
     private fun showVerifyPasswordForExistingFile(uri: Uri) {
         val view = layoutInflater.inflate(R.layout.dialog_sync_password, null)
-        val passwordInput  = view.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.input_password)
+        val passwordInput = view.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.input_password)
         val passwordLayout = view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.layout_password)
-        val confirmLayout  = view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.layout_confirm)
+        val confirmLayout = view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.layout_confirm)
 
         // Hide the confirm field — not needed when opening an existing file
         confirmLayout?.visibility = View.GONE
@@ -552,7 +571,10 @@ class SyncSettingsActivity : TabSSHActivity() {
     }
 
     private fun performSync() {
-        if (!syncManager.isConfigured()) { toast(getString(R.string.sync_settings_toast_not_configured)); return }
+        if (!syncManager.isConfigured()) {
+            toast(getString(R.string.sync_settings_toast_not_configured))
+            return
+        }
         progressSync.visibility = View.VISIBLE
         btnSyncNow.isEnabled = false
         lifecycleScope.launch {
@@ -570,7 +592,9 @@ class SyncSettingsActivity : TabSSHActivity() {
                         // now would destroy a peer's data we merely failed to
                         // read, so fail the sync instead of overwriting it.
                         is SyncDownload.Failed -> throw IOException(remote.message)
+
                         is SyncDownload.Empty -> Unit
+
                         is SyncDownload.Data -> {
                             // §9.6 three-way merge. Foreground: hand conflicts to the
                             // resolution dialog on the main thread.
@@ -595,22 +619,29 @@ class SyncSettingsActivity : TabSSHActivity() {
                 withContext(Dispatchers.Main) {
                     progressSync.visibility = View.GONE
                     btnSyncNow.isEnabled = true
-                    if (ok) { refresh(); toast(getString(R.string.sync_settings_toast_sync_complete)) }
-                    else toast(getString(R.string.sync_settings_toast_sync_failed_check_log))
+                    if (ok) {
+                        refresh()
+                        toast(getString(R.string.sync_settings_toast_sync_complete))
+                    } else {
+                        toast(getString(R.string.sync_settings_toast_sync_failed_check_log))
+                    }
                 }
             } catch (e: Exception) {
                 Logger.e(TAG, "Sync failed", e)
                 withContext(Dispatchers.Main) {
                     progressSync.visibility = View.GONE
                     btnSyncNow.isEnabled = true
-                    toast(getString(R.string.sync_settings_toast_sync_failed, e.message))
+                    showErrorSnackbar(retry = { performSync() })
                 }
             }
         }
     }
 
     private fun performDownload() {
-        if (!syncManager.isConfigured()) { toast(getString(R.string.sync_settings_toast_not_configured)); return }
+        if (!syncManager.isConfigured()) {
+            toast(getString(R.string.sync_settings_toast_not_configured))
+            return
+        }
         progressSync.visibility = View.VISIBLE
         lifecycleScope.launch {
             try {
@@ -619,10 +650,12 @@ class SyncSettingsActivity : TabSSHActivity() {
                     // payload) is a real failure, not an empty store — reporting
                     // "nothing to download" would hide data the user still has.
                     is SyncDownload.Failed -> throw IOException(remote.message)
+
                     is SyncDownload.Empty -> withContext(Dispatchers.Main) {
                         progressSync.visibility = View.GONE
                         toast(getString(R.string.sync_settings_toast_nothing_to_download))
                     }
+
                     is SyncDownload.Data -> {
                         withContext(Dispatchers.IO) {
                             // §9.6 three-way merge with interactive resolution.
@@ -647,7 +680,7 @@ class SyncSettingsActivity : TabSSHActivity() {
                 Logger.e(TAG, "Download failed", e)
                 withContext(Dispatchers.Main) {
                     progressSync.visibility = View.GONE
-                    toast(getString(R.string.sftp_download_failed_fmt, e.message))
+                    showErrorSnackbar(retry = { performDownload() })
                 }
             }
         }
@@ -677,7 +710,5 @@ class SyncSettingsActivity : TabSSHActivity() {
         return DateUtils.getRelativeTimeSpanString(ts, now, DateUtils.MINUTE_IN_MILLIS).toString()
     }
 
-    private fun toast(msg: String) =
-        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
-
+    private fun toast(msg: String) = com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), msg, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
 }

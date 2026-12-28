@@ -94,11 +94,15 @@ class TorManager private constructor(private val appContext: Context) {
                 Logger.i(TAG, "Tor bootstrapped; loopback SOCKS on 127.0.0.1:$port")
                 return port
             } catch (e: Exception) {
-                try { started?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("TorManager", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    started?.close()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("TorManager", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 session = null
                 socksPort = 0
-                val reason = e.message?.takeIf { it.isNotBlank() }
-                    ?: e.javaClass.simpleName.ifBlank { "Unknown Tor startup error" }
+                Logger.e(TAG, "Tor startup failed", e)
+                val reason = appContext.getString(io.github.tabssh.R.string.error_mapper_generic)
                 _status.value = TorStatus.Failed(reason)
                 if (e is IllegalStateException && e.message == reason) throw e
                 throw IllegalStateException(reason, e)
@@ -167,7 +171,8 @@ class TorManager private constructor(private val appContext: Context) {
                 if (temporary) stopLocked()
             } catch (e: Exception) {
                 if (temporary) stopLocked()
-                val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                Logger.e(TAG, "Tor status check failed", e)
+                val reason = appContext.getString(io.github.tabssh.R.string.error_mapper_generic)
                 _status.value = TorStatus.Failed(reason)
                 throw IllegalStateException(reason, e)
             }
@@ -198,8 +203,7 @@ class TorManager private constructor(private val appContext: Context) {
      * can claim it. The brief race window is acceptable: the port is on
      * 127.0.0.1 and reclaimed microseconds later by our own child.
      */
-    private fun findFreeLoopbackPort(): Int =
-        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+    private fun findFreeLoopbackPort(): Int = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
 
     companion object {
         private const val TAG = "TorManager"
@@ -211,11 +215,10 @@ class TorManager private constructor(private val appContext: Context) {
         private const val SOCKS_CHECK_TIMEOUT_MS = 5_000
 
         @Volatile
-        private var INSTANCE: TorManager? = null
+        private var instance: TorManager? = null
 
-        fun getInstance(context: Context): TorManager =
-            INSTANCE ?: synchronized(this) {
-                INSTANCE ?: TorManager(context.applicationContext).also { INSTANCE = it }
-            }
+        fun getInstance(context: Context): TorManager = instance ?: synchronized(this) {
+            instance ?: TorManager(context.applicationContext).also { instance = it }
+        }
     }
 }

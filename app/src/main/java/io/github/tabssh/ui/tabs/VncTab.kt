@@ -6,10 +6,10 @@ import io.github.tabssh.hypervisor.vnc.VncBackgroundSessionStore
 import io.github.tabssh.ssh.connection.ConnectionState
 import io.github.tabssh.storage.database.entities.VncHost
 import io.github.tabssh.utils.logging.Logger
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.UUID
 
 /**
  * Represents a single VNC tab: either a persisted [VncHost] (VNC-tab-swipe
@@ -189,7 +189,9 @@ class VncTab(
             // deliver a disconnect while stop() unwinds.
             client.listener = null
             client.onSessionEnded = null
-            try { client.stop() } catch (e: Exception) {
+            try {
+                client.stop()
+            } catch (e: Exception) {
                 Logger.d("VncTab", "rfbClient.stop() suppressed: ${e.message}")
             }
         }
@@ -212,6 +214,5 @@ class VncTab(
 
     override fun hashCode(): Int = tabId.hashCode()
 
-    override fun toString(): String =
-        "VncTab(id=$tabId, host=${vncHost?.name ?: ephemeralDisplayName}, state=${_connectionState.value})"
+    override fun toString(): String = "VncTab(id=$tabId, host=${vncHost?.name ?: ephemeralDisplayName}, state=${_connectionState.value})"
 }

@@ -7,18 +7,18 @@ import android.os.PowerManager
 import androidx.work.*
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
-import io.github.tabssh.crypto.storage.RegistryCredentialStore
 import io.github.tabssh.containers.ContainerSessionManager
-import io.github.tabssh.containers.registry.RegistryClient
-import io.github.tabssh.containers.registry.UpdateApplier
-import io.github.tabssh.containers.registry.UpdateChecker
 import io.github.tabssh.containers.registry.HostUpdateScanner
-import io.github.tabssh.containers.registry.UpdateCheckStatus
+import io.github.tabssh.containers.registry.RegistryClient
 import io.github.tabssh.containers.registry.StackPruner
+import io.github.tabssh.containers.registry.UpdateApplier
+import io.github.tabssh.containers.registry.UpdateCheckStatus
+import io.github.tabssh.containers.registry.UpdateChecker
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.ContainerTransport
 import io.github.tabssh.containers.transport.SshExecRunner
 import io.github.tabssh.containers.transport.TransportCapabilityDetector
+import io.github.tabssh.crypto.storage.RegistryCredentialStore
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.utils.NotificationHelper
@@ -30,10 +30,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -113,7 +113,8 @@ class ContainerUpdateCheckWorker(
                 .build()
 
             val request = PeriodicWorkRequestBuilder<ContainerUpdateCheckWorker>(
-                WAKE_INTERVAL_HOURS, TimeUnit.HOURS
+                WAKE_INTERVAL_HOURS,
+                TimeUnit.HOURS
             )
                 .setConstraints(constraints)
                 .setBackoffCriteria(
@@ -203,7 +204,8 @@ class ContainerUpdateCheckWorker(
                 // checked nothing, and wiping it each night would re-alert on the next good check.
                 val removed = if (force) HostUpdateScanner.discardAllUnconfirmed(dao, it.name, it.id) else 0
                 UpdateCheckStatus.record(
-                    it.id, UpdateCheckStatus.HostResult(UpdateCheckStatus.Outcome.NO_NETWORK, at, removedUpdates = removed)
+                    it.id,
+                    UpdateCheckStatus.HostResult(UpdateCheckStatus.Outcome.NO_NETWORK, at, removedUpdates = removed)
                 )
             }
             return Result.success()
@@ -228,7 +230,6 @@ class ContainerUpdateCheckWorker(
     }
 
     private suspend fun runCycle(force: Boolean, hosts: List<ContainerHost>): Result {
-
         val app = TabSSHApplication.get()
         val preferencesManager = app.preferencesManager
 
@@ -275,12 +276,18 @@ class ContainerUpdateCheckWorker(
             val hasPending = hostPolicies.any { it.pendingUpdateDigest != null }
             when {
                 !hostEnabled && hostPolicies.none { it.enabledOverride == true } && !(force && hasPending) -> false
+
                 !force && !UpdateCheckGate.isHostDue(
-                    true, host.lastUpdateCheck, host.updateCheckIntervalHours, global.intervalHours, now
+                    true,
+                    host.lastUpdateCheck,
+                    host.updateCheckIntervalHours,
+                    global.intervalHours,
+                    now
                 ) -> {
                     Logger.d(TAG, "Host ${host.name} not due — skipping")
                     false
                 }
+
                 else -> true
             }
         }
@@ -342,11 +349,16 @@ class ContainerUpdateCheckWorker(
             NotificationHelper.cancelContainerUpdatesAvailable(appContext)
         } else if (outcome.foundNew) {
             NotificationHelper.notifyContainerUpdatesAvailable(
-                appContext, pending.size, pending.map { it.containerHostId }.toSet().size
+                appContext,
+                pending.size,
+                pending.map { it.containerHostId }.toSet().size
             )
         }
         NotificationHelper.notifyContainerUpdatesApplied(
-            appContext, outcome.updated.get(), outcome.failed.get(), outcome.firstFailure.get()
+            appContext,
+            outcome.updated.get(),
+            outcome.failed.get(),
+            outcome.firstFailure.get()
         )
     }
 
@@ -388,6 +400,7 @@ class ContainerUpdateCheckWorker(
         val detector = TransportCapabilityDetector(app.database.containerHostDao())
         return when (val detected = detector.detect(host, runner)) {
             is ContainerResult.Success -> detected.value.transport.also(onOwnedTransport)
+
             else -> {
                 Logger.w(TAG, "Transport detection failed for ${host.name} — skipping")
                 null
@@ -413,18 +426,25 @@ class ContainerUpdateCheckWorker(
         var ownTransport: ContainerTransport? = null
         UpdateCheckStatus.activity(host.id, appContext.getString(R.string.container_updates_status_host_connecting, host.name))
         val transport = acquireTransport(
-            app, host, { ownedConnectionId = it }, { ownTransport = it }
+            app,
+            host,
+            { ownedConnectionId = it },
+            { ownTransport = it }
         )
         if (transport == null) {
             // Unreachable: the host's pending updates cannot be confirmed, so they are removed and
             // the outcome says so, instead of leaving a stale list that looks current.
             val removed = HostUpdateScanner.discardAllUnconfirmed(
-                app.database.containerAutoUpdatePolicyDao(), host.name, host.id
+                app.database.containerAutoUpdatePolicyDao(),
+                host.name,
+                host.id
             )
             UpdateCheckStatus.record(
                 host.id,
                 UpdateCheckStatus.HostResult(
-                    UpdateCheckStatus.Outcome.NO_CONNECTION, System.currentTimeMillis(), removedUpdates = removed
+                    UpdateCheckStatus.Outcome.NO_CONNECTION,
+                    System.currentTimeMillis(),
+                    removedUpdates = removed
                 )
             )
             return false
@@ -433,7 +453,9 @@ class ContainerUpdateCheckWorker(
         try {
             val failures = mutableListOf<String>()
             val found = HostUpdateScanner(
-                app.database.containerAutoUpdatePolicyDao(), checker, StackPruner(app, app.database)
+                app.database.containerAutoUpdatePolicyDao(),
+                checker,
+                StackPruner(app, app.database)
             )
                 .scan(host, hostPolicies, global, transport, failures) { progress ->
                     UpdateCheckStatus.activity(
@@ -441,21 +463,29 @@ class ContainerUpdateCheckWorker(
                         when (progress) {
                             HostUpdateScanner.Progress.Listing ->
                                 appContext.getString(R.string.container_updates_status_host_listing, host.name)
+
                             is HostUpdateScanner.Progress.Registry ->
                                 appContext.getString(
-                                    R.string.container_updates_status_host_checking, host.name, progress.done, progress.total
+                                    R.string.container_updates_status_host_checking,
+                                    host.name,
+                                    progress.done,
+                                    progress.total
                                 )
                         }
                     )
                 }
             if (found == null) {
                 val removed = HostUpdateScanner.discardAllUnconfirmed(
-                    app.database.containerAutoUpdatePolicyDao(), host.name, host.id
+                    app.database.containerAutoUpdatePolicyDao(),
+                    host.name,
+                    host.id
                 )
                 UpdateCheckStatus.record(
                     host.id,
                     UpdateCheckStatus.HostResult(
-                        UpdateCheckStatus.Outcome.LIST_FAILED, System.currentTimeMillis(), removedUpdates = removed
+                        UpdateCheckStatus.Outcome.LIST_FAILED,
+                        System.currentTimeMillis(),
+                        removedUpdates = removed
                     )
                 )
                 return false
@@ -463,8 +493,10 @@ class ContainerUpdateCheckWorker(
             UpdateCheckStatus.record(
                 host.id,
                 UpdateCheckStatus.HostResult(
-                    UpdateCheckStatus.Outcome.CHECKED, System.currentTimeMillis(),
-                    failures.size, failures.firstOrNull()
+                    UpdateCheckStatus.Outcome.CHECKED,
+                    System.currentTimeMillis(),
+                    failures.size,
+                    failures.firstOrNull()
                 )
             )
             collectAndApply(host, found, applier, transport, outcome)

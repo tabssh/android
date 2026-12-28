@@ -2,14 +2,19 @@ package io.github.tabssh.hypervisor.proxmox
 import io.github.tabssh.R
 import io.github.tabssh.hypervisor.spice.SpiceConnectionParams
 import io.github.tabssh.utils.logging.Logger
-
 import io.github.tabssh.utils.uiText
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import okhttp3.*
+import okhttp3.FormBody
+import okhttp3.Headers
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.Response
 import org.json.JSONObject
-import java.io.IOException
 
 /*
  * Upper bounds on the hypervisor-supplied SPICE descriptor fields. The
@@ -41,19 +46,31 @@ class ProxmoxApiClient(
 
     private val baseUrl = "https://$host:$port/api2/json"
     private val client: OkHttpClient
+
     // Written by authenticate() on one IO thread and read by every later call
     // on other IO dispatcher threads — publication must be visible across them.
     @Volatile
     private var authTicket: String? = null
+
     @Volatile
     private var csrfToken: String? = null
+
     @Volatile
     private var apiTokenAuthorization: String? = null
+
     // Login name and issue time of the current ticket, kept so it can be renewed silently.
     @Volatile
     private var ticketUser: String? = null
+
     @Volatile
     private var ticketIssuedAtMs = 0L
+
+    internal enum class SnapshotTaskState {
+        RUNNING,
+        SUCCEEDED,
+        FAILED,
+        UNKNOWN
+    }
 
     internal companion object {
         // Proxmox tickets last 2 hours and may be renewed with themselves as the password until then.
@@ -61,6 +78,9 @@ class ProxmoxApiClient(
 
         /** True once a ticket issued [ageMs] ago is old enough to renew before Proxmox expires it. */
         fun ticketNeedsRenewal(ageMs: Long): Boolean = ageMs >= TICKET_RENEW_AFTER_MS
+
+        /** Proxmox accepts either a bare user name plus realm or a complete user id. */
+        internal fun fullUserId(username: String, realm: String): String = if ('@' in username) username else "$username@$realm"
 
         /**
          * Ceiling on any Proxmox API response we buffer. A PVE JSON answer is
@@ -72,6 +92,27 @@ class ProxmoxApiClient(
         /** Longest server-supplied error text reproduced in a user-facing message. */
         internal const val MAX_ERROR_TEXT_LEN = 200
 
+        /** Maximum time to wait for a Proxmox snapshot task to finish. */
+        internal const val SNAPSHOT_TASK_TIMEOUT_MS = 5L * 60 * 1000
+
+        private const val SNAPSHOT_TASK_POLL_INTERVAL_MS = 1_000L
+        private const val SNAPSHOT_TASK_POLL_CALL_TIMEOUT_MS = 10_000L
+
+        /** Extract a bounded UPID from a Proxmox task-creating response. */
+        internal fun taskIdFromResponse(response: JSONObject): String? {
+            val taskId = response.optString("data").trim()
+            return taskId.takeIf {
+                it.startsWith("UPID:") && it.length <= 1024 && it.none { character -> character.isISOControl() }
+            }
+        }
+
+        /** Interpret the terminal state of a Proxmox task status response. */
+        internal fun snapshotTaskState(status: String?, exitStatus: String?): SnapshotTaskState = when (status?.lowercase()) {
+            "running" -> SnapshotTaskState.RUNNING
+            "stopped" -> if (exitStatus == "OK") SnapshotTaskState.SUCCEEDED else SnapshotTaskState.FAILED
+            else -> SnapshotTaskState.UNKNOWN
+        }
+
         /**
          * Percent-encode one path segment. Node and snapshot names are
          * interpolated into the REST path, and a name containing `/`, `?`,
@@ -79,8 +120,7 @@ class ProxmoxApiClient(
          * different endpoint. `URLEncoder` is form-encoding, so its `+`-for-space
          * is corrected here.
          */
-        internal fun encodePathSegment(value: String): String =
-            java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        internal fun encodePathSegment(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
         /**
          * Reduce server-supplied text to something safe to put in a log line or
@@ -139,7 +179,12 @@ class ProxmoxApiClient(
             .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .callTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         io.github.tabssh.crypto.tls.HypervisorTrustManagerFactory.installTrust(
-            builder, verifySsl, pinnedCertSha256, capturedPin, host, port,
+            builder,
+            verifySsl,
+            pinnedCertSha256,
+            capturedPin,
+            host,
+            port,
             onPinCaptured = onPinCaptured
         )
         client = builder.build()
@@ -147,7 +192,11 @@ class ProxmoxApiClient(
 
     /** Cancel any in-flight HTTP calls. Safe to call from Activity.onDestroy(). */
     fun cancelAll() {
-        try { client.dispatcher.cancelAll() } catch (e: Exception) { Logger.w("ProxmoxAPI", "cancelAll: ${e.message}") }
+        try {
+            client.dispatcher.cancelAll()
+        } catch (e: Exception) {
+            Logger.w("ProxmoxAPI", "cancelAll: ${e.message}")
+        }
     }
 
     suspend fun authenticate(requestSecondFactor: suspend () -> String? = { null }): Boolean = withContext(Dispatchers.IO) {
@@ -160,7 +209,8 @@ class ProxmoxApiClient(
                 if (tokenUser.isBlank() || tokenUser.length > 128 || tokenId.isBlank() || tokenId.length > 128 ||
                     password.isBlank() || password.length > 1024 ||
                     tokenUser.any { it.isISOControl() } || tokenId.any { it.isISOControl() } ||
-                    password.any { it.isISOControl() }) {
+                    password.any { it.isISOControl() }
+                ) {
                     Logger.e("ProxmoxAPI", "API token credentials are incomplete or invalid")
                     return@withContext false
                 }
@@ -168,6 +218,9 @@ class ProxmoxApiClient(
                 val authenticated = try {
                     apiGet("/cluster/resources?type=vm")
                     true
+                } catch (e: CancellationException) {
+                    apiTokenAuthorization = null
+                    throw e
                 } catch (e: Exception) {
                     apiTokenAuthorization = null
                     Logger.e("ProxmoxAPI", "API token authentication failed", e)
@@ -177,7 +230,7 @@ class ProxmoxApiClient(
                 return@withContext authenticated
             }
 
-            val loginName = if ('@' in username) username else "$username@$realm"
+            val loginName = fullUserId(username, realm)
             ticketUser = loginName
             val firstResponse = postTicket(
                 FormBody.Builder().add("username", loginName).add("password", password).build()
@@ -229,7 +282,9 @@ class ProxmoxApiClient(
         val request = Request.Builder().url("$baseUrl/access/ticket").post(body).build()
         return client.newCall(request).execute().use { response ->
             val responseBody = readBounded(response)
-            if (response.isSuccessful && responseBody != null) JSONObject(responseBody) else {
+            if (response.isSuccessful && responseBody != null) {
+                JSONObject(responseBody)
+            } else {
                 Logger.e("ProxmoxAPI", "Authentication failed: ${response.code}")
                 null
             }
@@ -273,28 +328,27 @@ class ProxmoxApiClient(
         try {
             val json = apiGet("/nodes")
             val nodes = mutableListOf<ProxmoxNode>()
-            
+
             val data = json.getJSONArray("data")
             for (i in 0 until data.length()) {
                 val node = data.getJSONObject(i)
-                nodes.add(ProxmoxNode(
-                    node = node.getString("node"),
-                    status = node.getString("status"),
-                    cpu = node.optDouble("cpu", 0.0),
-                    maxcpu = node.optInt("maxcpu", 1),
-                    mem = node.optLong("mem", 0),
-                    maxmem = node.optLong("maxmem", 1),
-                    uptime = node.optLong("uptime", 0)
-                ))
+                nodes.add(
+                    ProxmoxNode(
+                        node = node.getString("node"),
+                        status = node.getString("status"),
+                        cpu = node.optDouble("cpu", 0.0),
+                        maxcpu = node.optInt("maxcpu", 1),
+                        mem = node.optLong("mem", 0),
+                        maxmem = node.optLong("maxmem", 1),
+                        uptime = node.optLong("uptime", 0)
+                    )
+                )
             }
-            
+
             Logger.d("ProxmoxAPI", "Retrieved ${nodes.size} nodes")
             nodes
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Logger.e("ProxmoxAPI", "Failed to get nodes", e)
-            emptyList()
         }
     }
 
@@ -302,31 +356,30 @@ class ProxmoxApiClient(
         try {
             val json = apiGet("/cluster/resources?type=vm")
             val vms = mutableListOf<ProxmoxVM>()
-            
+
             val data = json.getJSONArray("data")
             for (i in 0 until data.length()) {
                 val vm = data.getJSONObject(i)
-                vms.add(ProxmoxVM(
-                    vmid = vm.getInt("vmid"),
-                    name = vm.optString("name", "VM-${vm.getInt("vmid")}"),
-                    node = vm.getString("node"),
-                    type = vm.getString("type"),
-                    status = vm.getString("status"),
-                    cpu = vm.optDouble("cpu", 0.0),
-                    maxcpu = vm.optInt("maxcpu", 1),
-                    mem = vm.optLong("mem", 0),
-                    maxmem = vm.optLong("maxmem", 1),
-                    uptime = vm.optLong("uptime", 0)
-                ))
+                vms.add(
+                    ProxmoxVM(
+                        vmid = vm.getInt("vmid"),
+                        name = vm.optString("name", "VM-${vm.getInt("vmid")}"),
+                        node = vm.getString("node"),
+                        type = vm.getString("type"),
+                        status = vm.getString("status"),
+                        cpu = vm.optDouble("cpu", 0.0),
+                        maxcpu = vm.optInt("maxcpu", 1),
+                        mem = vm.optLong("mem", 0),
+                        maxmem = vm.optLong("maxmem", 1),
+                        uptime = vm.optLong("uptime", 0)
+                    )
+                )
             }
-            
+
             Logger.d("ProxmoxAPI", "Retrieved ${vms.size} VMs")
             vms
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Logger.e("ProxmoxAPI", "Failed to get VMs", e)
-            emptyList()
         }
     }
 
@@ -400,7 +453,7 @@ class ProxmoxApiClient(
                     val json = apiGet("/nodes/${encodePathSegment(node)}/qemu/$vmid/agent/network-get-interfaces")
                     val result = json.optJSONObject("data")?.optJSONObject("result")
                     val interfaces = result?.optJSONArray("result")
-                    
+
                     if (interfaces != null) {
                         for (i in 0 until interfaces.length()) {
                             val iface = interfaces.getJSONObject(i)
@@ -495,11 +548,13 @@ class ProxmoxApiClient(
                 val snaptime = if (snap.has("snaptime")) snap.getLong("snaptime") else null
                 // Proxmox always appends a synthetic "current" entry for the live state — not a real snapshot
                 if (name == "current" && snaptime == null) continue
-                snapshots.add(ProxmoxSnapshot(
-                    name = name,
-                    snaptime = snaptime,
-                    description = snap.optString("description").takeIf { it.isNotBlank() }
-                ))
+                snapshots.add(
+                    ProxmoxSnapshot(
+                        name = name,
+                        snaptime = snaptime,
+                        description = snap.optString("description").takeIf { it.isNotBlank() }
+                    )
+                )
             }
 
             Logger.d("ProxmoxAPI", "Retrieved ${snapshots.size} snapshots for VM $vmid")
@@ -508,18 +563,17 @@ class ProxmoxApiClient(
             throw e
         } catch (e: Exception) {
             Logger.e("ProxmoxAPI", "Failed to list snapshots", e)
-            emptyList()
+            throw e
         }
     }
 
-    /**
-     * Create a snapshot. Success = HTTP 200 (the returned UPID task is not polled).
-     */
+    /** Create a snapshot and wait until Proxmox reports its UPID task succeeded. */
     suspend fun createSnapshot(node: String, vmid: Int, type: String = "qemu", name: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val n = encodePathSegment(node)
             val endpoint = if (type == "lxc") "/nodes/$n/lxc/$vmid/snapshot" else "/nodes/$n/qemu/$vmid/snapshot"
-            apiPost(endpoint, mapOf("snapname" to name))
+            val taskId = apiPost(endpoint, mapOf("snapname" to name)).let(::requireSnapshotTaskId)
+            waitForSnapshotTask(n, taskId)
             Logger.i("ProxmoxAPI", "Created snapshot '$name' for VM $vmid")
             true
         } catch (e: CancellationException) {
@@ -530,15 +584,14 @@ class ProxmoxApiClient(
         }
     }
 
-    /**
-     * Roll back a VM to a snapshot. Success = HTTP 200 (the returned UPID task is not polled).
-     */
+    /** Roll back a VM to a snapshot and wait until Proxmox reports success. */
     suspend fun rollbackSnapshot(node: String, vmid: Int, type: String = "qemu", name: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val n = encodePathSegment(node)
             val s = encodePathSegment(name)
             val endpoint = if (type == "lxc") "/nodes/$n/lxc/$vmid/snapshot/$s/rollback" else "/nodes/$n/qemu/$vmid/snapshot/$s/rollback"
-            apiPost(endpoint)
+            val taskId = apiPost(endpoint).let(::requireSnapshotTaskId)
+            waitForSnapshotTask(n, taskId)
             Logger.i("ProxmoxAPI", "Rolled back VM $vmid to snapshot '$name'")
             true
         } catch (e: CancellationException) {
@@ -549,15 +602,14 @@ class ProxmoxApiClient(
         }
     }
 
-    /**
-     * Delete a snapshot. Success = HTTP 200 (the returned UPID task is not polled).
-     */
+    /** Delete a snapshot and wait until Proxmox reports its UPID task succeeded. */
     suspend fun deleteSnapshot(node: String, vmid: Int, type: String = "qemu", name: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val n = encodePathSegment(node)
             val s = encodePathSegment(name)
             val endpoint = if (type == "lxc") "/nodes/$n/lxc/$vmid/snapshot/$s" else "/nodes/$n/qemu/$vmid/snapshot/$s"
-            apiDelete(endpoint)
+            val taskId = apiDelete(endpoint).let(::requireSnapshotTaskId)
+            waitForSnapshotTask(n, taskId)
             Logger.i("ProxmoxAPI", "Deleted snapshot '$name' for VM $vmid")
             true
         } catch (e: CancellationException) {
@@ -592,11 +644,10 @@ class ProxmoxApiClient(
          * three into any log line, crash report or debugger dump that touched
          * the object.
          */
-        override fun toString(): String =
-            "TermProxyResult(authCookie=${if (authCookie.isEmpty()) "<none>" else "xxxxx"}, " +
-                "termproxyTicket=${if (termproxyTicket.isEmpty()) "<none>" else "xxxxx"}, " +
-                "userid=$userid, port=$port, " +
-                "websocketUrl=${Logger.urlForLogging(websocketUrl)})"
+        override fun toString(): String = "TermProxyResult(authCookie=${if (authCookie.isEmpty()) "<none>" else "xxxxx"}, " +
+            "termproxyTicket=${if (termproxyTicket.isEmpty()) "<none>" else "xxxxx"}, " +
+            "userid=$userid, port=$port, " +
+            "websocketUrl=${Logger.urlForLogging(websocketUrl)})"
     }
 
     /**
@@ -642,7 +693,7 @@ class ProxmoxApiClient(
                 TermProxyResult(
                     authCookie = authTicket ?: "",
                     termproxyTicket = ticket,
-                    userid = "$username@$realm",
+                    userid = fullUserId(username, realm),
                     port = termProxyPort,
                     websocketUrl = websocketUrl
                 )
@@ -719,7 +770,7 @@ class ProxmoxApiClient(
                 TermProxyResult(
                     authCookie = authTicket ?: "",
                     termproxyTicket = ticket,
-                    userid = "$username@$realm",
+                    userid = fullUserId(username, realm),
                     port = vncPort,
                     websocketUrl = websocketUrl
                 )
@@ -779,7 +830,7 @@ class ProxmoxApiClient(
         val caCert: ByteArray?,
         val hostSubject: String?,
         val title: String?,
-        val proxy: String?,
+        val proxy: String?
     ) {
         /**
          * Convert to [SpiceConnectionParams] ready for [io.github.tabssh
@@ -795,7 +846,7 @@ class ProxmoxApiClient(
             caCert = caCert,
             hostSubject = hostSubject,
             tlsVerify = false,
-            proxy = proxy,
+            proxy = proxy
         )
 
         override fun equals(other: Any?): Boolean {
@@ -803,8 +854,10 @@ class ProxmoxApiClient(
             if (other !is SPICEProxyResult) return false
             return host == other.host && port == other.port &&
                 tlsPort == other.tlsPort && password == other.password &&
-                (caCert?.contentEquals(other.caCert) == true ||
-                    (caCert == null && other.caCert == null)) &&
+                (
+                    caCert?.contentEquals(other.caCert) == true ||
+                        (caCert == null && other.caCert == null)
+                    ) &&
                 hostSubject == other.hostSubject &&
                 title == other.title && proxy == other.proxy
         }
@@ -814,11 +867,10 @@ class ProxmoxApiClient(
          * would print the per-session SPICE ticket verbatim, and this object
          * is passed through error paths that log their arguments.
          */
-        override fun toString(): String =
-            "SPICEProxyResult(host=$host, port=$port, tlsPort=$tlsPort, " +
-                "password=${if (password.isEmpty()) "<none>" else "xxxxx"}, " +
-                "caCert=${caCert?.let { "${it.size} bytes" } ?: "null"}, " +
-                "hostSubject=$hostSubject, title=$title, proxy=$proxy)"
+        override fun toString(): String = "SPICEProxyResult(host=$host, port=$port, tlsPort=$tlsPort, " +
+            "password=${if (password.isEmpty()) "<none>" else "xxxxx"}, " +
+            "caCert=${caCert?.let { "${it.size} bytes" } ?: "null"}, " +
+            "hostSubject=$hostSubject, title=$title, proxy=$proxy)"
 
         override fun hashCode(): Int {
             var r = host.hashCode()
@@ -858,7 +910,7 @@ class ProxmoxApiClient(
         try {
             val json = apiPost(
                 "/nodes/${encodePathSegment(node)}/qemu/$vmid/spiceproxy",
-                mapOf("proxy" to host),
+                mapOf("proxy" to host)
             )
             val data = json.optJSONObject("data")
             if (data == null) {
@@ -873,8 +925,10 @@ class ProxmoxApiClient(
             val plainPort = data.optString("port").toIntOrNull() ?: 0
             val tlsPort = data.optString("tls-port").toIntOrNull() ?: 0
             if (plainPort !in 0..65535 || tlsPort !in 0..65535) {
-                Logger.e("ProxmoxAPI",
-                    "spiceproxy response has out-of-range ports (plain=$plainPort, tls=$tlsPort)")
+                Logger.e(
+                    "ProxmoxAPI",
+                    "spiceproxy response has out-of-range ports (plain=$plainPort, tls=$tlsPort)"
+                )
                 return@withContext null
             }
             if (plainPort == 0 && tlsPort == 0) {
@@ -903,8 +957,10 @@ class ProxmoxApiClient(
                 .takeIf { it.isNotBlank() && it.length <= MAX_SPICE_SUBJECT_LEN }
             val title = data.optString("title").takeIf { it.isNotBlank() }
             val proxy = data.optString("proxy").takeIf { it.isNotBlank() }
-            Logger.i("ProxmoxAPI",
-                "Got spiceproxy ticket for VM $vmid (host=$respHost, plain=$plainPort, tls=$tlsPort)")
+            Logger.i(
+                "ProxmoxAPI",
+                "Got spiceproxy ticket for VM $vmid (host=$respHost, plain=$plainPort, tls=$tlsPort)"
+            )
             SPICEProxyResult(
                 host = respHost,
                 port = plainPort,
@@ -913,7 +969,7 @@ class ProxmoxApiClient(
                 caCert = caCert,
                 hostSubject = hostSubject,
                 title = title,
-                proxy = proxy,
+                proxy = proxy
             )
         } catch (e: CancellationException) {
             throw e
@@ -931,22 +987,60 @@ class ProxmoxApiClient(
      * whatever the peer sends before we ever inspect it, so a hostile or broken
      * PVE endpoint could exhaust the heap with one reply.
      */
-    private fun readBounded(response: Response): String? =
-        response.body?.source()?.let { source ->
-            source.request(MAX_RESPONSE_BYTES + 1L)
-            if (source.buffer.size > MAX_RESPONSE_BYTES) {
-                Logger.w("ProxmoxAPI", "Response exceeded $MAX_RESPONSE_BYTES bytes — rejecting")
-                throw IOException(uiText(R.string.err_hv_pve_too_large))
-            }
-            source.readByteString().utf8()
+    private fun readBounded(response: Response): String? = response.body?.source()?.let { source ->
+        source.request(MAX_RESPONSE_BYTES + 1L)
+        if (source.buffer.size > MAX_RESPONSE_BYTES) {
+            Logger.w("ProxmoxAPI", "Response exceeded $MAX_RESPONSE_BYTES bytes — rejecting")
+            throw IOException(uiText(R.string.err_hv_pve_too_large))
         }
+        source.readByteString().utf8()
+    }
 
-    private fun apiGet(endpoint: String): JSONObject {
+    private fun requireSnapshotTaskId(response: JSONObject): String = taskIdFromResponse(response)
+        ?: throw IOException(uiText(R.string.err_hv_pve_task_id))
+
+    /** Poll a Proxmox UPID until it succeeds, fails, or reaches the deadline. */
+    private suspend fun waitForSnapshotTask(node: String, taskId: String) {
+        val startedAtMs = System.nanoTime() / 1_000_000L
+        val endpoint = "/nodes/$node/tasks/${encodePathSegment(taskId)}/status"
+        while (true) {
+            val elapsedMs = System.nanoTime() / 1_000_000L - startedAtMs
+            val remainingMs = SNAPSHOT_TASK_TIMEOUT_MS - elapsedMs
+            if (remainingMs <= 0) {
+                throw java.net.SocketTimeoutException(
+                    uiText(R.string.err_hv_pve_task_timeout, SNAPSHOT_TASK_TIMEOUT_MS / 60_000L)
+                )
+            }
+
+            val task = apiGet(
+                endpoint,
+                callTimeoutMs = minOf(SNAPSHOT_TASK_POLL_CALL_TIMEOUT_MS, remainingMs)
+            ).optJSONObject("data") ?: throw IOException(uiText(R.string.err_hv_pve_task_status))
+            val status = task.optString("status").takeIf { it.isNotBlank() }
+            val exitStatus = task.optString("exitstatus").takeIf { it.isNotBlank() }
+            when (snapshotTaskState(status, exitStatus)) {
+                SnapshotTaskState.SUCCEEDED -> return
+
+                SnapshotTaskState.RUNNING -> delay(minOf(SNAPSHOT_TASK_POLL_INTERVAL_MS, remainingMs))
+
+                SnapshotTaskState.FAILED -> {
+                    val detail = sanitizeServerText(exitStatus).ifBlank { "unknown status" }
+                    throw IOException(uiText(R.string.err_hv_pve_task_failed, detail))
+                }
+
+                SnapshotTaskState.UNKNOWN -> throw IOException(uiText(R.string.err_hv_pve_task_status))
+            }
+        }
+    }
+
+    private fun apiGet(endpoint: String, callTimeoutMs: Long? = null): JSONObject {
         val builder = Request.Builder().url("$baseUrl$endpoint")
         addAuth(builder)
         val request = builder.get().build()
 
-        return client.newCall(request).execute().use { response ->
+        val call = client.newCall(request)
+        callTimeoutMs?.let { call.timeout().timeout(it, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        return call.execute().use { response ->
             val responseBody = readBounded(response)
             if (response.isSuccessful && responseBody != null) {
                 JSONObject(responseBody)
@@ -966,8 +1060,11 @@ class ProxmoxApiClient(
     fun consoleAuthHeaders(): Map<String, String> {
         renewTicketIfStale()
         val tokenAuthorization = apiTokenAuthorization
-        return if (tokenAuthorization != null) mapOf("Authorization" to tokenAuthorization)
-        else mapOf("Cookie" to "PVEAuthCookie=${authTicket ?: ""}")
+        return if (tokenAuthorization != null) {
+            mapOf("Authorization" to tokenAuthorization)
+        } else {
+            mapOf("Cookie" to "PVEAuthCookie=${authTicket ?: ""}")
+        }
     }
 
     private fun addAuth(builder: Request.Builder) {

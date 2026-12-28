@@ -46,12 +46,15 @@ class RemoteExecOps(
     // first resolves them and read from every later call, which may run on a
     // different thread. Without it a stale null (or a partially published
     // ComposeInvocation) is visible to concurrent callers.
+
     /** Remote `$USER`/`$HOME` values, fetched once per instance. */
     @Volatile private var remoteUser: String? = null
+
     @Volatile private var remoteHome: String? = null
 
     /** Absolute composemgr path on the remote (null when absent), set once [composemgrProbed] is true. */
     @Volatile private var composemgrPath: String? = null
+
     @Volatile private var composemgrProbed: Boolean = false
 
     /** Compose invocation, detected once per instance. */
@@ -146,50 +149,48 @@ class RemoteExecOps(
      * single-quoted argument — base64 text contains no quote characters, so
      * no shell state can corrupt it and no heredoc is needed.
      */
-    suspend fun writeRemoteFile(path: String, content: String): ContainerResult<Unit> =
-        withExpanded(path) { real ->
-            val parent = real.substringBeforeLast('/', "")
-            val encoded = Base64.encodeToString(content.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-            val mkdir = if (parent.isNotEmpty()) "mkdir -p ${SshExecRunner.shQuote(parent)} && " else ""
-            val cmd = mkdir +
-                "printf '%s' ${SshExecRunner.shQuote(encoded)} | base64 -d > ${SshExecRunner.shQuote(real)}"
-            val result = runner.run(cmd, FILE_TIMEOUT_MS)
-            if (!result.isSuccess) {
-                return@withExpanded DockerCliParsers.classifyFailure(
-                    uiText(R.string.err_ct_write_file),
-                    result.stderr,
-                    result.stdout,
-                    engine
-                )
-            }
-            ContainerResult.Success(Unit)
+    suspend fun writeRemoteFile(path: String, content: String): ContainerResult<Unit> = withExpanded(path) { real ->
+        val parent = real.substringBeforeLast('/', "")
+        val encoded = Base64.encodeToString(content.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val mkdir = if (parent.isNotEmpty()) "mkdir -p ${SshExecRunner.shQuote(parent)} && " else ""
+        val cmd = mkdir +
+            "printf '%s' ${SshExecRunner.shQuote(encoded)} | base64 -d > ${SshExecRunner.shQuote(real)}"
+        val result = runner.run(cmd, FILE_TIMEOUT_MS)
+        if (!result.isSuccess) {
+            return@withExpanded DockerCliParsers.classifyFailure(
+                uiText(R.string.err_ct_write_file),
+                result.stderr,
+                result.stdout,
+                engine
+            )
         }
+        ContainerResult.Success(Unit)
+    }
 
     /**
      * List a remote directory. `ls -1Ap` prints one entry per line with a
      * trailing `/` on directories — parsed into [RemoteDirEntry] rows.
      */
-    suspend fun listRemoteDir(path: String): ContainerResult<List<RemoteDirEntry>> =
-        withExpanded(path) { real ->
-            val result = runner.run("ls -1Ap ${SshExecRunner.shQuote(real)}", FILE_TIMEOUT_MS)
-            if (!result.isSuccess) {
-                return@withExpanded DockerCliParsers.classifyFailure(
-                    uiText(R.string.err_ct_list_dir),
-                    result.stderr,
-                    result.stdout,
-                    engine
+    suspend fun listRemoteDir(path: String): ContainerResult<List<RemoteDirEntry>> = withExpanded(path) { real ->
+        val result = runner.run("ls -1Ap ${SshExecRunner.shQuote(real)}", FILE_TIMEOUT_MS)
+        if (!result.isSuccess) {
+            return@withExpanded DockerCliParsers.classifyFailure(
+                uiText(R.string.err_ct_list_dir),
+                result.stderr,
+                result.stdout,
+                engine
+            )
+        }
+        val entries = result.stdout.lines()
+            .filter { it.isNotBlank() }
+            .map { line ->
+                RemoteDirEntry(
+                    name = line.removeSuffix("/"),
+                    isDirectory = line.endsWith("/")
                 )
             }
-            val entries = result.stdout.lines()
-                .filter { it.isNotBlank() }
-                .map { line ->
-                    RemoteDirEntry(
-                        name = line.removeSuffix("/"),
-                        isDirectory = line.endsWith("/")
-                    )
-                }
-            ContainerResult.Success(entries)
-        }
+        ContainerResult.Success(entries)
+    }
 
     // ── Compose ─────────────────────────────────────────────────────────────
 
@@ -228,17 +229,13 @@ class RemoteExecOps(
         }
     }
 
-    suspend fun composeUp(stackDir: String, onOutput: ((String) -> Unit)? = null): ContainerResult<String> =
-        composeLifecycle(stackDir, "up", "up -d", onOutput)
+    suspend fun composeUp(stackDir: String, onOutput: ((String) -> Unit)? = null): ContainerResult<String> = composeLifecycle(stackDir, "up", "up -d", onOutput)
 
-    suspend fun composeDown(stackDir: String, onOutput: ((String) -> Unit)? = null): ContainerResult<String> =
-        composeLifecycle(stackDir, "down", "down", onOutput)
+    suspend fun composeDown(stackDir: String, onOutput: ((String) -> Unit)? = null): ContainerResult<String> = composeLifecycle(stackDir, "down", "down", onOutput)
 
-    suspend fun composePull(stackDir: String, onOutput: ((String) -> Unit)? = null): ContainerResult<String> =
-        composeLifecycle(stackDir, "pull", "pull", onOutput)
+    suspend fun composePull(stackDir: String, onOutput: ((String) -> Unit)? = null): ContainerResult<String> = composeLifecycle(stackDir, "pull", "pull", onOutput)
 
-    suspend fun composeRestart(stackDir: String): ContainerResult<String> =
-        composeLifecycle(stackDir, "restart", "restart")
+    suspend fun composeRestart(stackDir: String): ContainerResult<String> = composeLifecycle(stackDir, "restart", "restart")
 
     /**
      * Absolute path of the `composemgr` helper on the remote, or null when it is not installed.
@@ -275,21 +272,22 @@ class RemoteExecOps(
     }
 
     /** Free bytes on the remote host's root filesystem, where container storage normally resides. */
-    suspend fun hostFreeBytes(): ContainerResult<Long> {
-        return try {
-            val result = runner.run("df -Pk / | awk 'END { if (NR > 1) printf \"%.0f\\n\", $4 * 1024 }'", FILE_TIMEOUT_MS)
-            if (!result.isSuccess) {
-                failureWithOutput(uiText(R.string.err_ct_storage_check), result)
+    suspend fun hostFreeBytes(): ContainerResult<Long> = try {
+        val result = runner.run("df -Pk / | awk 'END { if (NR > 1) printf \"%.0f\\n\", $4 * 1024 }'", FILE_TIMEOUT_MS)
+        if (!result.isSuccess) {
+            failureWithOutput(uiText(R.string.err_ct_storage_check), result)
+        } else {
+            val bytes = result.stdout.trim().toLongOrNull()
+            if (bytes == null) {
+                ContainerResult.Error(uiText(R.string.err_ct_storage_parse))
             } else {
-                val bytes = result.stdout.trim().toLongOrNull()
-                if (bytes == null) ContainerResult.Error(uiText(R.string.err_ct_storage_parse))
-                else ContainerResult.Success(bytes)
+                ContainerResult.Success(bytes)
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            ContainerResult.Error(uiText(R.string.err_ct_storage_check), e.message)
         }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ContainerResult.Error(uiText(R.string.err_ct_storage_check), e.message)
     }
 
     /** Show the exact shell command before its output in stack-action results. */
@@ -428,15 +426,17 @@ class RemoteExecOps(
                 return@withExpanded failureWithOutput(uiText(R.string.err_ct_stack_delete_failed), result)
             }
             log.append(
-                if (wholeDir) uiText(R.string.err_ct_deleted_dir, dir)
-                else uiText(R.string.err_ct_deleted_compose, dir, base)
+                if (wholeDir) {
+                    uiText(R.string.err_ct_deleted_dir, dir)
+                } else {
+                    uiText(R.string.err_ct_deleted_compose, dir, base)
+                }
             )
             ContainerResult.Success(log.toString())
         }
     }
 
-    suspend fun composePs(stackDir: String): ContainerResult<String> =
-        composeCommand(stackDir, "ps --format json")
+    suspend fun composePs(stackDir: String): ContainerResult<String> = composeCommand(stackDir, "ps --format json")
 
     /**
      * Follow `compose logs` for a Room-tracked stack directory, optionally
@@ -512,6 +512,7 @@ class RemoteExecOps(
                     .map { (name, files) -> ComposeLsEntry(name, "down", listOf(files.sorted().first())) }
                     .sortedBy { it.name }
             }
+
             else -> emptyList()
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -521,17 +522,13 @@ class RemoteExecOps(
         emptyList()
     }
 
-    suspend fun composeUpByProject(name: String, configFile: String): ContainerResult<String> =
-        composeLifecycleByProject(name, configFile, "up", "up -d")
+    suspend fun composeUpByProject(name: String, configFile: String): ContainerResult<String> = composeLifecycleByProject(name, configFile, "up", "up -d")
 
-    suspend fun composeDownByProject(name: String, configFile: String): ContainerResult<String> =
-        composeLifecycleByProject(name, configFile, "down", "down")
+    suspend fun composeDownByProject(name: String, configFile: String): ContainerResult<String> = composeLifecycleByProject(name, configFile, "down", "down")
 
-    suspend fun composePullByProject(name: String, configFile: String): ContainerResult<String> =
-        composeLifecycleByProject(name, configFile, "pull", "pull")
+    suspend fun composePullByProject(name: String, configFile: String): ContainerResult<String> = composeLifecycleByProject(name, configFile, "pull", "pull")
 
-    suspend fun composeRestartByProject(name: String, configFile: String): ContainerResult<String> =
-        composeLifecycleByProject(name, configFile, "restart", "restart")
+    suspend fun composeRestartByProject(name: String, configFile: String): ContainerResult<String> = composeLifecycleByProject(name, configFile, "restart", "restart")
 
     /**
      * Lifecycle verb for a discovered project. composemgr is used whenever it is installed and the
@@ -554,8 +551,7 @@ class RemoteExecOps(
         return composeCommandByProject(name, configFile, composeArgs, showCommand = true)
     }
 
-    suspend fun composePsByProject(name: String, configFile: String): ContainerResult<String> =
-        composeCommandByProject(name, configFile, "ps --format json")
+    suspend fun composePsByProject(name: String, configFile: String): ContainerResult<String> = composeCommandByProject(name, configFile, "ps --format json")
 
     /**
      * Follow `compose logs` for an untracked project, addressed by its

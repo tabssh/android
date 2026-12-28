@@ -5,12 +5,16 @@ import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.dao.ConnectionDao
 import io.github.tabssh.storage.database.dao.SyncTombstoneDao
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.sync.data.SyncDataApplier
 import io.github.tabssh.sync.log.SyncLogManager
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.sync.models.Conflict
 import io.github.tabssh.sync.models.ConflictResolution
 import io.github.tabssh.sync.models.ConflictResolutionOption
 import io.github.tabssh.sync.models.ConflictType
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -20,9 +24,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
 
 /**
  * Two-device conflict resolution coverage for the connection entity type
@@ -56,7 +57,7 @@ class ConflictResolverKeepBothTest {
         syncLogManager = mock()
         whenever(database.connectionDao()).thenReturn(connectionDao)
         whenever(database.syncTombstoneDao()).thenReturn(tombstoneDao)
-        resolver = ConflictResolver(context, database, syncLogManager)
+        resolver = ConflictResolver(context, database, syncLogManager, mock<SyncDataApplier>())
 
         base = ConnectionProfile(id = "c1", name = "server", host = "base.example.com", username = "root", modifiedAt = 1_000L)
         local = base.copy(host = "local.example.com", modifiedAt = 2_000L)
@@ -117,13 +118,11 @@ class ConflictResolverKeepBothTest {
     }
 
     @Test
-    fun `auto-resolved application logs as auto-merged regardless of chosen side`() = runTest {
+    fun `the explicit remote choice is logged as the selected resolution`() = runTest {
         resolver.applyResolutions(
-            listOf(ConflictResolution(conflict, ConflictResolutionOption.KEEP_REMOTE)),
-            auto = true
+            listOf(ConflictResolution(conflict, ConflictResolutionOption.KEEP_REMOTE))
         )
 
-        verify(syncLogManager).recordAutoMerged(conflict)
-        verify(syncLogManager, never()).recordResolution(any(), any())
+        verify(syncLogManager).recordResolution(conflict, ConflictResolutionOption.KEEP_REMOTE)
     }
 }

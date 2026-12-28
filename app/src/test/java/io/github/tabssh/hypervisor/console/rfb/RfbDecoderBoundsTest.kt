@@ -1,12 +1,12 @@
 package io.github.tabssh.hypervisor.console.rfb
 
-import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Regression tests for [RfbDecoder]'s handling of hostile rectangle geometry.
@@ -23,8 +23,7 @@ class RfbDecoderBoundsTest {
 
     private fun decoder() = RfbDecoder(fmt)
 
-    private fun din(vararg bytes: Int): DataInputStream =
-        DataInputStream(ByteArrayInputStream(ByteArray(bytes.size) { bytes[it].toByte() }))
+    private fun din(vararg bytes: Int): DataInputStream = DataInputStream(ByteArrayInputStream(ByteArray(bytes.size) { bytes[it].toByte() }))
 
     /** Four little-endian bytes for an 0xFF-alpha ARGB colour. */
     private fun pixel(argb: Int): IntArray = intArrayOf(

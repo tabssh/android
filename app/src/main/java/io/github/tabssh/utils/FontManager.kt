@@ -68,5 +68,4 @@ object FontManager {
      * so there is no "not bundled" state — this is purely informational.
      */
     fun bundledFontCount(): Int = fontAssetMap.values.count { it != null }
-
 }

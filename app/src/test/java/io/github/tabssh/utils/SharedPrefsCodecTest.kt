@@ -2,15 +2,15 @@ package io.github.tabssh.utils
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * Round-trip tests for the type-tagged SharedPreferences wire codec.
@@ -31,8 +31,7 @@ class SharedPrefsCodecTest {
         context = ApplicationProvider.getApplicationContext()
     }
 
-    private fun prefs(name: String) =
-        context.getSharedPreferences(name, Context.MODE_PRIVATE)
+    private fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     @Test
     fun `every supported type survives a round trip`() {
@@ -86,19 +85,24 @@ class SharedPrefsCodecTest {
         // Missing the type tag.
         assertFalse(
             SharedPrefsCodec.decodeInto(
-                editor, "k", buildJsonObject { put("v", JsonPrimitive("x")) }
+                editor,
+                "k",
+                buildJsonObject { put("v", JsonPrimitive("x")) }
             )
         )
         // Missing the value.
         assertFalse(
             SharedPrefsCodec.decodeInto(
-                editor, "k", buildJsonObject { put("t", JsonPrimitive("string")) }
+                editor,
+                "k",
+                buildJsonObject { put("t", JsonPrimitive("string")) }
             )
         )
         // Unknown type tag.
         assertFalse(
             SharedPrefsCodec.decodeInto(
-                editor, "k",
+                editor,
+                "k",
                 buildJsonObject {
                     put("t", JsonPrimitive("blob"))
                     put("v", JsonPrimitive("x"))
@@ -108,7 +112,8 @@ class SharedPrefsCodecTest {
         // Well-formed tag, unparseable value.
         assertFalse(
             SharedPrefsCodec.decodeInto(
-                editor, "k",
+                editor,
+                "k",
                 buildJsonObject {
                     put("t", JsonPrimitive("int"))
                     put("v", JsonPrimitive("not-a-number"))

@@ -6,15 +6,14 @@ import android.view.*
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.Toast
 import androidx.core.view.MenuProvider
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.room.withTransaction
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.color.MaterialColors
@@ -29,13 +28,15 @@ import io.github.tabssh.ui.activities.ContainerHostManagerActivity
 import io.github.tabssh.ui.adapters.ContainerHostAdapter
 import io.github.tabssh.ui.dialogs.ContainerActionSheet
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Container host list — first Infra sub-tab, covering every engine
@@ -67,9 +68,7 @@ class ContainerHostsFragment : Fragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_container_hosts, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_container_hosts, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -98,21 +97,24 @@ class ContainerHostsFragment : Fragment() {
     }
 
     private fun setupToolbar() {
-        toolbar.addMenuProvider(object : MenuProvider {
-            override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
-                menuInflater.inflate(R.menu.menu_container_hosts, menu)
-            }
+        toolbar.addMenuProvider(
+            object : MenuProvider {
+                override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+                    menuInflater.inflate(R.menu.menu_container_hosts, menu)
+                }
 
-            override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-                return when (menuItem.itemId) {
+                override fun onMenuItemSelected(menuItem: MenuItem): Boolean = when (menuItem.itemId) {
                     R.id.action_refresh -> {
                         loadContainerHosts()
                         true
                     }
+
                     else -> false
                 }
-            }
-        }, viewLifecycleOwner, Lifecycle.State.RESUMED)
+            },
+            viewLifecycleOwner,
+            Lifecycle.State.RESUMED
+        )
     }
 
     private fun setupRecyclerView() {
@@ -206,11 +208,13 @@ class ContainerHostsFragment : Fragment() {
                 if (!isAdded) return@launch
 
                 progressBar.visibility = View.GONE
-                Toast.makeText(
+                val mapped = ThrowableMapper.map(
                     requireContext(),
-                    getString(R.string.container_error_detail_fmt, ContainerText.display(e.message)),
-                    Toast.LENGTH_SHORT
-                ).show()
+                    "ContainerHostsFragment",
+                    e,
+                    "Container host list failed"
+                )
+                showErrorSnackbar(message = getString(R.string.container_error_detail_fmt, mapped.message))
 
                 // Distinct from the empty state — a failed load is not the
                 // same thing as "no container hosts configured".
@@ -220,9 +224,7 @@ class ContainerHostsFragment : Fragment() {
                 // The error state has no add button of its own, so the FAB
                 // stays available.
                 fabAdd.visibility = View.VISIBLE
-                textError.text = getString(
-                    R.string.container_error_detail_fmt, ContainerText.display(e.message)
-                )
+                textError.text = getString(R.string.container_error_detail_fmt, mapped.message)
             }
         }
     }
@@ -310,26 +312,20 @@ class ContainerHostsFragment : Fragment() {
                         io.github.tabssh.containers.ContainerHostRemover.remove(app, appContext, host)
                         withContext(Dispatchers.Main) {
                             if (!isAdded) return@withContext
-                            Toast.makeText(
-                                requireContext(),
-                                getString(R.string.container_host_deleted),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.container_host_deleted), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
                             if (!isAdded) return@withContext
-                            // A Keystore/cipher failure message can echo the value
-                            // it was handed — sanitize and cap before display.
-                            Toast.makeText(
+                            val mapped = ThrowableMapper.map(
                                 requireContext(),
-                                getString(
-                                    R.string.container_error_detail_fmt, ContainerText.display(e.message)
-                                ),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                                "ContainerHostsFragment",
+                                e,
+                                "Container host deletion failed"
+                            )
+                            showErrorSnackbar(message = getString(R.string.container_error_detail_fmt, mapped.message))
                         }
                     }
                 }
@@ -354,13 +350,11 @@ class ContainerHostsFragment : Fragment() {
                 progressBar.visibility = View.GONE
                 when (result) {
                     is io.github.tabssh.containers.transport.ContainerResult.Success ->
-                        Toast.makeText(
-                            requireContext(),
-                            getString(R.string.container_transport_ok, result.value.mode),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    else -> io.github.tabssh.ui.dialogs.ContainerErrorPresenter
-                        .present(requireContext(), result)
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.container_transport_ok, result.value.mode), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+
+                    else ->
+                        io.github.tabssh.ui.dialogs.ContainerErrorPresenter
+                            .present(requireContext(), result)
                 }
             } finally {
                 testInFlight = false

@@ -80,8 +80,11 @@ object LocalePlugin {
         val id = bundle.getString(BUNDLE_KEY_CONNECTION_ID)
         if (id.isNullOrEmpty()) return@runCatching null
         TaskerInputData.create(
-            action, id, bundle.getString(BUNDLE_KEY_CONNECTION_NAME),
-            bundle.getString(BUNDLE_KEY_COMMAND), bundle.getString(BUNDLE_KEY_KEYS),
+            action,
+            id,
+            bundle.getString(BUNDLE_KEY_CONNECTION_NAME),
+            bundle.getString(BUNDLE_KEY_COMMAND),
+            bundle.getString(BUNDLE_KEY_KEYS),
             bundle.getBoolean(BUNDLE_KEY_WAIT_FOR_RESULT, false)
         )
     }.getOrNull()

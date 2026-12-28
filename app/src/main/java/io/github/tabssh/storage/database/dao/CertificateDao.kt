@@ -23,11 +23,13 @@ interface CertificateDao {
     @Query("SELECT * FROM trusted_certificates WHERE id = :id LIMIT 1")
     suspend fun getCertificate(id: String): TrustedCertificate?
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM trusted_certificates
         WHERE hostname = :hostname AND port = :port
         LIMIT 1
-    """)
+    """
+    )
     suspend fun getCertificateByHostAndPort(hostname: String, port: Int): TrustedCertificate?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -51,18 +53,22 @@ interface CertificateDao {
     @Query("SELECT COUNT(*) FROM trusted_certificates")
     suspend fun getCertificateCount(): Int
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM trusted_certificates
         WHERE expires_at > :currentTime
         ORDER BY expires_at ASC
-    """)
+    """
+    )
     suspend fun getValidCertificates(currentTime: Long): List<TrustedCertificate>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM trusted_certificates
         WHERE expires_at <= :currentTime
         ORDER BY expires_at ASC
-    """)
+    """
+    )
     suspend fun getExpiredCertificates(currentTime: Long): List<TrustedCertificate>
 
     @Query("UPDATE trusted_certificates SET last_used = :timestamp WHERE id = :id")

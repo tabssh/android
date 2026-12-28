@@ -28,6 +28,7 @@ class HistoryFetcher(private val sshConnection: SSHConnection) {
     companion object {
         private const val TAG = "HistoryFetcher"
         private const val MAX_LINES = 2000
+
         // 512 KiB
         private const val PER_FILE_CAP_BYTES = 512 * 1024
     }
@@ -87,7 +88,11 @@ class HistoryFetcher(private val sshConnection: SSHConnection) {
             Logger.w(TAG, "runRemote failed: ${e.message}")
             null
         } finally {
-            try { ch?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("HistoryFetcher", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                ch?.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("HistoryFetcher", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 }

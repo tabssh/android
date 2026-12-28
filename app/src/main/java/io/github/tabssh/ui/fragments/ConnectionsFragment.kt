@@ -30,12 +30,12 @@ import io.github.tabssh.ui.tabs.isLive
 import io.github.tabssh.ui.tabs.shortTitle
 import io.github.tabssh.ui.utils.ConnectionLauncher
 import io.github.tabssh.ui.utils.HostContextActions
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Hosts main tab — outer shell hosting four sub-tabs (Active, SSH, VNC,
@@ -255,6 +255,7 @@ class ConnectionsFragment : Fragment() {
         when (result) {
             is SearchResult.SshResult ->
                 ConnectionLauncher.launch(requireContext(), result.connection)
+
             is SearchResult.VncResult ->
                 HostContextActions.connectToVncHost(
                     fragment = this,
@@ -263,8 +264,10 @@ class ConnectionsFragment : Fragment() {
                     isConnecting = { vncConnecting },
                     setConnecting = { vncConnecting = it }
                 )
+
             is SearchResult.TelnetResult ->
                 HostContextActions.connectToTelnetHost(this, result.host)
+
             is SearchResult.ActiveResult ->
                 HostContextActions.openActiveTab(this, app, result.tab)
         }
@@ -280,10 +283,13 @@ class ConnectionsFragment : Fragment() {
         when (result) {
             is SearchResult.SshResult ->
                 HostContextActions.showSshConnectionMenu(this, app, result.connection)
+
             is SearchResult.VncResult ->
                 HostContextActions.showVncHostMenu(this, app, result.host)
+
             is SearchResult.TelnetResult ->
                 HostContextActions.showTelnetHostMenu(this, app, result.host)
+
             is SearchResult.ActiveResult ->
                 HostContextActions.showActiveTabMenu(this, anchor, app, result.tab)
         }
@@ -368,13 +374,9 @@ class ConnectionsFragment : Fragment() {
         }
 
         class DiffCallback : DiffUtil.ItemCallback<SearchResult>() {
-            override fun areItemsTheSame(oldItem: SearchResult, newItem: SearchResult): Boolean {
-                return oldItem.key == newItem.key
-            }
+            override fun areItemsTheSame(oldItem: SearchResult, newItem: SearchResult): Boolean = oldItem.key == newItem.key
 
-            override fun areContentsTheSame(oldItem: SearchResult, newItem: SearchResult): Boolean {
-                return oldItem == newItem
-            }
+            override fun areContentsTheSame(oldItem: SearchResult, newItem: SearchResult): Boolean = oldItem == newItem
         }
     }
 
@@ -392,8 +394,7 @@ class ConnectionsFragment : Fragment() {
 
         var hasActive: Boolean = hasActive
 
-        fun currentLabels(): List<String> =
-            if (hasActive) listOf(TAB_ACTIVE, TAB_SSH, TAB_VNC, TAB_TELNET) else listOf(TAB_SSH, TAB_VNC, TAB_TELNET)
+        fun currentLabels(): List<String> = if (hasActive) listOf(TAB_ACTIVE, TAB_SSH, TAB_VNC, TAB_TELNET) else listOf(TAB_SSH, TAB_VNC, TAB_TELNET)
 
         fun labelResAt(position: Int): Int = when (currentLabels()[position]) {
             TAB_ACTIVE -> R.string.hosts_sub_tab_active

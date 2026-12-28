@@ -35,6 +35,7 @@ object RfbConstants {
     const val C2S_KEY_EVENT: Int = 4
     const val C2S_POINTER_EVENT: Int = 5
     const val C2S_CLIENT_CUT_TEXT: Int = 6
+
     /** SetDesktopSize — client-initiated resize request (RFB extension §5.4). */
     const val C2S_SET_DESKTOP_SIZE: Int = 251
 
@@ -104,6 +105,7 @@ object RfbConstants {
     const val ENC_RAW: Int = 0
     const val ENC_COPY_RECT: Int = 1
     const val ENC_RRE: Int = 2
+
     /** CoRRE (type 4) — compact RRE with 1-byte sub-rect coordinates. */
     const val ENC_CORRE: Int = 4
     const val ENC_HEXTILE: Int = 5
@@ -153,6 +155,7 @@ object RfbConstants {
     // No payload. Range encodes hint: -256=level0 … -247=level9.
     // lowest compression
     const val ENC_COMPRESS_LEVEL_0: Int = -256
+
     // highest compression
     const val ENC_COMPRESS_LEVEL_9: Int = -247
 
@@ -160,6 +163,7 @@ object RfbConstants {
     // No payload. Range encodes hint: -32=level0 … -23=level9.
     // lowest quality
     const val ENC_QUALITY_LEVEL_0: Int = -32
+
     // highest quality
     const val ENC_QUALITY_LEVEL_9: Int = -23
 
@@ -224,6 +228,7 @@ object RfbConstants {
     // ── Tight compression control byte top nibble ────────────────────────────
     const val TIGHT_FILL: Int = 0x08
     const val TIGHT_JPEG: Int = 0x09
+
     // extended Tight (TightPng)
     const val TIGHT_PNG: Int = 0x0A
 
@@ -243,6 +248,7 @@ object RfbConstants {
     const val HEXTILE_SUBRECTS_COLOURED: Int = 16
 
     // ── QEMU extension messages ─────────────────────────────────────────────
+
     /**
      * QEMU Audio server sub-message (type 255, sub-type 1 / 0x01).
      * This is the only defined server-to-client QEMU sub-type.
@@ -316,6 +322,7 @@ object RfbConstants {
     const val BTN_RIGHT: Int = 4
     const val BTN_SCROLL_UP: Int = 8
     const val BTN_SCROLL_DOWN: Int = 16
+
     // X11 buttons 6 and 7 — horizontal wheel tilt, sent by mice with a
     // tilt wheel or a trackpad's two-finger horizontal scroll.
     const val BTN_SCROLL_LEFT: Int = 32

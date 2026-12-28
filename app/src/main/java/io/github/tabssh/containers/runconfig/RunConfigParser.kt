@@ -84,23 +84,41 @@ object RunConfigParser {
             if (value is ScalarNode && value.tag == Tag.NULL) continue
             when (key) {
                 "image" -> image = scalar(value, key)
+
                 "name" -> name = scalar(value, key)
+
                 "restart" -> restart = scalar(value, key)
+
                 "ports" -> ports = stringList(value, key)
+
                 "volumes" -> volumes = stringList(value, key)
+
                 "env" -> env = stringMap(value, key)
+
                 "network" -> network = scalar(value, key)
+
                 "command" -> command = commandValue(value)
+
                 "labels" -> labels = stringMap(value, key)
+
                 "user" -> user = scalar(value, key)
+
                 "workdir" -> workdir = scalar(value, key)
+
                 "hostname" -> hostname = scalar(value, key)
+
                 "privileged" -> privileged = boolean(value, key)
+
                 "cap_add" -> capAdd = stringList(value, key)
+
                 "cap_drop" -> capDrop = stringList(value, key)
+
                 "devices" -> devices = stringList(value, key)
+
                 "tmpfs" -> tmpfs = stringList(value, key)
+
                 "extra_args" -> extraArgs = stringList(value, key)
+
                 else -> fail(
                     uiText(R.string.err_ct_yml_unknown_key, key, SCHEMA_KEYS.joinToString(", ")),
                     keyNode,
@@ -169,6 +187,7 @@ object RunConfigParser {
                     current.append(raw, i + 1, end)
                     i = end
                 }
+
                 c == '"' -> {
                     started = true
                     i++
@@ -193,11 +212,13 @@ object RunConfigParser {
                         )
                     }
                 }
+
                 c == '\\' && i + 1 < raw.length -> {
                     started = true
                     current.append(raw[i + 1])
                     i++
                 }
+
                 c.isWhitespace() -> {
                     if (started) {
                         tokens.add(current.toString())
@@ -205,6 +226,7 @@ object RunConfigParser {
                         started = false
                     }
                 }
+
                 else -> {
                     started = true
                     current.append(c)

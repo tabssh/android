@@ -52,7 +52,11 @@ class SessionRecorder(
             } catch (e: Exception) {
                 // If FileWriter was allocated but the initial write/flush failed,
                 // release the underlying fd immediately so a retry does not leak.
-                try { w?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SessionRecorder", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    w?.close()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("SessionRecorder", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 fileWriter = null
                 Logger.e("SessionRecorder", "Failed to start", e)
             }
@@ -110,7 +114,9 @@ class SessionRecorder(
         } catch (e: Exception) {
             Logger.e("SessionRecorder", "Stop write failed", e)
         }
-        try { w?.close() } catch (e: Exception) {
+        try {
+            w?.close()
+        } catch (e: Exception) {
             Logger.e("SessionRecorder", "Stop close failed", e)
         }
         Logger.i("SessionRecorder", "Stopped recording")

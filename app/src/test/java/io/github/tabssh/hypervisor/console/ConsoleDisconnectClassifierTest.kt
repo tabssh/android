@@ -35,8 +35,7 @@ class ConsoleDisconnectClassifierTest {
     fun `socket reset is an error even at a boundary`() {
         assertEquals(
             ConsoleDisconnectReason.ERROR,
-            ConsoleDisconnectClassifier.classifyRfb(
-                atMessageBoundary = true, e = SocketException("Connection reset"))
+            ConsoleDisconnectClassifier.classifyRfb(atMessageBoundary = true, e = SocketException("Connection reset"))
         )
     }
 
@@ -44,8 +43,7 @@ class ConsoleDisconnectClassifierTest {
     fun `generic IOException is an error`() {
         assertEquals(
             ConsoleDisconnectReason.ERROR,
-            ConsoleDisconnectClassifier.classifyRfb(
-                atMessageBoundary = true, e = IOException("read failed"))
+            ConsoleDisconnectClassifier.classifyRfb(atMessageBoundary = true, e = IOException("read failed"))
         )
     }
 
@@ -53,8 +51,7 @@ class ConsoleDisconnectClassifierTest {
     fun `TLS failure is an error`() {
         assertEquals(
             ConsoleDisconnectReason.ERROR,
-            ConsoleDisconnectClassifier.classifyRfb(
-                atMessageBoundary = false, e = SSLException("handshake aborted"))
+            ConsoleDisconnectClassifier.classifyRfb(atMessageBoundary = false, e = SSLException("handshake aborted"))
         )
     }
 
@@ -62,8 +59,7 @@ class ConsoleDisconnectClassifierTest {
     fun `protocol desync exception is an error`() {
         assertEquals(
             ConsoleDisconnectReason.ERROR,
-            ConsoleDisconnectClassifier.classifyRfb(
-                atMessageBoundary = false, e = IllegalStateException("unknown message type 0xB9"))
+            ConsoleDisconnectClassifier.classifyRfb(atMessageBoundary = false, e = IllegalStateException("unknown message type 0xB9"))
         )
     }
 }

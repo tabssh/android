@@ -1,9 +1,9 @@
 package io.github.tabssh.ui.dialogs
 
+import android.app.Activity
 import android.content.Context
 import android.view.LayoutInflater
 import android.widget.TextView
-import android.widget.Toast
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.tabssh.R
 import io.github.tabssh.utils.ClipboardHelper
@@ -27,7 +27,12 @@ object TextExportDialog {
             .setView(view)
             .setPositiveButton(R.string.copy_button) { _, _ ->
                 ClipboardHelper.copy(context, title, text, sensitive = false)
-                Toast.makeText(context, R.string.dialog_copied_to_clipboard_toast, Toast.LENGTH_SHORT).show()
+                val anchor = (context as? Activity)?.findViewById<android.view.View>(android.R.id.content) ?: view
+                com.google.android.material.snackbar.Snackbar.make(
+                    anchor,
+                    R.string.dialog_copied_to_clipboard_toast,
+                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                ).show()
             }
             .setNegativeButton(R.string.close, null)
             .show()

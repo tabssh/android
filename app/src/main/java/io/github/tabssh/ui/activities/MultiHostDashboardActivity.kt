@@ -1,10 +1,11 @@
 package io.github.tabssh.ui.activities
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
-
 import android.content.Context
 import android.os.Bundle
 import android.text.InputType
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
@@ -13,16 +14,18 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
+import io.github.tabssh.background.BatteryOptimizationHelper
 import io.github.tabssh.databinding.ActivityMultiHostDashboardBinding
 import io.github.tabssh.databinding.DialogDashboardMonitorConfigBinding
 import io.github.tabssh.databinding.ItemDashboardEmptyBinding
@@ -32,22 +35,20 @@ import io.github.tabssh.performance.MetricsCollector
 import io.github.tabssh.performance.PerformanceMetrics
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.storage.database.entities.ConnectionProfile
-import io.github.tabssh.background.BatteryOptimizationHelper
 import io.github.tabssh.storage.database.entities.MonitorSlot
+import io.github.tabssh.storage.preferences.PreferenceManager as TabPreferenceManager
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.ui.dialogs.DialogFields
 import io.github.tabssh.utils.Format
 import io.github.tabssh.utils.logging.Logger
-import io.github.tabssh.storage.preferences.PreferenceManager as TabPreferenceManager
-import android.text.Spannable
-import android.text.SpannableStringBuilder
-import android.text.style.ForegroundColorSpan
-import androidx.core.content.ContextCompat
+import io.github.tabssh.utils.tabSSHApp
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -56,8 +57,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.UUID
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Multi-host monitoring dashboard.
@@ -111,14 +110,17 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             val memberCount: Int,
             val aggMetrics: GroupAggMetrics? = null
         ) : DashboardItem()
+
         /** Header row for the "Ungrouped" pseudo-group. */
         data class UngroupedHeader(val count: Int, val collapsed: Boolean) : DashboardItem()
+
         /** One host card row. */
         data class Host(
             val profile: ConnectionProfile,
             /** null = ungrouped. */
             val groupId: String?
         ) : DashboardItem()
+
         /** Shown when the dashboard has no hosts, or when the last load failed
          *  ([errorMessage] non-null) — kept visually distinct from a genuine empty
          *  list so a load failure never reads as "nothing here yet". */
@@ -130,15 +132,15 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
         const val UNGROUPED_ID = "__ungrouped__"
         private const val STATE_COLLAPSED = "dashboard_collapsed_sections"
-        private const val PREF_FILE       = "multi_host_dashboard"
-        private const val KEY_GROUPS      = "dash_groups_json"
-        private const val KEY_HOSTS_PFX   = "dash_hosts_"
+        private const val PREF_FILE = "multi_host_dashboard"
+        private const val KEY_GROUPS = "dash_groups_json"
+        private const val KEY_HOSTS_PFX = "dash_hosts_"
         const val KEY_MODIFIED_AT = "dash_modified_at"
         private const val MENU_ADD_HOSTS = 1
         private const val MENU_MONITORING = 2
         private const val MENU_RENAME = 3
         private const val MENU_DELETE = 4
-        private const val REFRESH_MS      = 5_000L
+        private const val REFRESH_MS = 5_000L
 
         /** Max simultaneous SSH handshakes. A full SSH connect (key exchange +
          *  auth) is CPU- and network-heavy; blasting all hosts at once causes
@@ -148,16 +150,18 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
         /** Initial backoff after a failed connect attempt (ms). */
         private const val CONNECT_BACKOFF_INITIAL_MS = 5_000L
-        /** Maximum backoff between retries (ms). */
-        private const val CONNECT_BACKOFF_MAX_MS     = 60_000L
 
-        private const val VT_GROUP_HEADER    = 0
-        private const val VT_UNGROUPED_HDR   = 1
-        private const val VT_HOST            = 2
-        private const val VT_EMPTY           = 3
+        /** Maximum backoff between retries (ms). */
+        private const val CONNECT_BACKOFF_MAX_MS = 60_000L
+
+        private const val VT_GROUP_HEADER = 0
+        private const val VT_UNGROUPED_HDR = 1
+        private const val VT_HOST = 2
+        private const val VT_EMPTY = 3
 
         /** Check-interval spinner values in minutes — parallel to the option labels. */
         private val INTERVAL_MINUTES = intArrayOf(15, 30, 60, 240, 720)
+
         /** Alert-cooldown spinner values in minutes — parallel to the option labels. */
         private val COOLDOWN_MINUTES = intArrayOf(15, 30, 60, 240, 1440)
 
@@ -179,47 +183,68 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             diskThreshold: Int?
         ): DialogDashboardMonitorConfigBinding {
             val b = DialogDashboardMonitorConfigBinding.inflate(LayoutInflater.from(context))
-            b.cbEnabled.isChecked       = enabled
-            b.cbAlertDown.isChecked     = alertOnDown
+            b.cbEnabled.isChecked = enabled
+            b.cbAlertDown.isChecked = alertOnDown
             b.cbAlertRecovery.isChecked = alertOnRecovery
-            b.cbPerfChecks.isChecked    = perfChecks
+            b.cbPerfChecks.isChecked = perfChecks
 
-            fun makeAdapter(labels: Array<String>) =
-                ArrayAdapter(context, android.R.layout.simple_spinner_item, labels).apply {
-                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-                }
-            b.spinnerInterval.adapter = makeAdapter(arrayOf(
-                context.getString(R.string.dashboard_duration_15min),
-                context.getString(R.string.dashboard_duration_30min),
-                context.getString(R.string.dashboard_duration_1h),
-                context.getString(R.string.dashboard_duration_4h),
-                context.getString(R.string.dashboard_duration_12h)
-            ))
+            fun makeAdapter(labels: Array<String>) = ArrayAdapter(context, android.R.layout.simple_spinner_item, labels).apply {
+                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            b.spinnerInterval.adapter = makeAdapter(
+                arrayOf(
+                    context.getString(R.string.dashboard_duration_15min),
+                    context.getString(R.string.dashboard_duration_30min),
+                    context.getString(R.string.dashboard_duration_1h),
+                    context.getString(R.string.dashboard_duration_4h),
+                    context.getString(R.string.dashboard_duration_12h)
+                )
+            )
             b.spinnerInterval.setSelection(
                 INTERVAL_MINUTES.indexOfFirst { it >= intervalMinutes }.coerceAtLeast(0)
             )
-            b.spinnerCooldown.adapter = makeAdapter(arrayOf(
-                context.getString(R.string.dashboard_duration_15min),
-                context.getString(R.string.dashboard_duration_30min),
-                context.getString(R.string.dashboard_duration_1h),
-                context.getString(R.string.dashboard_duration_4h),
-                context.getString(R.string.dashboard_duration_24h)
-            ))
+            b.spinnerCooldown.adapter = makeAdapter(
+                arrayOf(
+                    context.getString(R.string.dashboard_duration_15min),
+                    context.getString(R.string.dashboard_duration_30min),
+                    context.getString(R.string.dashboard_duration_1h),
+                    context.getString(R.string.dashboard_duration_4h),
+                    context.getString(R.string.dashboard_duration_24h)
+                )
+            )
             b.spinnerCooldown.setSelection(
                 COOLDOWN_MINUTES.indexOfFirst { it >= cooldownMinutes }.coerceAtLeast(0)
             )
 
             // Read global threshold defaults so the form pre-fills with them when no override is set
             val globalPrefs = TabPreferenceManager(context)
-            bindThreshold(context, b.tvCpuThresholdLabel, b.tvCpuValue, b.sbCpu,
+            bindThreshold(
+                context,
+                b.tvCpuThresholdLabel,
+                b.tvCpuValue,
+                b.sbCpu,
                 R.string.dashboard_cpu_threshold_label_fmt,
-                globalPrefs.getInt("mon.default_cpu_threshold", 85), cpuThreshold)
-            bindThreshold(context, b.tvMemThresholdLabel, b.tvMemValue, b.sbMem,
+                globalPrefs.getInt("mon.default_cpu_threshold", 85),
+                cpuThreshold
+            )
+            bindThreshold(
+                context,
+                b.tvMemThresholdLabel,
+                b.tvMemValue,
+                b.sbMem,
                 R.string.dashboard_memory_threshold_label_fmt,
-                globalPrefs.getInt("mon.default_memory_threshold", 90), memoryThreshold)
-            bindThreshold(context, b.tvDiskThresholdLabel, b.tvDiskValue, b.sbDisk,
+                globalPrefs.getInt("mon.default_memory_threshold", 90),
+                memoryThreshold
+            )
+            bindThreshold(
+                context,
+                b.tvDiskThresholdLabel,
+                b.tvDiskValue,
+                b.sbDisk,
                 R.string.dashboard_disk_threshold_label_fmt,
-                globalPrefs.getInt("mon.default_disk_threshold", 80), diskThreshold)
+                globalPrefs.getInt("mon.default_disk_threshold", 80),
+                diskThreshold
+            )
             return b
         }
 
@@ -240,8 +265,11 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         ) {
             label.text = context.getString(labelRes, globalDefault)
             fun render(v: Int) {
-                value.text = if (v == 0) context.getString(R.string.dashboard_global_default_pct_fmt, globalDefault)
-                             else context.getString(R.string.dashboard_percent_fmt, v)
+                value.text = if (v == 0) {
+                    context.getString(R.string.dashboard_global_default_pct_fmt, globalDefault)
+                } else {
+                    context.getString(R.string.dashboard_percent_fmt, v)
+                }
             }
             seek.progress = current?.takeIf { it > 0 } ?: 0
             render(seek.progress)
@@ -270,19 +298,19 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             existing: MonitorSlot?,
             onSaved: (MonitorSlot) -> Unit = {}
         ) {
-            val app  = TabSSHApplication.get()
+            val app = TabSSHApplication.get()
             val slot = existing ?: MonitorSlot(connectionId = profile.id)
             val form = inflateMonitorForm(
                 context,
-                enabled         = slot.enabled,
-                alertOnDown     = slot.alertOnDown,
+                enabled = slot.enabled,
+                alertOnDown = slot.alertOnDown,
                 alertOnRecovery = slot.alertOnRecovery,
                 intervalMinutes = slot.checkIntervalMinutes,
                 cooldownMinutes = slot.alertCooldownMinutes,
-                perfChecks      = slot.enablePerformanceChecks,
-                cpuThreshold    = slot.cpuThreshold,
+                perfChecks = slot.enablePerformanceChecks,
+                cpuThreshold = slot.cpuThreshold,
                 memoryThreshold = slot.memoryThreshold,
-                diskThreshold   = slot.diskThreshold
+                diskThreshold = slot.diskThreshold
             )
 
             MaterialAlertDialogBuilder(context)
@@ -290,16 +318,16 @@ class MultiHostDashboardActivity : TabSSHActivity() {
                 .setView(form.root)
                 .setPositiveButton(context.getString(R.string.save)) { _, _ ->
                     val updated = slot.copy(
-                        enabled                 = form.cbEnabled.isChecked,
-                        alertOnDown             = form.cbAlertDown.isChecked,
-                        alertOnRecovery         = form.cbAlertRecovery.isChecked,
-                        checkIntervalMinutes    = INTERVAL_MINUTES[form.spinnerInterval.selectedItemPosition],
-                        alertCooldownMinutes    = COOLDOWN_MINUTES[form.spinnerCooldown.selectedItemPosition],
+                        enabled = form.cbEnabled.isChecked,
+                        alertOnDown = form.cbAlertDown.isChecked,
+                        alertOnRecovery = form.cbAlertRecovery.isChecked,
+                        checkIntervalMinutes = INTERVAL_MINUTES[form.spinnerInterval.selectedItemPosition],
+                        alertCooldownMinutes = COOLDOWN_MINUTES[form.spinnerCooldown.selectedItemPosition],
                         enablePerformanceChecks = form.cbPerfChecks.isChecked,
-                        cpuThreshold            = form.sbCpu.progress.takeIf { it > 0 },
-                        memoryThreshold         = form.sbMem.progress.takeIf { it > 0 },
-                        diskThreshold           = form.sbDisk.progress.takeIf { it > 0 },
-                        modifiedAt              = System.currentTimeMillis()
+                        cpuThreshold = form.sbCpu.progress.takeIf { it > 0 },
+                        memoryThreshold = form.sbMem.progress.takeIf { it > 0 },
+                        diskThreshold = form.sbDisk.progress.takeIf { it > 0 },
+                        modifiedAt = System.currentTimeMillis()
                     )
                     app.applicationScope.launch(Dispatchers.IO) {
                         app.database.monitorSlotDao().insertOrReplace(updated)
@@ -353,7 +381,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
     private val metricsMap = mutableMapOf<String, PerformanceMetrics?>()
 
     /** connectionId → error string shown instead of metrics. */
-    private val errorMap   = mutableMapOf<String, String?>()
+    private val errorMap = mutableMapOf<String, String?>()
 
     /** connectionId → MonitorSlot (loaded lazily; refreshed after config dialog). */
     private val monitorSlots = mutableMapOf<String, MonitorSlot>()
@@ -369,7 +397,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
     private var lastLoadError: String? = null
 
     private val pumpScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val jobs          = mutableMapOf<String, Job>()
+    private val jobs = mutableMapOf<String, Job>()
     private val ownedSessions = mutableMapOf<String, SSHConnection>()
 
     /** Limits simultaneous SSH handshakes so we don't overwhelm the network
@@ -463,8 +491,12 @@ class MultiHostDashboardActivity : TabSSHActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
-        R.id.menu_add_hosts  -> { showHostPicker(targetGroupId = UNGROUPED_ID); true }
-        else                 -> super.onOptionsItemSelected(item)
+        R.id.menu_add_hosts -> {
+            showHostPicker(targetGroupId = UNGROUPED_ID)
+            true
+        }
+
+        else -> super.onOptionsItemSelected(item)
     }
 
     override fun onDestroy() {
@@ -477,7 +509,9 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         ownedSessions.clear()
         TabSSHApplication.get().applicationScope.launch(Dispatchers.IO) {
             sessionsToClose.forEach {
-                try { it.disconnect() } catch (e: Exception) {
+                try {
+                    it.disconnect()
+                } catch (e: Exception) {
                     Logger.w(TAG, "onDestroy disconnect: ${e.message}")
                 }
             }
@@ -503,11 +537,13 @@ class MultiHostDashboardActivity : TabSSHActivity() {
     private fun saveGroups() {
         val arr = JSONArray()
         dashboardGroups.forEachIndexed { i, g ->
-            arr.put(JSONObject().apply {
-                put("id",        g.id)
-                put("name",      g.name)
-                put("order",     i)
-            })
+            arr.put(
+                JSONObject().apply {
+                    put("id", g.id)
+                    put("name", g.name)
+                    put("order", i)
+                }
+            )
         }
         prefs.edit().putString(KEY_GROUPS, arr.toString()).apply()
         markModified()
@@ -520,9 +556,9 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
                 DashboardGroup(
-                    id        = o.getString("id"),
-                    name      = o.getString("name"),
-                    order     = o.optInt("order", it),
+                    id = o.getString("id"),
+                    name = o.getString("name"),
+                    order = o.optInt("order", it),
                     collapsed = o.getString("id") in restoredCollapsedGroups
                 )
             }.sortedBy { it.order }.toMutableList()
@@ -598,8 +634,12 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             val registryBacked = mutableSetOf<String>()
             for (id in allIds - profiles.map { it.id }.toSet()) {
                 val row = withContext(Dispatchers.IO) {
-                    try { app.database.connectableHostDao().getById(id) }
-                    catch (e: Exception) { Logger.w(TAG, "registry lookup failed for $id", e); null }
+                    try {
+                        app.database.connectableHostDao().getById(id)
+                    } catch (e: Exception) {
+                        Logger.w(TAG, "registry lookup failed for $id", e)
+                        null
+                    }
                 } ?: continue
                 registryBacked.add(id)
                 val resolved = try {
@@ -639,7 +679,8 @@ class MultiHostDashboardActivity : TabSSHActivity() {
     private fun showAddGroupDialog() {
         val form = DialogFields.form(this)
         val et = DialogFields.addText(
-            form, getString(R.string.group_name_hint),
+            form,
+            getString(R.string.group_name_hint),
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         )
         MaterialAlertDialogBuilder(this)
@@ -647,7 +688,10 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             .setView(form.root)
             .setPositiveButton(getString(R.string.container_create)) { _, _ ->
                 val name = et.text.toString().trim()
-                if (name.isBlank()) { showMessage(getString(R.string.group_mgmt_name_empty)); return@setPositiveButton }
+                if (name.isBlank()) {
+                    showMessage(getString(R.string.group_mgmt_name_empty))
+                    return@setPositiveButton
+                }
                 val g = DashboardGroup(name = name, order = dashboardGroups.size)
                 dashboardGroups.add(g)
                 groupHosts[g.id] = mutableSetOf()
@@ -663,7 +707,9 @@ class MultiHostDashboardActivity : TabSSHActivity() {
     private fun showRenameGroupDialog(group: DashboardGroup) {
         val form = DialogFields.form(this)
         val et = DialogFields.addText(
-            form, getString(R.string.group_rename_hint), initial = group.name,
+            form,
+            getString(R.string.group_rename_hint),
+            initial = group.name,
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         )
         et.setSelection(group.name.length)
@@ -672,7 +718,10 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             .setView(form.root)
             .setPositiveButton(getString(R.string.connections_group_rename_confirm)) { _, _ ->
                 val name = et.text.toString().trim()
-                if (name.isBlank()) { showMessage(getString(R.string.group_mgmt_name_empty)); return@setPositiveButton }
+                if (name.isBlank()) {
+                    showMessage(getString(R.string.group_mgmt_name_empty))
+                    return@setPositiveButton
+                }
                 val idx = dashboardGroups.indexOfFirst { it.id == group.id }
                 if (idx >= 0) {
                     dashboardGroups[idx] = group.copy(name = name)
@@ -686,10 +735,11 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
     private fun confirmDeleteGroup(group: DashboardGroup) {
         val hostCount = groupHosts[group.id]?.size ?: 0
-        val msg = if (hostCount > 0)
+        val msg = if (hostCount > 0) {
             getString(R.string.dashboard_delete_group_message_with_hosts_fmt, group.name, hostCount)
-        else
+        } else {
             getString(R.string.dashboard_delete_group_message_fmt, group.name)
+        }
 
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.dashboard_delete_group_title))
@@ -719,8 +769,14 @@ class MultiHostDashboardActivity : TabSSHActivity() {
      * threshold fields are always overwritten.
      */
     private fun showBulkMonitorConfigDialog(groupId: String, groupName: String) {
-        val hostIds = groupHosts[groupId] ?: run { showMessage(getString(R.string.dashboard_group_has_no_hosts)); return }
-        if (hostIds.isEmpty()) { showMessage(getString(R.string.dashboard_group_has_no_hosts)); return }
+        val hostIds = groupHosts[groupId] ?: run {
+            showMessage(getString(R.string.dashboard_group_has_no_hosts))
+            return
+        }
+        if (hostIds.isEmpty()) {
+            showMessage(getString(R.string.dashboard_group_has_no_hosts))
+            return
+        }
 
         val app = TabSSHApplication.get()
 
@@ -729,18 +785,18 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
         val form = inflateMonitorForm(
             this,
-            enabled         = firstSlot?.enabled ?: true,
-            alertOnDown     = firstSlot?.alertOnDown ?: true,
+            enabled = firstSlot?.enabled ?: true,
+            alertOnDown = firstSlot?.alertOnDown ?: true,
             alertOnRecovery = firstSlot?.alertOnRecovery ?: true,
             intervalMinutes = firstSlot?.checkIntervalMinutes ?: 60,
             cooldownMinutes = firstSlot?.alertCooldownMinutes ?: 60,
-            perfChecks      = firstSlot?.enablePerformanceChecks ?: false,
-            cpuThreshold    = firstSlot?.cpuThreshold,
+            perfChecks = firstSlot?.enablePerformanceChecks ?: false,
+            cpuThreshold = firstSlot?.cpuThreshold,
             memoryThreshold = firstSlot?.memoryThreshold,
-            diskThreshold   = firstSlot?.diskThreshold
+            diskThreshold = firstSlot?.diskThreshold
         )
         // Group variant — swap the per-host checkbox texts for the group wording
-        form.cbEnabled.text    = getString(R.string.dashboard_enable_monitoring)
+        form.cbEnabled.text = getString(R.string.dashboard_enable_monitoring)
         form.cbPerfChecks.text = getString(R.string.dashboard_enable_ssh_metric_checks_group)
 
         MaterialAlertDialogBuilder(this)
@@ -748,30 +804,30 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             .setMessage(resources.getQuantityString(R.plurals.dashboard_hosts_will_be_updated_fmt, hostIds.size, hostIds.size))
             .setView(form.root)
             .setPositiveButton(getString(R.string.dashboard_apply_to_all)) { _, _ ->
-                val enabled      = form.cbEnabled.isChecked
-                val alertOnDown  = form.cbAlertDown.isChecked
+                val enabled = form.cbEnabled.isChecked
+                val alertOnDown = form.cbAlertDown.isChecked
                 val alertOnRecov = form.cbAlertRecovery.isChecked
-                val interval     = INTERVAL_MINUTES[form.spinnerInterval.selectedItemPosition]
-                val cooldown     = COOLDOWN_MINUTES[form.spinnerCooldown.selectedItemPosition]
-                val perfChecks   = form.cbPerfChecks.isChecked
-                val cpuThr       = form.sbCpu.progress.takeIf { it > 0 }
-                val memThr       = form.sbMem.progress.takeIf { it > 0 }
-                val diskThr      = form.sbDisk.progress.takeIf { it > 0 }
+                val interval = INTERVAL_MINUTES[form.spinnerInterval.selectedItemPosition]
+                val cooldown = COOLDOWN_MINUTES[form.spinnerCooldown.selectedItemPosition]
+                val perfChecks = form.cbPerfChecks.isChecked
+                val cpuThr = form.sbCpu.progress.takeIf { it > 0 }
+                val memThr = form.sbMem.progress.takeIf { it > 0 }
+                val diskThr = form.sbDisk.progress.takeIf { it > 0 }
 
                 app.applicationScope.launch(Dispatchers.IO) {
                     hostIds.forEach { connId ->
-                        val base    = monitorSlots[connId] ?: MonitorSlot(connectionId = connId)
+                        val base = monitorSlots[connId] ?: MonitorSlot(connectionId = connId)
                         val updated = base.copy(
-                            enabled                 = enabled,
-                            alertOnDown             = alertOnDown,
-                            alertOnRecovery         = alertOnRecov,
-                            checkIntervalMinutes    = interval,
-                            alertCooldownMinutes    = cooldown,
+                            enabled = enabled,
+                            alertOnDown = alertOnDown,
+                            alertOnRecovery = alertOnRecov,
+                            checkIntervalMinutes = interval,
+                            alertCooldownMinutes = cooldown,
                             enablePerformanceChecks = perfChecks,
-                            cpuThreshold            = cpuThr,
-                            memoryThreshold         = memThr,
-                            diskThreshold           = diskThr,
-                            modifiedAt              = System.currentTimeMillis()
+                            cpuThreshold = cpuThr,
+                            memoryThreshold = memThr,
+                            diskThreshold = diskThr,
+                            modifiedAt = System.currentTimeMillis()
                         )
                         app.database.monitorSlotDao().insertOrReplace(updated)
                         monitorSlots[connId] = updated
@@ -837,12 +893,18 @@ class MultiHostDashboardActivity : TabSSHActivity() {
                     io.github.tabssh.storage.registry.ConnectableHostRegistry.pickerHosts(app.database, keepIds)
                         .filter { it.protocol.equals("ssh", ignoreCase = true) }
                         .sortedBy { it.name.lowercase() }
-                } catch (e: Exception) { Logger.e(TAG, "host registry load failed", e); emptyList() }
+                } catch (e: Exception) {
+                    Logger.e(TAG, "host registry load failed", e)
+                    emptyList()
+                }
             }
-            if (all.isEmpty()) { showMessage(getString(R.string.dashboard_no_saved_connections)); return@launch }
+            if (all.isEmpty()) {
+                showMessage(getString(R.string.dashboard_no_saved_connections))
+                return@launch
+            }
 
             val inThisGroup = groupHosts[targetGroupId] ?: emptySet<String>()
-            val labels  = all.map {
+            val labels = all.map {
                 io.github.tabssh.ui.utils.ConnectableHostLabels.pickerLabel(this@MultiHostDashboardActivity, it)
             }.toTypedArray()
             val checked = BooleanArray(all.size) { i -> all[i].id in inThisGroup }
@@ -923,8 +985,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
     // ── Host management ───────────────────────────────────────────────────────
 
-    private fun allHostIds(): Set<String> =
-        groupHosts.values.flatten().toSet()
+    private fun allHostIds(): Set<String> = groupHosts.values.flatten().toSet()
 
     private fun removeHostFromDashboard(connectionId: String, persist: Boolean = true) {
         removeHostFromAllGroups(connectionId)
@@ -978,7 +1039,9 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             // dispatcher so the UI thread is never blocked. Monitoring connections
             // tolerate a brief teardown delay — there is no user-facing terminal.
             lifecycleScope.launch(Dispatchers.IO) {
-                try { conn.disconnect() } catch (e: Exception) {
+                try {
+                    conn.disconnect()
+                } catch (e: Exception) {
                     Logger.w(TAG, "stopPump disconnect: ${e.message}")
                 }
             }
@@ -1098,17 +1161,15 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             ?.mapNotNull { metricsMap[it] }
             ?: return null
         if (snapshots.isEmpty()) return null
-        fun List<PerformanceMetrics>.avgInt(f: (PerformanceMetrics) -> Float) =
-            map { f(it).toInt() }.average().toInt().coerceAtLeast(0)
-        fun loadPct(m: PerformanceMetrics, load: Float): Int =
-            (load / m.cpuUsage.coreCount.coerceAtLeast(1) * 100).toInt().coerceAtLeast(0)
+        fun List<PerformanceMetrics>.avgInt(f: (PerformanceMetrics) -> Float) = map { f(it).toInt() }.average().toInt().coerceAtLeast(0)
+        fun loadPct(m: PerformanceMetrics, load: Float): Int = (load / m.cpuUsage.coreCount.coerceAtLeast(1) * 100).toInt().coerceAtLeast(0)
         return GroupAggMetrics(
-            avgCpu   = snapshots.avgInt { it.cpuUsage.totalPercent },
-            avgMem   = snapshots.avgInt { it.memoryUsage.usedPercent },
-            avgDisk  = snapshots.avgInt { it.diskUsage.usedPercent },
-            avgLoad1 = snapshots.map { loadPct(it, it.loadAverage.load1min)  }.average().toInt().coerceAtLeast(0),
-            avgLoad5 = snapshots.map { loadPct(it, it.loadAverage.load5min)  }.average().toInt().coerceAtLeast(0),
-            avgLoad15= snapshots.map { loadPct(it, it.loadAverage.load15min) }.average().toInt().coerceAtLeast(0),
+            avgCpu = snapshots.avgInt { it.cpuUsage.totalPercent },
+            avgMem = snapshots.avgInt { it.memoryUsage.usedPercent },
+            avgDisk = snapshots.avgInt { it.diskUsage.usedPercent },
+            avgLoad1 = snapshots.map { loadPct(it, it.loadAverage.load1min) }.average().toInt().coerceAtLeast(0),
+            avgLoad5 = snapshots.map { loadPct(it, it.loadAverage.load5min) }.average().toInt().coerceAtLeast(0),
+            avgLoad15 = snapshots.map { loadPct(it, it.loadAverage.load15min) }.average().toInt().coerceAtLeast(0)
         )
     }
 
@@ -1154,10 +1215,10 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         var items: List<DashboardItem> = emptyList()
 
         override fun getItemViewType(position: Int): Int = when (items[position]) {
-            is DashboardItem.GroupHeader    -> VT_GROUP_HEADER
+            is DashboardItem.GroupHeader -> VT_GROUP_HEADER
             is DashboardItem.UngroupedHeader -> VT_UNGROUPED_HDR
-            is DashboardItem.Host           -> VT_HOST
-            is DashboardItem.EmptyState     -> VT_EMPTY
+            is DashboardItem.Host -> VT_HOST
+            is DashboardItem.EmptyState -> VT_EMPTY
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
@@ -1166,9 +1227,11 @@ class MultiHostDashboardActivity : TabSSHActivity() {
                 VT_GROUP_HEADER, VT_UNGROUPED_HDR -> GroupHeaderHolder(
                     ItemDashboardGroupHeaderBinding.inflate(inflater, parent, false)
                 )
+
                 VT_HOST -> HostCardHolder(
                     ItemDashboardHostCardBinding.inflate(inflater, parent, false)
                 )
+
                 else -> EmptyStateHolder(
                     ItemDashboardEmptyBinding.inflate(inflater, parent, false)
                 )
@@ -1179,10 +1242,10 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             when (val item = items[position]) {
-                is DashboardItem.GroupHeader     -> (holder as GroupHeaderHolder).bind(item)
+                is DashboardItem.GroupHeader -> (holder as GroupHeaderHolder).bind(item)
                 is DashboardItem.UngroupedHeader -> (holder as GroupHeaderHolder).bindUngrouped(item)
-                is DashboardItem.Host            -> (holder as HostCardHolder).bind(item)
-                is DashboardItem.EmptyState      -> (holder as EmptyStateHolder).bind(item.errorMessage)
+                is DashboardItem.Host -> (holder as HostCardHolder).bind(item)
+                is DashboardItem.EmptyState -> (holder as EmptyStateHolder).bind(item.errorMessage)
             }
         }
 
@@ -1198,6 +1261,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
                         holder.updateMetrics(item.profile.id)
                         return
                     }
+
                     holder is GroupHeaderHolder && item is DashboardItem.GroupHeader -> {
                         holder.updateGroupMetrics(item.group.id)
                         return
@@ -1237,29 +1301,29 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
         fun bind(item: DashboardItem.GroupHeader) {
             val g = item.group
-            b.tvGroupName.text  = g.name
-            b.tvHostCount.text  = b.root.context.resources.getQuantityString(R.plurals.dashboard_host_count_fmt, item.memberCount, item.memberCount)
+            b.tvGroupName.text = g.name
+            b.tvHostCount.text = b.root.context.resources.getQuantityString(R.plurals.dashboard_host_count_fmt, item.memberCount, item.memberCount)
             b.btnToggle.setImageResource(
                 if (g.collapsed) R.drawable.ic_expand_more else R.drawable.ic_expand_less
             )
             bindMetricsRow(item.aggMetrics)
 
-            b.btnToggle.setOnClickListener       { toggleGroupCollapsed(g.id) }
-            b.root.setOnClickListener            { toggleGroupCollapsed(g.id) }
+            b.btnToggle.setOnClickListener { toggleGroupCollapsed(g.id) }
+            b.root.setOnClickListener { toggleGroupCollapsed(g.id) }
             b.btnMore.setOnClickListener { showGroupMenu(it, g.id, g.name, g) }
         }
 
         fun bindUngrouped(item: DashboardItem.UngroupedHeader) {
-            b.tvGroupName.text  = b.root.context.getString(R.string.import_export_ungrouped)
-            b.tvHostCount.text  = b.root.context.resources.getQuantityString(R.plurals.dashboard_host_count_fmt, item.count, item.count)
+            b.tvGroupName.text = b.root.context.getString(R.string.import_export_ungrouped)
+            b.tvHostCount.text = b.root.context.resources.getQuantityString(R.plurals.dashboard_host_count_fmt, item.count, item.count)
             b.btnToggle.setImageResource(
                 if (item.collapsed) R.drawable.ic_expand_more else R.drawable.ic_expand_less
             )
 
             bindMetricsRow(computeGroupAgg(UNGROUPED_ID))
 
-            b.btnToggle.setOnClickListener       { toggleGroupCollapsed(UNGROUPED_ID) }
-            b.root.setOnClickListener            { toggleGroupCollapsed(UNGROUPED_ID) }
+            b.btnToggle.setOnClickListener { toggleGroupCollapsed(UNGROUPED_ID) }
+            b.root.setOnClickListener { toggleGroupCollapsed(UNGROUPED_ID) }
             // Ungrouped cannot be renamed or deleted, so its menu has no group to edit.
             b.btnMore.setOnClickListener {
                 showGroupMenu(it, UNGROUPED_ID, b.root.context.getString(R.string.import_export_ungrouped), null)
@@ -1282,12 +1346,15 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             return when {
                 value > critAt -> ContextCompat.getColor(ctx, R.color.status_error)
                 value > warnAt -> ContextCompat.getColor(ctx, R.color.status_warning)
-                else           -> ContextCompat.getColor(ctx, R.color.status_success)
+                else -> ContextCompat.getColor(ctx, R.color.status_success)
             }
         }
 
         private fun bindMetricsRow(agg: GroupAggMetrics?) {
-            if (agg == null) { b.tvGroupMetrics.visibility = View.GONE; return }
+            if (agg == null) {
+                b.tvGroupMetrics.visibility = View.GONE
+                return
+            }
 
             val sb = SpannableStringBuilder()
 
@@ -1333,9 +1400,9 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             val slot = monitorSlots[profile.id]
             val dotColor = when {
                 slot == null || !slot.enabled -> ContextCompat.getColor(b.root.context, R.color.status_neutral)
-                slot.isCurrentlyDown          -> ContextCompat.getColor(b.root.context, R.color.status_error)
-                slot.lastSeenUp > 0           -> ContextCompat.getColor(b.root.context, R.color.status_success)
-                else                          -> ContextCompat.getColor(b.root.context, R.color.status_neutral)
+                slot.isCurrentlyDown -> ContextCompat.getColor(b.root.context, R.color.status_error)
+                slot.lastSeenUp > 0 -> ContextCompat.getColor(b.root.context, R.color.status_success)
+                else -> ContextCompat.getColor(b.root.context, R.color.status_neutral)
             }
             b.statusDot.backgroundTintList =
                 android.content.res.ColorStateList.valueOf(dotColor)
@@ -1365,50 +1432,59 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
         fun updateMetrics(connectionId: String) {
             val metrics = metricsMap[connectionId]
-            val error   = errorMap[connectionId]
+            val error = errorMap[connectionId]
 
             val ctx = b.root.context
             if (error != null) {
-                b.tvOsIcon.text   = ctx.getString(R.string.dashboard_error_icon)
+                b.tvOsIcon.text = ctx.getString(R.string.dashboard_error_icon)
                 b.tvSubtitle.text = ctx.getString(R.string.dashboard_error_prefix_fmt, error)
-                b.pbCpu.progress  = 0; b.tvCpu.text  = ctx.getString(R.string.container_dashboard_count_unavailable)
-                b.pbMem.progress  = 0; b.tvMem.text  = ctx.getString(R.string.container_dashboard_count_unavailable)
-                b.pbDisk.progress = 0; b.tvDisk.text = ctx.getString(R.string.container_dashboard_count_unavailable)
-                b.tvLoad.text   = ctx.getString(R.string.dashboard_load_dash)
+                b.pbCpu.progress = 0
+                b.tvCpu.text = ctx.getString(R.string.container_dashboard_count_unavailable)
+                b.pbMem.progress = 0
+                b.tvMem.text = ctx.getString(R.string.container_dashboard_count_unavailable)
+                b.pbDisk.progress = 0
+                b.tvDisk.text = ctx.getString(R.string.container_dashboard_count_unavailable)
+                b.tvLoad.text = ctx.getString(R.string.dashboard_load_dash)
                 b.tvUptime.text = ctx.getString(R.string.dashboard_uptime_dash)
-                b.tvNet.text    = ctx.getString(R.string.dashboard_net_dash)
-                b.tvProcs.text  = ctx.getString(R.string.dashboard_procs_dash)
+                b.tvNet.text = ctx.getString(R.string.dashboard_net_dash)
+                b.tvProcs.text = ctx.getString(R.string.dashboard_procs_dash)
                 return
             }
 
             if (metrics == null) {
-                b.tvOsIcon.text   = ""
-                b.pbCpu.progress  = 0; b.tvCpu.text  = ctx.getString(R.string.dashboard_placeholder_ellipsis)
-                b.pbMem.progress  = 0; b.tvMem.text  = ctx.getString(R.string.dashboard_placeholder_ellipsis)
-                b.pbDisk.progress = 0; b.tvDisk.text = ctx.getString(R.string.dashboard_placeholder_ellipsis)
-                b.tvLoad.text   = ctx.getString(R.string.dashboard_load_ellipsis)
+                b.tvOsIcon.text = ""
+                b.pbCpu.progress = 0
+                b.tvCpu.text = ctx.getString(R.string.dashboard_placeholder_ellipsis)
+                b.pbMem.progress = 0
+                b.tvMem.text = ctx.getString(R.string.dashboard_placeholder_ellipsis)
+                b.pbDisk.progress = 0
+                b.tvDisk.text = ctx.getString(R.string.dashboard_placeholder_ellipsis)
+                b.tvLoad.text = ctx.getString(R.string.dashboard_load_ellipsis)
                 b.tvUptime.text = ctx.getString(R.string.dashboard_uptime_ellipsis)
-                b.tvNet.text    = ctx.getString(R.string.dashboard_net_ellipsis)
-                b.tvProcs.text  = ctx.getString(R.string.dashboard_procs_ellipsis)
+                b.tvNet.text = ctx.getString(R.string.dashboard_net_ellipsis)
+                b.tvProcs.text = ctx.getString(R.string.dashboard_procs_ellipsis)
                 return
             }
 
-            val cpu  = metrics.cpuUsage.totalPercent.toInt().coerceIn(0, 100)
-            val mem  = metrics.memoryUsage.usedPercent.toInt().coerceIn(0, 100)
+            val cpu = metrics.cpuUsage.totalPercent.toInt().coerceIn(0, 100)
+            val mem = metrics.memoryUsage.usedPercent.toInt().coerceIn(0, 100)
             val disk = metrics.diskUsage.usedPercent.toInt().coerceIn(0, 100)
 
-            b.tvOsIcon.text   = metrics.platformInfo.getOsIcon()
+            b.tvOsIcon.text = metrics.platformInfo.getOsIcon()
             b.tvSubtitle.text = buildSubtitle(metrics)
 
-            setBar(b.pbCpu,  cpu);  b.tvCpu.text  = ctx.getString(R.string.dashboard_percent_fmt, cpu)
-            setBar(b.pbMem,  mem);  b.tvMem.text  = ctx.getString(R.string.dashboard_percent_fmt, mem)
-            setBar(b.pbDisk, disk); b.tvDisk.text = ctx.getString(R.string.dashboard_percent_fmt, disk)
+            setBar(b.pbCpu, cpu)
+            b.tvCpu.text = ctx.getString(R.string.dashboard_percent_fmt, cpu)
+            setBar(b.pbMem, mem)
+            b.tvMem.text = ctx.getString(R.string.dashboard_percent_fmt, mem)
+            setBar(b.pbDisk, disk)
+            b.tvDisk.text = ctx.getString(R.string.dashboard_percent_fmt, disk)
 
-            val load  = metrics.loadAverage
+            val load = metrics.loadAverage
             val cores = metrics.cpuUsage.coreCount.coerceAtLeast(1)
-            val l1    = (load.load1min  / cores * 100).toInt().coerceAtLeast(0)
-            val l5    = (load.load5min  / cores * 100).toInt().coerceAtLeast(0)
-            val l15   = (load.load15min / cores * 100).toInt().coerceAtLeast(0)
+            val l1 = (load.load1min / cores * 100).toInt().coerceAtLeast(0)
+            val l5 = (load.load5min / cores * 100).toInt().coerceAtLeast(0)
+            val l15 = (load.load15min / cores * 100).toInt().coerceAtLeast(0)
             b.tvLoad.text = ctx.getString(R.string.dashboard_load_fmt, l1, l5, l15)
             b.tvUptime.text = b.root.context.getString(
                 R.string.dashboard_uptime_fmt,
@@ -1427,9 +1503,11 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         private fun buildSubtitle(m: PerformanceMetrics): String {
             val os = m.platformInfo.getDisplayName()
             val kern = m.platformInfo.kernelRelease.substringBefore("-").take(20)
-            return if (kern.isNotBlank())
+            return if (kern.isNotBlank()) {
                 itemView.context.getString(R.string.dashboard_subtitle_os_kernel_fmt, os, kern)
-            else os
+            } else {
+                os
+            }
         }
 
         private fun setBar(bar: LinearProgressIndicator, pct: Int) {
@@ -1442,7 +1520,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             when {
                 pct >= 85 -> R.color.gauge_critical
                 pct >= 65 -> R.color.gauge_warn
-                else      -> R.color.gauge_ok
+                else -> R.color.gauge_ok
             }
         )
     }
@@ -1485,7 +1563,9 @@ class MultiHostDashboardActivity : TabSSHActivity() {
                         monitorSlots[connectionId] = updated
                         notifyHostCard(connectionId)
                     }
+
                     1 -> showMoveHostDialog(connectionId)
+
                     2 -> confirmRemoveHost(connectionId, profile.getDisplayName())
                 }
             }
@@ -1503,7 +1583,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
     // ── DiffUtil callback ─────────────────────────────────────────────────────
 
-    private val PAYLOAD_METRICS       = Any()
+    private val PAYLOAD_METRICS = Any()
     private val PAYLOAD_GROUP_METRICS = Any()
 
     private class ItemDiffCallback(
@@ -1512,26 +1592,22 @@ class MultiHostDashboardActivity : TabSSHActivity() {
     ) : DiffUtil.Callback() {
         override fun getOldListSize() = old.size
         override fun getNewListSize() = new.size
-        override fun areItemsTheSame(oldPos: Int, newPos: Int) =
-            itemKey(old[oldPos]) == itemKey(new[newPos])
-        override fun areContentsTheSame(oldPos: Int, newPos: Int) =
-            old[oldPos] == new[newPos]
+        override fun areItemsTheSame(oldPos: Int, newPos: Int) = itemKey(old[oldPos]) == itemKey(new[newPos])
+        override fun areContentsTheSame(oldPos: Int, newPos: Int) = old[oldPos] == new[newPos]
 
         private fun itemKey(item: DashboardItem): String = when (item) {
-            is DashboardItem.GroupHeader     -> "gh_${item.group.id}"
+            is DashboardItem.GroupHeader -> "gh_${item.group.id}"
             is DashboardItem.UngroupedHeader -> "ugh"
-            is DashboardItem.Host            -> "h_${item.profile.id}"
-            is DashboardItem.EmptyState      -> if (item.errorMessage != null) "error" else "empty"
+            is DashboardItem.Host -> "h_${item.profile.id}"
+            is DashboardItem.EmptyState -> if (item.errorMessage != null) "error" else "empty"
         }
     }
 
     // ── Utility ───────────────────────────────────────────────────────────────
 
-
     // Transient confirmations use a Snackbar (anchored above the FAB), per the
     // Toast-vs-Snackbar rule — Toast is reserved for fire-and-forget messages
-    private fun showMessage(msg: String) =
-        Snackbar.make(binding.root, msg, Snackbar.LENGTH_SHORT)
-            .setAnchorView(binding.fabNewGroup)
-            .show()
+    private fun showMessage(msg: String) = Snackbar.make(binding.root, msg, Snackbar.LENGTH_SHORT)
+        .setAnchorView(binding.fabNewGroup)
+        .show()
 }

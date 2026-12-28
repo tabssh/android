@@ -127,8 +127,7 @@ enum class ContainerEngine(
         val DEFAULT = DOCKER
 
         /** Resolve a stored [id]; an unknown value falls back to [DEFAULT]. */
-        fun fromId(id: String?): ContainerEngine =
-            entries.firstOrNull { it.id == id } ?: DEFAULT
+        fun fromId(id: String?): ContainerEngine = entries.firstOrNull { it.id == id } ?: DEFAULT
     }
 }
 

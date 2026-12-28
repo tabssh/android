@@ -42,8 +42,14 @@ interface SpiceListener {
      * top-left corner. [mask] is empty for full-alpha cursors — SPICE
      * does not use an X11-style bitmap mask.
      */
-    fun onCursorUpdate(hotX: Int, hotY: Int, w: Int, h: Int,
-                       pixels: IntArray, mask: ByteArray) {}
+    fun onCursorUpdate(
+        hotX: Int,
+        hotY: Int,
+        w: Int,
+        h: Int,
+        pixels: IntArray,
+        mask: ByteArray
+    ) {}
 
     /**
      * The SPICE agent channel is up on the guest side — clipboard,

@@ -2,10 +2,15 @@ package io.github.tabssh.containers.registry
 
 import io.github.tabssh.R
 import io.github.tabssh.containers.transport.ContainerResult
+import io.github.tabssh.containers.transport.logFailure
 import io.github.tabssh.network.SharedHttpClient
 import io.github.tabssh.storage.database.entities.RegistryCredential
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,11 +21,6 @@ import okhttp3.Request
 import okhttp3.Response
 import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONObject
-import java.io.IOException
-import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import io.github.tabssh.containers.transport.logFailure
 
 /**
  * Registry HTTP API v2 client for update digest checks.
@@ -100,8 +100,7 @@ open class RegistryClient(
         }
 
         /** RFC 7617 Basic value for a username/secret pair. */
-        fun basicAuthValue(username: String, secret: String): String =
-            "Basic " + "$username:$secret".encodeUtf8().base64()
+        fun basicAuthValue(username: String, secret: String): String = "Basic " + "$username:$secret".encodeUtf8().base64()
 
         /** The default pull scope for a repository when the challenge has none. */
         fun pullScope(repository: String): String = "repository:$repository:pull"
@@ -219,12 +218,14 @@ open class RegistryClient(
                     knownChallenges[ref.apiHost] = challenge.copy(params = challenge.params - "scope")
                     bearerFor(challenge, ref, credential, secret)?.also { issuedToken = it }?.authValue
                 }
+
                 "basic" ->
                     if (credential != null && !secret.isNullOrEmpty()) {
                         basicAuthValue(credential.username, secret)
                     } else {
                         null
                     }
+
                 else -> null
             }
                 // authType "token": last resort, the secret IS the bearer token.
@@ -308,8 +309,10 @@ open class RegistryClient(
             getRaw(url, authValue).use { response ->
                 when {
                     response.isSuccessful -> ContainerResult.Success(uiText(R.string.err_ct_reg_accepted))
+
                     response.code == 401 || response.code == 403 ->
                         ContainerResult.PermissionDenied(uiText(R.string.err_ct_reg_rejected))
+
                     else -> ContainerResult.Error(uiText(R.string.err_ct_reg_http, response.code))
                 }
             }
@@ -370,8 +373,7 @@ open class RegistryClient(
     }
 
     /** Text form of [readBoundedBytes]. */
-    private fun readBounded(response: Response): String? =
-        readBoundedBytes(response)?.toString(Charsets.UTF_8)
+    private fun readBounded(response: Response): String? = readBoundedBytes(response)?.toString(Charsets.UTF_8)
 
     /** One manifest HEAD with the multi-arch Accept set. */
     private fun headManifest(url: String, authorization: String?): Response {
@@ -462,9 +464,11 @@ open class RegistryClient(
         404 -> ContainerResult.NotFound(
             uiText(R.string.err_ct_reg_image_missing, ref.canonicalRepository, ref.tag, ref.apiHost)
         )
+
         401, 403 -> ContainerResult.PermissionDenied(
             uiText(R.string.err_ct_reg_rejected_for, ref.apiHost, ref.canonicalRepository)
         )
+
         else -> ContainerResult.Error(
             uiText(R.string.err_ct_reg_http_for, ref.apiHost, response.code, ref.canonicalRepository)
         )

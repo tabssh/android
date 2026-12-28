@@ -15,8 +15,7 @@ import org.junit.Test
  */
 class ProxmoxDataFrameTest {
 
-    private fun frameOf(text: String): String =
-        ConsoleWebSocketClient.proxmoxDataFrame(text.toByteArray(Charsets.UTF_8))
+    private fun frameOf(text: String): String = ConsoleWebSocketClient.proxmoxDataFrame(text.toByteArray(Charsets.UTF_8))
 
     @Test
     fun `ascii input declares its byte length`() {

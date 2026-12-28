@@ -13,6 +13,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -24,12 +25,12 @@ import io.github.tabssh.protocols.tor.TorStatus
 import io.github.tabssh.storage.database.entities.NetworkRoute
 import io.github.tabssh.storage.database.entities.NetworkRouteType
 import io.github.tabssh.storage.database.entities.StoredKey
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Add / edit screen for a single reusable [NetworkRoute] (proxy or SSH jump
@@ -124,11 +125,16 @@ class NetworkRouteEditActivity : TabSSHActivity() {
     private fun renderTorStatus(status: TorStatus) {
         val (drawableRes, text) = when (status) {
             is TorStatus.Stopped -> R.drawable.state_dot_disconnected to getString(R.string.route_tor_status_stopped)
+
             is TorStatus.Starting -> R.drawable.state_dot_connecting to getString(R.string.route_tor_status_starting)
-            is TorStatus.Bootstrapping -> R.drawable.state_dot_connecting to
-                getString(R.string.route_tor_status_bootstrapping, status.percent)
+
+            is TorStatus.Bootstrapping ->
+                R.drawable.state_dot_connecting to
+                    getString(R.string.route_tor_status_bootstrapping, status.percent)
+
             is TorStatus.Connected -> R.drawable.state_dot_connected to getString(R.string.route_tor_status_connected)
-            is TorStatus.Failed -> R.drawable.state_dot_error to getString(R.string.route_tor_status_failed, status.reason)
+
+            is TorStatus.Failed -> R.drawable.state_dot_error to getString(R.string.route_tor_status_failed, getString(R.string.error_mapper_generic))
         }
         torStatusDot.setBackgroundResource(drawableRes)
         textTorStatus.text = text
@@ -144,7 +150,9 @@ class NetworkRouteEditActivity : TabSSHActivity() {
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { hasUnsavedChanges = true }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                hasUnsavedChanges = true
+            }
         }
         editName.addTextChangedListener(watcher)
         editHost.addTextChangedListener(watcher)
@@ -187,8 +195,11 @@ class NetworkRouteEditActivity : TabSSHActivity() {
         setSupportActionBar(toolbar)
         supportActionBar?.apply {
             title = getString(
-                if (editingId != null) R.string.route_edit_title_edit
-                else R.string.route_edit_title_new
+                if (editingId != null) {
+                    R.string.route_edit_title_edit
+                } else {
+                    R.string.route_edit_title_new
+                }
             )
         }
     }
@@ -281,8 +292,11 @@ class NetworkRouteEditActivity : TabSSHActivity() {
         val builtInTorAlwaysEnabled = builtInTor && builtInTorAvailable
         switchEnabled.visibility = if (builtInTorAlwaysEnabled) View.GONE else View.VISIBLE
         textEnabledDescription.setText(
-            if (builtInTorAlwaysEnabled) R.string.route_tor_always_enabled
-            else R.string.route_switch_enabled_desc
+            if (builtInTorAlwaysEnabled) {
+                R.string.route_tor_always_enabled
+            } else {
+                R.string.route_switch_enabled_desc
+            }
         )
         updateKeyVisibility()
         updatePresetVisibility()
@@ -298,20 +312,14 @@ class NetworkRouteEditActivity : TabSSHActivity() {
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { torManager.checkStatus() }
-                android.widget.Toast.makeText(
-                    this@NetworkRouteEditActivity,
-                    R.string.route_tor_check_success,
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.route_tor_check_success, Snackbar.LENGTH_LONG).show()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val reason = e.message?.takeIf { it.isNotBlank() }
-                    ?: getString(R.string.route_tor_check_failed_unknown)
-                android.widget.Toast.makeText(
-                    this@NetworkRouteEditActivity,
-                    getString(R.string.route_tor_check_failed, reason),
-                    android.widget.Toast.LENGTH_LONG
+                Snackbar.make(
+                    findViewById<android.view.View>(android.R.id.content),
+                    R.string.route_tor_check_failed_unknown,
+                    Snackbar.LENGTH_LONG
                 ).show()
             } finally {
                 torStatusCheckRunning = false
@@ -357,11 +365,7 @@ class NetworkRouteEditActivity : TabSSHActivity() {
                 null
             }
             if (loaded?.builtInTor == true && !torManager.isAvailable()) {
-                android.widget.Toast.makeText(
-                    this@NetworkRouteEditActivity,
-                    R.string.conn_route_unavailable,
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.conn_route_unavailable, Snackbar.LENGTH_LONG).show()
                 setResult(Activity.RESULT_CANCELED)
                 finish()
                 return@launch
@@ -471,7 +475,7 @@ class NetworkRouteEditActivity : TabSSHActivity() {
             authType = authType,
             keyId = keyId,
             builtInTor = builtInTor,
-            enabled = builtInTor && torManager.isAvailable() || switchEnabled.isChecked,
+            enabled = (builtInTor && torManager.isAvailable()) || switchEnabled.isChecked,
             modifiedAt = System.currentTimeMillis()
         )
         persist(result)

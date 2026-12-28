@@ -10,20 +10,22 @@ import android.view.MenuItem
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.setPadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.sftp.SFTPManager
+import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.tabSSHApp
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Wave 1.7 — minimal in-app text editor for remote files.
@@ -53,12 +55,11 @@ class RemoteFileEditorActivity : TabSSHActivity() {
         private const val STATE_ORIGINAL = "editor_original"
         private const val STATE_DIRTY = "editor_dirty"
 
-        fun createIntent(context: Context, connectionId: String, remotePath: String, fileName: String): Intent =
-            Intent(context, RemoteFileEditorActivity::class.java).apply {
-                putExtra(EXTRA_CONNECTION_ID, connectionId)
-                putExtra(EXTRA_REMOTE_PATH, remotePath)
-                putExtra(EXTRA_FILE_NAME, fileName)
-            }
+        fun createIntent(context: Context, connectionId: String, remotePath: String, fileName: String): Intent = Intent(context, RemoteFileEditorActivity::class.java).apply {
+            putExtra(EXTRA_CONNECTION_ID, connectionId)
+            putExtra(EXTRA_REMOTE_PATH, remotePath)
+            putExtra(EXTRA_FILE_NAME, fileName)
+        }
     }
 
     private lateinit var app: TabSSHApplication
@@ -68,10 +69,12 @@ class RemoteFileEditorActivity : TabSSHActivity() {
     private var remotePath: String = ""
     private var dirty: Boolean = false
     private var originalText: String = ""
+
     // Guard against double-save: tapping the Save action twice before the first
     // upload completes would race two concurrent SFTP writes against the same
     // path and overwrite the second with whatever finished last.
     private var isSaving: Boolean = false
+
     // Staging copy of the remote file for this editing session; deleted in onDestroy.
     private var editorCacheFile: File? = null
 
@@ -79,23 +82,26 @@ class RemoteFileEditorActivity : TabSSHActivity() {
         super.onCreate(savedInstanceState)
         app = tabSSHApp
 
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (!dirty) {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                    return
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!dirty) {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        return
+                    }
+                    promptUnsavedChanges()
                 }
-                promptUnsavedChanges()
             }
-        })
+        )
 
         val connectionId = intent.getStringExtra(EXTRA_CONNECTION_ID)
         remotePath = intent.getStringExtra(EXTRA_REMOTE_PATH).orEmpty()
         val fileName = intent.getStringExtra(EXTRA_FILE_NAME) ?: remotePath.substringAfterLast('/')
 
         if (connectionId.isNullOrBlank() || remotePath.isBlank()) {
-            Toast.makeText(this, R.string.remote_editor_missing_path, Toast.LENGTH_SHORT).show()
+            showError(getString(R.string.remote_editor_missing_path))
             finish()
             return
         }
@@ -140,7 +146,9 @@ class RemoteFileEditorActivity : TabSSHActivity() {
             setHorizontallyScrolling(true)
             // Fill remaining space.
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
             )
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -216,11 +224,13 @@ class RemoteFileEditorActivity : TabSSHActivity() {
         return super.onPrepareOptionsMenu(menu)
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            1 -> { saveFile(); true }
-            else -> super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        1 -> {
+            saveFile()
+            true
         }
+
+        else -> super.onOptionsItemSelected(item)
     }
 
     private fun promptUnsavedChanges() {
@@ -240,16 +250,14 @@ class RemoteFileEditorActivity : TabSSHActivity() {
         val ssh = app.sshSessionManager.getConnection(connectionId)
         if (ssh == null) {
             runOnUiThread {
-                Toast.makeText(this, R.string.remote_editor_no_connection, Toast.LENGTH_LONG).show()
-                finish()
+                showError(getString(R.string.remote_editor_no_connection))
             }
             return null
         }
         val mgr = SFTPManager(ssh)
         if (!mgr.connect()) {
             runOnUiThread {
-                Toast.makeText(this, R.string.remote_editor_sftp_failed, Toast.LENGTH_LONG).show()
-                finish()
+                showError(getString(R.string.remote_editor_sftp_failed))
             }
             return null
         }
@@ -271,21 +279,21 @@ class RemoteFileEditorActivity : TabSSHActivity() {
             while (true) {
                 when (task.state.value) {
                     io.github.tabssh.sftp.TransferState.COMPLETED -> break
+
                     io.github.tabssh.sftp.TransferState.ERROR,
                     io.github.tabssh.sftp.TransferState.CANCELLED -> {
                         runOnUiThread {
-                            Toast.makeText(this@RemoteFileEditorActivity, R.string.fileopen_download_failed, Toast.LENGTH_LONG).show()
-                            finish()
+                            showError(getString(R.string.fileopen_download_failed))
                         }
                         return
                     }
+
                     else -> kotlinx.coroutines.delay(100)
                 }
             }
             if (!cacheFile.exists()) {
                 runOnUiThread {
-                    Toast.makeText(this, R.string.remote_editor_download_empty, Toast.LENGTH_LONG).show()
-                    finish()
+                    showError(getString(R.string.remote_editor_download_empty))
                 }
                 return
             }
@@ -303,14 +311,14 @@ class RemoteFileEditorActivity : TabSSHActivity() {
             // failure toast for a transfer the user simply walked away from.
             throw e
         } catch (e: Exception) {
-            Logger.e(TAG, "Download failed", e)
+            val mapped = ThrowableMapper.map(this, TAG, e, "Remote file download failed")
             runOnUiThread {
-                Toast.makeText(
-                    this,
-                    getString(R.string.hypervisor_error_prefix_fmt, e.message.orEmpty()),
-                    Toast.LENGTH_LONG
-                ).show()
-                finish()
+                progress.visibility = android.view.View.GONE
+                showError(
+                    getString(R.string.hypervisor_error_prefix_fmt, mapped.message),
+                    copyText = mapped.technicalDetail,
+                    onRetry = { lifecycleScope.launch { downloadFile() } }
+                )
             }
         }
     }
@@ -320,7 +328,7 @@ class RemoteFileEditorActivity : TabSSHActivity() {
         // Reject re-entry while an upload is already in flight — otherwise two
         // concurrent uploads race and the second clobbers the first.
         if (isSaving) {
-            Toast.makeText(this, R.string.remote_editor_save_in_progress, Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.remote_editor_save_in_progress, Snackbar.LENGTH_SHORT).show()
             return
         }
         isSaving = true
@@ -338,22 +346,27 @@ class RemoteFileEditorActivity : TabSSHActivity() {
                 var success = false
                 while (true) {
                     when (task.state.value) {
-                        io.github.tabssh.sftp.TransferState.COMPLETED -> { success = true; break }
+                        io.github.tabssh.sftp.TransferState.COMPLETED -> {
+                            success = true
+                            break
+                        }
+
                         io.github.tabssh.sftp.TransferState.ERROR,
                         io.github.tabssh.sftp.TransferState.CANCELLED -> break
+
                         else -> kotlinx.coroutines.delay(100)
                     }
                 }
                 runOnUiThread {
                     progress.visibility = android.view.View.GONE
                     if (success) {
-                        Toast.makeText(this@RemoteFileEditorActivity, R.string.remote_editor_saved, Toast.LENGTH_SHORT).show()
+                        Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.remote_editor_saved, Snackbar.LENGTH_SHORT).show()
                         originalText = text
                         dirty = false
                         invalidateOptionsMenu()
                         onComplete?.invoke()
                     } else {
-                        Toast.makeText(this@RemoteFileEditorActivity, R.string.remote_editor_upload_failed, Toast.LENGTH_LONG).show()
+                        showError(getString(R.string.remote_editor_upload_failed))
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -362,14 +375,14 @@ class RemoteFileEditorActivity : TabSSHActivity() {
                 // failure toast for a transfer the user simply walked away from.
                 throw e
             } catch (e: Exception) {
-                Logger.e(TAG, "Save failed", e)
+                val mapped = ThrowableMapper.map(this@RemoteFileEditorActivity, TAG, e, "Remote file save failed")
                 runOnUiThread {
                     progress.visibility = android.view.View.GONE
-                    Toast.makeText(
-                        this@RemoteFileEditorActivity,
-                        getString(R.string.hypervisor_error_prefix_fmt, e.message.orEmpty()),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    showError(
+                        getString(R.string.hypervisor_error_prefix_fmt, mapped.message),
+                        copyText = mapped.technicalDetail,
+                        onRetry = { saveFile(onComplete) }
+                    )
                 }
             } finally {
                 tmpFile.delete()

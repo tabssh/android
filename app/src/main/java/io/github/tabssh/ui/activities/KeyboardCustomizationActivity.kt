@@ -12,12 +12,11 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlin.math.sqrt
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.databinding.ActivityKeyboardCustomizationBinding
@@ -26,6 +25,7 @@ import io.github.tabssh.ui.keyboard.MultiRowKeyboardView
 import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.tabSSHApp
+import kotlin.math.sqrt
 
 /**
  * Keyboard layout editor.
@@ -112,8 +112,11 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
         val saved = app.preferencesManager.getKeyboardLayout()
         keyboardLayout.clear()
         keyboardLayout.addAll(
-            if (saved.isNotEmpty()) saved.map { it.toMutableList() }
-            else MultiRowKeyboardView.getDefaultRowLayouts(3).map { it.toMutableList() }
+            if (saved.isNotEmpty()) {
+                saved.map { it.toMutableList() }
+            } else {
+                MultiRowKeyboardView.getDefaultRowLayouts(3).map { it.toMutableList() }
+            }
         )
         when (keyboardLayout.size) {
             1 -> binding.toggleRowCount.check(R.id.btn_row_1)
@@ -128,19 +131,23 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
         binding.toggleRowCount.addOnButtonCheckedListener { _, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
             val n = when (id) {
-                R.id.btn_row_1 -> 1; R.id.btn_row_2 -> 2; R.id.btn_row_3 -> 3
-                R.id.btn_row_4 -> 4; R.id.btn_row_5 -> 5; else -> 3
+                R.id.btn_row_1 -> 1
+                R.id.btn_row_2 -> 2
+                R.id.btn_row_3 -> 3
+                R.id.btn_row_4 -> 4
+                R.id.btn_row_5 -> 5
+                else -> 3
             }
             adjustRowCount(n)
         }
         binding.chipGroupCategories.setOnCheckedStateChangeListener { _, ids ->
             currentCategory = when {
-                ids.contains(R.id.chip_all)        -> "all"
-                ids.contains(R.id.chip_special)    -> "special"
+                ids.contains(R.id.chip_all) -> "all"
+                ids.contains(R.id.chip_special) -> "special"
                 ids.contains(R.id.chip_navigation) -> "navigation"
-                ids.contains(R.id.chip_function)   -> "function"
-                ids.contains(R.id.chip_symbols)    -> "symbols"
-                ids.contains(R.id.chip_modifiers)  -> "modifiers"
+                ids.contains(R.id.chip_function) -> "function"
+                ids.contains(R.id.chip_symbols) -> "symbols"
+                ids.contains(R.id.chip_modifiers) -> "modifiers"
                 else -> "all"
             }
             refreshAvailableKeys()
@@ -231,10 +238,13 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
             setOnTouchListener { v, ev ->
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        state.x0 = ev.rawX; state.y0 = ev.rawY; state.dragging = false
+                        state.x0 = ev.rawX
+                        state.y0 = ev.rawY
+                        state.dragging = false
                         activateRow(rowIdx)
                         true
                     }
+
                     MotionEvent.ACTION_MOVE -> {
                         if (!state.dragging) {
                             val dx = ev.rawX - state.x0
@@ -254,6 +264,7 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
                         // consume only while dragging
                         state.dragging
                     }
+
                     MotionEvent.ACTION_UP -> {
                         // tap = remove
                         if (!state.dragging) removeKey(rowIdx, key)
@@ -261,6 +272,7 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
                         v.alpha = 1f
                         false
                     }
+
                     MotionEvent.ACTION_CANCEL -> {
                         // Don't restore alpha here if drag is in progress —
                         // the ghost slot should remain dim until the drop lands.
@@ -268,6 +280,7 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
                         state.dragging = false
                         false
                     }
+
                     else -> false
                 }
             }
@@ -320,10 +333,16 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
             // Use centre-distance so drags between rows snap cleanly.
             val mid = (row.top + row.bottom) / 2f
             val dist = kotlin.math.abs(y - mid)
-            if (dist < bestDist) { bestDist = dist; bestRow = ri }
+            if (dist < bestDist) {
+                bestDist = dist
+                bestRow = ri
+            }
 
             // If y is inside this row's bounds prefer it immediately.
-            if (y >= row.top && y <= row.bottom) { bestRow = ri; break }
+            if (y >= row.top && y <= row.bottom) {
+                bestRow = ri
+                break
+            }
         }
 
         if (bestRow < 0) return Pair(-1, -1)
@@ -350,6 +369,7 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
         val insertAt = when {
             p.fromRow == toRow && p.fromCol < toCol ->
                 (toCol - 1).coerceAtLeast(0)
+
             else ->
                 toCol.coerceAtMost(keyboardLayout[toRow].size)
         }
@@ -413,14 +433,19 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
 
         val all = KeyboardKey.getAllAvailableKeys()
         val filtered = when (currentCategory) {
-            "special"    -> all.filter { it.category == KeyboardKey.KeyCategory.SPECIAL }
-            "navigation" -> all.filter { it.id in listOf("HOME","END","PGUP","PGDN","UP","DOWN","LEFT","RIGHT") }
-            "function"   -> all.filter { it.category == KeyboardKey.KeyCategory.FUNCTION }
-            "symbols"    -> all.filter { it.category == KeyboardKey.KeyCategory.SYMBOL }
-            "modifiers"  -> all.filter {
+            "special" -> all.filter { it.category == KeyboardKey.KeyCategory.SPECIAL }
+
+            "navigation" -> all.filter { it.id in listOf("HOME", "END", "PGUP", "PGDN", "UP", "DOWN", "LEFT", "RIGHT") }
+
+            "function" -> all.filter { it.category == KeyboardKey.KeyCategory.FUNCTION }
+
+            "symbols" -> all.filter { it.category == KeyboardKey.KeyCategory.SYMBOL }
+
+            "modifiers" -> all.filter {
                 it.category == KeyboardKey.KeyCategory.MODIFIER ||
-                it.category == KeyboardKey.KeyCategory.ACTION
+                    it.category == KeyboardKey.KeyCategory.ACTION
             }
+
             else -> all
         }
         // Exclude keys already on the surface from the available pool.
@@ -439,13 +464,13 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
             app.preferencesManager.setKeyboardLayoutVersion(
                 io.github.tabssh.ui.keyboard.MultiRowKeyboardView.CURRENT_DEFAULT_LAYOUT_VERSION
             )
-            Toast.makeText(this, getString(R.string.keyboard_customization_layout_saved, keyboardLayout.size), Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.keyboard_customization_layout_saved, keyboardLayout.size), Snackbar.LENGTH_SHORT).show()
             Logger.i("KeyboardCustomization", "Saved ${keyboardLayout.size} rows")
             hasUnsavedChanges = false
             finish()
         } catch (e: Exception) {
             val mapped = ThrowableMapper.map(this, "KeyboardCustomization", e, "Save failed")
-            Toast.makeText(this, getString(R.string.main_quick_connect_save_failed, mapped.message), Toast.LENGTH_LONG).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.main_quick_connect_save_failed, mapped.message), Snackbar.LENGTH_LONG).show()
         }
     }
 
@@ -457,7 +482,11 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
     }
 
     override fun onOptionsItemSelected(item: android.view.MenuItem) = when (item.itemId) {
-        R.id.menu_reset_default -> { confirmResetToDefault(); true }
+        R.id.menu_reset_default -> {
+            confirmResetToDefault()
+            true
+        }
+
         else -> super.onOptionsItemSelected(item)
     }
 
@@ -487,7 +516,7 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
                 hasUnsavedChanges = true
                 rebuildSurface()
                 refreshAvailableKeys()
-                Toast.makeText(this, getString(R.string.keyboard_customization_reset_done_toast), Toast.LENGTH_SHORT).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.keyboard_customization_reset_done_toast), Snackbar.LENGTH_SHORT).show()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -506,10 +535,8 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
             val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
                 override fun getOldListSize(): Int = old.size
                 override fun getNewListSize(): Int = list.size
-                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    old[oldItemPosition].label == list[newItemPosition].label
-                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    old[oldItemPosition] == list[newItemPosition]
+                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition].label == list[newItemPosition].label
+                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition] == list[newItemPosition]
             })
             keys = list
             diff.dispatchUpdatesTo(this)
@@ -548,10 +575,10 @@ class KeyboardCustomizationActivity : TabSSHActivity() {
 
     private fun keyColor(key: KeyboardKey) = when (key.category) {
         KeyboardKey.KeyCategory.MODIFIER -> androidx.core.content.ContextCompat.getColor(this, R.color.keyboard_key_modifier)
-        KeyboardKey.KeyCategory.ARROW    -> androidx.core.content.ContextCompat.getColor(this, R.color.keyboard_key_arrow)
+        KeyboardKey.KeyCategory.ARROW -> androidx.core.content.ContextCompat.getColor(this, R.color.keyboard_key_arrow)
         KeyboardKey.KeyCategory.FUNCTION -> androidx.core.content.ContextCompat.getColor(this, R.color.keyboard_key_function)
-        KeyboardKey.KeyCategory.SYMBOL   -> androidx.core.content.ContextCompat.getColor(this, R.color.keyboard_key_symbol)
-        KeyboardKey.KeyCategory.ACTION   -> androidx.core.content.ContextCompat.getColor(this, R.color.keyboard_key_action)
+        KeyboardKey.KeyCategory.SYMBOL -> androidx.core.content.ContextCompat.getColor(this, R.color.keyboard_key_symbol)
+        KeyboardKey.KeyCategory.ACTION -> androidx.core.content.ContextCompat.getColor(this, R.color.keyboard_key_action)
         else -> androidx.core.content.ContextCompat.getColor(this, R.color.on_surface)
     }
 }

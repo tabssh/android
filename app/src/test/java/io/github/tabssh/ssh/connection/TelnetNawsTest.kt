@@ -1,7 +1,7 @@
 package io.github.tabssh.ssh.connection
 
-import org.junit.Test
 import kotlin.test.assertEquals
+import org.junit.Test
 
 /**
  * Transport-audit regression tests for [TelnetConnection.buildNawsPacket].
@@ -14,8 +14,7 @@ import kotlin.test.assertEquals
  */
 class TelnetNawsTest {
 
-    private fun packet(cols: Int, rows: Int): List<Int> =
-        TelnetConnection("test.invalid", 23).buildNawsPacket(cols, rows).map { it.toInt() and 0xFF }
+    private fun packet(cols: Int, rows: Int): List<Int> = TelnetConnection("test.invalid", 23).buildNawsPacket(cols, rows).map { it.toInt() and 0xFF }
 
     @Test
     fun `encodes an ordinary window size`() {

@@ -2,9 +2,9 @@ package io.github.tabssh.ui.keyboard
 
 import io.github.tabssh.hypervisor.console.rfb.RfbConstants
 import io.github.tabssh.hypervisor.spice.SpiceConstants
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Tests for [ConsoleKeyMapper] — the named-key id to X11 keysym (RFB) / PS-2

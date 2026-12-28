@@ -47,7 +47,10 @@ data class ImageRef(
 
         // Hostnames that all mean Docker Hub and normalize to docker.io.
         private val HUB_ALIASES = setOf(
-            "docker.io", "index.docker.io", "registry-1.docker.io", "registry.docker.io"
+            "docker.io",
+            "index.docker.io",
+            "registry-1.docker.io",
+            "registry.docker.io"
         )
 
         // Longest reference string accepted, mirroring the registry name limit.

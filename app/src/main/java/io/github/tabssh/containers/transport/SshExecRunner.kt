@@ -5,6 +5,8 @@ import com.jcraft.jsch.Session
 import io.github.tabssh.utils.TerminalText
 import io.github.tabssh.utils.Utf8ChunkDecoder
 import io.github.tabssh.utils.logging.Logger
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -12,8 +14,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 
 /**
  * Shared SSH exec helper for the Docker transports (modeled on
@@ -60,8 +60,7 @@ class SshExecRunner(
          * LibvirtApiClient.shQuote — no metacharacter in [value] can break
          * out of the argument.
          */
-        fun shQuote(value: String): String =
-            "'" + value.replace("'", "'\\''") + "'"
+        fun shQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
         /**
          * Directories every remote command must be able to resolve binaries from. A non-interactive
@@ -72,17 +71,15 @@ class SshExecRunner(
             "/opt/bin:/opt/local/bin:/snap/bin:\$HOME/.local/bin:\$HOME/bin:\$HOME/go/bin"
 
         /** [command] preceded by an export that appends [REMOTE_PATH_DIRS] to the remote PATH. */
-        fun withRemotePath(command: String): String =
-            "PATH=\"\${PATH:+\$PATH:}$REMOTE_PATH_DIRS\"; export PATH; $command"
+        fun withRemotePath(command: String): String = "PATH=\"\${PATH:+\$PATH:}$REMOTE_PATH_DIRS\"; export PATH; $command"
 
         /** Terminal output as plain lines, each redrawn line in its final state. */
         internal fun plainLines(output: String): String = TerminalText.plain(output)
     }
 
     /** The live session, or a [TransportUnavailableException] when gone. */
-    fun requireSession(): Session =
-        sessionProvider()?.takeIf { it.isConnected }
-            ?: throw TransportUnavailableException(ContainerTransportMessages.SSH_SESSION_UNAVAILABLE)
+    fun requireSession(): Session = sessionProvider()?.takeIf { it.isConnected }
+        ?: throw TransportUnavailableException(ContainerTransportMessages.SSH_SESSION_UNAVAILABLE)
 
     /**
      * Run [command] on the remote host, capturing stdout, stderr, and the

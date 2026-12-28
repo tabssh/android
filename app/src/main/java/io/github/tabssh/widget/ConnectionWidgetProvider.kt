@@ -50,7 +50,7 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         Logger.d("Widget", "onDeleted called for ${appWidgetIds.size} widgets")
-        
+
         val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, PREFS_NAME)
         prefs.edit().apply {
             appWidgetIds.forEach { widgetId ->
@@ -76,7 +76,7 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
         ) {
             val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, PREFS_NAME)
             val connectionId = prefs.getString("connection_id_$widgetId", null)
-            
+
             val widgetInfo = appWidgetManager.getAppWidgetInfo(widgetId) ?: return
             val layoutResId = when {
                 widgetInfo.minWidth <= 40 -> R.layout.widget_1x1
@@ -84,7 +84,7 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
                 widgetInfo.minWidth <= 250 -> R.layout.widget_4x2
                 else -> R.layout.widget_4x4
             }
-            
+
             if (connectionId != null) {
                 // Was launching on Dispatchers.Main and calling a suspend
                 // DAO func — Room dispatches its own IO so this never
@@ -119,13 +119,14 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
             layoutResId: Int
         ) {
             val views = RemoteViews(context.packageName, layoutResId)
-            
+
             when (layoutResId) {
                 R.layout.widget_1x1 -> {
                     val icon = if (connection.keyId != null) "🔑" else "🖥️"
                     views.setTextViewText(R.id.widget_icon, icon)
                     views.setOnClickPendingIntent(R.id.widget_root, getConnectIntent(context, widgetId, connection))
                 }
+
                 R.layout.widget_2x1 -> {
                     val icon = if (connection.keyId != null) "🔑" else "🖥️"
                     views.setTextViewText(R.id.widget_icon, icon)
@@ -133,6 +134,7 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_info, connectionInfoLabel(connection.username, connection.host))
                     views.setOnClickPendingIntent(R.id.widget_connect, getConnectIntent(context, widgetId, connection))
                 }
+
                 R.layout.widget_4x2, R.layout.widget_4x4 -> {
                     views.setTextViewText(R.id.widget_name, connection.name)
                     views.setTextViewText(R.id.widget_info, connectionInfoLabel(connection.username, connection.host))
@@ -141,7 +143,7 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
                     views.setOnClickPendingIntent(R.id.widget_open_app, getConnectIntent(context, widgetId, connection))
                 }
             }
-            
+
             appWidgetManager.updateAppWidget(widgetId, views)
         }
 
@@ -152,18 +154,20 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
             layoutResId: Int
         ) {
             val views = RemoteViews(context.packageName, layoutResId)
-            
+
             when (layoutResId) {
                 R.layout.widget_1x1 -> {
                     views.setTextViewText(R.id.widget_icon, "📱")
                     views.setOnClickPendingIntent(R.id.widget_root, getMainIntent(context))
                 }
+
                 R.layout.widget_2x1 -> {
                     views.setTextViewText(R.id.widget_icon, "📱")
                     views.setTextViewText(R.id.widget_name, context.getString(R.string.app_name))
                     views.setTextViewText(R.id.widget_info, context.getString(R.string.widget_tap_to_configure))
                     views.setOnClickPendingIntent(R.id.widget_connect, getMainIntent(context))
                 }
+
                 R.layout.widget_4x2, R.layout.widget_4x4 -> {
                     // Reset the labels so a widget whose connection was deleted stops showing the stale name.
                     views.setTextViewText(R.id.widget_name, context.getString(R.string.app_name))
@@ -172,7 +176,7 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
                     views.setOnClickPendingIntent(R.id.widget_open_app, getMainIntent(context))
                 }
             }
-            
+
             appWidgetManager.updateAppWidget(widgetId, views)
         }
 
@@ -188,7 +192,9 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
             // PendingIntent request code, which is unique per placed widget
             // (Android's contract for AppWidgetManager).
             return PendingIntent.getActivity(
-                context, widgetId, intent,
+                context,
+                widgetId,
+                intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
@@ -196,7 +202,9 @@ open class ConnectionWidgetProvider : AppWidgetProvider() {
         private fun getMainIntent(context: Context): PendingIntent {
             val intent = Intent(context, MainActivity::class.java)
             return PendingIntent.getActivity(
-                context, 0, intent,
+                context,
+                0,
+                intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }

@@ -15,12 +15,13 @@ import androidx.lifecycle.lifecycleScope
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.performance.MetricsCollector
-import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.performance.PerformanceMetrics
+import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.MonitorSlot
 import io.github.tabssh.utils.Format
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,7 +29,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Single-host performance detail screen.
@@ -88,7 +88,8 @@ class HostDetailActivity : TabSSHActivity() {
         app = tabSSHApp
 
         val profileId = intent.getStringExtra(EXTRA_PROFILE_ID) ?: run {
-            finish(); return
+            finish()
+            return
         }
 
         buildUi()
@@ -122,18 +123,18 @@ class HostDetailActivity : TabSSHActivity() {
 
         // ── Monitoring status card ────────────────────────────────────────────
         content.addView(sectionHeader(getString(R.string.host_detail_section_monitoring)))
-        tvStatus      = infoRow(content, getString(R.string.host_detail_label_status), blank)
+        tvStatus = infoRow(content, getString(R.string.host_detail_label_status), blank)
         tvLastChecked = infoRow(content, getString(R.string.host_detail_label_last_checked), blank)
-        tvLastSeenUp  = infoRow(content, getString(R.string.host_detail_label_last_seen_up), blank)
+        tvLastSeenUp = infoRow(content, getString(R.string.host_detail_label_last_seen_up), blank)
 
         // ── Live metrics card ─────────────────────────────────────────────────
         content.addView(sectionHeader(getString(R.string.host_detail_section_live_metrics)))
-        tvCpu    = infoRow(content, getString(R.string.host_detail_label_cpu), blank)
-        tvMem    = infoRow(content, getString(R.string.host_detail_label_memory), blank)
-        tvDisk   = infoRow(content, getString(R.string.host_detail_label_disk), blank)
-        tvLoad   = infoRow(content, getString(R.string.host_detail_label_load), blank)
-        tvNetRx  = infoRow(content, getString(R.string.host_detail_label_net_rx), blank)
-        tvNetTx  = infoRow(content, getString(R.string.host_detail_label_net_tx), blank)
+        tvCpu = infoRow(content, getString(R.string.host_detail_label_cpu), blank)
+        tvMem = infoRow(content, getString(R.string.host_detail_label_memory), blank)
+        tvDisk = infoRow(content, getString(R.string.host_detail_label_disk), blank)
+        tvLoad = infoRow(content, getString(R.string.host_detail_label_load), blank)
+        tvNetRx = infoRow(content, getString(R.string.host_detail_label_net_rx), blank)
+        tvNetTx = infoRow(content, getString(R.string.host_detail_label_net_tx), blank)
 
         // ── Platform card ─────────────────────────────────────────────────────
         content.addView(sectionHeader(getString(R.string.host_detail_section_platform)))
@@ -281,8 +282,12 @@ class HostDetailActivity : TabSSHActivity() {
             if (ssh == null) {
                 runOnUiThread {
                     val blank = getString(R.string.host_detail_value_unavailable)
-                    tvCpu.text = blank; tvMem.text = blank; tvDisk.text = blank
-                    tvLoad.text = blank; tvNetRx.text = blank; tvNetTx.text = blank
+                    tvCpu.text = blank
+                    tvMem.text = blank
+                    tvDisk.text = blank
+                    tvLoad.text = blank
+                    tvNetRx.text = blank
+                    tvNetTx.text = blank
                     tvPlatform.text = getString(R.string.host_detail_connect_failed)
                 }
                 return@launch
@@ -365,7 +370,9 @@ class HostDetailActivity : TabSSHActivity() {
         pumpOwnedSession = null
         if (owned != null) {
             TabSSHApplication.get().applicationScope.launch(Dispatchers.IO) {
-                try { owned.disconnect() } catch (e: Exception) {
+                try {
+                    owned.disconnect()
+                } catch (e: Exception) {
                     Logger.w(TAG, "onDestroy disconnect: ${e.message}")
                 }
             }

@@ -16,6 +16,7 @@ class MetricsCollector(private val sshConnection: SSHConnection) {
     // torn reads of the previous-sample values, yielding bogus network rates.
     // (rxBytes, txBytes)
     @Volatile private var previousNetworkStats: Pair<Long, Long>? = null
+
     @Volatile private var previousNetworkTime: Long = 0
 
     // Platform info is cached since it doesn't change during a session
@@ -58,26 +59,26 @@ class MetricsCollector(private val sshConnection: SSHConnection) {
     /**
      * Collect CPU usage from /proc/stat
      */
-    private suspend fun collectCpuMetrics(): CpuMetrics {
-        return try {
-            val statOutput = sshConnection.executeCommand("cat /proc/stat | head -1")
-            // nproc is available on all modern Linux distros; fall back to counting
-            // processor entries in /proc/cpuinfo on minimal/embedded systems.
-            val coreOutput = try {
-                sshConnection.executeCommand(
-                    "nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo 2>/dev/null || echo 1"
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) { "1" }
-            val coreCount = coreOutput.trim().toIntOrNull()?.coerceAtLeast(1) ?: 1
-            parseCpuStats(statOutput, coreCount)
+    private suspend fun collectCpuMetrics(): CpuMetrics = try {
+        val statOutput = sshConnection.executeCommand("cat /proc/stat | head -1")
+        // nproc is available on all modern Linux distros; fall back to counting
+        // processor entries in /proc/cpuinfo on minimal/embedded systems.
+        val coreOutput = try {
+            sshConnection.executeCommand(
+                "nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo 2>/dev/null || echo 1"
+            )
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Logger.d("MetricsCollector", "CPU metrics unavailable: ${e.message}")
-            CpuMetrics.empty()
+        } catch (_: Exception) {
+            "1"
         }
+        val coreCount = coreOutput.trim().toIntOrNull()?.coerceAtLeast(1) ?: 1
+        parseCpuStats(statOutput, coreCount)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.d("MetricsCollector", "CPU metrics unavailable: ${e.message}")
+        CpuMetrics.empty()
     }
 
     /**
@@ -116,16 +117,14 @@ class MetricsCollector(private val sshConnection: SSHConnection) {
     /**
      * Collect memory usage from /proc/meminfo
      */
-    private suspend fun collectMemoryMetrics(): MemoryMetrics {
-        return try {
-            val output = sshConnection.executeCommand("cat /proc/meminfo | head -20")
-            parseMemoryInfo(output)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.d("MetricsCollector", "Memory metrics unavailable: ${e.message}")
-            MemoryMetrics.empty()
-        }
+    private suspend fun collectMemoryMetrics(): MemoryMetrics = try {
+        val output = sshConnection.executeCommand("cat /proc/meminfo | head -20")
+        parseMemoryInfo(output)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.d("MetricsCollector", "Memory metrics unavailable: ${e.message}")
+        MemoryMetrics.empty()
     }
 
     /**
@@ -160,28 +159,24 @@ class MetricsCollector(private val sshConnection: SSHConnection) {
     /**
      * Extract value from /proc/meminfo line (in KB)
      */
-    private fun extractValue(lines: List<String>, key: String): Long {
-        return lines.find { it.startsWith(key) }
-            ?.substringAfter(":")
-            ?.trim()
-            ?.split("\\s+".toRegex())
-            ?.firstOrNull()
-            ?.toLongOrNull() ?: 0
-    }
+    private fun extractValue(lines: List<String>, key: String): Long = lines.find { it.startsWith(key) }
+        ?.substringAfter(":")
+        ?.trim()
+        ?.split("\\s+".toRegex())
+        ?.firstOrNull()
+        ?.toLongOrNull() ?: 0
 
     /**
      * Collect disk usage using df command
      */
-    private suspend fun collectDiskMetrics(): DiskMetrics {
-        return try {
-            val output = sshConnection.executeCommand("df -B1 / | tail -1")
-            parseDiskUsage(output)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.d("MetricsCollector", "Disk metrics unavailable: ${e.message}")
-            DiskMetrics.empty()
-        }
+    private suspend fun collectDiskMetrics(): DiskMetrics = try {
+        val output = sshConnection.executeCommand("df -B1 / | tail -1")
+        parseDiskUsage(output)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.d("MetricsCollector", "Disk metrics unavailable: ${e.message}")
+        DiskMetrics.empty()
     }
 
     /**
@@ -210,16 +205,14 @@ class MetricsCollector(private val sshConnection: SSHConnection) {
     /**
      * Collect network statistics from /proc/net/dev
      */
-    private suspend fun collectNetworkMetrics(): NetworkMetrics {
-        return try {
-            val output = sshConnection.executeCommand("cat /proc/net/dev | grep -E 'eth0|ens|enp' | head -1")
-            parseNetworkStats(output)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.d("MetricsCollector", "Network metrics unavailable: ${e.message}")
-            NetworkMetrics.empty()
-        }
+    private suspend fun collectNetworkMetrics(): NetworkMetrics = try {
+        val output = sshConnection.executeCommand("cat /proc/net/dev | grep -E 'eth0|ens|enp' | head -1")
+        parseNetworkStats(output)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.d("MetricsCollector", "Network metrics unavailable: ${e.message}")
+        NetworkMetrics.empty()
     }
 
     /**
@@ -246,11 +239,11 @@ class MetricsCollector(private val sshConnection: SSHConnection) {
         val (rxBytesPerSec, txBytesPerSec, rxPacketsPerSec, txPacketsPerSec) = if (prev != null && previousNetworkTime > 0) {
             val timeDiff = (currentTime - previousNetworkTime) / 1000.0
             val (prevRx, prevTx) = prev
-            
+
             if (timeDiff > 0) {
                 val rxDiff = (rxBytes - prevRx).coerceAtLeast(0)
                 val txDiff = (txBytes - prevTx).coerceAtLeast(0)
-                
+
                 listOf(
                     (rxDiff / timeDiff).toLong(),
                     (txDiff / timeDiff).toLong(),
@@ -282,17 +275,15 @@ class MetricsCollector(private val sshConnection: SSHConnection) {
     /**
      * Collect load average from /proc/loadavg and uptime
      */
-    private suspend fun collectLoadMetrics(): LoadMetrics {
-        return try {
-            val loadOutput = sshConnection.executeCommand("cat /proc/loadavg")
-            val uptimeOutput = sshConnection.executeCommand("cat /proc/uptime | cut -d' ' -f1")
-            parseLoadMetrics(loadOutput, uptimeOutput)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.d("MetricsCollector", "Load metrics unavailable: ${e.message}")
-            LoadMetrics.empty()
-        }
+    private suspend fun collectLoadMetrics(): LoadMetrics = try {
+        val loadOutput = sshConnection.executeCommand("cat /proc/loadavg")
+        val uptimeOutput = sshConnection.executeCommand("cat /proc/uptime | cut -d' ' -f1")
+        parseLoadMetrics(loadOutput, uptimeOutput)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.d("MetricsCollector", "Load metrics unavailable: ${e.message}")
+        LoadMetrics.empty()
     }
 
     /**
@@ -371,13 +362,11 @@ class MetricsCollector(private val sshConnection: SSHConnection) {
     ): PlatformInfo {
         val lines = osReleaseOutput.lines()
 
-        fun getValue(key: String): String {
-            return lines.find { it.startsWith("$key=") }
-                ?.substringAfter("=")
-                ?.trim()
-                ?.removeSurrounding("\"")
-                ?: ""
-        }
+        fun getValue(key: String): String = lines.find { it.startsWith("$key=") }
+            ?.substringAfter("=")
+            ?.trim()
+            ?.removeSurrounding("\"")
+            ?: ""
 
         // Try NAME, ID, VERSION_ID, VERSION_CODENAME from os-release
         var distro = getValue("NAME").ifBlank { getValue("DISTRIB_ID") }

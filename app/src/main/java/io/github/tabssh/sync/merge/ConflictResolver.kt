@@ -5,15 +5,20 @@ import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.HostKeyEntry
 import io.github.tabssh.storage.database.entities.StoredKey
+import io.github.tabssh.storage.database.entities.SyncTombstone
 import io.github.tabssh.storage.database.entities.ThemeDefinition
+import io.github.tabssh.sync.data.ApplyResult
+import io.github.tabssh.sync.data.SyncDataApplier
 import io.github.tabssh.sync.log.SyncLogManager
+import io.github.tabssh.sync.metadata.SyncMetadataManager
 import io.github.tabssh.sync.models.Conflict
 import io.github.tabssh.sync.models.ConflictResolution
 import io.github.tabssh.sync.models.ConflictResolutionOption
-import io.github.tabssh.sync.models.ConflictType
+import io.github.tabssh.sync.models.SyncItemCounts
+import io.github.tabssh.sync.models.SyncMetadata
 import io.github.tabssh.sync.tombstone.TombstoneRecorder
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
@@ -24,44 +29,36 @@ import kotlinx.coroutines.withContext
 class ConflictResolver(
     private val context: Context,
     private val database: TabSSHDatabase,
-    private val syncLogManager: SyncLogManager = SyncLogManager(context)
+    private val syncLogManager: SyncLogManager = SyncLogManager(context),
+    private val applier: SyncDataApplier = SyncDataApplier(context)
 ) {
 
-    /**
-     * Apply conflict resolutions.
-     *
-     * @param auto true when these resolutions were chosen by the headless
-     *        timestamp-based auto-resolver rather than an explicit user
-     *        choice; recorded as "auto-merged" in the Sync Log instead of
-     *        the specific option, since no human decided it.
-     */
-    suspend fun applyResolutions(resolutions: List<ConflictResolution>, auto: Boolean = false): ApplyResolutionsResult =
-        withContext(Dispatchers.IO) {
-            var successCount = 0
-            val errors = mutableListOf<String>()
+    /** Apply explicit user resolutions and retain per-conflict failures. */
+    suspend fun applyResolutions(resolutions: List<ConflictResolution>): ApplyResolutionsResult = withContext(Dispatchers.IO) {
+        var successCount = 0
+        val errors = mutableListOf<String>()
+        val failedConflicts = mutableListOf<Conflict>()
 
-            for (resolution in resolutions) {
-                try {
-                    applyResolution(resolution)
-                    successCount++
-                    if (auto) {
-                        syncLogManager.recordAutoMerged(resolution.conflict)
-                    } else {
-                        syncLogManager.recordResolution(resolution.conflict, resolution.resolution)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errors.add("${resolution.conflict.entityType}: ${e.message}")
-                }
+        for (resolution in resolutions) {
+            try {
+                applyResolution(resolution)
+                successCount++
+                syncLogManager.recordResolution(resolution.conflict, resolution.resolution)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errors.add("${resolution.conflict.entityType}: ${e.message}")
+                failedConflicts.add(resolution.conflict)
             }
-
-            ApplyResolutionsResult(
-                successCount = successCount,
-                totalCount = resolutions.size,
-                errors = errors
-            )
         }
+
+        ApplyResolutionsResult(
+            successCount = successCount,
+            totalCount = resolutions.size,
+            errors = errors,
+            failedConflicts = failedConflicts
+        )
+    }
 
     /**
      * Apply single resolution
@@ -74,8 +71,42 @@ class ConflictResolver(
             "key" -> applyKeyResolution(conflict, resolution.resolution)
             "theme" -> applyThemeResolution(conflict, resolution.resolution)
             "host_key" -> applyHostKeyResolution(conflict, resolution.resolution)
-            "preference" -> applyPreferenceResolution(conflict, resolution.resolution)
-            else -> Unit
+            else -> applyGenericResolution(conflict, resolution.resolution)
+        }
+    }
+
+    private suspend fun applyGenericResolution(conflict: Conflict, option: ConflictResolutionOption) {
+        if (option == ConflictResolutionOption.KEEP_LOCAL) return
+        require(option == ConflictResolutionOption.KEEP_REMOTE) { "Unsupported resolution for ${conflict.entityType}" }
+        val info = SyncMetadataManager(context).getDeviceInfo()
+        val metadata = SyncMetadata(
+            deviceId = info.deviceId,
+            deviceName = info.deviceName,
+            deviceModel = info.deviceModel,
+            appVersion = info.appVersion,
+            syncTimestamp = System.currentTimeMillis(),
+            syncVersion = SyncMetadataManager(context).getSyncVersion(),
+            itemCounts = SyncItemCounts()
+        )
+        val tombstone = if (conflict.remoteEntity == null) {
+            SyncTombstone(
+                entityType = conflict.entityType,
+                entityKey = conflict.entityId,
+                deletedAt = System.currentTimeMillis(),
+                deviceId = info.deviceId
+            )
+        } else {
+            null
+        }
+        if (tombstone == null) database.syncTombstoneDao().clear(conflict.entityType, conflict.entityId)
+        when (
+            val result = applier.applyAll(
+                SyncEntityThreeWayMerge.packageForResolution(conflict, metadata, tombstone),
+                forceSelectedRemote = true
+            )
+        ) {
+            is ApplyResult.Error -> throw IllegalStateException(result.message)
+            is ApplyResult.Success -> Unit
         }
     }
 
@@ -109,14 +140,19 @@ class ConflictResolver(
                     database.connectionDao().updateConnection(local)
                 }
             }
+
             ConflictResolutionOption.KEEP_REMOTE -> {
                 val remote = conflict.remoteEntity as? ConnectionProfile
                 if (remote != null) {
                     adoptRemote(TombstoneRecorder.CONNECTION, remote.id) {
                         database.connectionDao().insertConnection(remote)
                     }
+                } else {
+                    database.connectionDao().deleteConnectionById(conflict.entityId)
+                    TombstoneRecorder.record(context, TombstoneRecorder.CONNECTION, conflict.entityId)
                 }
             }
+
             ConflictResolutionOption.KEEP_BOTH -> {
                 val local = conflict.localEntity as? ConnectionProfile
                 val remote = conflict.remoteEntity as? ConnectionProfile
@@ -128,6 +164,7 @@ class ConflictResolver(
                     database.connectionDao().insertConnection(duplicateRemote)
                 }
             }
+
             ConflictResolutionOption.SKIP -> {
                 // Do nothing
             }
@@ -148,14 +185,19 @@ class ConflictResolver(
                     database.keyDao().updateKey(local)
                 }
             }
+
             ConflictResolutionOption.KEEP_REMOTE -> {
                 val remote = conflict.remoteEntity as? StoredKey
                 if (remote != null) {
                     adoptRemote(TombstoneRecorder.KEY, remote.keyId) {
                         database.keyDao().upsertKey(remote)
                     }
+                } else {
+                    database.keyDao().deleteKeyById(conflict.entityId)
+                    TombstoneRecorder.record(context, TombstoneRecorder.KEY, conflict.entityId)
                 }
             }
+
             ConflictResolutionOption.KEEP_BOTH -> {
                 val local = conflict.localEntity as? StoredKey
                 val remote = conflict.remoteEntity as? StoredKey
@@ -167,6 +209,7 @@ class ConflictResolver(
                     database.keyDao().insertKey(duplicateRemote)
                 }
             }
+
             ConflictResolutionOption.SKIP -> {
                 // Do nothing
             }
@@ -187,14 +230,19 @@ class ConflictResolver(
                     database.themeDao().updateTheme(local)
                 }
             }
+
             ConflictResolutionOption.KEEP_REMOTE -> {
                 val remote = conflict.remoteEntity as? ThemeDefinition
                 if (remote != null) {
                     adoptRemote(TombstoneRecorder.THEME, remote.themeId) {
                         database.themeDao().insertTheme(remote)
                     }
+                } else {
+                    database.themeDao().deleteThemeById(conflict.entityId)
+                    TombstoneRecorder.record(context, TombstoneRecorder.THEME, conflict.entityId)
                 }
             }
+
             ConflictResolutionOption.KEEP_BOTH -> {
                 val local = conflict.localEntity as? ThemeDefinition
                 val remote = conflict.remoteEntity as? ThemeDefinition
@@ -206,6 +254,7 @@ class ConflictResolver(
                     database.themeDao().insertTheme(duplicateRemote)
                 }
             }
+
             ConflictResolutionOption.SKIP -> {
                 // Do nothing
             }
@@ -229,6 +278,7 @@ class ConflictResolver(
                     database.hostKeyDao().insertHostKey(local)
                 }
             }
+
             ConflictResolutionOption.KEEP_REMOTE -> {
                 val remote = conflict.remoteEntity as? HostKeyEntry
                 if (remote != null) {
@@ -237,12 +287,14 @@ class ConflictResolver(
                     }
                 }
             }
+
             ConflictResolutionOption.KEEP_BOTH -> {
                 // A host can only have one trusted fingerprint — the picker
                 // never offers KEEP_BOTH for host_key (see
                 // Conflict.getResolutionOptions()). Defensive no-op in case a
                 // stale resolution object reaches this path anyway.
             }
+
             ConflictResolutionOption.SKIP -> {
                 // Do nothing
             }
@@ -250,68 +302,15 @@ class ConflictResolver(
     }
 
     /**
-     * Apply preference resolution
-     */
-    private suspend fun applyPreferenceResolution(
-        conflict: Conflict,
-        option: ConflictResolutionOption
-    ) {
-        // Preferences handled via PreferenceManager; resolution applied
-        // during sync data application. This branch is currently
-        // unreachable — MergeEngine.mergePreferences() has no caller — kept
-        // as a defensive no-op since Conflict.getResolutionOptions() still
-        // models PREFERENCE_DIVERGED as part of the public conflict surface.
-    }
-
-    /**
-     * Auto-resolve conflicts where possible
-     */
-    fun autoResolveConflicts(conflicts: List<Conflict>): List<ConflictResolution> {
-        return conflicts.mapNotNull { conflict ->
-            val resolution = when {
-                // Edit vs delete: the edited row survives. Whichever side still
-                // holds the row is the side to keep.
-                conflict.conflictType == ConflictType.DELETED_MODIFIED ->
-                    if (conflict.localEntity != null) {
-                        ConflictResolutionOption.KEEP_LOCAL
-                    } else {
-                        ConflictResolutionOption.KEEP_REMOTE
-                    }
-                !conflict.autoResolvable -> null
-                conflict.localTimestamp > conflict.remoteTimestamp ->
-                    ConflictResolutionOption.KEEP_LOCAL
-                conflict.localTimestamp < conflict.remoteTimestamp ->
-                    ConflictResolutionOption.KEEP_REMOTE
-                // Exact tie: both devices wrote in the same millisecond. Either
-                // choice is arbitrary, so keep local to stay deterministic
-                // rather than deferring a conflict nobody can meaningfully decide.
-                else -> ConflictResolutionOption.KEEP_LOCAL
-            }
-            resolution?.let { ConflictResolution(conflict, it, applyToAll = false) }
-        }
-    }
-
-    /**
      * Get conflicts by entity type
      */
-    fun getConflictsByType(conflicts: List<Conflict>): Map<String, List<Conflict>> {
-        return conflicts.groupBy { it.entityType }
-    }
+    fun getConflictsByType(conflicts: List<Conflict>): Map<String, List<Conflict>> = conflicts.groupBy { it.entityType }
 
     /**
      * Get conflict count by type
      */
-    fun getConflictCountByType(conflicts: List<Conflict>): Map<String, Int> {
-        return conflicts.groupBy { it.entityType }
-            .mapValues { it.value.size }
-    }
-
-    /**
-     * Check if conflict requires manual resolution
-     */
-    fun requiresManualResolution(conflict: Conflict): Boolean {
-        return !conflict.autoResolvable
-    }
+    fun getConflictCountByType(conflicts: List<Conflict>): Map<String, Int> = conflicts.groupBy { it.entityType }
+        .mapValues { it.value.size }
 }
 
 /**
@@ -320,8 +319,23 @@ class ConflictResolver(
 data class ApplyResolutionsResult(
     val successCount: Int,
     val totalCount: Int,
-    val errors: List<String>
+    val errors: List<String>,
+    val failedConflicts: List<Conflict>
 ) {
     fun isFullySuccessful(): Boolean = successCount == totalCount
     fun hasErrors(): Boolean = errors.isNotEmpty()
+}
+
+/** Keep unanswered or failed conflict choices available for another attempt. */
+internal fun unresolvedConflicts(
+    conflicts: List<Conflict>,
+    resolutions: List<ConflictResolution>,
+    failed: List<Conflict>
+): List<Conflict> {
+    val resolvedKeys = resolutions.map { it.conflict.entityType to it.conflict.entityId }.toSet()
+    val failedKeys = failed.map { it.entityType to it.entityId }.toSet()
+    return conflicts.filter { conflict ->
+        val key = conflict.entityType to conflict.entityId
+        key !in resolvedKeys || key in failedKeys
+    }
 }

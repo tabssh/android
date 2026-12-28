@@ -33,7 +33,7 @@ object HypervisorPasswordStore {
     private const val CARRYOVER = TabSSHDatabase.HYPERVISOR_PASSWORD_CARRYOVER_TABLE
     private const val KEY_PREFIX = "hypervisor_"
     private const val ACCOUNT_KEY_PREFIX = "hypervisor_account_"
-    const val OCI_KEY_ACCOUNT_PREFIX  = "oci_private_key_account_"
+    const val OCI_KEY_ACCOUNT_PREFIX = "oci_private_key_account_"
     const val OCI_PASS_ACCOUNT_PREFIX = "oci_passphrase_account_"
 
     private fun aliasFor(id: Long): String = "$KEY_PREFIX$id"
@@ -66,56 +66,53 @@ object HypervisorPasswordStore {
      * Carry-over draining on the per-host path is preserved —
      * `retrieve(profile)` is still called in that branch.
      */
-    suspend fun resolveCredentials(context: Context, profile: HypervisorProfile): Credentials =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication
-                ?: return@withContext Credentials(profile.username, "", profile.realm, profile.authType)
-            val accountId = profile.accountId
-            if (accountId != null) {
-                val account = try {
-                    app.database.hypervisorAccountDao().getById(accountId)
-                } catch (e: Exception) {
-                    Logger.w(TAG, "hypervisorAccountDao.getById($accountId) threw — falling back to per-host", e)
-                    null
-                }
-                if (account != null) {
-                    val pw = retrieveAccountPassword(context, account.id) ?: ""
-                    val realm = profile.realm?.takeIf { it.isNotBlank() } ?: account.realm
-                    return@withContext Credentials(account.username, pw, realm, account.authType)
-                }
-                Logger.w(TAG, "accountId=$accountId set but row not found — using per-host inline credentials")
+    suspend fun resolveCredentials(context: Context, profile: HypervisorProfile): Credentials = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication
+            ?: return@withContext Credentials(profile.username, "", profile.realm, profile.authType)
+        val accountId = profile.accountId
+        if (accountId != null) {
+            val account = try {
+                app.database.hypervisorAccountDao().getById(accountId)
+            } catch (e: Exception) {
+                Logger.w(TAG, "hypervisorAccountDao.getById($accountId) threw — falling back to per-host", e)
+                null
             }
-            Credentials(profile.username, retrieve(context, profile), profile.realm, profile.authType)
+            if (account != null) {
+                val pw = retrieveAccountPassword(context, account.id) ?: ""
+                val realm = profile.realm?.takeIf { it.isNotBlank() } ?: account.realm
+                return@withContext Credentials(account.username, pw, realm, account.authType)
+            }
+            Logger.w(TAG, "accountId=$accountId set but row not found — using per-host inline credentials")
         }
+        Credentials(profile.username, retrieve(context, profile), profile.realm, profile.authType)
+    }
 
     /** Fetch a stored account password from the Keystore. Returns null
      *  if nothing is stored — caller may want to prompt. */
-    suspend fun retrieveAccountPassword(context: Context, accountId: Long): String? =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication ?: return@withContext null
-            try {
-                app.securePasswordManager.retrievePassword(accountAliasFor(accountId))
-            } catch (e: Exception) {
-                Logger.w(TAG, "retrieveAccountPassword($accountId) threw", e)
-                null
-            }
+    suspend fun retrieveAccountPassword(context: Context, accountId: Long): String? = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication ?: return@withContext null
+        try {
+            app.securePasswordManager.retrievePassword(accountAliasFor(accountId))
+        } catch (e: Exception) {
+            Logger.w(TAG, "retrieveAccountPassword($accountId) threw", e)
+            null
         }
+    }
 
     /** Persist an account password to the Keystore. Returns Keystore-write success. */
-    suspend fun storeAccountPassword(context: Context, accountId: Long, password: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication ?: return@withContext false
-            try {
-                app.securePasswordManager.storePassword(
-                    accountAliasFor(accountId),
-                    password,
-                    SecurePasswordManager.StorageLevel.ENCRYPTED
-                )
-            } catch (e: Exception) {
-                Logger.w(TAG, "storeAccountPassword($accountId) threw", e)
-                false
-            }
+    suspend fun storeAccountPassword(context: Context, accountId: Long, password: String): Boolean = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication ?: return@withContext false
+        try {
+            app.securePasswordManager.storePassword(
+                accountAliasFor(accountId),
+                password,
+                SecurePasswordManager.StorageLevel.ENCRYPTED
+            )
+        } catch (e: Exception) {
+            Logger.w(TAG, "storeAccountPassword($accountId) threw", e)
+            false
         }
+    }
 
     /** Delete the Keystore-stored account password — call from account delete. */
     suspend fun clearAccountPassword(context: Context, accountId: Long) {
@@ -156,28 +153,29 @@ object HypervisorPasswordStore {
      * Returns `""` if nothing is stored anywhere — caller decides whether
      * to prompt.
      */
-    suspend fun retrieve(context: Context, profile: HypervisorProfile): String =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication
-                ?: return@withContext ""
-            val pm = app.securePasswordManager
-            val alias = aliasFor(profile.id)
+    suspend fun retrieve(context: Context, profile: HypervisorProfile): String = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication
+            ?: return@withContext ""
+        val pm = app.securePasswordManager
+        val alias = aliasFor(profile.id)
 
-            // Keystore-first.
-            val fromKeystore = try { pm.retrievePassword(alias) } catch (e: Exception) {
-                Logger.w(TAG, "retrievePassword($alias) threw — trying the carry-over table", e)
-                null
-            }
-            if (!fromKeystore.isNullOrEmpty()) return@withContext fromKeystore
-
-            val db = try {
-                app.database.openHelper.writableDatabase
-            } catch (e: Exception) {
-                Logger.w(TAG, "Could not open the database to drain the carry-over table", e)
-                return@withContext ""
-            }
-            drainCarryover(db, pm, profile.id)[profile.id] ?: ""
+        // Keystore-first.
+        val fromKeystore = try {
+            pm.retrievePassword(alias)
+        } catch (e: Exception) {
+            Logger.w(TAG, "retrievePassword($alias) threw — trying the carry-over table", e)
+            null
         }
+        if (!fromKeystore.isNullOrEmpty()) return@withContext fromKeystore
+
+        val db = try {
+            app.database.openHelper.writableDatabase
+        } catch (e: Exception) {
+            Logger.w(TAG, "Could not open the database to drain the carry-over table", e)
+            return@withContext ""
+        }
+        drainCarryover(db, pm, profile.id)[profile.id] ?: ""
+    }
 
     /**
      * Persist a (possibly new) password for a hypervisor. Writes to the
@@ -185,21 +183,20 @@ object HypervisorPasswordStore {
      * so a stale plaintext can never outlive the value the user just set.
      * Returns true if the Keystore write succeeded.
      */
-    suspend fun store(context: Context, id: Long, password: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication
-                ?: return@withContext false
-            val pm = app.securePasswordManager
-            val alias = aliasFor(id)
-            val ok = try {
-                pm.storePassword(alias, password, SecurePasswordManager.StorageLevel.ENCRYPTED)
-            } catch (e: Exception) {
-                Logger.w(TAG, "storePassword($alias) threw", e)
-                false
-            }
-            discardCarryover(app, id)
-            ok
+    suspend fun store(context: Context, id: Long, password: String): Boolean = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication
+            ?: return@withContext false
+        val pm = app.securePasswordManager
+        val alias = aliasFor(id)
+        val ok = try {
+            pm.storePassword(alias, password, SecurePasswordManager.StorageLevel.ENCRYPTED)
+        } catch (e: Exception) {
+            Logger.w(TAG, "storePassword($alias) threw", e)
+            false
         }
+        discardCarryover(app, id)
+        ok
+    }
 
     /**
      * Startup sweep: drain the v13→v14 carry-over table into the Keystore
@@ -273,7 +270,9 @@ object HypervisorPasswordStore {
         for ((id, password) in pending) {
             val alias = aliasFor(id)
             try {
-                val existing = try { pm.retrievePassword(alias) } catch (e: Exception) {
+                val existing = try {
+                    pm.retrievePassword(alias)
+                } catch (e: Exception) {
                     Logger.w(TAG, "Carry-over retrievePassword($alias) threw — leaving row for retry", e)
                     continue
                 }
@@ -301,16 +300,15 @@ object HypervisorPasswordStore {
     }
 
     /** True when the v13→v14 carry-over table is still present on this database. */
-    private fun carryoverExists(db: SupportSQLiteDatabase): Boolean =
-        try {
-            db.query(
-                "SELECT `name` FROM `sqlite_master` WHERE `type` = 'table' AND `name` = ?",
-                arrayOf<Any>(CARRYOVER)
-            ).use { it.moveToFirst() }
-        } catch (e: Exception) {
-            Logger.w(TAG, "Carry-over table probe failed", e)
-            false
-        }
+    private fun carryoverExists(db: SupportSQLiteDatabase): Boolean = try {
+        db.query(
+            "SELECT `name` FROM `sqlite_master` WHERE `type` = 'table' AND `name` = ?",
+            arrayOf<Any>(CARRYOVER)
+        ).use { it.moveToFirst() }
+    } catch (e: Exception) {
+        Logger.w(TAG, "Carry-over table probe failed", e)
+        false
+    }
 
     /** Forget any carried-over plaintext for [id] without migrating it. */
     private fun discardCarryover(app: TabSSHApplication, id: Long) {
@@ -340,19 +338,19 @@ object HypervisorPasswordStore {
     // scoped so one identity can serve multiple OCI hypervisor profiles.
 
     /** Persist an OCI API private key PEM for an account. */
-    suspend fun storeOciAccountKey(context: Context, accountId: Long, pem: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication ?: return@withContext false
-            try {
-                app.securePasswordManager.storePassword(
-                    "$OCI_KEY_ACCOUNT_PREFIX$accountId", pem,
-                    SecurePasswordManager.StorageLevel.ENCRYPTED
-                )
-            } catch (e: Exception) {
-                Logger.w(TAG, "storeOciAccountKey($accountId) threw", e)
-                false
-            }
+    suspend fun storeOciAccountKey(context: Context, accountId: Long, pem: String): Boolean = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication ?: return@withContext false
+        try {
+            app.securePasswordManager.storePassword(
+                "$OCI_KEY_ACCOUNT_PREFIX$accountId",
+                pem,
+                SecurePasswordManager.StorageLevel.ENCRYPTED
+            )
+        } catch (e: Exception) {
+            Logger.w(TAG, "storeOciAccountKey($accountId) threw", e)
+            false
         }
+    }
 
     /**
      * Retrieve an OCI API private key PEM for an account.
@@ -362,50 +360,50 @@ object HypervisorPasswordStore {
      * [LegacySecretMigrations.migrateProfileKeyedOciSecrets]; there is no
      * legacy fallback here.
      */
-    suspend fun retrieveOciAccountKey(context: Context, accountId: Long): String? =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication ?: return@withContext null
-            try {
-                app.securePasswordManager.retrievePassword("$OCI_KEY_ACCOUNT_PREFIX$accountId")
-            } catch (e: Exception) {
-                Logger.w(TAG, "retrieveOciAccountKey($accountId) threw", e)
-                null
-            }
+    suspend fun retrieveOciAccountKey(context: Context, accountId: Long): String? = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication ?: return@withContext null
+        try {
+            app.securePasswordManager.retrievePassword("$OCI_KEY_ACCOUNT_PREFIX$accountId")
+        } catch (e: Exception) {
+            Logger.w(TAG, "retrieveOciAccountKey($accountId) threw", e)
+            null
         }
+    }
 
     /** Persist an OCI API key passphrase for an account. */
-    suspend fun storeOciAccountPassphrase(context: Context, accountId: Long, passphrase: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication ?: return@withContext false
-            try {
-                app.securePasswordManager.storePassword(
-                    "$OCI_PASS_ACCOUNT_PREFIX$accountId", passphrase,
-                    SecurePasswordManager.StorageLevel.ENCRYPTED
-                )
-            } catch (e: Exception) {
-                Logger.w(TAG, "storeOciAccountPassphrase($accountId) threw", e)
-                false
-            }
+    suspend fun storeOciAccountPassphrase(context: Context, accountId: Long, passphrase: String): Boolean = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication ?: return@withContext false
+        try {
+            app.securePasswordManager.storePassword(
+                "$OCI_PASS_ACCOUNT_PREFIX$accountId",
+                passphrase,
+                SecurePasswordManager.StorageLevel.ENCRYPTED
+            )
+        } catch (e: Exception) {
+            Logger.w(TAG, "storeOciAccountPassphrase($accountId) threw", e)
+            false
         }
+    }
 
     /** Retrieve an OCI API key passphrase for an account. */
-    suspend fun retrieveOciAccountPassphrase(context: Context, accountId: Long): String? =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication ?: return@withContext null
-            try {
-                app.securePasswordManager.retrievePassword("$OCI_PASS_ACCOUNT_PREFIX$accountId")
-            } catch (e: Exception) {
-                Logger.w(TAG, "retrieveOciAccountPassphrase($accountId) threw", e)
-                null
-            }
+    suspend fun retrieveOciAccountPassphrase(context: Context, accountId: Long): String? = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication ?: return@withContext null
+        try {
+            app.securePasswordManager.retrievePassword("$OCI_PASS_ACCOUNT_PREFIX$accountId")
+        } catch (e: Exception) {
+            Logger.w(TAG, "retrieveOciAccountPassphrase($accountId) threw", e)
+            null
         }
+    }
 
     /** Delete all Keystore entries for an OCI account. Call from the delete path. */
     suspend fun clearOciAccountSecrets(context: Context, accountId: Long) {
         val app = context.applicationContext as? TabSSHApplication ?: return
         val pm = app.securePasswordManager
         listOf("$OCI_KEY_ACCOUNT_PREFIX$accountId", "$OCI_PASS_ACCOUNT_PREFIX$accountId").forEach { alias ->
-            try { pm.clearPassword(alias) } catch (e: Exception) {
+            try {
+                pm.clearPassword(alias)
+            } catch (e: Exception) {
                 Logger.w(TAG, "clearOciAccountSecrets($alias) threw", e)
             }
         }

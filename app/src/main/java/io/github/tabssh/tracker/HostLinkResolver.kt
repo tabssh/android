@@ -21,8 +21,7 @@ object HostLinkResolver {
     }
 
     /** Every connection that belongs to [vps], in the order given. */
-    fun connectionsForVps(vps: VpsHost, connections: List<ConnectionProfile>, vpsHosts: List<VpsHost>): List<ConnectionProfile> =
-        connections.filter { vpsFor(it, vpsHosts)?.id == vps.id }
+    fun connectionsForVps(vps: VpsHost, connections: List<ConnectionProfile>, vpsHosts: List<VpsHost>): List<ConnectionProfile> = connections.filter { vpsFor(it, vpsHosts)?.id == vps.id }
 
     /**
      * The saved connections [domain] points at: the one it is explicitly linked to, or none when linked to none, or
@@ -62,8 +61,7 @@ object HostLinkResolver {
     }
 
     /** The domain names a VPS entry's linked-domain field lists (several may be separated by commas, semicolons or spaces). */
-    internal fun linkedDomainNames(vps: VpsHost): List<String> =
-        vps.linkedDomain.orEmpty().split(Regex("[,;\\s]+")).map { it.trim().lowercase().trimEnd('.') }.filter { it.isNotEmpty() }
+    internal fun linkedDomainNames(vps: VpsHost): List<String> = vps.linkedDomain.orEmpty().split(Regex("[,;\\s]+")).map { it.trim().lowercase().trimEnd('.') }.filter { it.isNotEmpty() }
 
     /** The tracked domain [name] equals or sits under; the longest such domain wins. */
     internal fun longestDomainFor(name: String, domains: List<Domain>): Domain? {

@@ -109,6 +109,7 @@ enum class ContainerAction(val verb: String) {
 enum class ComposeInvocation(val commandPrefix: String) {
     /** Compose v2 plugin — `docker compose …`. */
     PLUGIN("docker compose"),
+
     /** Standalone binary — `docker-compose …`. */
     STANDALONE("docker-compose")
 }
@@ -143,8 +144,7 @@ interface ContainerTransport {
      * round trip; the default asks one at a time. A failure means the whole batch is unusable and the
      * caller falls back to [inspectContainer] for precise per-container errors.
      */
-    suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> =
-        inspectEach(ids) { inspectContainer(it) }
+    suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> = inspectEach(ids) { inspectContainer(it) }
 
     /** Run a lifecycle [action] (start/stop/restart/pause/unpause/kill). */
     suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit>
@@ -194,8 +194,7 @@ interface ContainerTransport {
      * image is absent from the map. Each object carries at least `Id` and `RepoDigests`. Overridden by
      * tiers that can inspect many images in one round trip; see [inspectContainers].
      */
-    suspend fun inspectImages(refs: List<String>): ContainerResult<Map<String, String>> =
-        inspectEach(refs) { inspectImage(it) }
+    suspend fun inspectImages(refs: List<String>): ContainerResult<Map<String, String>> = inspectEach(refs) { inspectImage(it) }
 
     /**
      * Pull [ref] with progress events. Engine API tier parses the NDJSON
@@ -284,8 +283,7 @@ interface ContainerTransport {
     suspend fun engineInfo(): ContainerResult<ContainerEngineInfo>
 
     /** Available bytes on the host filesystem used as the container-storage baseline. */
-    suspend fun hostFreeBytes(): ContainerResult<Long> =
-        ContainerResult.Error(uiText(R.string.err_ct_storage_verify))
+    suspend fun hostFreeBytes(): ContainerResult<Long> = ContainerResult.Error(uiText(R.string.err_ct_storage_verify))
 
     suspend fun engineVersion(): ContainerResult<ContainerEngineVersion>
 

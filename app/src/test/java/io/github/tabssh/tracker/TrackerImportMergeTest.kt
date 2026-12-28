@@ -10,8 +10,14 @@ import kotlin.test.assertNull
 class TrackerImportMergeTest {
 
     private fun domain(
-        id: String, name: String, expires: Long? = 1000L, notes: String? = null,
-        reminded: Long? = null, canceled: Long? = null, days: Int = 7, status: String = "Active"
+        id: String,
+        name: String,
+        expires: Long? = 1000L,
+        notes: String? = null,
+        reminded: Long? = null,
+        canceled: Long? = null,
+        days: Int = 7,
+        status: String = "Active"
     ) = Domain(
         id = id, domainName = name, privacyProtection = "ON", statusAtRegistrar = status, autoRenew = "ON",
         expirationDate = expires, reminderDaysBefore = days, lastReminderSentAt = reminded, notes = notes,
@@ -19,8 +25,15 @@ class TrackerImportMergeTest {
     )
 
     private fun vps(
-        id: String, host: String = "web", tenant: String = "acme", v4: String? = null, v6: String? = null,
-        renewal: Long? = 5000L, reminded: Long? = null, canceled: Long? = null, specs: String? = null
+        id: String,
+        host: String = "web",
+        tenant: String = "acme",
+        v4: String? = null,
+        v6: String? = null,
+        renewal: Long? = 5000L,
+        reminded: Long? = null,
+        canceled: Long? = null,
+        specs: String? = null
     ) = VpsHost(
         id = id, tenant = tenant, hostname = host, ipv4 = v4, ipv6 = v6, specs = specs, renewalDate = renewal,
         reminderDaysBefore = 3, lastReminderSentAt = reminded, canceledAt = canceled, createdAt = 1L, modifiedAt = 1L
@@ -57,7 +70,8 @@ class TrackerImportMergeTest {
     @Test
     fun `the same domain twice in one file is added once with the later values`() {
         val out = TrackerImportMerge.mergeDomains(
-            listOf(domain("x", "b.com", status = "Old"), domain("y", "B.com", status = "New")), emptyList()
+            listOf(domain("x", "b.com", status = "Old"), domain("y", "B.com", status = "New")),
+            emptyList()
         )
         assertEquals(1, out.added)
         assertEquals(0, out.updated)
@@ -79,7 +93,8 @@ class TrackerImportMergeTest {
     fun `a vps host with a new ipv4 is matched on its ipv6`() {
         val existing = listOf(vps("a", v4 = "198.51.100.10", v6 = "2001:db8::1"))
         val out = TrackerImportMerge.mergeVps(
-            listOf(vps("n", v4 = "198.51.100.99", v6 = "2001:0DB8:0:0:0:0:0:1")), existing
+            listOf(vps("n", v4 = "198.51.100.99", v6 = "2001:0DB8:0:0:0:0:0:1")),
+            existing
         )
         assertEquals(1, out.updated)
         assertEquals(1, out.rows.size)
@@ -105,7 +120,8 @@ class TrackerImportMergeTest {
     @Test
     fun `the same host twice in one file is added once and keeps local reminder state`() {
         val twice = TrackerImportMerge.mergeVps(
-            listOf(vps("x", v4 = "192.0.2.1", specs = "1G"), vps("y", v4 = "192.0.2.1", specs = "2G")), emptyList()
+            listOf(vps("x", v4 = "192.0.2.1", specs = "1G"), vps("y", v4 = "192.0.2.1", specs = "2G")),
+            emptyList()
         )
         assertEquals(1, twice.added)
         assertEquals("2G", twice.rows.single().specs)

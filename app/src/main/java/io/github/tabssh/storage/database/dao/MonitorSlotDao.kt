@@ -37,14 +37,16 @@ interface MonitorSlotDao {
 
     // ── State helpers (called by HostAvailabilityWorker) ─────────────────────
 
-    @Query("""UPDATE monitor_slots SET
+    @Query(
+        """UPDATE monitor_slots SET
         last_checked_at          = :now,
         is_currently_down        = :isDown,
         last_seen_up             = CASE WHEN :isDown = 0 THEN :now ELSE last_seen_up END,
         consecutive_failures     = CASE WHEN :isDown = 1 THEN consecutive_failures + 1 ELSE 0 END,
         last_notified_down_at    = CASE WHEN :stampDown = 1 THEN :now ELSE last_notified_down_at END,
         last_notified_up_at      = CASE WHEN :stampUp   = 1 THEN :now ELSE last_notified_up_at   END
-        WHERE id = :slotId""")
+        WHERE id = :slotId"""
+    )
     suspend fun updateProbeResult(
         slotId: String,
         now: Long,
@@ -59,12 +61,14 @@ interface MonitorSlotDao {
      * slot is already up and stamped within [minGapMs], so a steady metrics loop does not rewrite
      * the row (and trigger a sync) each tick.
      */
-    @Query("""UPDATE monitor_slots SET
+    @Query(
+        """UPDATE monitor_slots SET
         last_seen_up         = :now,
         last_checked_at      = :now,
         is_currently_down    = 0,
         consecutive_failures = 0
         WHERE connection_id = :connectionId
-          AND (is_currently_down = 1 OR last_seen_up < :now - :minGapMs)""")
+          AND (is_currently_down = 1 OR last_seen_up < :now - :minGapMs)"""
+    )
     suspend fun markSeenUp(connectionId: String, now: Long, minGapMs: Long = 300_000L)
 }

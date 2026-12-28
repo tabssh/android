@@ -11,8 +11,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** One-shot Proxmox second-factor input. The returned value is never persisted. */
 suspend fun Activity.promptProxmoxSecondFactor(): String? = suspendCancellableCoroutine { continuation ->
@@ -46,14 +46,18 @@ suspend fun Activity.promptProxmoxSecondFactor(): String? = suspendCancellableCo
             if (code.isNotBlank() && continuation.isActive) {
                 continuation.resume("totp:$code")
                 dialog.dismiss()
-            } else input.error = getString(io.github.tabssh.R.string.hypervisor_enter_code)
+            } else {
+                input.error = getString(io.github.tabssh.R.string.hypervisor_enter_code)
+            }
         }
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             val key = input.text?.toString().orEmpty().trim()
             if (key.isNotBlank() && continuation.isActive) {
                 continuation.resume("recovery:$key")
                 dialog.dismiss()
-            } else input.error = getString(io.github.tabssh.R.string.hypervisor_enter_recovery_key)
+            } else {
+                input.error = getString(io.github.tabssh.R.string.hypervisor_enter_recovery_key)
+            }
         }
     }
     continuation.invokeOnCancellation { dialog.dismiss() }
@@ -87,7 +91,8 @@ fun Activity.promptSshKeyboardInteractive(
                 }
                 setSingleLine(true)
                 if (cachedPassword.isNotBlank() && prompt.contains("password", ignoreCase = true) &&
-                    !prompt.contains("one-time", ignoreCase = true) && !prompt.contains("otp", ignoreCase = true)) {
+                    !prompt.contains("one-time", ignoreCase = true) && !prompt.contains("otp", ignoreCase = true)
+                ) {
                     setText(cachedPassword)
                 }
             }
@@ -99,10 +104,13 @@ fun Activity.promptSshKeyboardInteractive(
             setPadding(padding, 0, padding, 0)
             fields.forEach { (label, input) ->
                 addView(label)
-                addView(input, LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                ))
+                addView(
+                    input,
+                    LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
             }
         }
         val dialog = MaterialAlertDialogBuilder(this)

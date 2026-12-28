@@ -2,13 +2,13 @@ package io.github.tabssh.storage.preferences
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * AI.md PART 5: the one-time move of every shipped key to the `{section}.{key}` scheme copies each value with its

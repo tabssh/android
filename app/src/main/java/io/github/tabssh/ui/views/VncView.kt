@@ -48,8 +48,10 @@ class VncView @JvmOverloads constructor(
 
     companion object {
         private const val TAG = "VncView"
+
         // pointer events per scroll fling step
         private const val SCROLL_STEPS = 3
+
         // Longer than GestureDetector's own long-press timeout so the existing
         // hold-to-right-click gesture fires first; only a hold past this point
         // opens the shared session context menu (same menu TerminalView opens).
@@ -60,6 +62,7 @@ class VncView @JvmOverloads constructor(
 
     private val fbLock = Any()
     private var bitmap: Bitmap? = null
+
     // Written by the RFB reader thread under [fbLock] but read unlocked on the
     // main thread by the gesture and layout code. @Volatile is what makes those
     // reads see the new geometry after a desktop resize instead of a stale or
@@ -74,8 +77,10 @@ class VncView @JvmOverloads constructor(
 
     /** Fit-to-view scale (recomputed on layout and resize). */
     private var fitScale = 1.0f
+
     /** User-applied zoom multiplier (1.0 = no extra zoom). */
     private var userScale = 1.0f
+
     /** Viewport pan offset in screen pixels. */
     private var panX = 0f
     private var panY = 0f
@@ -87,8 +92,10 @@ class VncView @JvmOverloads constructor(
 
     /** Called with (fbX, fbY, buttonMask). */
     var onPointerEvent: ((Int, Int, Int) -> Unit)? = null
+
     /** Called with (keysym, isDown). */
     var onKeyEvent: ((Long, Boolean) -> Unit)? = null
+
     /** Called when the Android soft keyboard (IME) commits text. */
     var onTextInput: ((String) -> Unit)? = null
 
@@ -100,6 +107,7 @@ class VncView @JvmOverloads constructor(
             onTextInput?.invoke(text)
         }
     }
+
     /** Called when the Android soft keyboard (IME) deletes a character before the cursor. */
     var onBackspace: (() -> Unit)? = null
 
@@ -126,66 +134,69 @@ class VncView @JvmOverloads constructor(
     private var contextMenuDownY = 0f
     private val contextMenuTouchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
 
-    private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent) = true
+    private val gestureDetector = GestureDetector(
+        context,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
 
-        override fun onSingleTapUp(e: MotionEvent): Boolean {
-            // Pointer down/up for this tap is already fired by onTouchEvent
-            // ACTION_DOWN / ACTION_UP. Focus + show the IME here too, for UX
-            // parity with TerminalView's single-tap keyboard behaviour
-            // (TerminalView.onSingleTapConfirmed / toggleKeyboard) — a tap
-            // inside the console should raise the keyboard the same way a
-            // tap inside a terminal does. The VNC toolbar's keyboard button
-            // remains available to hide it again.
-            requestSoftKeyboard()
-            return true
-        }
-
-        override fun onDoubleTap(e: MotionEvent): Boolean {
-            // Toggle between fit-to-screen and 2× zoom.
-            userScale = if (userScale > 1.05f) 1.0f else 2.0f
-            panX = 0f
-            panY = 0f
-            recomputeFitScale()
-            postInvalidate()
-            return true
-        }
-
-        override fun onLongPress(e: MotionEvent) {
-            val (bx, by) = screenToBitmap(e.x, e.y)
-            firePointer(bx, by, RfbConstants.BTN_RIGHT)
-            postDelayed({ firePointer(bx, by, 0) }, 100)
-        }
-
-        override fun onScroll(
-            e1: MotionEvent?,
-            e2: MotionEvent,
-            distX: Float,
-            distY: Float
-        ): Boolean {
-            if (e2.pointerCount > 1) return false
-            if (userScale > 1.05f) {
-                // Pan the viewport
-                // Same symmetric bounds as focalPan — the rendering origin
-                // is centred, so pan 0 is the centre, not the top-left.
-                val extX = max(0f, (fbWidth - width / currentScale()) / 2f)
-                val extY = max(0f, (fbHeight - height / currentScale()) / 2f)
-                panX = (panX + distX / currentScale()).coerceIn(-extX, extX)
-                panY = (panY + distY / currentScale()).coerceIn(-extY, extY)
-                postInvalidate()
-            } else {
-                // Send scroll wheel events to the VM
-                val steps = (distY / 40f).toInt().coerceIn(-SCROLL_STEPS, SCROLL_STEPS)
-                val (bx, by) = screenToBitmap(e2.x, e2.y)
-                val btn = if (steps < 0) RfbConstants.BTN_SCROLL_UP else RfbConstants.BTN_SCROLL_DOWN
-                repeat(kotlin.math.abs(steps)) {
-                    firePointer(bx, by, btn)
-                    firePointer(bx, by, 0)
-                }
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                // Pointer down/up for this tap is already fired by onTouchEvent
+                // ACTION_DOWN / ACTION_UP. Focus + show the IME here too, for UX
+                // parity with TerminalView's single-tap keyboard behaviour
+                // (TerminalView.onSingleTapConfirmed / toggleKeyboard) — a tap
+                // inside the console should raise the keyboard the same way a
+                // tap inside a terminal does. The VNC toolbar's keyboard button
+                // remains available to hide it again.
+                requestSoftKeyboard()
+                return true
             }
-            return true
+
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                // Toggle between fit-to-screen and 2× zoom.
+                userScale = if (userScale > 1.05f) 1.0f else 2.0f
+                panX = 0f
+                panY = 0f
+                recomputeFitScale()
+                postInvalidate()
+                return true
+            }
+
+            override fun onLongPress(e: MotionEvent) {
+                val (bx, by) = screenToBitmap(e.x, e.y)
+                firePointer(bx, by, RfbConstants.BTN_RIGHT)
+                postDelayed({ firePointer(bx, by, 0) }, 100)
+            }
+
+            override fun onScroll(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                distX: Float,
+                distY: Float
+            ): Boolean {
+                if (e2.pointerCount > 1) return false
+                if (userScale > 1.05f) {
+                    // Pan the viewport
+                    // Same symmetric bounds as focalPan — the rendering origin
+                    // is centred, so pan 0 is the centre, not the top-left.
+                    val extX = max(0f, (fbWidth - width / currentScale()) / 2f)
+                    val extY = max(0f, (fbHeight - height / currentScale()) / 2f)
+                    panX = (panX + distX / currentScale()).coerceIn(-extX, extX)
+                    panY = (panY + distY / currentScale()).coerceIn(-extY, extY)
+                    postInvalidate()
+                } else {
+                    // Send scroll wheel events to the VM
+                    val steps = (distY / 40f).toInt().coerceIn(-SCROLL_STEPS, SCROLL_STEPS)
+                    val (bx, by) = screenToBitmap(e2.x, e2.y)
+                    val btn = if (steps < 0) RfbConstants.BTN_SCROLL_UP else RfbConstants.BTN_SCROLL_DOWN
+                    repeat(kotlin.math.abs(steps)) {
+                        firePointer(bx, by, btn)
+                        firePointer(bx, by, 0)
+                    }
+                }
+                return true
+            }
         }
-    })
+    )
 
     // ── RfbListener adapter ───────────────────────────────────────────────
 
@@ -195,7 +206,7 @@ class VncView @JvmOverloads constructor(
      */
     fun asRfbListener(): RfbListener = object : RfbListener {
         override fun onConnected(width: Int, height: Int, name: String, framebuffer: IntArray) {
-            Logger.i(TAG, "VNC connected: ${width}×$height '$name'")
+            Logger.i(TAG, "VNC connected: $width×$height '$name'")
             synchronized(fbLock) {
                 val dimsMatch = bitmap != null && fbWidth == width && fbHeight == height
                 // Reuse the existing bitmap when the geometry is unchanged so the
@@ -237,7 +248,7 @@ class VncView @JvmOverloads constructor(
                     x + w <= fbWidth && y + h <= fbHeight &&
                     framebuffer.size >= (y + h - 1) * fbWidth + x + w
                 if (!fits) {
-                    Logger.w(TAG, "Dropping update ($x,$y) ${w}×$h — does not fit ${fbWidth}×$fbHeight")
+                    Logger.w(TAG, "Dropping update ($x,$y) $w×$h — does not fit $fbWidth×$fbHeight")
                     return
                 }
                 bmp.setPixels(framebuffer, y * fbWidth + x, fbWidth, x, y, w, h)
@@ -246,7 +257,7 @@ class VncView @JvmOverloads constructor(
         }
 
         override fun onDesktopResize(width: Int, height: Int, framebuffer: IntArray) {
-            Logger.i(TAG, "VNC desktop resize: ${width}×$height")
+            Logger.i(TAG, "VNC desktop resize: $width×$height")
             synchronized(fbLock) {
                 bitmap?.recycle()
                 bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -347,7 +358,9 @@ class VncView @JvmOverloads constructor(
                 // route to this view without requiring the tap to finish
                 // first (mirrors TerminalView.onTouchEvent's ACTION_DOWN).
                 requestFocus()
-                pressX = event.x; pressY = event.y; pressTime = System.currentTimeMillis()
+                pressX = event.x
+                pressY = event.y
+                pressTime = System.currentTimeMillis()
                 val (bx, by) = screenToBitmap(event.x, event.y)
                 // A real mouse reports which physical button went down, so its
                 // right/middle clicks reach the VM as right/middle instead of
@@ -358,6 +371,7 @@ class VncView @JvmOverloads constructor(
                 firePointer(bx, by, lastButtonMask)
                 armContextMenuTimer(event.x, event.y)
             }
+
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // A second finger arrived. ACTION_DOWN already sent a
                 // button press, so release it at the original press position —
@@ -369,6 +383,7 @@ class VncView @JvmOverloads constructor(
                 }
                 cancelContextMenuTimer()
             }
+
             MotionEvent.ACTION_MOVE -> {
                 if (event.pointerCount == 1) {
                     val (bx, by) = screenToBitmap(event.x, event.y)
@@ -382,6 +397,7 @@ class VncView @JvmOverloads constructor(
                     cancelContextMenuTimer()
                 }
             }
+
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val (bx, by) = screenToBitmap(event.x, event.y)
                 firePointer(bx, by, 0)
@@ -407,17 +423,24 @@ class VncView @JvmOverloads constructor(
                 // RFB has no scroll amount: each wheel notch is one press and
                 // release of buttons 4/5 (vertical) or 6/7 (horizontal).
                 if (vs != 0f) {
-                    clickButton(bx, by,
+                    clickButton(
+                        bx,
+                        by,
                         if (vs > 0f) RfbConstants.BTN_SCROLL_UP else RfbConstants.BTN_SCROLL_DOWN,
-                        wheelNotches(vs))
+                        wheelNotches(vs)
+                    )
                 }
                 if (hs != 0f) {
-                    clickButton(bx, by,
+                    clickButton(
+                        bx,
+                        by,
                         if (hs > 0f) RfbConstants.BTN_SCROLL_RIGHT else RfbConstants.BTN_SCROLL_LEFT,
-                        wheelNotches(hs))
+                        wheelNotches(hs)
+                    )
                 }
                 return true
             }
+
             MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_HOVER_ENTER -> {
                 val (bx, by) = screenToBitmap(event.x, event.y)
                 firePointer(bx, by, mouseButtonMask(event))
@@ -428,9 +451,8 @@ class VncView @JvmOverloads constructor(
     }
 
     /** Number of discrete wheel notches represented by a scroll axis value. */
-    private fun wheelNotches(axisValue: Float): Int =
-        kotlin.math.ceil(kotlin.math.abs(axisValue).toDouble()).toInt()
-            .coerceIn(1, SCROLL_STEPS)
+    private fun wheelNotches(axisValue: Float): Int = kotlin.math.ceil(kotlin.math.abs(axisValue).toDouble()).toInt()
+        .coerceIn(1, SCROLL_STEPS)
 
     /** Press and release [button] [times] times at the given framebuffer point. */
     private fun clickButton(bx: Int, by: Int, button: Int, times: Int) {
@@ -616,66 +638,105 @@ class VncView @JvmOverloads constructor(
         if (needsShift) onKeyEvent?.invoke(RfbConstants.KEY_SHIFT_L, false)
     }
 
-    private fun androidKeyToKeysym(keyCode: Int, event: KeyEvent): Long? {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DEL -> RfbConstants.KEY_BACK_SPACE
-            KeyEvent.KEYCODE_TAB        -> RfbConstants.KEY_TAB
-            KeyEvent.KEYCODE_ENTER      -> RfbConstants.KEY_RETURN
-            KeyEvent.KEYCODE_NUMPAD_ENTER -> RfbConstants.KEY_RETURN
-            KeyEvent.KEYCODE_ESCAPE     -> RfbConstants.KEY_ESCAPE
-            KeyEvent.KEYCODE_FORWARD_DEL -> RfbConstants.KEY_DELETE
-            KeyEvent.KEYCODE_INSERT     -> RfbConstants.KEY_INSERT
-            KeyEvent.KEYCODE_MOVE_HOME  -> RfbConstants.KEY_HOME
-            KeyEvent.KEYCODE_MOVE_END   -> RfbConstants.KEY_END
-            KeyEvent.KEYCODE_PAGE_UP    -> RfbConstants.KEY_PAGE_UP
-            KeyEvent.KEYCODE_PAGE_DOWN  -> RfbConstants.KEY_PAGE_DOWN
-            KeyEvent.KEYCODE_DPAD_LEFT  -> RfbConstants.KEY_LEFT
-            KeyEvent.KEYCODE_DPAD_UP    -> RfbConstants.KEY_UP
-            KeyEvent.KEYCODE_DPAD_RIGHT -> RfbConstants.KEY_RIGHT
-            KeyEvent.KEYCODE_DPAD_DOWN  -> RfbConstants.KEY_DOWN
-            KeyEvent.KEYCODE_F1  -> RfbConstants.KEY_F1
-            KeyEvent.KEYCODE_F2  -> RfbConstants.KEY_F2
-            KeyEvent.KEYCODE_F3  -> RfbConstants.KEY_F3
-            KeyEvent.KEYCODE_F4  -> RfbConstants.KEY_F4
-            KeyEvent.KEYCODE_F5  -> RfbConstants.KEY_F5
-            KeyEvent.KEYCODE_F6  -> RfbConstants.KEY_F6
-            KeyEvent.KEYCODE_F7  -> RfbConstants.KEY_F7
-            KeyEvent.KEYCODE_F8  -> RfbConstants.KEY_F8
-            KeyEvent.KEYCODE_F9  -> RfbConstants.KEY_F9
-            KeyEvent.KEYCODE_F10 -> RfbConstants.KEY_F10
-            KeyEvent.KEYCODE_F11 -> RfbConstants.KEY_F11
-            KeyEvent.KEYCODE_F12 -> RfbConstants.KEY_F12
-            KeyEvent.KEYCODE_SHIFT_LEFT  -> RfbConstants.KEY_SHIFT_L
-            KeyEvent.KEYCODE_SHIFT_RIGHT -> RfbConstants.KEY_SHIFT_R
-            KeyEvent.KEYCODE_CTRL_LEFT   -> RfbConstants.KEY_CTRL_L
-            KeyEvent.KEYCODE_CTRL_RIGHT  -> RfbConstants.KEY_CTRL_R
-            KeyEvent.KEYCODE_ALT_LEFT    -> RfbConstants.KEY_ALT_L
-            KeyEvent.KEYCODE_ALT_RIGHT   -> RfbConstants.KEY_ALT_R
-            KeyEvent.KEYCODE_META_LEFT   -> RfbConstants.KEY_SUPER_L
-            KeyEvent.KEYCODE_META_RIGHT  -> RfbConstants.KEY_SUPER_R
-            // Android reports these with unicodeChar == 0, so without an
-            // explicit entry they reach the else branch below and are dropped
-            // instead of being sent. SPICE's SpiceKeyMap already covers them;
-            // this keeps the two console stacks at parity.
-            KeyEvent.KEYCODE_CAPS_LOCK   -> RfbConstants.KEY_CAPS_LOCK
-            KeyEvent.KEYCODE_NUM_LOCK    -> RfbConstants.KEY_NUM_LOCK
-            KeyEvent.KEYCODE_SCROLL_LOCK -> RfbConstants.KEY_SCROLL_LOCK
-            KeyEvent.KEYCODE_SYSRQ       -> RfbConstants.KEY_PRINT
-            KeyEvent.KEYCODE_BREAK       -> RfbConstants.KEY_PAUSE
-            KeyEvent.KEYCODE_MENU        -> RfbConstants.KEY_MENU
-            else -> {
-                // Printable characters. getUnicodeChar() returns 0 when a
-                // modifier suppresses the character (Ctrl+C reports 0), so fall
-                // back to the unmodified character the same way
-                // VncConsoleChannel does — otherwise every Ctrl/Alt chord was
-                // dropped before it reached the server. Dead keys set
-                // COMBINING_ACCENT (bit 31), making the value negative; mask it
-                // off and send the base accent character.
-                val direct = event.unicodeChar
-                val raw = if (direct != 0) direct else event.getUnicodeChar(0)
-                val cp = if (raw < 0) raw and KeyCharacterMap.COMBINING_ACCENT_MASK else raw
-                if (cp > 0) codePointToKeysym(cp) else null
-            }
+    private fun androidKeyToKeysym(keyCode: Int, event: KeyEvent): Long? = when (keyCode) {
+        KeyEvent.KEYCODE_DEL -> RfbConstants.KEY_BACK_SPACE
+
+        KeyEvent.KEYCODE_TAB -> RfbConstants.KEY_TAB
+
+        KeyEvent.KEYCODE_ENTER -> RfbConstants.KEY_RETURN
+
+        KeyEvent.KEYCODE_NUMPAD_ENTER -> RfbConstants.KEY_RETURN
+
+        KeyEvent.KEYCODE_ESCAPE -> RfbConstants.KEY_ESCAPE
+
+        KeyEvent.KEYCODE_FORWARD_DEL -> RfbConstants.KEY_DELETE
+
+        KeyEvent.KEYCODE_INSERT -> RfbConstants.KEY_INSERT
+
+        KeyEvent.KEYCODE_MOVE_HOME -> RfbConstants.KEY_HOME
+
+        KeyEvent.KEYCODE_MOVE_END -> RfbConstants.KEY_END
+
+        KeyEvent.KEYCODE_PAGE_UP -> RfbConstants.KEY_PAGE_UP
+
+        KeyEvent.KEYCODE_PAGE_DOWN -> RfbConstants.KEY_PAGE_DOWN
+
+        KeyEvent.KEYCODE_DPAD_LEFT -> RfbConstants.KEY_LEFT
+
+        KeyEvent.KEYCODE_DPAD_UP -> RfbConstants.KEY_UP
+
+        KeyEvent.KEYCODE_DPAD_RIGHT -> RfbConstants.KEY_RIGHT
+
+        KeyEvent.KEYCODE_DPAD_DOWN -> RfbConstants.KEY_DOWN
+
+        KeyEvent.KEYCODE_F1 -> RfbConstants.KEY_F1
+
+        KeyEvent.KEYCODE_F2 -> RfbConstants.KEY_F2
+
+        KeyEvent.KEYCODE_F3 -> RfbConstants.KEY_F3
+
+        KeyEvent.KEYCODE_F4 -> RfbConstants.KEY_F4
+
+        KeyEvent.KEYCODE_F5 -> RfbConstants.KEY_F5
+
+        KeyEvent.KEYCODE_F6 -> RfbConstants.KEY_F6
+
+        KeyEvent.KEYCODE_F7 -> RfbConstants.KEY_F7
+
+        KeyEvent.KEYCODE_F8 -> RfbConstants.KEY_F8
+
+        KeyEvent.KEYCODE_F9 -> RfbConstants.KEY_F9
+
+        KeyEvent.KEYCODE_F10 -> RfbConstants.KEY_F10
+
+        KeyEvent.KEYCODE_F11 -> RfbConstants.KEY_F11
+
+        KeyEvent.KEYCODE_F12 -> RfbConstants.KEY_F12
+
+        KeyEvent.KEYCODE_SHIFT_LEFT -> RfbConstants.KEY_SHIFT_L
+
+        KeyEvent.KEYCODE_SHIFT_RIGHT -> RfbConstants.KEY_SHIFT_R
+
+        KeyEvent.KEYCODE_CTRL_LEFT -> RfbConstants.KEY_CTRL_L
+
+        KeyEvent.KEYCODE_CTRL_RIGHT -> RfbConstants.KEY_CTRL_R
+
+        KeyEvent.KEYCODE_ALT_LEFT -> RfbConstants.KEY_ALT_L
+
+        KeyEvent.KEYCODE_ALT_RIGHT -> RfbConstants.KEY_ALT_R
+
+        KeyEvent.KEYCODE_META_LEFT -> RfbConstants.KEY_SUPER_L
+
+        KeyEvent.KEYCODE_META_RIGHT -> RfbConstants.KEY_SUPER_R
+
+        // Android reports these with unicodeChar == 0, so without an
+        // explicit entry they reach the else branch below and are dropped
+        // instead of being sent. SPICE's SpiceKeyMap already covers them;
+        // this keeps the two console stacks at parity.
+        KeyEvent.KEYCODE_CAPS_LOCK -> RfbConstants.KEY_CAPS_LOCK
+
+        KeyEvent.KEYCODE_NUM_LOCK -> RfbConstants.KEY_NUM_LOCK
+
+        KeyEvent.KEYCODE_SCROLL_LOCK -> RfbConstants.KEY_SCROLL_LOCK
+
+        KeyEvent.KEYCODE_SYSRQ -> RfbConstants.KEY_PRINT
+
+        KeyEvent.KEYCODE_BREAK -> RfbConstants.KEY_PAUSE
+
+        KeyEvent.KEYCODE_MENU -> RfbConstants.KEY_MENU
+
+        else -> {
+            // Printable characters. getUnicodeChar() returns 0 when a
+            // modifier suppresses the character (Ctrl+C reports 0), so fall
+            // back to the unmodified character the same way
+            // VncConsoleChannel does — otherwise every Ctrl/Alt chord was
+            // dropped before it reached the server. Dead keys set
+            // COMBINING_ACCENT (bit 31), making the value negative; mask it
+            // off and send the base accent character.
+            val direct = event.unicodeChar
+            val raw = if (direct != 0) direct else event.getUnicodeChar(0)
+            val cp = if (raw < 0) raw and KeyCharacterMap.COMBINING_ACCENT_MASK else raw
+            if (cp > 0) codePointToKeysym(cp) else null
         }
     }
 
@@ -688,8 +749,7 @@ class VncView @JvmOverloads constructor(
      * and keypad ranges, so non-Latin-1 keystrokes arrived at the server as
      * unrelated keys.
      */
-    private fun codePointToKeysym(cp: Int): Long =
-        if (cp <= 0xFF) cp.toLong() else 0x01000000L or cp.toLong()
+    private fun codePointToKeysym(cp: Int): Long = if (cp <= 0xFF) cp.toLong() else 0x01000000L or cp.toLong()
 
     // ── Accessibility ─────────────────────────────────────────────────────
 
@@ -729,7 +789,7 @@ class VncView @JvmOverloads constructor(
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         outAttrs.inputType = InputType.TYPE_NULL
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or
-                              EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            EditorInfo.IME_FLAG_NO_EXTRACT_UI
         return object : BaseInputConnection(this, false) {
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
                 val raw = text.toString()
@@ -748,7 +808,8 @@ class VncView @JvmOverloads constructor(
                 // Some IMEs (e.g. Gboard) send KEYCODE_DEL as a KeyEvent rather
                 // than calling deleteSurroundingText.  Route it the same way.
                 if (event.action == KeyEvent.ACTION_DOWN &&
-                    event.keyCode == KeyEvent.KEYCODE_DEL) {
+                    event.keyCode == KeyEvent.KEYCODE_DEL
+                ) {
                     onBackspace?.invoke()
                     return true
                 }

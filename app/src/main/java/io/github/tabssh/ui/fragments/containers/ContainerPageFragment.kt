@@ -11,11 +11,11 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.containers.ContainerSessionManager
 import io.github.tabssh.ui.activities.ContainerHostManagerActivity
 import io.github.tabssh.utils.coroutines.SingleFlightLoader
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Base for the nine ContainerHostManagerActivity destination fragments.
@@ -50,8 +50,7 @@ abstract class ContainerPageFragment : Fragment() {
      * whole load through this instead of calling
      * `viewLifecycleOwner.lifecycleScope.launch` directly.
      */
-    protected fun startLoad(block: suspend CoroutineScope.() -> Unit): Job =
-        loader.launchIn(viewLifecycleOwner.lifecycleScope, block)
+    protected fun startLoad(block: suspend CoroutineScope.() -> Unit): Job = loader.launchIn(viewLifecycleOwner.lifecycleScope, block)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)

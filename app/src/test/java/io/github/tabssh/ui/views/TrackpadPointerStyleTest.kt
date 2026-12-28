@@ -1,16 +1,22 @@
 package io.github.tabssh.ui.views
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /** The trackpad pointer meets the 3:1 contrast of a UI part on any terminal background, and never shrinks below 24dp. */
 class TrackpadPointerStyleTest {
 
     private val backgrounds = listOf(
-        0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF282A36.toInt(), 0xFF808080.toInt(),
-        0xFF777777.toInt(), 0xFF1E66F5.toInt(), 0xFFFFD700.toInt(), 0xFF2E7D32.toInt()
+        0xFF000000.toInt(),
+        0xFFFFFFFF.toInt(),
+        0xFF282A36.toInt(),
+        0xFF808080.toInt(),
+        0xFF777777.toInt(),
+        0xFF1E66F5.toInt(),
+        0xFFFFD700.toInt(),
+        0xFF2E7D32.toInt()
     )
 
     @Test

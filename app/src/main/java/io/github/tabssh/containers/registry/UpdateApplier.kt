@@ -8,10 +8,12 @@ import io.github.tabssh.containers.transport.ContainerAction
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.ContainerTransport
 import io.github.tabssh.containers.transport.PullProgressEvent
+import io.github.tabssh.containers.transport.failureSummary
 import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -20,9 +22,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.NonCancellable
 import org.json.JSONObject
-import io.github.tabssh.containers.transport.failureSummary
 
 /**
  * Execution half of the pull-and-recreate flow — walks
@@ -73,14 +73,12 @@ class UpdateApplier(
         private const val MINIMUM_UPDATE_FREE_BYTES = 1L shl 30
 
         /** True when the inspected container was created by compose (carries the project label). */
-        fun isComposeManaged(inspect: JSONObject): Boolean =
-            inspect.optJSONObject("Config")?.optJSONObject("Labels")
-                ?.optString(COMPOSE_PROJECT_LABEL).orEmpty().isNotEmpty()
+        fun isComposeManaged(inspect: JSONObject): Boolean = inspect.optJSONObject("Config")?.optJSONObject("Labels")
+            ?.optString(COMPOSE_PROJECT_LABEL).orEmpty().isNotEmpty()
 
         /** The compose project directory of an inspected compose container, or null when absent. */
-        fun composeWorkingDir(inspect: JSONObject): String? =
-            inspect.optJSONObject("Config")?.optJSONObject("Labels")
-                ?.optString(COMPOSE_WORKDIR_LABEL).orEmpty().takeIf { it.isNotEmpty() }
+        fun composeWorkingDir(inspect: JSONObject): String? = inspect.optJSONObject("Config")?.optJSONObject("Labels")
+            ?.optString(COMPOSE_WORKDIR_LABEL).orEmpty().takeIf { it.isNotEmpty() }
 
         /** Poll cadence while verifying the replacement container; each poll is one inspect. */
         private const val VERIFY_POLL_MS = 3_000L
@@ -111,10 +109,14 @@ class UpdateApplier(
             val health = state.optJSONObject("Health")?.optString("Status").orEmpty()
             return when {
                 health == "healthy" -> Judgement.PASS_HEALTHY
+
                 health == "unhealthy" -> Judgement.FAIL_UNHEALTHY
+
                 health.isNotEmpty() && health != "none" ->
                     if (elapsedMs >= VERIFY_LIMIT_MS) Judgement.PASS_HEALTH_PENDING else Judgement.WAIT
+
                 elapsedMs >= RecreateContainer.VERIFY_WINDOW_MS -> Judgement.PASS_UPTIME
+
                 else -> Judgement.WAIT
             }
         }
@@ -122,7 +124,13 @@ class UpdateApplier(
 
     /** The verdict of one verify poll; see [judge]. */
     internal enum class Judgement {
-        PASS_HEALTHY, PASS_UPTIME, PASS_HEALTH_PENDING, WAIT, FAIL_NOT_RUNNING, FAIL_UNHEALTHY, FAIL_RESTARTING
+        PASS_HEALTHY,
+        PASS_UPTIME,
+        PASS_HEALTH_PENDING,
+        WAIT,
+        FAIL_NOT_RUNNING,
+        FAIL_UNHEALTHY,
+        FAIL_RESTARTING
     }
 
     /**
@@ -162,10 +170,14 @@ class UpdateApplier(
     private fun logEvent(policyId: Long, event: ApplyEvent) {
         when (event) {
             is ApplyEvent.StepStarted -> Logger.i(TAG, "policy $policyId: step ${event.step}")
+
             is ApplyEvent.Output -> Logger.d(TAG, "policy $policyId: ${event.line.take(200)}")
+
             is ApplyEvent.PullProgress ->
                 event.event.error?.let { Logger.w(TAG, "policy $policyId: pull error: $it") }
+
             is ApplyEvent.Completed -> Logger.event(TAG, "container update completed: ${event.containerName}")
+
             is ApplyEvent.Failed -> Logger.e(
                 TAG,
                 "policy $policyId: update failed at ${event.step} (rolledBack=${event.rolledBack}): " +
@@ -195,6 +207,7 @@ class UpdateApplier(
         val inspect = when (val r = transport.inspectContainer(name)) {
             is ContainerResult.Success -> UpdateChecker.normalizeInspect(r.value)
                 ?: return@flow emit(failNoRollback(uiText(R.string.err_ct_inspect_bad)))
+
             is ContainerResult.NotFound -> {
                 failureMessage(r)
                 logContainersOnHost(policy.id, name, transport)
@@ -203,15 +216,18 @@ class UpdateApplier(
                     failNoRollback(uiText(R.string.err_ct_upd_gone_cleared, name))
                 )
             }
+
             else -> return@flow emit(failNoRollback(failureMessage(r), failureDetail(r)))
         }
         // A container created by compose is only ever updated through compose, and a
         // standalone container only through the recreate flow below — never mixed.
         if (isComposeManaged(inspect)) {
             val composeDir = composeWorkingDir(inspect)
-                ?: return@flow emit(failNoRollback(
-                    uiText(R.string.err_ct_compose_no_dir, name)
-                ))
+                ?: return@flow emit(
+                    failNoRollback(
+                        uiText(R.string.err_ct_compose_no_dir, name)
+                    )
+                )
             applyCompose(policyId, name, composeDir, transport)
             return@flow
         }
@@ -238,6 +254,7 @@ class UpdateApplier(
             stopAttempted = true
             when (val r = transport.containerAction(name, ContainerAction.STOP)) {
                 is ContainerResult.Success -> Unit
+
                 else -> {
                     stopAttempted = false
                     return@flow emit(
@@ -268,14 +285,19 @@ class UpdateApplier(
             renameAttempted = true
             when (val r = transport.renameContainer(name, oldName)) {
                 is ContainerResult.Success -> Unit
+
                 else -> {
                     renameAttempted = false
                     val restarted = transport.containerAction(name, ContainerAction.START)
                     stopAttempted = false
-                    return@flow emit(ApplyEvent.Failed(
-                        RecreateStep.RENAME_OLD, failureMessage(r),
-                        restarted is ContainerResult.Success, failureDetail(r)
-                    ))
+                    return@flow emit(
+                        ApplyEvent.Failed(
+                            RecreateStep.RENAME_OLD,
+                            failureMessage(r),
+                            restarted is ContainerResult.Success,
+                            failureDetail(r)
+                        )
+                    )
                 }
             }
 
@@ -285,10 +307,16 @@ class UpdateApplier(
             createAttempted = true
             when (val r = transport.createAndStartContainer(name, createBody, runArgv)) {
                 is ContainerResult.Success -> Unit
+
                 else -> {
                     val event = rollback(
-                        transport, currentStep, failureMessage(r), name, oldName,
-                        removeNew = true, output = failureDetail(r)
+                        transport,
+                        currentStep,
+                        failureMessage(r),
+                        name,
+                        oldName,
+                        removeNew = true,
+                        output = failureDetail(r)
                     )
                     stopAttempted = false
                     renameAttempted = false
@@ -304,8 +332,13 @@ class UpdateApplier(
             val verifyError = verifyNew(transport, name)
             if (verifyError != null) {
                 val event = rollback(
-                    transport, currentStep, verifyError.message, name, oldName,
-                    removeNew = true, output = verifyError.output
+                    transport,
+                    currentStep,
+                    verifyError.message,
+                    name,
+                    oldName,
+                    removeNew = true,
+                    output = verifyError.output
                 )
                 stopAttempted = false
                 renameAttempted = false
@@ -413,6 +446,7 @@ class UpdateApplier(
                 clearProjectPending(policyId, dir, transport)
                 emit(ApplyEvent.Completed(name, r.value + "\n[exit 0]"))
             }
+
             else -> emit(
                 ApplyEvent.Failed(RecreateStep.PULL_IMAGE, failureMessage(r), false, r.detailOrNull().orEmpty())
             )
@@ -445,6 +479,7 @@ class UpdateApplier(
             val inspect = when (val r = transport.inspectContainer(name)) {
                 is ContainerResult.Success -> UpdateChecker.normalizeInspect(r.value)
                     ?: return VerifyFailure(uiText(R.string.err_ct_inspect_bad_verify))
+
                 else -> return VerifyFailure(
                     uiText(R.string.err_ct_upd_replacement_gone, failureMessage(r)),
                     failureDetail(r)
@@ -461,20 +496,26 @@ class UpdateApplier(
             )
             when (judgement) {
                 Judgement.WAIT -> Unit
+
                 Judgement.PASS_HEALTHY -> return null
+
                 Judgement.PASS_UPTIME -> return null
+
                 Judgement.PASS_HEALTH_PENDING -> {
                     Logger.i(TAG, "verify $name: up and stable for ${VERIFY_LIMIT_MS / 1000}s, healthcheck still starting; accepted")
                     return null
                 }
+
                 Judgement.FAIL_NOT_RUNNING -> return VerifyFailure(
                     uiText(R.string.err_ct_upd_replacement_stopped),
                     stateEvidence(state) + recentLogs(transport, name)
                 )
+
                 Judgement.FAIL_RESTARTING -> return VerifyFailure(
                     uiText(R.string.err_ct_upd_replacement_restarting),
                     stateEvidence(state) + recentLogs(transport, name)
                 )
+
                 Judgement.FAIL_UNHEALTHY -> return VerifyFailure(
                     uiText(R.string.err_ct_upd_replacement_unhealthy),
                     state?.let { healthEvidence(it) }.orEmpty() + recentLogs(transport, name)
@@ -563,8 +604,7 @@ class UpdateApplier(
     }
 
     /** Pre-plan failure — nothing was touched, so nothing to roll back. */
-    private fun failNoRollback(message: String, output: String = ""): ApplyEvent.Failed =
-        ApplyEvent.Failed(RecreateStep.PULL_IMAGE, message, false, output)
+    private fun failNoRollback(message: String, output: String = ""): ApplyEvent.Failed = ApplyEvent.Failed(RecreateStep.PULL_IMAGE, message, false, output)
 
     /** The engine's own error text for a failed [result] (stderr or stdout), shown to the user in full. */
     private fun failureDetail(result: ContainerResult<*>): String = result.detailOrNull().orEmpty().trim()

@@ -31,8 +31,14 @@ object RenewalDateInput {
     private val FOUR_DIGIT_YEAR_REGEX = Regex("""(^|\D)\d{4}(\D|$)""")
     private val NOT_APPLICABLE_REGEX = Regex("""^n\s*/?\s*a$""", RegexOption.IGNORE_CASE)
     private val PATTERNS = listOf(
-        "MMMM d, yyyy", "MMM d, yyyy", "MMMM d yyyy", "MMM d yyyy",
-        "yyyy, MMMM d", "yyyy, MMM d", "yyyy MMMM d", "yyyy MMM d"
+        "MMMM d, yyyy",
+        "MMM d, yyyy",
+        "MMMM d yyyy",
+        "MMM d yyyy",
+        "yyyy, MMMM d",
+        "yyyy, MMM d",
+        "yyyy MMMM d",
+        "yyyy MMM d"
     )
     private val DISPLAY_FORMAT: ThreadLocal<SimpleDateFormat> = ThreadLocal.withInitial {
         SimpleDateFormat("MMMM d, yyyy", Locale.US).apply { timeZone = UTC }
@@ -73,6 +79,5 @@ object RenewalDateInput {
     }
 
     /** Canonical display text for a stored date, e.g. "May 15, 2027". */
-    fun format(epochMillis: Long): String =
-        checkNotNull(DISPLAY_FORMAT.get()) { "ThreadLocal SimpleDateFormat initializer returned null" }.format(epochMillis)
+    fun format(epochMillis: Long): String = checkNotNull(DISPLAY_FORMAT.get()) { "ThreadLocal SimpleDateFormat initializer returned null" }.format(epochMillis)
 }

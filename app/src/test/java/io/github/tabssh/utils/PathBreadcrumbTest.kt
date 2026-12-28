@@ -1,7 +1,7 @@
 package io.github.tabssh.utils
 
-import org.junit.Test
 import kotlin.test.assertEquals
+import org.junit.Test
 
 /**
  * Covers [splitPathBreadcrumb]'s segment-splitting rules for the SFTP local

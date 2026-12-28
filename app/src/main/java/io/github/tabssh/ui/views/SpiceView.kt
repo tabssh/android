@@ -15,7 +15,7 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.hypervisor.spice.SpiceConstants
 import io.github.tabssh.hypervisor.spice.SpiceKeyMap
@@ -60,13 +60,15 @@ import kotlin.math.min
  */
 class SpiceView @JvmOverloads constructor(
     context: Context,
-    attrs: AttributeSet? = null,
+    attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
     companion object {
         private const val TAG = "SpiceView"
+
         /* Wheel pointer events emitted per scroll fling step. */
         private const val SCROLL_STEPS = 3
+
         // Longer than GestureDetector's own long-press timeout so the existing
         // hold-to-right-click gesture fires first; only a hold past this point
         // opens the shared session context menu (same menu TerminalView opens).
@@ -92,8 +94,10 @@ class SpiceView @JvmOverloads constructor(
 
     /** Fit-to-view scale (recomputed on layout and resize). */
     private var fitScale = 1.0f
+
     /** User-applied zoom multiplier (1.0 = no extra zoom). */
     private var userScale = 1.0f
+
     /** Viewport pan offset in bitmap pixels. */
     private var panX = 0f
     private var panY = 0f
@@ -171,10 +175,12 @@ class SpiceView @JvmOverloads constructor(
     private var contextMenuDownY = 0f
     private val contextMenuTouchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
 
-    private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent) = true
+    private val gestureDetector = GestureDetector(
+        context,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
 
-        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
             /*
              * Pointer down/up for this tap is already fired by
              * onTouchEvent's ACTION_DOWN / ACTION_UP branches. Focus +
@@ -185,38 +191,41 @@ class SpiceView @JvmOverloads constructor(
              * inside a terminal does. The console toolbar's keyboard
              * button remains available to hide it again.
              */
-            requestSoftKeyboard()
-            return true
-        }
+                requestSoftKeyboard()
+                return true
+            }
 
-        override fun onDoubleTap(e: MotionEvent): Boolean {
-            /* Toggle between fit-to-screen and 2× zoom. */
-            userScale = if (userScale > 1.05f) 1.0f else 2.0f
-            panX = 0f
-            panY = 0f
-            recomputeFitScale()
-            postInvalidate()
-            return true
-        }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                /* Toggle between fit-to-screen and 2× zoom. */
+                userScale = if (userScale > 1.05f) 1.0f else 2.0f
+                panX = 0f
+                panY = 0f
+                recomputeFitScale()
+                postInvalidate()
+                return true
+            }
 
-        override fun onLongPress(e: MotionEvent) {
-            val (bx, by) = screenToBitmap(e.x, e.y)
-            onPointerMove?.invoke(bx, by, currentButtonMask)
-            onPointerButton?.invoke(SpiceConstants.BTN_RIGHT,
-                                     currentButtonMask or SpiceConstants.MASK_RIGHT, true)
-            postDelayed({
-                onPointerButton?.invoke(SpiceConstants.BTN_RIGHT, currentButtonMask, false)
-            }, 100)
-        }
+            override fun onLongPress(e: MotionEvent) {
+                val (bx, by) = screenToBitmap(e.x, e.y)
+                onPointerMove?.invoke(bx, by, currentButtonMask)
+                onPointerButton?.invoke(
+                    SpiceConstants.BTN_RIGHT,
+                    currentButtonMask or SpiceConstants.MASK_RIGHT,
+                    true
+                )
+                postDelayed({
+                    onPointerButton?.invoke(SpiceConstants.BTN_RIGHT, currentButtonMask, false)
+                }, 100)
+            }
 
-        override fun onScroll(
-            e1: MotionEvent?,
-            e2: MotionEvent,
-            distX: Float,
-            distY: Float,
-        ): Boolean {
-            if (e2.pointerCount > 1) return false
-            if (userScale > 1.05f) {
+            override fun onScroll(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                distX: Float,
+                distY: Float
+            ): Boolean {
+                if (e2.pointerCount > 1) return false
+                if (userScale > 1.05f) {
                 /*
                  * Pan the viewport rather than emit scroll events.
                  * onDraw and screenToBitmap both place the bitmap with a
@@ -226,27 +235,28 @@ class SpiceView @JvmOverloads constructor(
                  * viewport past the right/bottom edge and made the left/top
                  * half unreachable.
                  */
-                val extX = max(0f, (fbWidth - width / currentScale()) / 2f)
-                val extY = max(0f, (fbHeight - height / currentScale()) / 2f)
-                panX = (panX + distX / currentScale()).coerceIn(-extX, extX)
-                panY = (panY + distY / currentScale()).coerceIn(-extY, extY)
-                postInvalidate()
-            } else {
-                val steps = (distY / 40f).toInt().coerceIn(-SCROLL_STEPS, SCROLL_STEPS)
-                val (bx, by) = screenToBitmap(e2.x, e2.y)
-                val button = if (steps < 0) SpiceConstants.BTN_UP else SpiceConstants.BTN_DOWN
-                repeat(abs(steps)) {
-                    // Position the pointer first: SPICE routes a wheel click to
-                    // whatever is under the last reported position, so without
-                    // this the scroll lands wherever the pointer was left.
-                    onPointerMove?.invoke(bx, by, currentButtonMask)
-                    onPointerButton?.invoke(button, currentButtonMask, true)
-                    onPointerButton?.invoke(button, currentButtonMask, false)
+                    val extX = max(0f, (fbWidth - width / currentScale()) / 2f)
+                    val extY = max(0f, (fbHeight - height / currentScale()) / 2f)
+                    panX = (panX + distX / currentScale()).coerceIn(-extX, extX)
+                    panY = (panY + distY / currentScale()).coerceIn(-extY, extY)
+                    postInvalidate()
+                } else {
+                    val steps = (distY / 40f).toInt().coerceIn(-SCROLL_STEPS, SCROLL_STEPS)
+                    val (bx, by) = screenToBitmap(e2.x, e2.y)
+                    val button = if (steps < 0) SpiceConstants.BTN_UP else SpiceConstants.BTN_DOWN
+                    repeat(abs(steps)) {
+                        // Position the pointer first: SPICE routes a wheel click to
+                        // whatever is under the last reported position, so without
+                        // this the scroll lands wherever the pointer was left.
+                        onPointerMove?.invoke(bx, by, currentButtonMask)
+                        onPointerButton?.invoke(button, currentButtonMask, true)
+                        onPointerButton?.invoke(button, currentButtonMask, false)
+                    }
                 }
+                return true
             }
-            return true
         }
-    })
+    )
 
     // ── SpiceListener adapter ────────────────────────────────────────────
 
@@ -304,14 +314,13 @@ class SpiceView @JvmOverloads constructor(
         }
 
         override fun onClipboardText(text: String) {
-            io.github.tabssh.utils.ClipboardHelper.copy(
-                context, label = "SPICE clipboard", text = text, sensitive = false)
+            io.github.tabssh.utils.ClipboardHelper.copy(context, label = "SPICE clipboard", text = text, sensitive = false)
         }
 
         override fun onError(message: String) {
             Logger.e(TAG, "SPICE error: $message")
             post {
-                Toast.makeText(context, R.string.spice_connection_failed, Toast.LENGTH_LONG).show()
+                Snackbar.make(this@SpiceView, R.string.spice_connection_failed, Snackbar.LENGTH_LONG).show()
             }
         }
 
@@ -430,6 +439,7 @@ class SpiceView @JvmOverloads constructor(
                 onPointerButton?.invoke(button, currentButtonMask, true)
                 armContextMenuTimer(event.x, event.y)
             }
+
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // A second finger arrived. ACTION_DOWN already sent a
                 // button press, so release it at the original press position —
@@ -444,6 +454,7 @@ class SpiceView @JvmOverloads constructor(
                 }
                 cancelContextMenuTimer()
             }
+
             MotionEvent.ACTION_MOVE -> {
                 if (event.pointerCount == 1) {
                     val (bx, by) = screenToBitmap(event.x, event.y)
@@ -457,6 +468,7 @@ class SpiceView @JvmOverloads constructor(
                     cancelContextMenuTimer()
                 }
             }
+
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val (bx, by) = screenToBitmap(event.x, event.y)
                 val button = pressedButton
@@ -497,6 +509,7 @@ class SpiceView @JvmOverloads constructor(
                 }
                 return true
             }
+
             MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_HOVER_ENTER -> {
                 val (bx, by) = screenToBitmap(event.x, event.y)
                 onPointerMove?.invoke(bx, by, mouseButtonMask(event))
@@ -733,7 +746,7 @@ class SpiceView @JvmOverloads constructor(
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         outAttrs.inputType = InputType.TYPE_NULL
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or
-                              EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            EditorInfo.IME_FLAG_NO_EXTRACT_UI
         return object : BaseInputConnection(this, false) {
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
                 val raw = text.toString()
@@ -750,7 +763,8 @@ class SpiceView @JvmOverloads constructor(
             }
             override fun sendKeyEvent(event: KeyEvent): Boolean {
                 if (event.action == KeyEvent.ACTION_DOWN &&
-                    event.keyCode == KeyEvent.KEYCODE_DEL) {
+                    event.keyCode == KeyEvent.KEYCODE_DEL
+                ) {
                     onBackspace?.invoke()
                     return true
                 }

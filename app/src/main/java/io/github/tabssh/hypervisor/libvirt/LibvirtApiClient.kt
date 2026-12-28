@@ -15,12 +15,12 @@ import io.github.tabssh.ssh.connection.HostKeyVerifier
 import io.github.tabssh.storage.database.entities.HypervisorProfile
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.io.InputStream
-import java.io.OutputStream
 
 /**
  * SSH-backed libvirt / QEMU client.
@@ -50,6 +50,10 @@ class LibvirtApiClient(
     internal companion object {
         private const val TAG = "LibvirtApiClient"
         private const val CONNECT_TIMEOUT_MS = 15_000
+
+        /** Convert a libvirt VNC display number to a legal TCP port. */
+        internal fun vncPortForDisplayNumber(displayNumber: Int): Int? = if (displayNumber in 0..(65535 - 5900)) 5900 + displayNumber else null
+
         // Silence limit for a virsh command, not a limit on its total time.
         private const val EXEC_TIMEOUT_MS = 30_000
 
@@ -73,8 +77,7 @@ class LibvirtApiClient(
          * names, which may originate from imported profiles or the remote host —
          * e.g. a VM named `x; rm -rf ~` is passed as one literal argument.
          */
-        internal fun shQuote(value: String): String =
-            "'" + value.replace("'", "'\\''") + "'"
+        internal fun shQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
         /**
          * Reduce virsh output to something safe to put in an exception message
@@ -94,6 +97,13 @@ class LibvirtApiClient(
                 cleaned.take(MAX_ERROR_TEXT_LEN) + "…"
             }
         }
+
+        /**
+         * True when virsh's captured stderr begins with its diagnostic marker.
+         * Anchoring avoids false positives when a successful domain is named
+         * `failed-boot` or another string containing an error-like word.
+         */
+        internal fun isVirshError(output: String): Boolean = output.lineSequence().any { it.trimStart().startsWith("error:") }
 
         /**
          * Longest listen address accepted from a `virsh domdisplay` URI. The
@@ -288,18 +298,6 @@ class LibvirtApiClient(
     // ── Shell-safety helpers ───────────────────────────────────────────────────
 
     /**
-     * True when [output] carries a virsh diagnostic. virsh always emits errors
-     * as a line beginning `error:`, so the check is anchored to line start.
-     *
-     * A bare `contains("error:")`/`contains("failed")` scan of the whole output
-     * misfires on the object's own name: virsh echoes it back on success, so a
-     * domain or snapshot legitimately named `failed-boot` would report every
-     * successful operation — and every listing that includes it — as a failure.
-     */
-    private fun isVirshError(output: String): Boolean =
-        output.lineSequence().any { it.trimStart().startsWith("error:") }
-
-    /**
      * Reject domain names that are empty or contain whitespace or a NUL byte.
      * libvirt domain names never contain these, and the `virsh list` parser
      * splits on whitespace so a space would corrupt enumeration anyway.
@@ -347,7 +345,10 @@ class LibvirtApiClient(
      * ```
      */
     suspend fun listDomains(): List<LibvirtVm> = withContext(Dispatchers.IO) {
-        val output = runCommand("virsh list --all")
+        val output = runCommand("virsh list --all 2>&1")
+        if (isVirshError(output)) {
+            throw LibvirtException(uiText(R.string.err_hv_virsh_list, sanitizeVirshText(output)))
+        }
         val lines = output.lines()
         val result = mutableListOf<LibvirtVm>()
         // Skip header lines (dashes separator and column header)
@@ -487,8 +488,12 @@ class LibvirtApiClient(
             .filter { it.isNotEmpty() }
             .firstNotNullOfOrNull { Regex("""^[A-Za-z0-9._\-\[\]:]*:(\d+)$""").find(it) }
             ?: throw LibvirtVncNotConfiguredException(uiText(R.string.err_hv_virt_no_vnc, domain))
-        match.groupValues[1].toIntOrNull()
+        val displayNumber = match.groupValues[1].toIntOrNull()
             ?: throw LibvirtException(uiText(R.string.err_hv_virt_vnc_number, sanitizeVirshText(output)))
+        if (vncPortForDisplayNumber(displayNumber) == null) {
+            throw LibvirtException(uiText(R.string.err_hv_virt_vnc_number, sanitizeVirshText(output)))
+        }
+        displayNumber
     }
 
     /**
@@ -528,7 +533,11 @@ class LibvirtApiClient(
     ) {
         /** Close the forward. Safe to call more than once. */
         fun close() {
-            try { channel.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("LibvirtApiClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                channel.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("LibvirtApiClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 
@@ -539,35 +548,39 @@ class LibvirtApiClient(
      * The [Session] is kept alive; call [VncChannel.close] when the console
      * tab closes, and [disconnect] when the whole client is done.
      */
-    suspend fun openVncChannel(domain: String): VncChannel =
-        withContext(Dispatchers.IO) {
-            val displayNumber = getVncDisplay(domain)
-            val vncPort = 5900 + displayNumber
-            val vncPassword = getVncPassword(domain)
-            Logger.d(TAG, "Opening direct-tcpip channel to 127.0.0.1:$vncPort for domain '$domain'")
+    suspend fun openVncChannel(domain: String): VncChannel = withContext(Dispatchers.IO) {
+        val displayNumber = getVncDisplay(domain)
+        val vncPort = vncPortForDisplayNumber(displayNumber)
+            ?: throw LibvirtException(uiText(R.string.err_hv_virt_vnc_number, displayNumber.toString()))
+        val vncPassword = getVncPassword(domain)
+        Logger.d(TAG, "Opening direct-tcpip channel to 127.0.0.1:$vncPort for domain '$domain'")
 
-            val sess = session ?: throw LibvirtException(uiText(R.string.err_hv_virt_no_session))
-            val ch = sess.openChannel("direct-tcpip") as ChannelDirectTCPIP
+        val sess = session ?: throw LibvirtException(uiText(R.string.err_hv_virt_no_session))
+        val ch = sess.openChannel("direct-tcpip") as ChannelDirectTCPIP
+        try {
+            ch.setHost("127.0.0.1")
+            ch.setPort(vncPort)
+            ch.setOrgIPAddress("127.0.0.1")
+            ch.setOrgPort(0)
+            // JSch requires getInputStream/getOutputStream to be called BEFORE
+            // connect() — calling them after triggers a "getInputStream() should
+            // be called before connect()" warning and may return stale references.
+            val ins = ch.inputStream
+            val out = ch.outputStream
+            ch.connect(CONNECT_TIMEOUT_MS)
+            VncChannel(ch, ins, out, vncPassword)
+        } catch (e: Throwable) {
+            // connect() can throw on timeout / network failure; the channel
+            // is still attached to the Session and must be explicitly
+            // disconnected or it leaks until the Session itself closes.
             try {
-                ch.setHost("127.0.0.1")
-                ch.setPort(vncPort)
-                ch.setOrgIPAddress("127.0.0.1")
-                ch.setOrgPort(0)
-                // JSch requires getInputStream/getOutputStream to be called BEFORE
-                // connect() — calling them after triggers a "getInputStream() should
-                // be called before connect()" warning and may return stale references.
-                val ins = ch.inputStream
-                val out = ch.outputStream
-                ch.connect(CONNECT_TIMEOUT_MS)
-                VncChannel(ch, ins, out, vncPassword)
-            } catch (e: Throwable) {
-                // connect() can throw on timeout / network failure; the channel
-                // is still attached to the Session and must be explicitly
-                // disconnected or it leaks until the Session itself closes.
-                try { ch.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("LibvirtApiClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-                throw e
+                ch.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("LibvirtApiClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
             }
+            throw e
         }
+    }
 
     // ── SPICE display ────────────────────────────────────────────────────────
 
@@ -613,8 +626,11 @@ class LibvirtApiClient(
             // guest console password to logcat in plaintext. Only the scheme
             // is diagnostic, and it is the only part reproduced here.
             val scheme = output.substringBefore("://", missingDelimiterValue = "")
-            Logger.i(TAG, "getSpiceDisplay($domain): no SPICE display " +
-                "(domdisplay scheme='${scheme.ifBlank { "none" }}') — VNC fallback")
+            Logger.i(
+                TAG,
+                "getSpiceDisplay($domain): no SPICE display " +
+                    "(domdisplay scheme='${scheme.ifBlank { "none" }}') — VNC fallback"
+            )
             return@withContext null
         }
         val parsed = parseSpiceUri(output)

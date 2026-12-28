@@ -2,11 +2,17 @@ package io.github.tabssh.ui.utils
 
 import android.app.Activity
 import android.content.Context
-import android.widget.Toast
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 
 object DialogUtils {
+
+    private fun showCopyFeedback(context: Context, messageRes: Int) {
+        val activity = context as? Activity ?: return
+        val root = activity.findViewById<android.view.View>(android.R.id.content) ?: return
+        Snackbar.make(root, messageRes, Snackbar.LENGTH_SHORT).show()
+    }
 
     /**
      * Returns true if the dialog cannot safely attach — e.g. the host
@@ -47,7 +53,7 @@ object DialogUtils {
             }
             .setNeutralButton(context.getString(R.string.copy_button)) { _, _ ->
                 copyToClipboard(context, copyText ?: message)
-                Toast.makeText(context, context.getString(R.string.dialog_error_message_copied_toast), Toast.LENGTH_SHORT).show()
+                showCopyFeedback(context, R.string.dialog_error_message_copied_toast)
             }
             .setCancelable(true)
         if (onRetry != null) {
@@ -96,7 +102,7 @@ object DialogUtils {
             }
             .setNeutralButton(context.getString(R.string.copy_button)) { _, _ ->
                 copyToClipboard(context, message)
-                Toast.makeText(context, context.getString(R.string.dialog_copied_to_clipboard_toast), Toast.LENGTH_SHORT).show()
+                showCopyFeedback(context, R.string.dialog_copied_to_clipboard_toast)
             }
             .setCancelable(true)
             .show()

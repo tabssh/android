@@ -2,12 +2,12 @@ package io.github.tabssh.ssh.connection
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import java.io.ByteArrayOutputStream
+import kotlin.test.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.ByteArrayOutputStream
-import kotlin.test.assertEquals
 
 /**
  * Transport-audit regression tests for [HostKeyVerifier]'s two pure parsing
@@ -19,8 +19,7 @@ import kotlin.test.assertEquals
 @Config(application = Application::class)
 class HostKeyVerifierParsingTest {
 
-    private fun verifier(): HostKeyVerifier =
-        HostKeyVerifier(ApplicationProvider.getApplicationContext<Application>())
+    private fun verifier(): HostKeyVerifier = HostKeyVerifier(ApplicationProvider.getApplicationContext<Application>())
 
     /** Build an RFC 4253 §6.6 public-key blob: uint32 length + algorithm name + payload. */
     private fun blob(algorithm: String, payload: ByteArray = ByteArray(0)): ByteArray {

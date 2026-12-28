@@ -67,9 +67,7 @@ class SyncMetadataManager(private val context: Context) {
     /**
      * Get current sync version
      */
-    fun getSyncVersion(): Long {
-        return prefs.getLong(KEY_SYNC_VERSION, 0)
-    }
+    fun getSyncVersion(): Long = prefs.getLong(KEY_SYNC_VERSION, 0)
 
     /**
      * Increment and return new sync version
@@ -84,30 +82,26 @@ class SyncMetadataManager(private val context: Context) {
     /**
      * Create sync metadata for current device
      */
-    fun createSyncMetadata(itemCounts: SyncItemCounts): SyncMetadata {
-        return SyncMetadata(
-            deviceId = getDeviceId(),
-            deviceName = getDeviceName(),
-            deviceModel = getDeviceModel(),
-            appVersion = getAppVersion(),
-            syncTimestamp = System.currentTimeMillis(),
-            syncVersion = incrementSyncVersion(),
-            itemCounts = itemCounts
-        )
-    }
+    fun createSyncMetadata(itemCounts: SyncItemCounts): SyncMetadata = SyncMetadata(
+        deviceId = getDeviceId(),
+        deviceName = getDeviceName(),
+        deviceModel = getDeviceModel(),
+        appVersion = getAppVersion(),
+        syncTimestamp = System.currentTimeMillis(),
+        syncVersion = incrementSyncVersion(),
+        itemCounts = itemCounts
+    )
 
     /**
      * Get device information
      */
-    fun getDeviceInfo(): DeviceInfo {
-        return DeviceInfo(
-            deviceId = getDeviceId(),
-            deviceName = getDeviceName(),
-            deviceModel = getDeviceModel(),
-            androidVersion = getAndroidVersion(),
-            appVersion = getAppVersion()
-        )
-    }
+    fun getDeviceInfo(): DeviceInfo = DeviceInfo(
+        deviceId = getDeviceId(),
+        deviceName = getDeviceName(),
+        deviceModel = getDeviceModel(),
+        androidVersion = getAndroidVersion(),
+        appVersion = getAppVersion()
+    )
 
     /**
      * Generate unique device ID
@@ -137,41 +131,33 @@ class SyncMetadataManager(private val context: Context) {
     /**
      * Get device model
      */
-    private fun getDeviceModel(): String {
-        return "${Build.MANUFACTURER} ${Build.MODEL}"
-    }
+    private fun getDeviceModel(): String = "${Build.MANUFACTURER} ${Build.MODEL}"
 
     /**
      * Get Android version
      */
-    private fun getAndroidVersion(): String {
-        return "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
-    }
+    private fun getAndroidVersion(): String = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
 
     /**
      * Get app version
      */
-    private fun getAppVersion(): String {
-        return try {
-            BuildConfig.VERSION_NAME
-        } catch (e: Exception) {
-            Logger.w("SyncMetadataManager", "getAppVersion failed: ${e.javaClass.simpleName}: ${e.message}")
-            "1.0.0"
-        }
+    private fun getAppVersion(): String = try {
+        BuildConfig.VERSION_NAME
+    } catch (e: Exception) {
+        Logger.w("SyncMetadataManager", "getAppVersion failed: ${e.javaClass.simpleName}: ${e.message}")
+        "1.0.0"
     }
 
     /**
      * Create SHA256 hash of input
      */
-    private fun createHash(input: String): String {
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            val hashBytes = digest.digest(input.toByteArray())
-            hashBytes.joinToString("") { "%02x".format(it) }
-        } catch (e: Exception) {
-            Logger.e(TAG, "Failed to create hash", e)
-            UUID.randomUUID().toString().replace("-", "")
-        }
+    private fun createHash(input: String): String = try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val hashBytes = digest.digest(input.toByteArray())
+        hashBytes.joinToString("") { "%02x".format(it) }
+    } catch (e: Exception) {
+        Logger.e(TAG, "Failed to create hash", e)
+        UUID.randomUUID().toString().replace("-", "")
     }
 
     /**

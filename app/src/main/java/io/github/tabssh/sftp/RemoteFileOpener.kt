@@ -4,23 +4,23 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.utils.FileOpenPolicy
 import io.github.tabssh.utils.Format
 import io.github.tabssh.utils.NotificationHelper
 import io.github.tabssh.utils.logging.Logger
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * The file:// "Open" round trip shared by TabTerminalActivity (tapped
@@ -77,7 +77,9 @@ class RemoteFileOpener(
     private fun releaseManager(sftpManager: SFTPManager, owns: Boolean) {
         if (!owns) return
         activity.lifecycleScope.launch(Dispatchers.IO) {
-            try { sftpManager.disconnect() } catch (e: Exception) {
+            try {
+                sftpManager.disconnect()
+            } catch (e: Exception) {
                 Logger.w(TAG, "Ad-hoc SFTP disconnect failed: ${e.message}")
             }
         }
@@ -103,7 +105,7 @@ class RemoteFileOpener(
         activity.lifecycleScope.launch {
             val stat = withContext(Dispatchers.IO) { sftpManager.getRemoteFileAttributes(remotePath) }
             if (stat == null) {
-                Toast.makeText(activity, R.string.fileopen_stat_failed, Toast.LENGTH_LONG).show()
+                Snackbar.make(activity.findViewById<android.view.View>(android.R.id.content), R.string.fileopen_stat_failed, Snackbar.LENGTH_LONG).show()
                 releaseManager(sftpManager, ownsManager)
                 return@launch
             }
@@ -142,7 +144,13 @@ class RemoteFileOpener(
                         listener = object : TransferListener {
                             override fun onProgress(transfer: TransferTask, bytesTransferred: Long, totalBytes: Long) {
                                 NotificationHelper.showFileTransferProgress(
-                                    activity, transfer.id.hashCode(), displayName, bytesTransferred, totalBytes, isUpload = false
+                                    activity,
+                                    transfer.id.hashCode(),
+                                    displayName,
+                                    bytesTransferred,
+                                    totalBytes,
+                                    isUpload = false,
+                                    transferId = transfer.id
                                 )
                             }
                         }
@@ -151,12 +159,10 @@ class RemoteFileOpener(
                 val result = awaitTransfer(task)
                 NotificationHelper.cancelNotification(activity, task.id.hashCode())
                 if (result !is TransferResult.Success) {
-                    val message = (result as? TransferResult.Error)?.message
-                        ?: activity.getString(R.string.fileopen_download_failed)
-                    Toast.makeText(
-                        activity,
-                        activity.getString(R.string.sftp_download_failed_fmt, message),
-                        Toast.LENGTH_LONG
+                    Snackbar.make(
+                        activity.findViewById<android.view.View>(android.R.id.content),
+                        R.string.fileopen_download_failed,
+                        Snackbar.LENGTH_LONG
                     ).show()
                     releaseManager(sftpManager, ownsManager)
                     return@launch
@@ -170,11 +176,7 @@ class RemoteFileOpener(
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "Download failed for $remotePath", e)
-                Toast.makeText(
-                    activity,
-                    activity.getString(R.string.sftp_download_failed_fmt, e.message.orEmpty()),
-                    Toast.LENGTH_LONG
-                ).show()
+                Snackbar.make(activity.findViewById<android.view.View>(android.R.id.content), activity.getString(R.string.fileopen_download_failed), Snackbar.LENGTH_LONG).show()
                 releaseManager(sftpManager, ownsManager)
             }
         }
@@ -187,6 +189,7 @@ class RemoteFileOpener(
                 TransferState.COMPLETED, TransferState.ERROR, TransferState.CANCELLED ->
                     return task.result.value
                         ?: TransferResult.Error(activity.getString(R.string.fileopen_transfer_no_result))
+
                 else -> delay(100)
             }
         }
@@ -205,7 +208,7 @@ class RemoteFileOpener(
             FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", localFile)
         } catch (e: IllegalArgumentException) {
             Logger.e(TAG, "FileProvider could not create a URI for ${localFile.name}", e)
-            Toast.makeText(activity, R.string.fileopen_open_failed, Toast.LENGTH_LONG).show()
+            Snackbar.make(activity.findViewById<android.view.View>(android.R.id.content), R.string.fileopen_open_failed, Snackbar.LENGTH_LONG).show()
             releaseManager(sftpManager, ownsManager)
             return
         }
@@ -234,7 +237,7 @@ class RemoteFileOpener(
             clearPending()
             pendingEdit = PendingEdit(localFile, remotePath, sftpManager, localFile.lastModified(), localFile.length(), ownsManager)
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(activity, R.string.fileopen_no_app, Toast.LENGTH_LONG).show()
+            Snackbar.make(activity.findViewById<android.view.View>(android.R.id.content), R.string.fileopen_no_app, Snackbar.LENGTH_LONG).show()
             releaseManager(sftpManager, ownsManager)
         }
     }
@@ -246,8 +249,10 @@ class RemoteFileOpener(
             return
         }
         val changed = FileOpenPolicy.hasFileChanged(
-            edit.originalMtime, edit.originalSize,
-            edit.localFile.lastModified(), edit.localFile.length()
+            edit.originalMtime,
+            edit.originalSize,
+            edit.localFile.lastModified(),
+            edit.localFile.length()
         )
         if (!changed) return
         pendingEdit = null
@@ -274,7 +279,13 @@ class RemoteFileOpener(
                         listener = object : TransferListener {
                             override fun onProgress(transfer: TransferTask, bytesTransferred: Long, totalBytes: Long) {
                                 NotificationHelper.showFileTransferProgress(
-                                    activity, transfer.id.hashCode(), edit.localFile.name, bytesTransferred, totalBytes, isUpload = true
+                                    activity,
+                                    transfer.id.hashCode(),
+                                    edit.localFile.name,
+                                    bytesTransferred,
+                                    totalBytes,
+                                    isUpload = true,
+                                    transferId = transfer.id
                                 )
                             }
                         }
@@ -283,16 +294,12 @@ class RemoteFileOpener(
                 val result = awaitTransfer(task)
                 NotificationHelper.cancelNotification(activity, task.id.hashCode())
                 if (result is TransferResult.Success) {
-                    Toast.makeText(
-                        activity,
-                        activity.getString(R.string.fileopen_uploaded_fmt, edit.remotePath),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    Snackbar.make(activity.findViewById<android.view.View>(android.R.id.content), activity.getString(R.string.fileopen_uploaded_fmt, edit.remotePath), Snackbar.LENGTH_SHORT).show()
                     releaseManager(edit.sftpManager, edit.ownsManager)
                 } else {
                     // Keep the local copy on disk — it already is, untouched —
                     // and re-prompt immediately so the user can retry or decline.
-                    Toast.makeText(activity, R.string.fileopen_upload_failed_kept, Toast.LENGTH_LONG).show()
+                    Snackbar.make(activity.findViewById<android.view.View>(android.R.id.content), R.string.fileopen_upload_failed_kept, Snackbar.LENGTH_LONG).show()
                     promptUploadBack(edit)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -302,11 +309,7 @@ class RemoteFileOpener(
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "Upload back failed for ${edit.remotePath}", e)
-                Toast.makeText(
-                    activity,
-                    activity.getString(R.string.sftp_upload_failed_fmt, e.message.orEmpty()),
-                    Toast.LENGTH_LONG
-                ).show()
+                Snackbar.make(activity.findViewById<android.view.View>(android.R.id.content), activity.getString(R.string.fileopen_upload_failed_kept), Snackbar.LENGTH_LONG).show()
                 promptUploadBack(edit)
             }
         }

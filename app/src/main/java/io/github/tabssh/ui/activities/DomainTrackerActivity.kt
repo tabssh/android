@@ -1,20 +1,17 @@
 package io.github.tabssh.ui.activities
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
-
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.viewModels
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import android.widget.Toast
-import androidx.annotation.StringRes
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.annotation.StringRes
 import androidx.appcompat.view.ActionMode
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -29,14 +26,16 @@ import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.databinding.ActivityDomainTrackerBinding
 import io.github.tabssh.storage.database.entities.Domain
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.tracker.DomainCsvImportExport
 import io.github.tabssh.tracker.TrackerImportMerge
 import io.github.tabssh.utils.RenewalUrgency
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * List screen for the Domain Tracker: tracked domain registrations,
@@ -79,10 +78,12 @@ class DomainTrackerActivity : TabSSHActivity() {
     private lateinit var app: TabSSHApplication
     private lateinit var adapter: DomainAdapter
     private var allDomains: List<Domain> = emptyList()
+
     // Saved SSH connections that belong to each domain, by domain id (see HostLinkResolver).
     private var sshByDomain: Map<String, List<io.github.tabssh.storage.database.entities.ConnectionProfile>> = emptyMap()
     private var linkConnections: List<io.github.tabssh.storage.database.entities.ConnectionProfile> = emptyList()
     private var linkVpsHosts: List<io.github.tabssh.storage.database.entities.VpsHost> = emptyList()
+
     // The filter and sort choice lives in the screen state, so it survives rotation and process death
     private val filterModel: io.github.tabssh.ui.filters.ListFilterViewModel by viewModels()
     private lateinit var filterSurface: io.github.tabssh.ui.filters.FilterSurface
@@ -119,8 +120,10 @@ class DomainTrackerActivity : TabSSHActivity() {
         binding.sectionHeader.textHeaderSubtitle.text = getString(R.string.domain_tracker_header_subtitle)
 
         filterSurface = io.github.tabssh.ui.filters.FilterSurface(
-            this, filterModel,
-            FilterOption.values().map { it.displayNameRes }, SortOption.values().map { it.displayNameRes }
+            this,
+            filterModel,
+            FilterOption.values().map { it.displayNameRes },
+            SortOption.values().map { it.displayNameRes }
         ) { applyFilterAndSort() }
         filterSurface.attach(binding.filterRowInclude.root, binding.filterRowInclude.filterChips, binding.filterRowInclude.filterSortButton)
 
@@ -192,36 +195,37 @@ class DomainTrackerActivity : TabSSHActivity() {
         return super.onPrepareOptionsMenu(menu)
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_filters -> filterSurface.handle(item)
-            R.id.action_import -> {
-                io.github.tabssh.ui.dialogs.ImportExportChooserDialog.showImportSource(
-                    this,
-                    onFile = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*")) },
-                    onPaste = {
-                        io.github.tabssh.ui.dialogs.TextImportDialog.show(
-                            this, getString(R.string.nav_item_domain_tracker)
-                        ) { text -> importText(text) }
-                    }
-                )
-                true
-            }
-            R.id.action_export -> {
-                io.github.tabssh.ui.dialogs.ImportExportChooserDialog.showExportTarget(
-                    this,
-                    onFile = { exportLauncher.launch("Domain_List.csv") },
-                    onText = { showExportText() }
-                )
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_filters -> filterSurface.handle(item)
+
+        R.id.action_import -> {
+            io.github.tabssh.ui.dialogs.ImportExportChooserDialog.showImportSource(
+                this,
+                onFile = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*")) },
+                onPaste = {
+                    io.github.tabssh.ui.dialogs.TextImportDialog.show(
+                        this,
+                        getString(R.string.nav_item_domain_tracker)
+                    ) { text -> importText(text) }
+                }
+            )
+            true
         }
+
+        R.id.action_export -> {
+            io.github.tabssh.ui.dialogs.ImportExportChooserDialog.showExportTarget(
+                this,
+                onFile = { exportLauncher.launch("Domain_List.csv") },
+                onText = { showExportText() }
+            )
+            true
+        }
+
+        else -> super.onOptionsItemSelected(item)
     }
 
     /** Saved connection id to its host address, for the CSV's Linked host column. */
-    private suspend fun hostAddressById(): Map<String, String> =
-        app.database.connectionDao().getAllConnectionsList().associate { it.id to it.host }
+    private suspend fun hostAddressById(): Map<String, String> = app.database.connectionDao().getAllConnectionsList().associate { it.id to it.host }
 
     private fun recomputeSshLinks() {
         sshByDomain = allDomains.associate { d ->
@@ -307,12 +311,6 @@ class DomainTrackerActivity : TabSSHActivity() {
         binding.emptyState.visibility = View.VISIBLE
     }
 
-
-
-
-
-
-
     // ── Navigation helpers ────────────────────────────────────────────────────
 
     private fun launchAddDomain() {
@@ -349,7 +347,7 @@ class DomainTrackerActivity : TabSSHActivity() {
                         dao.update(domain.copy(expirationDate = nextDate ?: domain.expirationDate, canceledAt = null, lastReminderSentAt = null, modifiedAt = System.currentTimeMillis()))
                     }
                     if (!isAlive) return@launch
-                    Toast.makeText(this@DomainTrackerActivity, getString(R.string.renewal_confirm_marked_renewed_fmt, domain.domainName), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.renewal_confirm_marked_renewed_fmt, domain.domainName), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton(R.string.renewal_confirm_no) { _, _ ->
@@ -359,7 +357,7 @@ class DomainTrackerActivity : TabSSHActivity() {
                         app.database.domainDao().update(domain.copy(canceledAt = now, modifiedAt = now))
                     }
                     if (!isAlive) return@launch
-                    Toast.makeText(this@DomainTrackerActivity, getString(R.string.renewal_confirm_marked_canceled_fmt, domain.domainName), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.renewal_confirm_marked_canceled_fmt, domain.domainName), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 }
             }
             .show()
@@ -394,13 +392,15 @@ class DomainTrackerActivity : TabSSHActivity() {
                 if (result.domains.isEmpty()) {
                     for (warning in result.warnings) Logger.w(TAG, "CSV import: $warning")
                     if (!isAlive) return@launch
-                    Toast.makeText(this@DomainTrackerActivity, getString(R.string.domain_tracker_import_empty), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.domain_tracker_import_empty), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     return@launch
                 }
                 val outcome = withContext(Dispatchers.IO) {
                     val dao = app.database.domainDao()
                     val (linkedDomains, hostWarnings) = DomainCsvImportExport.applyHostRefs(
-                        result.domains, result.hostRefs, app.database.connectionDao().getAllConnectionsList()
+                        result.domains,
+                        result.hostRefs,
+                        app.database.connectionDao().getAllConnectionsList()
                     )
                     for (warning in hostWarnings) Logger.w(TAG, "CSV import: $warning")
                     val merged = TrackerImportMerge.mergeDomains(linkedDomains, dao.getAllList())
@@ -411,13 +411,13 @@ class DomainTrackerActivity : TabSSHActivity() {
                 val updated = outcome.updated
                 for (warning in result.warnings) Logger.w(TAG, "CSV import: $warning")
                 if (!isAlive) return@launch
-                Toast.makeText(this@DomainTrackerActivity, getString(R.string.domain_tracker_import_success_fmt, added, updated), Toast.LENGTH_LONG).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.domain_tracker_import_success_fmt, added, updated), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "Domain CSV import failed", e)
                 if (!isAlive) return@launch
-                Toast.makeText(this@DomainTrackerActivity, getString(R.string.import_qr_import_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(retry = { importText(text) })
             }
         }
     }
@@ -434,16 +434,16 @@ class DomainTrackerActivity : TabSSHActivity() {
                 }
                 if (!isAlive) return@launch
                 if (isEmpty) {
-                    Toast.makeText(this@DomainTrackerActivity, getString(R.string.domain_tracker_export_empty), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.domain_tracker_export_empty), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 } else {
-                    Toast.makeText(this@DomainTrackerActivity, getString(R.string.domain_tracker_export_success), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.domain_tracker_export_success), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "Domain CSV export failed", e)
                 if (!isAlive) return@launch
-                Toast.makeText(this@DomainTrackerActivity, getString(R.string.identity_export_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(retry = { exportTo(uri) })
             }
         }
     }
@@ -457,14 +457,16 @@ class DomainTrackerActivity : TabSSHActivity() {
                 }
                 if (!isAlive) return@launch
                 io.github.tabssh.ui.dialogs.TextExportDialog.show(
-                    this@DomainTrackerActivity, getString(R.string.nav_item_domain_tracker), csv
+                    this@DomainTrackerActivity,
+                    getString(R.string.nav_item_domain_tracker),
+                    csv
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "Domain CSV export (text) failed", e)
                 if (!isAlive) return@launch
-                Toast.makeText(this@DomainTrackerActivity, getString(R.string.identity_export_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(retry = { showExportText() })
             }
         }
     }
@@ -510,9 +512,13 @@ class DomainTrackerActivity : TabSSHActivity() {
                     selectedIds.addAll(adapter.currentList.map { it.id })
                     refreshSelection()
                 }
+
                 R.id.action_renew -> renewSelected()
+
                 R.id.action_cancel_service -> confirmCancelSelected()
+
                 R.id.action_delete -> confirmDeleteSelected()
+
                 else -> return false
             }
             return true
@@ -546,11 +552,14 @@ class DomainTrackerActivity : TabSSHActivity() {
             actionMode?.finish()
             if (!isAlive) return@launch
             val renewed = items.size - skipped
-            Toast.makeText(
-                this@DomainTrackerActivity,
-                if (skipped == 0) getString(R.string.tracker_bulk_renewed_fmt, renewed)
-                else getString(R.string.tracker_bulk_renewed_skipped_fmt, renewed, skipped),
-                Toast.LENGTH_SHORT
+            com.google.android.material.snackbar.Snackbar.make(
+                findViewById(android.R.id.content),
+                if (skipped == 0) {
+                    getString(R.string.tracker_bulk_renewed_fmt, renewed)
+                } else {
+                    getString(R.string.tracker_bulk_renewed_skipped_fmt, renewed, skipped)
+                },
+                com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
             ).show()
         }
     }
@@ -573,7 +582,7 @@ class DomainTrackerActivity : TabSSHActivity() {
                     }
                     actionMode?.finish()
                     if (!isAlive) return@launch
-                    Toast.makeText(this@DomainTrackerActivity, getString(R.string.tracker_bulk_canceled_fmt, items.size), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.tracker_bulk_canceled_fmt, items.size), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -597,13 +606,13 @@ class DomainTrackerActivity : TabSSHActivity() {
                         }
                         actionMode?.finish()
                         if (!isAlive) return@launch
-                        Toast.makeText(this@DomainTrackerActivity, getString(R.string.tracker_bulk_deleted_fmt, items.size), Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.tracker_bulk_deleted_fmt, items.size), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         Logger.e(TAG, "Bulk delete failed", e)
                         if (!isAlive) return@launch
-                        Toast.makeText(this@DomainTrackerActivity, getString(R.string.domain_delete_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                        showErrorSnackbar(retry = { confirmDeleteSelected() })
                     }
                 }
             }
@@ -618,10 +627,14 @@ class DomainTrackerActivity : TabSSHActivity() {
     ) : ListAdapter<Domain, DomainAdapter.ViewHolder>(DomainDiff) {
 
         private var onClick: ((Domain) -> Unit)? = null
-        fun setOnItemClickListener(listener: (Domain) -> Unit) { onClick = listener }
+        fun setOnItemClickListener(listener: (Domain) -> Unit) {
+            onClick = listener
+        }
 
         private var onRenewalPillClick: ((Domain) -> Unit)? = null
-        fun setOnRenewalPillClickListener(listener: (Domain) -> Unit) { onRenewalPillClick = listener }
+        fun setOnRenewalPillClickListener(listener: (Domain) -> Unit) {
+            onRenewalPillClick = listener
+        }
 
         inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val title: TextView = view.findViewById(R.id.text_domain_name)
@@ -703,14 +716,18 @@ class DomainTrackerActivity : TabSSHActivity() {
             } else {
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            if (pillActionable) holder.renewalPill.contentDescription =
-                holder.renewalPill.text.toString() + ", " + getString(R.string.tracker_row_renewal_action_description)
-            else holder.renewalPill.contentDescription = null
+            if (pillActionable) {
+                holder.renewalPill.contentDescription =
+                    holder.renewalPill.text.toString() + ", " + getString(R.string.tracker_row_renewal_action_description)
+            } else {
+                holder.renewalPill.contentDescription = null
+            }
 
             (holder.itemView as com.google.android.material.card.MaterialCardView).apply {
                 strokeWidth = if (selected) resources.getDimensionPixelSize(R.dimen.space_xs) else 0
                 strokeColor = com.google.android.material.color.MaterialColors.getColor(
-                    this, androidx.appcompat.R.attr.colorPrimary
+                    this,
+                    androidx.appcompat.R.attr.colorPrimary
                 )
             }
             val clickListener = View.OnClickListener { onClick?.invoke(domain) }

@@ -291,10 +291,8 @@ class SyncEncryptorTest {
         assertNotEquals(first.copyOfRange(32, 64).toList(), second.copyOfRange(32, 64).toList())
     }
 
-    private fun readInt32(buffer: ByteArray, offset: Int): Int {
-        return (buffer[offset].toInt() and 0xFF shl 24) or
-            (buffer[offset + 1].toInt() and 0xFF shl 16) or
-            (buffer[offset + 2].toInt() and 0xFF shl 8) or
-            (buffer[offset + 3].toInt() and 0xFF)
-    }
+    private fun readInt32(buffer: ByteArray, offset: Int): Int = (buffer[offset].toInt() and 0xFF shl 24) or
+        (buffer[offset + 1].toInt() and 0xFF shl 16) or
+        (buffer[offset + 2].toInt() and 0xFF shl 8) or
+        (buffer[offset + 3].toInt() and 0xFF)
 }

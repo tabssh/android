@@ -9,8 +9,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ScrollView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.widget.TextViewCompat
@@ -59,6 +59,7 @@ class PanesGridView @JvmOverloads constructor(
 
         /** True when [candidate] is this tile's content view. */
         fun hosts(candidate: View): Boolean = content === candidate
+
         // Day/night-aware focus border — resolved once per tile, not per focus change
         private val focusBorderColor = ContextCompat.getColor(context, R.color.pane_focus_border)
 
@@ -141,26 +142,24 @@ class PanesGridView @JvmOverloads constructor(
             }
         }
 
-        private fun overlayButton(textRes: Int, onClick: () -> Unit): MaterialButton =
-            MaterialButton(
-                context,
-                null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle
-            ).apply {
-                text = context.getString(textRes)
-                minHeight = resources.getDimensionPixelSize(R.dimen.min_touch_target)
-                setTextColor(ContextCompat.getColor(context, R.color.white))
-                strokeColor = ColorStateList.valueOf(
-                    ContextCompat.getColor(context, R.color.white)
-                )
-                setOnClickListener { onClick() }
-            }
+        private fun overlayButton(textRes: Int, onClick: () -> Unit): MaterialButton = MaterialButton(
+            context,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
+            text = context.getString(textRes)
+            minHeight = resources.getDimensionPixelSize(R.dimen.min_touch_target)
+            setTextColor(ContextCompat.getColor(context, R.color.white))
+            strokeColor = ColorStateList.valueOf(
+                ContextCompat.getColor(context, R.color.white)
+            )
+            setOnClickListener { onClick() }
+        }
 
-        private fun buttonLayoutParams(spacing: Int): LinearLayout.LayoutParams =
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = spacing }
+        private fun buttonLayoutParams(spacing: Int): LinearLayout.LayoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = spacing }
 
         fun setFocused(focused: Boolean) {
             setBackgroundColor(if (focused) focusBorderColor else UNFOCUSED_BORDER_COLOR)

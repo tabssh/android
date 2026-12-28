@@ -15,8 +15,14 @@ class SshExecRunnerPathTest {
     @Test
     fun `remote PATH includes the standard and user bin directories`() {
         listOf(
-            "/usr/local/bin", "/usr/local/sbin", "/usr/bin", "/usr/sbin", "/bin", "/sbin",
-            "\$HOME/.local/bin", "\$HOME/bin"
+            "/usr/local/bin",
+            "/usr/local/sbin",
+            "/usr/bin",
+            "/usr/sbin",
+            "/bin",
+            "/sbin",
+            "\$HOME/.local/bin",
+            "\$HOME/bin"
         ).forEach { assertTrue(wrapped.contains(it), "missing $it") }
     }
 

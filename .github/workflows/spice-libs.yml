@@ -11,8 +11,8 @@ name: SPICE Native Libraries
 #   - libtabssh_native-x86_64.so
 #   - libtabssh_native-x86.so
 #
-# `scripts/fetch-spice-libs.sh` consumes the latest such release at APK
-# build time (drops files to app/src/main/jniLibs/<abi>/libtabssh_native.so).
+# `scripts/fetch-spice-libs.sh` stages the latest release under the
+# project temp build tree, which Gradle packages as native libraries.
 
 on:
   workflow_dispatch:
@@ -26,6 +26,7 @@ on:
 permissions:
   contents: read
 
+
 jobs:
   build:
     name: Build libtabssh_native.so (${{ matrix.abi }})
@@ -36,6 +37,11 @@ jobs:
         abi: [arm64-v8a, armeabi-v7a, x86_64, x86]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Resolve project temp directories
+        env:
+          PROJECT_ORG: ${{ github.repository_owner }}
+          PROJECT_RUN_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ matrix.abi }}
+        run: bash scripts/resolve-project-temp.sh "$PROJECT_ORG" "$PROJECT_RUN_SUFFIX" "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -46,26 +52,41 @@ jobs:
 
       - name: Cross-compile SPICE stack for ${{ matrix.abi }}
         run: |
+          build_dir="$PROJECT_TMP_DIR/android/build/native-prerequisites/spice/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$build_dir"
           docker run --rm --name "tabssh-$(openssl rand -hex 4)" \
-            -v "${{ github.workspace }}/deps/prereqs/spice:/work" \
+            -v "${{ github.workspace }}/deps/prereqs/spice:/work:ro" \
+            -v "$build_dir:/output" \
+            -e OUT_DIR=/output \
             local/spice-build:latest \
             /work/build-android.sh ${{ matrix.abi }}
 
       - name: Verify library
         run: |
-          lib="deps/prereqs/spice/out/${{ matrix.abi }}/libtabssh_native.so"
+          lib="$PROJECT_TMP_DIR/android/build/native-prerequisites/spice/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/${{ matrix.abi }}/libtabssh_native.so"
           test -f "$lib" || { echo "Missing library"; exit 1; }
           file "$lib"
           ls -la "$lib"
-          mkdir -p artifacts
-          cp "$lib" "artifacts/libtabssh_native-${{ matrix.abi }}.so"
+          artifact_dir="$RUN_DIR/spice-${{ matrix.abi }}"
+          mkdir -p "$artifact_dir"
+          cp "$lib" "$artifact_dir/libtabssh_native-${{ matrix.abi }}.so"
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: libtabssh_native-${{ matrix.abi }}
-          path: artifacts/libtabssh_native-${{ matrix.abi }}.so
+          path: ${{ env.RUN_DIR }}/spice-${{ matrix.abi }}/libtabssh_native-${{ matrix.abi }}.so
           retention-days: 7
+
+      - name: Remove temporary native build output
+        if: always()
+        run: |
+          for path in \
+            "$PROJECT_TMP_DIR/android/build/native-prerequisites/spice/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/${{ matrix.abi }}" \
+            "$RUN_DIR/spice-${{ matrix.abi }}"; do
+            if [ -d "$path" ]; then rm -r -- "$path"; fi
+          done
+          bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
 
   release:
     name: Publish GitHub release
@@ -76,15 +97,20 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Resolve project temp directories
+        env:
+          PROJECT_ORG: ${{ github.repository_owner }}
+          PROJECT_RUN_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        run: bash scripts/resolve-project-temp.sh "$PROJECT_ORG" "$PROJECT_RUN_SUFFIX" "$GITHUB_ENV"
 
       - name: Download all artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: artifacts
+          path: ${{ env.RUN_DIR }}/spice-release
           merge-multiple: true
 
       - name: List collected libraries
-        run: ls -la artifacts/
+        run: ls -la "$RUN_DIR/spice-release"
 
       - name: Create release
         env:
@@ -98,10 +124,13 @@ jobs:
             && gh release delete "$tag" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag \
             || true
 
-          cat > /tmp/spice-release-notes.md <<EOF
+          release_dir="$RUN_DIR/spice-release"
+          mkdir -p "$release_dir"
+          notes_file="$release_dir/release-notes.md"
+          cat > "$notes_file" <<EOF
           Cross-compiled \`libtabssh_native.so\` (SPICE client bridge) ${version} for Android, all four ABIs.
 
-          Each library statically links the SPICE client stack (spice-gtk spice-client-glib, glib, pixman, openssl, opus) plus the TabSSH JNI bridge from \`deps/prereqs/spice/cpp/\`. They are bundled into the TabSSH APK at \`app/src/main/jniLibs/<abi>/libtabssh_native.so\` and unpacked to the app's \`nativeLibraryDir\` on install.
+          Each library statically links the SPICE client stack (spice-gtk spice-client-glib, glib, pixman, openssl, opus) plus the TabSSH JNI bridge from \`deps/prereqs/spice/cpp/\`. They are staged outside the checkout, bundled into the TabSSH APK as native libraries and unpacked to the app's \`nativeLibraryDir\` on install.
 
           **License:** spice-gtk and glib are LGPL-2.1+; they are statically linked into this standalone bridge library, and the APK that bundles it is GPL-3.0-or-later. See the respective upstream projects for full license terms.
 
@@ -114,6 +143,13 @@ jobs:
           gh release create "$tag" \
             --repo "${GITHUB_REPOSITORY}" \
             --title "SPICE native libs ${version} for Android" \
-            --notes-file /tmp/spice-release-notes.md \
+            --notes-file "$notes_file" \
             --prerelease \
-            artifacts/libtabssh_native-*.so
+            "$release_dir"/libtabssh_native-*.so
+
+      - name: Remove temporary release files
+        if: always()
+        run: |
+          if [ -n "${RUN_DIR:-}" ]; then
+            bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
+          fi

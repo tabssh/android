@@ -857,7 +857,8 @@ Licensed under the Apache License, Version 2.0
 
 ### OkHttp
 
-**Version:** 4.12.0  
+**Version:** 5.5.1
+
 **License:** Apache License 2.0  
 **Copyright:** 2019 Square, Inc.  
 **Website:** https://square.github.io/okhttp/

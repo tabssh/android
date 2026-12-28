@@ -2,6 +2,9 @@ package io.github.tabssh.utils.paste
 
 import io.github.tabssh.storage.database.dao.PasteRecordDao
 import io.github.tabssh.storage.database.entities.PasteRecord
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -12,9 +15,6 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class PasteTrackerTest {
 
@@ -23,26 +23,31 @@ class PasteTrackerTest {
         private var next = 1L
         override fun observeAll(): Flow<List<PasteRecord>> = flowOf(rows.toList())
         override suspend fun getAllList() = rows.toList()
-        override suspend fun getByServerAndKind(serverUrl: String, kind: String) =
-            rows.filter { it.serverUrl == serverUrl && it.deleteKind == kind }
+        override suspend fun getByServerAndKind(serverUrl: String, kind: String) = rows.filter { it.serverUrl == serverUrl && it.deleteKind == kind }
         override suspend fun insertIgnore(record: PasteRecord): Long {
             if (rows.any { it.serverUrl == record.serverUrl && it.remoteId == record.remoteId }) return -1
             val saved = record.copy(id = next++)
             rows += saved
             return saved.id
         }
-        override suspend fun deleteById(id: Long) { rows.removeAll { it.id == id } }
+        override suspend fun deleteById(id: Long) {
+            rows.removeAll { it.id == id }
+        }
     }
 
     private class Owner(var token: String? = null) : CairnbinTokenStore {
         override fun get(baseUrl: String) = token
-        override fun set(baseUrl: String, token: String?) { this.token = token }
+        override fun set(baseUrl: String, token: String?) {
+            this.token = token
+        }
     }
 
     private class Tokens : PasteDeleteTokens {
         val map = mutableMapOf<Long, String>()
         override fun get(recordId: Long) = map[recordId]
-        override fun set(recordId: Long, token: String?) { if (token == null) map.remove(recordId) else map[recordId] = token }
+        override fun set(recordId: Long, token: String?) {
+            if (token == null) map.remove(recordId) else map[recordId] = token
+        }
     }
 
     private class Server(val respond: (method: String, url: String, auth: String?) -> Pair<Int, String>) : Interceptor {
@@ -56,8 +61,7 @@ class PasteTrackerTest {
         }
     }
 
-    private fun tracker(dao: MemoryDao, owner: Owner, tokens: Tokens, server: Server) =
-        PasteTracker(dao, owner, tokens, OkHttpClient.Builder().addInterceptor(server).build())
+    private fun tracker(dao: MemoryDao, owner: Owner, tokens: Tokens, server: Server) = PasteTracker(dao, owner, tokens, OkHttpClient.Builder().addInterceptor(server).build())
 
     private val base = "https://pste.us"
 
@@ -83,9 +87,15 @@ class PasteTrackerTest {
         val owner = Owner("tok_x")
         val record = PasteRecord(id = 1, service = "cairnbin", serverUrl = base, remoteId = "a", url = "$base/a", createdAt = 0, deleteKind = PasteRecord.DELETE_OWNER)
         for ((code, expected) in listOf(
-            200 to PasteDeleteOutcome.Deleted, 404 to PasteDeleteOutcome.NotFound, 401 to PasteDeleteOutcome.TokenRejected
+            200 to PasteDeleteOutcome.Deleted,
+            404 to PasteDeleteOutcome.NotFound,
+            401 to PasteDeleteOutcome.TokenRejected
         )) {
-            val server = Server { m, _, auth -> assertEquals("DELETE", m); assertEquals("Bearer tok_x", auth); code to "{}" }
+            val server = Server { m, _, auth ->
+                assertEquals("DELETE", m)
+                assertEquals("Bearer tok_x", auth)
+                code to "{}"
+            }
             assertEquals(expected, tracker(dao, owner, Tokens(), server).delete(record))
             assertTrue(server.seen.single().endsWith("/api/v1/pastes/a"))
         }
@@ -108,8 +118,11 @@ class PasteTrackerTest {
         dao.insertIgnore(PasteRecord(service = "cairnbin", serverUrl = base, remoteId = "gone", url = "$base/gone", createdAt = 1, deleteKind = PasteRecord.DELETE_OWNER))
         dao.insertIgnore(PasteRecord(service = "hastebin", serverUrl = base, remoteId = "keep", url = "$base/keep", createdAt = 1, deleteKind = PasteRecord.DELETE_NONE))
         val server = Server { _, url, _ ->
-            if (url.contains("auth/check")) 200 to """{"ok":true,"data":{"kind":"owner"}}"""
-            else 200 to """{"ok":true,"data":[{"id":"new1","title":"Untitled","created_at":"2026-11-21T17:36:27-05:00"}],"pagination":{"pages":1}}"""
+            if (url.contains("auth/check")) {
+                200 to """{"ok":true,"data":{"kind":"owner"}}"""
+            } else {
+                200 to """{"ok":true,"data":[{"id":"new1","title":"Untitled","created_at":"2026-11-21T17:36:27-05:00"}],"pagination":{"pages":1}}"""
+            }
         }
         assertTrue(tracker(dao, Owner("tok"), Tokens(), server).syncOwned(base))
         assertEquals(setOf("new1", "keep"), dao.rows.map { it.remoteId }.toSet())

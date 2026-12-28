@@ -55,8 +55,10 @@ class LoggerSanitizerTest {
         assertFalse("label leaked: $out", out.contains("vps.internal"))
         assertFalse("real domain leaked: $out", out.contains("example.com"))
         // no "serverN.com"-style residue
-        assertFalse("TLD residue after anonymization: $out",
-            Regex("""(server|jump)\d+\.[a-zA-Z]""").containsMatchIn(out))
+        assertFalse(
+            "TLD residue after anonymization: $out",
+            Regex("""(server|jump)\d+\.[a-zA-Z]""").containsMatchIn(out)
+        )
     }
 
     // ── leak class 3: keyword must match a whole label, not a substring ──
@@ -123,6 +125,18 @@ class LoggerSanitizerTest {
         assertFalse(out.contains("hunter2"))
         assertFalse(out.contains("abc123"))
         assertFalse(out.contains("shh"))
+    }
+
+    @Test
+    fun `crash trace sanitization masks credentials and private hosts`() {
+        val out = Logger.sanitize(
+            "java.lang.IllegalStateException: password=hunter2 at " +
+                "com.example.Client.connect(Client.kt:22) via node.private.example.com"
+        )
+
+        assertFalse("credential leaked in crash trace: $out", out.contains("hunter2"))
+        assertFalse("host leaked in crash trace: $out", out.contains("node.private.example.com"))
+        assertTrue("exception detail was lost: $out", out.contains("IllegalStateException"))
     }
 
     @Test

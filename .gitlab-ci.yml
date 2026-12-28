@@ -17,24 +17,22 @@ default:
   # digest the same way it bumps SHA-pinned GitHub Actions.
   image: casjaysdev/android@sha256:40a926d7959f6bcaa635a6c4de2ede01f17071d8104af77723968522484b604e
 
-variables:
-  GIT_DEPTH: 0
-  PROJECT_TMP_DIR: /tmp/$CI_PROJECT_PATH
-
-# Gradle's own hashFiles-equivalent (GitHub-syntax providers) supports an
-# arbitrary glob; GitLab's cache:key:files hashes up to two named files —
-# closest native equivalent, not an exact port of the glob pattern.
-.gradle_cache: &gradle_cache
+cache:
   key:
     files:
-      - app/build.gradle
-      - gradle/wrapper/gradle-wrapper.properties
+      - '**/*.gradle*'
+      - '**/gradle-wrapper.properties'
   paths:
-    - .gradle-caches/
-    - .gradle-wrapper/
+    - .gradle-cache/
 
-.gradle_env: &gradle_env
-  GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-caches"
+variables:
+  GIT_DEPTH: 0
+  GRADLE_USER_HOME: $CI_PROJECT_DIR/.gradle-cache
+
+.resolve_project_temp:
+  script:
+    - eval "$(bash scripts/resolve-project-temp.sh "$CI_PROJECT_ROOT_NAMESPACE" "$CI_JOB_ID")"
+    - export GRADLE_USER_HOME="$CI_PROJECT_DIR/.gradle-cache"
 
 # Reusable script fragments, pulled into jobs with the `!reference` tag
 # (GitLab's documented mechanism for sharing script snippets — safer than
@@ -50,7 +48,9 @@ variables:
         echo "ERROR: KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD is missing. Add it under Settings > CI/CD > Variables." >&2
         exit 78
       fi
-      printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore.jks
+      umask 077
+      export KEYSTORE_PATH="$RUN_DIR/keystore.jks"
+      printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
       echo "Keystore decoded and ready"
 
 .fetch_native_libs:
@@ -66,13 +66,13 @@ variables:
     - |
       for abi in arm64-v8a armeabi-v7a x86_64 x86; do
         for lib in libmosh-client.so libtabssh_native.so libtor.so; do
-          if [ ! -f "app/src/main/jniLibs/$abi/$lib" ]; then
+          if [ ! -f "${PROJECT_TMP_DIR}/android/build/generated/nativeLibs/$abi/$lib" ]; then
             echo "ERROR: $lib missing for $abi — every published build must bundle mosh, SPICE and Tor for all ABIs" >&2
             exit 1
           fi
         done
       done
-      FONTS=$(ls app/src/main/assets/fonts/*.ttf 2>/dev/null | wc -l)
+      FONTS=$(ls "${PROJECT_TMP_DIR}"/android/build/generated/assets/fonts/*.ttf 2>/dev/null | wc -l)
       if [ "$FONTS" -lt 9 ]; then
         echo "ERROR: Only $FONTS of 9 bundled Nerd Fonts present in assets/fonts" >&2
         exit 1
@@ -83,12 +83,15 @@ variables:
 # attempt. Defines the shell function `gw`, used in place of ./gradlew.
 .gradle_retry:
   script:
+    - bash scripts/gradle-bootstrap.sh
     - |
       gw() {
         local attempt rc log
-        log="$(mktemp)"
+        : "${RUN_DIR:?RUN_DIR must be resolved before Gradle}"
+        log="$(mktemp "$RUN_DIR/gradle-retry.XXXXXX")"
         for attempt in 1 2 3; do
-          { ./gradlew "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}; } || true
+          bash scripts/gradle-bootstrap.sh || { rc=$?; rm -f -- "$log"; return "$rc"; }
+          { ./gradlew --no-problems-report "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}; } || true
           if [ "$rc" -eq 0 ]; then
             rm -f "$log"
             return 0
@@ -108,24 +111,30 @@ variables:
 .stage_release_assets:
   script:
     - |
-      mkdir -p dist
-      cp ${PROJECT_TMP_DIR}/android/build/app/outputs/apk/${BUILD_FLAVOR}/*-android-*.apk dist/
-      PROJECT_NAME="$(basename "$(ls dist/*-android-universal.apk | head -1)" -android-universal.apk)"
-      cp ${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/${BUILD_FLAVOR}/mapping.txt dist/mapping.txt
+      mkdir -p "$RELEASE_DIR"
+      cp "${PROJECT_TMP_DIR}/android/build/app/outputs/apk/${BUILD_FLAVOR}/"*-android-*.apk "$RELEASE_DIR/"
+      PROJECT_NAME="$(basename "$(ls "$RELEASE_DIR"/*-android-universal.apk | head -1)" -android-universal.apk)"
+      cp "${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/${BUILD_FLAVOR}/mapping.txt" "$RELEASE_DIR/mapping.txt"
       printf 'version: %s\ncommit: %s\nbuild_epoch: %s\n' \
-        "${VERSION_IDENTITY}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > dist/version.txt
-      git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
+        "${VERSION_IDENTITY}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > "$RELEASE_DIR/version.txt"
+      git archive --format=tar.gz -o "$RELEASE_DIR/${PROJECT_NAME}-source.tar.gz" HEAD
       SBOM=$(find "${PROJECT_TMP_DIR}/android/build/app" \( -name '*.json' -a -path '*cyclonedx*' \) -o -name 'bom.json' | head -1)
       if [ -z "$SBOM" ]; then
         echo "ERROR: CycloneDX SBOM not found under $PROJECT_TMP_DIR/android/build/app" >&2
         exit 1
       fi
-      cp "$SBOM" dist/${PROJECT_NAME}-sbom.cdx.json
-      cd dist
-      sha256sum -- * > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt
-      sha512sum -- * | grep -v -- ' sha256.txt$' > sha512.txt.tmp && mv sha512.txt.tmp sha512.txt
+      cp "$SBOM" "$RELEASE_DIR/${PROJECT_NAME}-sbom.cdx.json"
+      cd "$RELEASE_DIR"
+      shopt -s nullglob
+      staged_assets=(*)
+      if [ "${#staged_assets[@]}" -eq 0 ]; then
+        echo "ERROR: no staged release assets were found" >&2
+        exit 1
+      fi
+      sha256sum -- "${staged_assets[@]}" > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt
+      sha512sum -- "${staged_assets[@]}" > sha512.txt.tmp && mv sha512.txt.tmp sha512.txt
       ls -lh
-      cd ..
+      cd "$CI_PROJECT_DIR"
 
 # Release notes: title with the project name and heading, optional intro, the
 # Downloads list, a pointer to the checksum manifests, then the changelog
@@ -148,43 +157,47 @@ variables:
         printf -- '- **%s-android-amd64.apk** - x86_64 (emulators, Chromebooks)\n' "$PROJECT_NAME"
         printf -- '- **%s-android-x86.apk** - x86 32-bit (older emulators)\n\n' "$PROJECT_NAME"
         printf 'Checksums: see `sha256.txt` / `sha512.txt` release assets.\n\n'
-      } > dist-release-notes.md
-      if grep -nE '\$\{|\{\{|\{(project_name|project_org|version)\}' dist-release-notes.md; then
-        echo "ERROR: dist-release-notes.md still contains an unexpanded variable or placeholder. Build it with printf so shell variables expand." >&2
+      } > "$NOTES_FILE"
+      if grep -nE '\$\{|\{\{|\{(project_name|project_org|version)\}' "$NOTES_FILE"; then
+        echo "ERROR: release notes still contain an unexpanded variable or placeholder. Build them with printf so shell variables expand." >&2
         exit 1
       fi
       for apk in universal arm64 arm amd64 x86; do
-        if [ ! -f "dist/${PROJECT_NAME}-android-${apk}.apk" ]; then
-          echo "ERROR: release notes list ${PROJECT_NAME}-android-${apk}.apk but it is not among the staged assets in dist/. Check the APK splits the build produced." >&2
+        if [ ! -f "$RELEASE_DIR/${PROJECT_NAME}-android-${apk}.apk" ]; then
+          echo "ERROR: release notes list ${PROJECT_NAME}-android-${apk}.apk but the APK is not staged under $RELEASE_DIR. Check the APK splits the build produced." >&2
           exit 1
         fi
       done
-      SECTION=""
+      TAG_FOR_LINK="${CI_COMMIT_TAG:-devel}"
+      SECTION_MODE=unreleased
       if [ -n "${CL_VERSION:-}" ]; then
-        SECTION="$(awk -v v="$CL_VERSION" 'index($0,"## [" v "]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md)"
+        SECTION_MODE=stable
       fi
-      if [ -z "$SECTION" ]; then
-        SECTION="$(awk 'index($0,"## [Unreleased]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md | awk -v max=100000 '{n+=length($0)+1} n>max{print "... trimmed to fit the release body limit; the full list is in CHANGELOG.md"; exit} {print}')"
-      fi
-      printf '## Changelog\n\n%s\n' "$SECTION" >> dist-release-notes.md
+      CHANGELOG_URL="${CI_PROJECT_URL}/-/blob/${TAG_FOR_LINK}/CHANGELOG.md"
+      bash scripts/append-release-changelog.sh \
+        "$NOTES_FILE" "$SECTION_MODE" "${CL_VERSION:-}" \
+        "$TAG_FOR_LINK" "$CHANGELOG_URL"
 
 # ── build + test + security stages (ci.yml equivalent) ─────────────────
 
 validate:
+  after_script:
+    - |
+      eval "$(bash scripts/resolve-project-temp.sh "$CI_PROJECT_ROOT_NAMESPACE" "$CI_JOB_ID")"
+      bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
   stage: build
   interruptible: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_PIPELINE_SOURCE == "web"'
-  cache:
-    <<: *gradle_cache
-  variables:
-    <<: *gradle_env
   before_script:
+    - !reference [.resolve_project_temp, script]
     - chmod +x gradlew
     - !reference [.gradle_retry, script]
   script:
     - export BUILD_EPOCH="$(date -u +%s)"
-    - gw kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest --no-daemon
+    - gw kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest processDebugResources --no-daemon
+    - bash scripts/test-release-notes.sh
+    - bash scripts/test-project-temp.sh
     - |
       for f in README.md CHANGELOG.md AI.md IDEA.md LICENSE.md; do
         if [ ! -f "$f" ]; then
@@ -302,14 +315,15 @@ workflow-policy:
       echo "OK: all pinned images use a digest"
 
 dependency-check:
+  after_script:
+    - |
+      eval "$(bash scripts/resolve-project-temp.sh "$CI_PROJECT_ROOT_NAMESPACE" "$CI_JOB_ID")"
+      bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
   stage: security
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"'
-  cache:
-    <<: *gradle_cache
-  variables:
-    <<: *gradle_env
   before_script:
+    - !reference [.resolve_project_temp, script]
     - chmod +x gradlew
     - !reference [.gradle_retry, script]
   script:
@@ -324,18 +338,20 @@ dependency-check:
 # ── devel stage (devel.yml equivalent) ─────────────────────
 
 devel:
+  after_script:
+    - |
+      eval "$(bash scripts/resolve-project-temp.sh "$CI_PROJECT_ROOT_NAMESPACE" "$CI_JOB_ID")"
+      bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
   stage: release
   interruptible: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
-  cache:
-    <<: *gradle_cache
   variables:
-    <<: *gradle_env
     BUILD_FLAVOR: devel
   before_script:
+    - !reference [.resolve_project_temp, script]
     - chmod +x gradlew
     - !reference [.gradle_retry, script]
     - !reference [.decode_keystore, script]
@@ -358,25 +374,23 @@ devel:
       # succeeded (AI.md PART 13). The image ships only gh, curl and jq, so REST does the work.
       export PROVIDER=gitlab API_URL="$CI_API_V4_URL" REPO="$CI_PROJECT_ID" TOKEN="${GITLAB_TOKEN:-$CI_JOB_TOKEN}" PACKAGE="$CI_PROJECT_NAME"
       bash scripts/provider-release.sh delete devel || true
-      bash scripts/provider-release.sh create devel "Devel Build ${COMMIT_HASH}" dist-release-notes.md true "$CI_COMMIT_SHA" dist/*
-  artifacts:
-    expire_in: 7 days
-    paths:
-      - dist/
+      bash scripts/provider-release.sh create devel "Devel Build ${COMMIT_HASH}" "$NOTES_FILE" true "$CI_COMMIT_SHA" "$RELEASE_DIR"/*
 
 # ── beta stage (beta.yml equivalent) ────────────────────────────────────
 
 beta:
+  after_script:
+    - |
+      eval "$(bash scripts/resolve-project-temp.sh "$CI_PROJECT_ROOT_NAMESPACE" "$CI_JOB_ID")"
+      bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
   stage: release
   interruptible: true
   rules:
     - if: '$CI_COMMIT_TAG =~ /-beta$/'
-  cache:
-    <<: *gradle_cache
   variables:
-    <<: *gradle_env
     BUILD_FLAVOR: release
   before_script:
+    - !reference [.resolve_project_temp, script]
     - chmod +x gradlew
     - !reference [.gradle_retry, script]
     - !reference [.decode_keystore, script]
@@ -405,24 +419,22 @@ beta:
     - !reference [.release_notes, script]
     - |
       export PROVIDER=gitlab API_URL="$CI_API_V4_URL" REPO="$CI_PROJECT_ID" TOKEN="${GITLAB_TOKEN:-$CI_JOB_TOKEN}" PACKAGE="$CI_PROJECT_NAME"
-      bash scripts/provider-release.sh create "$TAG_NAME" "$TAG_NAME" dist-release-notes.md true "$CI_COMMIT_SHA" dist/*
-  artifacts:
-    expire_in: 7 days
-    paths:
-      - dist/
+      bash scripts/provider-release.sh create "$TAG_NAME" "$TAG_NAME" "$NOTES_FILE" true "$CI_COMMIT_SHA" "$RELEASE_DIR"/*
 
 # ── release stage (release.yml equivalent) ──────────────────────────────
 
 release:
+  after_script:
+    - |
+      eval "$(bash scripts/resolve-project-temp.sh "$CI_PROJECT_ROOT_NAMESPACE" "$CI_JOB_ID")"
+      bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
   stage: release
   rules:
     - if: '$CI_COMMIT_TAG =~ /^[vV]?[0-9]+\.[0-9]+\.[0-9]+$/'
-  cache:
-    <<: *gradle_cache
   variables:
-    <<: *gradle_env
     BUILD_FLAVOR: release
   before_script:
+    - !reference [.resolve_project_temp, script]
     - chmod +x gradlew
     - !reference [.gradle_retry, script]
     - !reference [.decode_keystore, script]
@@ -440,7 +452,7 @@ release:
         echo "ERROR: the tag $CI_COMMIT_TAG is not a stable release tag. Delete it and push MAJOR.MINOR.PATCH with an optional leading v or V (a -beta tag is released by the beta job)." >&2
         exit 1
       fi
-    - gw test --no-daemon
+    - gw ktlintCheck lintDebug test --no-daemon
     # Aggregate, not Analyze: the plugin is applied to the root project,
     # which declares no dependencies of its own — dependencyCheckAnalyze
     # would scan an empty configuration set. Aggregate walks :app too.
@@ -460,7 +472,7 @@ release:
     - !reference [.fetch_native_libs, script]
     - !reference [.verify_native_libs, script]
     - gw assembleRelease --no-daemon
-    - gw assembleFdroidRelease --no-daemon
+    - BUILD_EPOCH="$(git log -1 --format=%ct "$TAG_NAME")" gw assembleFdroidRelease --no-daemon
     - gw :app:cyclonedxBom --no-daemon
     - !reference [.stage_release_assets, script]
     - NOTES_HEADING="$VERSION"
@@ -470,9 +482,5 @@ release:
     - |
       export PROVIDER=gitlab API_URL="$CI_API_V4_URL" REPO="$CI_PROJECT_ID" TOKEN="${GITLAB_TOKEN:-$CI_JOB_TOKEN}" PACKAGE="$CI_PROJECT_NAME"
       bash scripts/provider-release.sh delete "$TAG_NAME" || true
-      bash scripts/provider-release.sh create "$TAG_NAME" "$TAG_NAME" dist-release-notes.md false "$CI_COMMIT_SHA" dist/*
+      bash scripts/provider-release.sh create "$TAG_NAME" "$TAG_NAME" "$NOTES_FILE" false "$CI_COMMIT_SHA" "$RELEASE_DIR"/*
     - ./scripts/notify-release.sh "$TAG_NAME"
-  artifacts:
-    expire_in: 7 days
-    paths:
-      - dist/

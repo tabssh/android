@@ -89,7 +89,9 @@ class TerminalRenderer(
                 // Resolve effective foreground colour from the 16-colour palette
                 var fgInt = if (char.fgColor in palette.indices) {
                     palette[char.fgColor]
-                } else Color.WHITE
+                } else {
+                    Color.WHITE
+                }
 
                 // Resolve effective background; index 0 means the terminal's base background
                 var bgInt = when {

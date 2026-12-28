@@ -4,6 +4,8 @@ import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
@@ -12,8 +14,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /**
  * UpCloud server inventory.
@@ -45,8 +45,7 @@ class UpCloudClient : CloudProvider {
     ): List<ImportCandidate> = withContext(Dispatchers.IO) {
         val auth = basicAuth(bearerToken)
         val root = doGet("https://api.upcloud.com/1.3/server", auth)
-        val servers = root.optJSONObject("servers")?.optJSONArray("server")
-            ?: return@withContext emptyList()
+        val servers = requireCloudNestedArray(root, "servers", "server")
         val out = mutableListOf<ImportCandidate>()
         for (i in 0 until servers.length()) {
             val s = servers.optJSONObject(i) ?: continue
@@ -78,58 +77,55 @@ class UpCloudClient : CloudProvider {
         out
     }
 
-    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> =
-        withContext(Dispatchers.IO) {
-            val auth = basicAuth(bearerToken)
-            val root = doGet("https://api.upcloud.com/1.3/server", auth)
-            val servers = root.optJSONObject("servers")?.optJSONArray("server")
-                ?: return@withContext emptyList()
-            val out = mutableListOf<CloudInstanceState>()
-            for (i in 0 until servers.length()) {
-                val s = servers.optJSONObject(i) ?: continue
-                val rawStatus = s.optString("state", "unknown")
-                val normStatus = when (rawStatus) {
-                    "started" -> "running"
-                    "stopped" -> "stopped"
-                    else -> CloudInstanceState.normalizeStatus(rawStatus)
-                }
-                out += CloudInstanceState(
-                    id = s.optString("uuid", ""),
-                    name = s.optString("title", "upcloud-${s.optString("uuid", "?")}"),
-                    ip = pickPublicV4(s),
-                    privateIp = pickPrivateV4(s),
-                    status = normStatus,
-                    rawStatus = rawStatus,
-                    region = s.optString("zone", "").ifBlank { null }
-                )
+    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> = withContext(Dispatchers.IO) {
+        val auth = basicAuth(bearerToken)
+        val root = doGet("https://api.upcloud.com/1.3/server", auth)
+        val servers = requireCloudNestedArray(root, "servers", "server")
+        val out = mutableListOf<CloudInstanceState>()
+        for (i in 0 until servers.length()) {
+            val s = servers.optJSONObject(i) ?: continue
+            val rawStatus = s.optString("state", "unknown")
+            val normStatus = when (rawStatus) {
+                "started" -> "running"
+                "stopped" -> "stopped"
+                else -> CloudInstanceState.normalizeStatus(rawStatus)
             }
-            out
+            out += CloudInstanceState(
+                id = s.optString("uuid", ""),
+                name = s.optString("title", "upcloud-${s.optString("uuid", "?")}"),
+                ip = pickPublicV4(s),
+                privateIp = pickPrivateV4(s),
+                status = normStatus,
+                rawStatus = rawStatus,
+                region = s.optString("zone", "").ifBlank { null }
+            )
         }
+        out
+    }
 
-    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean =
-        postAction(bearerToken, "/1.3/server/$instanceId/start", "{}")
+    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean = postAction(bearerToken, instanceId, "start", "{}")
 
-    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean =
-        postAction(
-            bearerToken,
-            "/1.3/server/$instanceId/stop",
-            """{"stop_server":{"stop_type":"soft","timeout":"60"}}"""
-        )
+    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean = postAction(
+        bearerToken,
+        instanceId,
+        "stop",
+        """{"stop_server":{"stop_type":"soft","timeout":"60"}}"""
+    )
 
-    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean =
-        postAction(
-            bearerToken,
-            "/1.3/server/$instanceId/restart",
-            """{"restart_server":{"stop_type":"soft","timeout":"60"}}"""
-        )
+    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean = postAction(
+        bearerToken,
+        instanceId,
+        "restart",
+        """{"restart_server":{"stop_type":"soft","timeout":"60"}}"""
+    )
 
     /** UpCloud hard stop = immediate power cut, used as the force restart. */
-    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean =
-        postAction(
-            bearerToken,
-            "/1.3/server/$instanceId/restart",
-            """{"restart_server":{"stop_type":"hard","timeout":"30","timeout_action":"destroy"}}"""
-        )
+    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean = postAction(
+        bearerToken,
+        instanceId,
+        "restart",
+        """{"restart_server":{"stop_type":"hard","timeout":"30","timeout_action":"destroy"}}"""
+    )
 
     private fun basicAuth(bearerToken: String): String {
         val parts = bearerToken.split(':', limit = 2)
@@ -160,13 +156,14 @@ class UpCloudClient : CloudProvider {
 
     private suspend fun postAction(
         bearerToken: String,
-        path: String,
+        instanceId: String,
+        action: String,
         jsonBody: String
     ): Boolean = withContext(Dispatchers.IO) {
         val auth = basicAuth(bearerToken)
         val body = jsonBody.toRequestBody("application/json".toMediaTypeOrNull())
         val req = Request.Builder()
-            .url("https://api.upcloud.com$path")
+            .url(cloudActionUrl("https://api.upcloud.com", "1.3", "server", instanceId, action))
             .header("Authorization", auth)
             .header("Accept", "application/json")
             .post(body)

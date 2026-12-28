@@ -76,11 +76,13 @@ class TerminalBuffer(
         maxScrollbackLines = when {
             // unlimited
             lines == -1 -> -1
+
             // enforce minimum
             lines < 250 -> 250
+
             else -> lines
         }
-        
+
         // Trim existing scrollback if needed
         if (maxScrollbackLines != -1 && scrollback.size > maxScrollbackLines) {
             val toRemove = scrollback.size - maxScrollbackLines
@@ -98,17 +100,25 @@ class TerminalBuffer(
     fun getScrollTop(): Int = scrollTop
     fun getScrollBottom(): Int = scrollBottom
 
-    fun setChar(row: Int, col: Int, char: Char, fgColor: Int, bgColor: Int, 
-               bold: Boolean, underline: Boolean, reverse: Boolean) {
+    fun setChar(
+        row: Int,
+        col: Int,
+        char: Char,
+        fgColor: Int,
+        bgColor: Int,
+        bold: Boolean,
+        underline: Boolean,
+        reverse: Boolean
+    ) {
         if (row in 0 until rows && col in 0 until cols) {
             screen[row][col] = TerminalChar(char, fgColor, bgColor, bold, underline, reverse)
         }
     }
 
-    fun getChar(row: Int, col: Int): TerminalChar? {
-        return if (row in 0 until rows && col in 0 until cols) {
-            screen[row][col]
-        } else null
+    fun getChar(row: Int, col: Int): TerminalChar? = if (row in 0 until rows && col in 0 until cols) {
+        screen[row][col]
+    } else {
+        null
     }
 
     fun setCursorPosition(x: Int, y: Int) {
@@ -152,8 +162,7 @@ class TerminalBuffer(
      * A DECSTBM region (vi's status line, tmux panes) must scroll in place, and
      * alternate-screen rows are editor frames the user never asked to keep.
      */
-    private fun scrollbackEligible(): Boolean =
-        scrollTop == 0 && scrollBottom == rows - 1 && !alternateScreen
+    private fun scrollbackEligible(): Boolean = scrollTop == 0 && scrollBottom == rows - 1 && !alternateScreen
 
     fun scrollUp() {
         // Move the departing line to scrollback (full-region main screen only)
@@ -205,9 +214,7 @@ class TerminalBuffer(
         pendingWrap = false
     }
 
-    fun getLine(row: Int): Array<TerminalChar>? {
-        return if (row in 0 until rows) screen[row] else null
-    }
+    fun getLine(row: Int): Array<TerminalChar>? = if (row in 0 until rows) screen[row] else null
 
     fun setTitle(newTitle: String) {
         title = newTitle
@@ -276,8 +283,7 @@ class TerminalBuffer(
      * Lines shifted by insert/delete-line stop at the scrolling region's last row:
      * IL/DL inside a DECSTBM region must never push rows past its bottom margin.
      */
-    private fun shiftBoundary(row: Int): Int =
-        if (row in scrollTop..scrollBottom) scrollBottom else rows - 1
+    private fun shiftBoundary(row: Int): Int = if (row in scrollTop..scrollBottom) scrollBottom else rows - 1
 
     fun insertLine(row: Int) {
         if (row in 0 until rows) {
@@ -376,11 +382,10 @@ class TerminalBuffer(
     fun isBracketedPasteModeActive(): Boolean = bracketedPasteMode
 
     /**
-     * Return the OSC 8 URL embedded in the cell at [row],[col], or null if the
+     * Return the OSC 8 URL embedded in the cell at [row], [col], or null if the
      * cell has no link or the coordinates are out of range.
      */
-    fun getUrlAt(row: Int, col: Int): String? =
-        if (row in 0 until rows && col in 0 until cols) screen[row][col].url else null
+    fun getUrlAt(row: Int, col: Int): String? = if (row in 0 until rows && col in 0 until cols) screen[row][col].url else null
 
     fun saveCursor() {
         savedCursorX = cursorX
@@ -669,10 +674,12 @@ class TerminalBuffer(
                 rowWrapped[cursorY] = false
                 advanceLine()
             }
+
             '\r' -> {
                 pendingWrap = false
                 cursorX = 0
             }
+
             '\t' -> {
                 // Move to next tab stop (every 8 columns)
                 pendingWrap = false
@@ -681,10 +688,12 @@ class TerminalBuffer(
                     cursorX = cols - 1
                 }
             }
+
             '\b' -> {
                 pendingWrap = false
                 if (cursorX > 0) cursorX--
             }
+
             else -> {
                 // Deferred auto-wrap: the previous character filled the last
                 // column, so the wrap it owed is performed now that another

@@ -108,9 +108,7 @@ class ContainerDashboardFragment : ContainerPageFragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_container_dashboard, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_container_dashboard, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         progressBar = view.findViewById(R.id.progress_bar)
@@ -296,32 +294,44 @@ class ContainerDashboardFragment : ContainerPageFragment() {
         val rows = mutableListOf<CountRow>()
         if (engine.supports(EngineCapability.COMPOSE_STACKS)) {
             rows += CountRow(
-                R.drawable.ic_container_stack, R.string.container_manager_tab_stacks, loaded.stacks
+                R.drawable.ic_container_stack,
+                R.string.container_manager_tab_stacks,
+                loaded.stacks
             )
         }
         if (engine.supports(EngineCapability.CONTAINERS)) {
             rows += CountRow(
-                R.drawable.ic_container, R.string.container_manager_tab_containers, loaded.containers
+                R.drawable.ic_container,
+                R.string.container_manager_tab_containers,
+                loaded.containers
             )
         }
         if (engine.supports(EngineCapability.NETWORKS)) {
             rows += CountRow(
-                R.drawable.ic_container_network, R.string.container_manager_tab_networks, loaded.networks
+                R.drawable.ic_container_network,
+                R.string.container_manager_tab_networks,
+                loaded.networks
             )
         }
         if (engine.supports(EngineCapability.VOLUMES)) {
             rows += CountRow(
-                R.drawable.ic_container_volume, R.string.container_manager_tab_volumes, loaded.volumes
+                R.drawable.ic_container_volume,
+                R.string.container_manager_tab_volumes,
+                loaded.volumes
             )
         }
         if (engine.supports(EngineCapability.IMAGES)) {
             rows += CountRow(
-                R.drawable.ic_container_image, R.string.container_manager_tab_images, loaded.images
+                R.drawable.ic_container_image,
+                R.string.container_manager_tab_images,
+                loaded.images
             )
         }
         if (engine.supports(EngineCapability.IMAGE_UPDATES)) {
             rows += CountRow(
-                R.drawable.ic_download, R.string.container_dashboard_updates, loaded.updates
+                R.drawable.ic_download,
+                R.string.container_dashboard_updates,
+                loaded.updates
             )
         }
 
@@ -369,7 +379,9 @@ class ContainerDashboardFragment : ContainerPageFragment() {
         )
         textEngineContainers.text = getString(
             R.string.container_dashboard_containers_fmt,
-            info.containersRunning, info.containersPaused, info.containersStopped
+            info.containersRunning,
+            info.containersPaused,
+            info.containersStopped
         )
         textEngineResources.text = getString(
             R.string.container_dashboard_cpu_mem_fmt,
@@ -384,7 +396,8 @@ class ContainerDashboardFragment : ContainerPageFragment() {
         val ctx = requireContext()
         // Match the XML data rows: caption size, theme onSurface, space_xs gap.
         val rowColor = com.google.android.material.color.MaterialColors.getColor(
-            containerDiskRows, com.google.android.material.R.attr.colorOnSurface
+            containerDiskRows,
+            com.google.android.material.R.attr.colorOnSurface
         )
         val rowSpacing = resources.getDimensionPixelSize(R.dimen.space_xs)
         val rowTextSize = resources.getDimension(R.dimen.text_size_caption)
@@ -418,7 +431,11 @@ class ContainerDashboardFragment : ContainerPageFragment() {
      */
     private fun bindNotice(loaded: DashboardLoad, engineInfoOk: Boolean) {
         val missing = listOf(
-            loaded.containers, loaded.networks, loaded.volumes, loaded.images, loaded.updates
+            loaded.containers,
+            loaded.networks,
+            loaded.volumes,
+            loaded.images,
+            loaded.updates
         ).any { it == null } || !engineInfoOk
         if (missing) {
             showNotice(getString(R.string.container_dashboard_partial))

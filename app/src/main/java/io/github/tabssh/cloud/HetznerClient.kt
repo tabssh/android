@@ -4,6 +4,8 @@ import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -11,8 +13,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /**
  * Wave 5.2 — Hetzner Cloud server inventory.
@@ -44,7 +44,7 @@ class HetznerClient : CloudProvider {
         var page: Int? = 1
         while (page != null) {
             val root = doGet("https://api.hetzner.cloud/v1/servers?per_page=200&page=$page", bearerToken)
-            val servers = root.optJSONArray("servers") ?: break
+            val servers = requireCloudArray(root, "servers")
             for (i in 0 until servers.length()) {
                 val s = servers.optJSONObject(i) ?: continue
                 val name = s.optString("name", "hetzner-${s.optInt("id", 0)}")
@@ -79,61 +79,56 @@ class HetznerClient : CloudProvider {
         out
     }
 
-    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> =
-        withContext(Dispatchers.IO) {
-            val out = mutableListOf<CloudInstanceState>()
-            var page: Int? = 1
-            while (page != null) {
-                val root = doGet("https://api.hetzner.cloud/v1/servers?per_page=200&page=$page", bearerToken)
-                val servers = root.optJSONArray("servers") ?: break
-                for (i in 0 until servers.length()) {
-                    val s = servers.optJSONObject(i) ?: continue
-                    val rawStatus = s.optString("status", "unknown")
-                    val normStatus = when (rawStatus) {
-                        "running" -> "running"
-                        "off" -> "stopped"
-                        "starting" -> "starting"
-                        "stopping" -> "stopping"
-                        else -> "unknown"
-                    }
-                    val location = s.optJSONObject("location")
-                        ?.optString("name")
-                    val publicIp = publicV4(s)
-                    val privateIp = s.optJSONArray("private_net")
-                        ?.optJSONObject(0)?.optString("ip")?.ifBlank { null }
-                    out += CloudInstanceState(
-                        id = s.optInt("id", 0).toString(),
-                        name = s.optString("name", "hetzner-${s.optInt("id", 0)}"),
-                        ip = publicIp?.ifBlank { null },
-                        privateIp = privateIp,
-                        status = normStatus,
-                        rawStatus = rawStatus,
-                        region = location
-                    )
+    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<CloudInstanceState>()
+        var page: Int? = 1
+        while (page != null) {
+            val root = doGet("https://api.hetzner.cloud/v1/servers?per_page=200&page=$page", bearerToken)
+            val servers = requireCloudArray(root, "servers")
+            for (i in 0 until servers.length()) {
+                val s = servers.optJSONObject(i) ?: continue
+                val rawStatus = s.optString("status", "unknown")
+                val normStatus = when (rawStatus) {
+                    "running" -> "running"
+                    "off" -> "stopped"
+                    "starting" -> "starting"
+                    "stopping" -> "stopping"
+                    else -> "unknown"
                 }
-                val next = root.optJSONObject("meta")?.optJSONObject("pagination")?.optInt("next_page", 0) ?: 0
-                page = if (next > 0) next else null
+                val location = s.optJSONObject("location")
+                    ?.optString("name")
+                val publicIp = publicV4(s)
+                val privateIp = s.optJSONArray("private_net")
+                    ?.optJSONObject(0)?.optString("ip")?.ifBlank { null }
+                out += CloudInstanceState(
+                    id = s.optInt("id", 0).toString(),
+                    name = s.optString("name", "hetzner-${s.optInt("id", 0)}"),
+                    ip = publicIp?.ifBlank { null },
+                    privateIp = privateIp,
+                    status = normStatus,
+                    rawStatus = rawStatus,
+                    region = location
+                )
             }
-            out
+            val next = root.optJSONObject("meta")?.optJSONObject("pagination")?.optInt("next_page", 0) ?: 0
+            page = if (next > 0) next else null
         }
+        out
+    }
 
-    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean =
-        postServerAction(bearerToken, instanceId, "poweron")
+    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean = postServerAction(bearerToken, instanceId, "poweron")
 
     /**
      * `shutdown` sends an ACPI request so the guest OS shuts down cleanly;
      * `poweroff` is the hard cut. Stop is defined as graceful, so use
      * `shutdown` here.
      */
-    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean =
-        postServerAction(bearerToken, instanceId, "shutdown")
+    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean = postServerAction(bearerToken, instanceId, "shutdown")
 
-    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean =
-        postServerAction(bearerToken, instanceId, "reboot")
+    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean = postServerAction(bearerToken, instanceId, "reboot")
 
     /** Hetzner reset = hard power cycle, equivalent to force restart. */
-    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean =
-        postServerAction(bearerToken, instanceId, "reset")
+    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean = postServerAction(bearerToken, instanceId, "reset")
 
     /**
      * Public IPv4 from `public_net.ipv4.ip`, or null when the server has no
@@ -172,7 +167,7 @@ class HetznerClient : CloudProvider {
     ): Boolean = withContext(Dispatchers.IO) {
         val body = "{}".toRequestBody("application/json".toMediaTypeOrNull())
         val req = Request.Builder()
-            .url("https://api.hetzner.cloud/v1/servers/$instanceId/actions/$action")
+            .url(cloudActionUrl("https://api.hetzner.cloud", "v1", "servers", instanceId, "actions", action))
             .header("Authorization", "Bearer $bearerToken")
             .header("Accept", "application/json")
             .post(body)

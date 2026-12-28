@@ -70,14 +70,16 @@ interface TabSessionDao {
     @Query("SELECT COUNT(*) FROM tab_sessions WHERE is_active = 1")
     suspend fun getActiveSessionCount(): Int
 
-    @Query("""
+    @Query(
+        """
         UPDATE tab_sessions
         SET terminal_content = :content,
             cursor_row = :cursorRow,
             cursor_col = :cursorCol,
             last_activity = :timestamp
         WHERE tab_id = :tabId
-    """)
+    """
+    )
     suspend fun updateSessionContent(
         tabId: String,
         content: String,
@@ -86,13 +88,15 @@ interface TabSessionDao {
         timestamp: Long
     )
 
-    @Query("""
+    @Query(
+        """
         UPDATE tab_sessions
         SET environment_vars = :envVars,
             working_directory = :workingDir,
             last_activity = :timestamp
         WHERE tab_id = :tabId
-    """)
+    """
+    )
     suspend fun updateSessionEnvironment(
         tabId: String,
         envVars: String,

@@ -4,10 +4,10 @@ import android.content.Context
 import io.github.tabssh.utils.RecordingFileNames
 import io.github.tabssh.utils.VideoRecordingStorage
 import io.github.tabssh.utils.logging.Logger
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.io.Writer
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Writes an [asciicast v2](https://docs.asciinema.org/manual/asciicast/v2/)
@@ -76,7 +76,11 @@ class AsciinemaCastWriter(
                 isRecording = true
                 Logger.i("AsciinemaCastWriter", "Started cast recording: $filename")
             } catch (e: Exception) {
-                try { w?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("AsciinemaCastWriter", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    w?.close()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("AsciinemaCastWriter", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 writer = null
                 VideoRecordingStorage.discardPendingFile(context, filename)
                 Logger.e("AsciinemaCastWriter", "Failed to start", e)
@@ -127,7 +131,9 @@ class AsciinemaCastWriter(
         val w = writer
         writer = null
         isRecording = false
-        try { w?.close() } catch (e: Exception) {
+        try {
+            w?.close()
+        } catch (e: Exception) {
             Logger.e("AsciinemaCastWriter", "Stop close failed", e)
         }
         currentFilename?.let { VideoRecordingStorage.finalizePendingFile(context, it) }

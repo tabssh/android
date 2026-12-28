@@ -55,9 +55,7 @@ data class SyncState(
         const val CONFLICT_STATUS_PENDING = "pending"
         const val CONFLICT_STATUS_RESOLVED = "resolved"
 
-        fun createId(entityType: String, entityId: String): String {
-            return "$entityType:$entityId"
-        }
+        fun createId(entityType: String, entityId: String): String = "$entityType:$entityId"
     }
 
     fun hasConflict(): Boolean = conflictStatus != null

@@ -25,8 +25,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  PROJECT_TMP_DIR: /tmp/${{ github.repository }}
 
 jobs:
   ensure-build-image:
@@ -62,22 +60,30 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Resolve project temp directories
+      env:
+        PROJECT_ORG: ${{ github.repository_owner }}
+        PROJECT_RUN_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+      run: bash scripts/resolve-project-temp.sh "$PROJECT_ORG" "$PROJECT_RUN_SUFFIX" "$GITHUB_ENV"
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
     - name: Install Gradle retry helper
       run: |
+        bash scripts/gradle-bootstrap.sh
         # Bounded retry (3 attempts) for transient plugin/dependency resolution
         # failures only; any other failure fails on the first attempt.
         mkdir -p "$RUNNER_TEMP/bin"
         cat > "$RUNNER_TEMP/bin/gw" << 'EOF'
         #!/usr/bin/env bash
         set -uo pipefail
-        log="$(mktemp)"
+        : "${RUN_DIR:?RUN_DIR must be resolved before Gradle}"
+        log="$(mktemp "$RUN_DIR/gradle-retry.XXXXXX")"
         trap 'rm -f "$log"' EXIT
         for attempt in 1 2 3; do
-          ./gradlew "$@" 2>&1 | tee "$log"
+          bash scripts/gradle-bootstrap.sh || exit $?
+          ./gradlew --no-problems-report "$@" 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
           [ "$rc" -eq 0 ] && exit 0
           if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
@@ -94,9 +100,7 @@ jobs:
     - name: Gradle cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ~/.gradle/caches
-          ~/.gradle/wrapper
+        path: ${{ env.GRADLE_USER_HOME }}
         key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
         restore-keys: |
           gradle-${{ runner.os }}-
@@ -115,7 +119,9 @@ jobs:
       run: |
         echo "Compiling, linting, and unit-testing project..."
         export BUILD_EPOCH="$(date -u +%s)"
-        gw kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest --no-daemon
+        gw kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest processDebugResources --no-daemon
+        bash scripts/test-release-notes.sh
+        bash scripts/test-project-temp.sh
         echo "Compile + lint + unit tests succeeded"
 
     - name: Validate project structure
@@ -287,6 +293,13 @@ jobs:
     # hashFiles() walk for the Gradle cache key then fails with EACCES
     # ("Fail to hash files") and marks the job failed even when every
     # build step passed. Make the tree world-readable before post steps.
+    - name: Remove run-scoped temporary files
+      if: always()
+      run: |
+        if [ -n "${RUN_DIR:-}" ]; then
+          bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
+        fi
+
     - name: Fix workspace permissions for host post-steps
       if: always()
       run: chmod -R a+rX "$GITHUB_WORKSPACE"

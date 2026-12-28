@@ -3,8 +3,8 @@ package io.github.tabssh.storage.database.entities
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import kotlinx.serialization.Serializable
 import java.util.UUID
+import kotlinx.serialization.Serializable
 
 /**
  * PaneGroup — a saved, named, relaunchable set of up to 6 terminal
@@ -87,6 +87,5 @@ data class PaneGroup(
      * should always read through this rather than [windows] directly, so
      * rows written before the [windows] column existed keep working.
      */
-    fun resolvedWindows(): List<PaneWindowConfig> =
-        windows.ifEmpty { memberHostIds.map { PaneWindowConfig(hostId = it) } }
+    fun resolvedWindows(): List<PaneWindowConfig> = windows.ifEmpty { memberHostIds.map { PaneWindowConfig(hostId = it) } }
 }

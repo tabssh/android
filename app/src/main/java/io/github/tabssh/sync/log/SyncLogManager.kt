@@ -32,16 +32,8 @@ class SyncLogManager(
 
     private val dao = database.syncLogDao()
 
-    /**
-     * Records a conflict that was resolved without ever prompting the user —
-     * either the headless timestamp-based auto-resolver, or an
-     * auto-resolvable field the merge engine settled on its own.
-     */
-    suspend fun recordAutoMerged(conflict: Conflict) = record(conflict, SyncLogEntry.RESOLUTION_AUTO_MERGED)
-
     /** Records a conflict resolved by an explicit user (or user-equivalent) choice. */
-    suspend fun recordResolution(conflict: Conflict, option: ConflictResolutionOption) =
-        record(conflict, resolutionTextFor(option))
+    suspend fun recordResolution(conflict: Conflict, option: ConflictResolutionOption) = record(conflict, resolutionTextFor(option))
 
     /** Records a conflict a headless sync could not resolve and deferred to the next foreground open. */
     suspend fun recordDeferred(conflict: Conflict) = record(conflict, SyncLogEntry.RESOLUTION_DEFERRED)

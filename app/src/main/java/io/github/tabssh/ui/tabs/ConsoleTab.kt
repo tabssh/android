@@ -8,10 +8,10 @@ import io.github.tabssh.hypervisor.vnc.VncBackgroundSessionStore
 import io.github.tabssh.ssh.connection.ConnectionState
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.utils.logging.Logger
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.UUID
 
 /**
  * Hypervisor console type a [ConsoleTab] connects to — the three
@@ -64,11 +64,10 @@ data class ConsoleConnectParams(
      * hypervisor password in clear text. Mask it with the project's "xxxxx"
      * convention and keep the rest for diagnostics.
      */
-    override fun toString(): String =
-        "ConsoleConnectParams(type=$type, host=$host, port=$port, username=$username, " +
-            "password=${if (password.isEmpty()) "<none>" else "xxxxx"}, verifySsl=$verifySsl, " +
-            "pinnedCertSha256=${if (pinnedCertSha256 == null) "null" else "set"}, " +
-            "vmId=$vmId, vmName=$vmName, vmNode=$vmNode, vmType=$vmType, realm=$realm, vmRef=$vmRef)"
+    override fun toString(): String = "ConsoleConnectParams(type=$type, host=$host, port=$port, username=$username, " +
+        "password=${if (password.isEmpty()) "<none>" else "xxxxx"}, verifySsl=$verifySsl, " +
+        "pinnedCertSha256=${if (pinnedCertSha256 == null) "null" else "set"}, " +
+        "vmId=$vmId, vmName=$vmName, vmNode=$vmNode, vmType=$vmType, realm=$realm, vmRef=$vmRef)"
 }
 
 /**
@@ -330,7 +329,6 @@ class ConsoleTab(val connectParams: ConsoleConnectParams) {
 
     override fun hashCode(): Int = tabId.hashCode()
 
-    override fun toString(): String =
-        "ConsoleTab(id=$tabId, vm=${connectParams.vmName}, type=${connectParams.type}, " +
-            "graphical=${_isGraphicalMode.value}, state=${_connectionState.value})"
+    override fun toString(): String = "ConsoleTab(id=$tabId, vm=${connectParams.vmName}, type=${connectParams.type}, " +
+        "graphical=${_isGraphicalMode.value}, state=${_connectionState.value})"
 }

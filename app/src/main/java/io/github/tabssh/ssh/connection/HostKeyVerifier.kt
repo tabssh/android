@@ -1,6 +1,7 @@
 package io.github.tabssh.ssh.connection
 
 import android.content.Context
+import android.util.Base64
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jcraft.jsch.HostKey
 import com.jcraft.jsch.HostKeyRepository
@@ -15,11 +16,10 @@ import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.first
-import android.util.Base64
 
 /**
  * Custom HostKeyRepository that integrates with TabSSH's database
@@ -33,6 +33,7 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
     // Registered from the UI thread, invoked from JSch's handshake thread —
     // volatile so a freshly registered callback is never missed.
     @Volatile private var hostKeyChangedCallback: ((HostKeyChangedInfo) -> HostKeyAction)? = null
+
     @Volatile private var newHostKeyCallback: ((NewHostKeyInfo) -> HostKeyAction)? = null
 
     /**
@@ -63,7 +64,7 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
     override fun check(host: String, key: ByteArray): Int {
         return try {
             Logger.i("HostKeyVerifier", "HOST KEY CHECK CALLED for: $host")
-            
+
             val (hostname, port) = parseHostPort(host)
             Logger.d("HostKeyVerifier", "Parsed: hostname=$hostname, port=$port")
 
@@ -182,7 +183,7 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
                     if (existingKey != null) {
                         Logger.w("HostKeyVerifier", "Old fingerprint: ${existingKey.fingerprint}")
                         Logger.w("HostKeyVerifier", "New fingerprint: $fingerprint")
-                        
+
                         val info = HostKeyChangedInfo(
                             hostname = hostname,
                             port = port,
@@ -254,7 +255,6 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
                     HostKeyRepository.NOT_INCLUDED
                 }
             }
-
         } catch (e: Exception) {
             Logger.e("HostKeyVerifier", "Error verifying host key", e)
             HostKeyRepository.NOT_INCLUDED
@@ -334,22 +334,20 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
     /**
      * Get all known host keys
      */
-    override fun getHostKey(): Array<HostKey> {
-        return try {
-            runBlocking(hostKeyDbDispatcher) {
-                val entries = hostKeyDao.getAllHostKeys().first()
-                entries.map { entry ->
-                    val hostPort = "${entry.hostname}:${entry.port}"
-                    val keyBytes = Base64.decode(entry.publicKey, Base64.DEFAULT)
-                    // JSch HostKey constructor: HostKey(String host, int type, byte[] key)
-                    // The 'type' parameter is an integer constant
-                    HostKey(hostPort, keyTypeToInt(entry.keyType), keyBytes)
-                }.toTypedArray()
-            }
-        } catch (e: Exception) {
-            Logger.e("HostKeyVerifier", "Error getting host keys", e)
-            emptyArray()
+    override fun getHostKey(): Array<HostKey> = try {
+        runBlocking(hostKeyDbDispatcher) {
+            val entries = hostKeyDao.getAllHostKeys().first()
+            entries.map { entry ->
+                val hostPort = "${entry.hostname}:${entry.port}"
+                val keyBytes = Base64.decode(entry.publicKey, Base64.DEFAULT)
+                // JSch HostKey constructor: HostKey(String host, int type, byte[] key)
+                // The 'type' parameter is an integer constant
+                HostKey(hostPort, keyTypeToInt(entry.keyType), keyBytes)
+            }.toTypedArray()
         }
+    } catch (e: Exception) {
+        Logger.e("HostKeyVerifier", "Error getting host keys", e)
+        emptyArray()
     }
 
     /**
@@ -428,30 +426,27 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
      * key row and make the lookup for the real host:22 entry miss, silently
      * downgrading a known host to an unknown one.
      */
-    private fun validPort(raw: String): Int =
-        raw.trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: DEFAULT_SSH_PORT
+    private fun validPort(raw: String): Int = raw.trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: DEFAULT_SSH_PORT
 
     /**
      * Generate SHA256 fingerprint from key bytes
      */
-    private fun generateFingerprint(key: ByteArray): String {
-        return try {
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-            val hash = digest.digest(key)
+    private fun generateFingerprint(key: ByteArray): String = try {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val hash = digest.digest(key)
 
-            // OpenSSH SHA256 fingerprint: "SHA256:" + unpadded base64 of the
-            // raw digest, matching `ssh-keygen -l` so users can cross-check.
-            // Use android.util.Base64 (API 1) — java.util.Base64 is API 26 and
-            // this module targets minSdk 21 with no core-library desugaring.
-            val b64 = android.util.Base64.encodeToString(
-                hash,
-                android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
-            )
-            "SHA256:$b64"
-        } catch (e: Exception) {
-            Logger.e("HostKeyVerifier", "Error generating fingerprint", e)
-            "UNKNOWN"
-        }
+        // OpenSSH SHA256 fingerprint: "SHA256:" + unpadded base64 of the
+        // raw digest, matching `ssh-keygen -l` so users can cross-check.
+        // Use android.util.Base64 (API 1) — java.util.Base64 is API 26 and
+        // this module targets minSdk 21 with no core-library desugaring.
+        val b64 = android.util.Base64.encodeToString(
+            hash,
+            android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
+        )
+        "SHA256:$b64"
+    } catch (e: Exception) {
+        Logger.e("HostKeyVerifier", "Error generating fingerprint", e)
+        "UNKNOWN"
     }
 
     /**
@@ -487,19 +482,23 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
      * Convert string key type to JSch integer constant
      * JSch uses: 0=RSA, 1=DSS/DSA, 2=ECDSA256, 3=ECDSA384, 4=ECDSA521, 5=ED25519
      */
-    private fun keyTypeToInt(keyTypeStr: String): Int {
-        return when (keyTypeStr) {
-            // HostKey.SSHRSA
-            "ssh-rsa" -> 0
-            // HostKey.SSHDSS
-            "ssh-dss" -> 1
-            "ecdsa-sha2-nistp256" -> 2
-            "ecdsa-sha2-nistp384" -> 3
-            "ecdsa-sha2-nistp521" -> 4
-            "ssh-ed25519" -> 5
-            // Default to RSA
-            else -> 0
-        }
+    private fun keyTypeToInt(keyTypeStr: String): Int = when (keyTypeStr) {
+        // HostKey.SSHRSA
+        "ssh-rsa" -> 0
+
+        // HostKey.SSHDSS
+        "ssh-dss" -> 1
+
+        "ecdsa-sha2-nistp256" -> 2
+
+        "ecdsa-sha2-nistp384" -> 3
+
+        "ecdsa-sha2-nistp521" -> 4
+
+        "ssh-ed25519" -> 5
+
+        // Default to RSA
+        else -> 0
     }
 
     /**
@@ -515,31 +514,29 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
      * hangs forever. Now: pre-check `isFinishing/isDestroyed`, default
      * to REJECT after 30s if no user response arrives.
      */
-    private fun showBlockingNewHostDialog(info: NewHostKeyInfo): HostKeyAction =
-        showBlockingHostDialog(
-            title = context.localized(R.string.host_key_dialog_new_title),
-            message = info.getDisplayMessage(context.localized()),
-            icon = null,
-            positiveLabel = context.localized(R.string.host_key_accept_save),
-            neutralLabel = context.localized(R.string.host_key_accept_once),
-            negativeLabel = context.localized(R.string.host_key_reject),
-            logTag = "new host: ${info.hostname}:${info.port}"
-        )
+    private fun showBlockingNewHostDialog(info: NewHostKeyInfo): HostKeyAction = showBlockingHostDialog(
+        title = context.localized(R.string.host_key_dialog_new_title),
+        message = info.getDisplayMessage(context.localized()),
+        icon = null,
+        positiveLabel = context.localized(R.string.host_key_accept_save),
+        neutralLabel = context.localized(R.string.host_key_accept_once),
+        negativeLabel = context.localized(R.string.host_key_reject),
+        logTag = "new host: ${info.hostname}:${info.port}"
+    )
 
     /**
      * Show a blocking dialog for changed host key verification.
      * Used when no callback is available (fallback mechanism).
      */
-    private fun showBlockingChangedHostDialog(info: HostKeyChangedInfo): HostKeyAction =
-        showBlockingHostDialog(
-            title = context.localized(R.string.host_key_dialog_changed_title),
-            message = info.getDisplayMessage(context.localized()),
-            icon = android.R.drawable.ic_dialog_alert,
-            positiveLabel = context.localized(R.string.host_key_accept_new),
-            neutralLabel = context.localized(R.string.host_key_accept_once),
-            negativeLabel = context.localized(R.string.host_key_reject_recommended),
-            logTag = "CHANGED host key: ${info.hostname}:${info.port}"
-        )
+    private fun showBlockingChangedHostDialog(info: HostKeyChangedInfo): HostKeyAction = showBlockingHostDialog(
+        title = context.localized(R.string.host_key_dialog_changed_title),
+        message = info.getDisplayMessage(context.localized()),
+        icon = android.R.drawable.ic_dialog_alert,
+        positiveLabel = context.localized(R.string.host_key_accept_new),
+        neutralLabel = context.localized(R.string.host_key_accept_once),
+        negativeLabel = context.localized(R.string.host_key_reject_recommended),
+        logTag = "CHANGED host key: ${info.hostname}:${info.port}"
+    )
 
     /**
      * Common machinery for the two host-key dialogs. Resolves an
@@ -647,6 +644,7 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
     private fun resolveActivity(): android.app.Activity? {
         val direct = when (context) {
             is android.app.Activity -> context
+
             is android.content.ContextWrapper -> {
                 var ctx = context
                 while (ctx is android.content.ContextWrapper) {
@@ -655,6 +653,7 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
                 }
                 null
             }
+
             else -> null
         }
         if (direct != null) return direct
@@ -729,7 +728,6 @@ class HostKeyVerifier(private val context: Context) : HostKeyRepository {
             }
         }
     }
-
 }
 
 /**
@@ -769,8 +767,10 @@ data class HostKeyChangedInfo(
 enum class HostKeyAction {
     // Replace old key with new key and continue
     ACCEPT_NEW_KEY,
+
     // Abort connection for security
     REJECT_CONNECTION,
+
     // Accept for this connection only, don't store
     ACCEPT_ONCE
 }

@@ -14,12 +14,16 @@ object UpdateCheckStatus {
     enum class Outcome {
         /** Containers were listed and checked against their registries. */
         CHECKED,
+
         /** No usable SSH session to the host — its list is the last known state, not confirmed. */
         NO_CONNECTION,
+
         /** Connected, but the container list could not be read. */
         LIST_FAILED,
+
         /** The device has no validated internet connection, so nothing was checked. */
         NO_NETWORK,
+
         /** The host took longer than the per-host limit, so its check was stopped. */
         TIMED_OUT
     }

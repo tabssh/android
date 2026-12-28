@@ -4,15 +4,6 @@ import android.util.Base64
 import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
-import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
-import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
-import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
-import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
-import org.bouncycastle.openssl.PEMKeyPair
-import org.bouncycastle.openssl.PEMParser
-import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
-import org.bouncycastle.openssl.jcajce.JcePEMDecryptorProviderBuilder
-import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8DecryptorProviderBuilder
 import java.io.StringReader
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
@@ -23,6 +14,15 @@ import java.security.spec.X509EncodedKeySpec
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
+import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.openssl.PEMKeyPair
+import org.bouncycastle.openssl.PEMParser
+import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
+import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8DecryptorProviderBuilder
+import org.bouncycastle.openssl.jcajce.JcePEMDecryptorProviderBuilder
 
 /**
  * Comprehensive SSH key parser supporting all major formats
@@ -40,7 +40,12 @@ object SSHKeyParser {
     )
 
     enum class KeyType {
-        RSA, ECDSA_P256, ECDSA_P384, ECDSA_P521, ED25519, DSA
+        RSA,
+        ECDSA_P256,
+        ECDSA_P384,
+        ECDSA_P521,
+        ED25519,
+        DSA
     }
 
     init {
@@ -61,18 +66,22 @@ object SSHKeyParser {
             trimmed.startsWith("-----BEGIN OPENSSH PRIVATE KEY-----") -> {
                 parseOpenSSHPrivateKey(trimmed, passphrase)
             }
+
             // PEM private key formats
             trimmed.startsWith("-----BEGIN") && trimmed.contains("PRIVATE KEY") -> {
                 parsePEMPrivateKey(trimmed, passphrase)
             }
+
             // OpenSSH public key format
             trimmed.startsWith("ssh-") || trimmed.startsWith("ecdsa-") -> {
                 parseOpenSSHPublicKey(trimmed)
             }
+
             // PuTTY private key format
             trimmed.startsWith("PuTTY-User-Key-File-2:") || trimmed.startsWith("PuTTY-User-Key-File-3:") -> {
                 parsePuTTYPrivateKey(trimmed, passphrase)
             }
+
             else -> {
                 throw IllegalArgumentException(uiText(R.string.key_error_format))
             }
@@ -162,8 +171,13 @@ object SSHKeyParser {
                 // some keys have no comment and the parser may read adjacent
                 // key material instead, producing binary garbage.
                 if (raw.all { it.code in 32..126 || it.code > 160 }) raw else ""
-            } else ""
-        } catch (e: Exception) { Logger.d("SSHKeyParser", "parseOpenSSHPrivateKey failed: ${e.javaClass.simpleName}: ${e.message}"); "" }
+            } else {
+                ""
+            }
+        } catch (e: Exception) {
+            Logger.d("SSHKeyParser", "parseOpenSSHPrivateKey failed: ${e.javaClass.simpleName}: ${e.message}")
+            ""
+        }
 
         return if (comment.isNotBlank()) parsed.copy(comment = comment) else parsed
     }
@@ -258,6 +272,7 @@ object SSHKeyParser {
                 val pubSpec = java.security.spec.RSAPublicKeySpec(n, e)
                 Pair(keyFactory.generatePublic(pubSpec), KeyType.RSA)
             }
+
             keyTypeName.startsWith("ecdsa-sha2-nistp") -> {
                 val curveNameBytes = readString(buffer)
                 val curveName = String(curveNameBytes, StandardCharsets.UTF_8)
@@ -271,6 +286,7 @@ object SSHKeyParser {
                 val publicKey = parseECPoint(point, curveName)
                 Pair(publicKey, type)
             }
+
             keyTypeName.startsWith("ssh-ed25519") -> {
                 val publicKeyBytes = readString(buffer)
                 // Raw Ed25519 public key is 32 bytes - need to wrap in SubjectPublicKeyInfo
@@ -285,6 +301,7 @@ object SSHKeyParser {
                 val pubSpec = X509EncodedKeySpec(publicKeyInfo.encoded)
                 Pair(keyFactory.generatePublic(pubSpec), KeyType.ED25519)
             }
+
             keyTypeName.startsWith("ssh-dss") -> {
                 val p = readMPInt(buffer)
                 val q = readMPInt(buffer)
@@ -324,9 +341,11 @@ object SSHKeyParser {
                     headers[key.trim()] = value.trim()
                     currentSection = key.trim()
                 }
+
                 currentSection == "Public-Lines" || currentSection.isEmpty() && publicLines.isNotEmpty() -> {
                     if (line.isNotBlank()) publicLines.add(line.trim())
                 }
+
                 currentSection == "Private-Lines" || currentSection.isEmpty() && privateLines.isNotEmpty() -> {
                     if (line.isNotBlank()) privateLines.add(line.trim())
                 }
@@ -345,6 +364,7 @@ object SSHKeyParser {
                 keyType = v2Type
                 puttyVersion = 2
             }
+
             v3Type != null -> {
                 keyType = v3Type
                 puttyVersion = 3
@@ -384,8 +404,10 @@ object SSHKeyParser {
         // we implement that branch directly.
         if (puttyVersion == 2) {
             val macInput = puttyV2MacInput(keyType, encryption, comment, publicBlob, decryptedPrivateBlob)
-            val macKey = sha1("putty-private-key-file-mac-key".toByteArray(StandardCharsets.UTF_8) +
-                (passphrase?.toByteArray(StandardCharsets.UTF_8) ?: ByteArray(0)))
+            val macKey = sha1(
+                "putty-private-key-file-mac-key".toByteArray(StandardCharsets.UTF_8) +
+                    (passphrase?.toByteArray(StandardCharsets.UTF_8) ?: ByteArray(0))
+            )
             val expected = hmacHex("HmacSHA1", macKey, macInput)
             if (!constantTimeEquals(expected.lowercase(), storedMac.lowercase())) {
                 throw KeyPassphraseException(uiText(R.string.key_error_putty_mac), missing = false)
@@ -426,10 +448,16 @@ object SSHKeyParser {
         val keyFactory = KeyFactory.getInstance("RSA", "BC")
         val publicKey = keyFactory.generatePublic(java.security.spec.RSAPublicKeySpec(n, e)) as RSAPublicKey
         val privateKey = keyFactory.generatePrivate(
-            java.security.spec.RSAPrivateCrtKeySpec(n, e, d, p, q,
+            java.security.spec.RSAPrivateCrtKeySpec(
+                n,
+                e,
+                d,
+                p,
+                q,
                 d.mod(p.subtract(java.math.BigInteger.ONE)),
                 d.mod(q.subtract(java.math.BigInteger.ONE)),
-                iqmp)
+                iqmp
+            )
         )
 
         return ParsedKey(
@@ -578,10 +606,16 @@ object SSHKeyParser {
         val keyFactory = KeyFactory.getInstance("RSA", "BC")
         val publicKey = keyFactory.generatePublic(java.security.spec.RSAPublicKeySpec(n, e))
         val privateKey = keyFactory.generatePrivate(
-            java.security.spec.RSAPrivateCrtKeySpec(n, e, d, p, q,
+            java.security.spec.RSAPrivateCrtKeySpec(
+                n,
+                e,
+                d,
+                p,
+                q,
                 d.mod(p.subtract(java.math.BigInteger.ONE)),
                 d.mod(q.subtract(java.math.BigInteger.ONE)),
-                iqmp)
+                iqmp
+            )
         )
 
         return ParsedKey(
@@ -689,6 +723,7 @@ object SSHKeyParser {
             val keyIvLength = when (cipherName) {
                 // 128-bit key + 128-bit IV
                 "aes128-cbc", "aes128-ctr" -> 16 + 16
+
                 // 256-bit key + 128-bit IV
                 "aes256-cbc", "aes256-ctr" -> 32 + 16
 
@@ -770,6 +805,7 @@ object SSHKeyParser {
                     cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey, ivSpec)
                     return cipher.doFinal(blob)
                 }
+
                 "none" -> return blob
 
                 else -> throw IllegalArgumentException(uiText(R.string.key_error_encryption, encryption))
@@ -805,8 +841,7 @@ object SSHKeyParser {
         return out.toByteArray()
     }
 
-    private fun sha1(data: ByteArray): ByteArray =
-        java.security.MessageDigest.getInstance("SHA-1").digest(data)
+    private fun sha1(data: ByteArray): ByteArray = java.security.MessageDigest.getInstance("SHA-1").digest(data)
 
     private fun hmacHex(algo: String, key: ByteArray, data: ByteArray): String {
         val mac = javax.crypto.Mac.getInstance(algo)
@@ -822,66 +857,67 @@ object SSHKeyParser {
         return diff == 0
     }
 
-    private fun derivePublicKey(privateKey: PrivateKey): PublicKey {
-        return when (privateKey) {
-            is java.security.interfaces.RSAPrivateCrtKey -> {
-                // RSA: Derive public key from private CRT key
-                val spec = java.security.spec.RSAPublicKeySpec(
-                    privateKey.modulus,
-                    privateKey.publicExponent
-                )
-                val keyFactory = KeyFactory.getInstance("RSA")
-                keyFactory.generatePublic(spec)
-            }
-            is DSAPrivateKey -> {
-                // DSA: Derive public key (y = g^x mod p)
-                val params = privateKey.params
-                val y = params.g.modPow(privateKey.x, params.p)
-                val spec = java.security.spec.DSAPublicKeySpec(y, params.p, params.q, params.g)
-                val keyFactory = KeyFactory.getInstance("DSA", "BC")
-                keyFactory.generatePublic(spec)
-            }
-            is ECPrivateKey -> {
-                // EC: Derive public key using BouncyCastle
-                try {
-                    val bcPrivateKey = org.bouncycastle.jce.provider.BouncyCastleProvider().run {
-                        val keyFactory = KeyFactory.getInstance("EC", this)
-                        keyFactory.getKeySpec(privateKey, org.bouncycastle.jce.spec.ECPrivateKeySpec::class.java)
-                    }
-                    val ecSpec = bcPrivateKey.params
-                    val q = ecSpec.g.multiply(bcPrivateKey.d)
-                    val pubKeySpec = org.bouncycastle.jce.spec.ECPublicKeySpec(q, ecSpec)
-                    val keyFactory = KeyFactory.getInstance("EC", "BC")
-                    keyFactory.generatePublic(pubKeySpec)
-                } catch (e: Exception) {
-                    Logger.e("SSHKeyParser", "Failed to derive EC public key", e)
-                    throw IllegalArgumentException(uiText(R.string.key_error_parse, e.message), e)
-                }
-            }
-
-            else -> throw IllegalArgumentException(uiText(R.string.key_error_type, privateKey.javaClass.simpleName))
+    private fun derivePublicKey(privateKey: PrivateKey): PublicKey = when (privateKey) {
+        is java.security.interfaces.RSAPrivateCrtKey -> {
+            // RSA: Derive public key from private CRT key
+            val spec = java.security.spec.RSAPublicKeySpec(
+                privateKey.modulus,
+                privateKey.publicExponent
+            )
+            val keyFactory = KeyFactory.getInstance("RSA")
+            keyFactory.generatePublic(spec)
         }
+
+        is DSAPrivateKey -> {
+            // DSA: Derive public key (y = g^x mod p)
+            val params = privateKey.params
+            val y = params.g.modPow(privateKey.x, params.p)
+            val spec = java.security.spec.DSAPublicKeySpec(y, params.p, params.q, params.g)
+            val keyFactory = KeyFactory.getInstance("DSA", "BC")
+            keyFactory.generatePublic(spec)
+        }
+
+        is ECPrivateKey -> {
+            // EC: Derive public key using BouncyCastle
+            try {
+                val bcPrivateKey = org.bouncycastle.jce.provider.BouncyCastleProvider().run {
+                    val keyFactory = KeyFactory.getInstance("EC", this)
+                    keyFactory.getKeySpec(privateKey, org.bouncycastle.jce.spec.ECPrivateKeySpec::class.java)
+                }
+                val ecSpec = bcPrivateKey.params
+                val q = ecSpec.g.multiply(bcPrivateKey.d)
+                val pubKeySpec = org.bouncycastle.jce.spec.ECPublicKeySpec(q, ecSpec)
+                val keyFactory = KeyFactory.getInstance("EC", "BC")
+                keyFactory.generatePublic(pubKeySpec)
+            } catch (e: Exception) {
+                Logger.e("SSHKeyParser", "Failed to derive EC public key", e)
+                throw IllegalArgumentException(uiText(R.string.key_error_parse, e.message), e)
+            }
+        }
+
+        else -> throw IllegalArgumentException(uiText(R.string.key_error_type, privateKey.javaClass.simpleName))
     }
 
-    private fun detectKeyType(publicKey: PublicKey): KeyType {
-        return when (publicKey) {
-            is RSAPublicKey -> KeyType.RSA
-            is DSAPublicKey -> KeyType.DSA
-            is ECPublicKey -> {
-                val params = publicKey.params
-                when (params.order.bitLength()) {
-                    256 -> KeyType.ECDSA_P256
-                    384 -> KeyType.ECDSA_P384
-                    521 -> KeyType.ECDSA_P521
-                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
-                }
+    private fun detectKeyType(publicKey: PublicKey): KeyType = when (publicKey) {
+        is RSAPublicKey -> KeyType.RSA
+
+        is DSAPublicKey -> KeyType.DSA
+
+        is ECPublicKey -> {
+            val params = publicKey.params
+            when (params.order.bitLength()) {
+                256 -> KeyType.ECDSA_P256
+                384 -> KeyType.ECDSA_P384
+                521 -> KeyType.ECDSA_P521
+                else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
             }
-            else -> {
-                if (publicKey.algorithm == "Ed25519") {
-                    KeyType.ED25519
-                } else {
-                    throw IllegalArgumentException(uiText(R.string.key_error_type, publicKey.algorithm))
-                }
+        }
+
+        else -> {
+            if (publicKey.algorithm == "Ed25519") {
+                KeyType.ED25519
+            } else {
+                throw IllegalArgumentException(uiText(R.string.key_error_type, publicKey.algorithm))
             }
         }
     }
@@ -893,24 +929,25 @@ object SSHKeyParser {
         return "SHA256:" + Base64.encodeToString(hash, Base64.NO_WRAP or Base64.NO_PADDING)
     }
 
-    private fun openSSHKeyType(publicKey: PublicKey): String {
-        return when (publicKey) {
-            is RSAPublicKey -> "ssh-rsa"
-            is DSAPublicKey -> "ssh-dss"
-            is ECPublicKey -> {
-                when (publicKey.params.order.bitLength()) {
-                    256 -> "ecdsa-sha2-nistp256"
-                    384 -> "ecdsa-sha2-nistp384"
-                    521 -> "ecdsa-sha2-nistp521"
-                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
-                }
+    private fun openSSHKeyType(publicKey: PublicKey): String = when (publicKey) {
+        is RSAPublicKey -> "ssh-rsa"
+
+        is DSAPublicKey -> "ssh-dss"
+
+        is ECPublicKey -> {
+            when (publicKey.params.order.bitLength()) {
+                256 -> "ecdsa-sha2-nistp256"
+                384 -> "ecdsa-sha2-nistp384"
+                521 -> "ecdsa-sha2-nistp521"
+                else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
             }
-            else -> {
-                if (publicKey.algorithm == "Ed25519") {
-                    "ssh-ed25519"
-                } else {
-                    throw IllegalArgumentException(uiText(R.string.key_error_type_unknown))
-                }
+        }
+
+        else -> {
+            if (publicKey.algorithm == "Ed25519") {
+                "ssh-ed25519"
+            } else {
+                throw IllegalArgumentException(uiText(R.string.key_error_type_unknown))
             }
         }
     }
@@ -929,18 +966,21 @@ object SSHKeyParser {
                 writeMPInt(buffer, publicKey.publicExponent)
                 writeMPInt(buffer, publicKey.modulus)
             }
+
             is DSAPublicKey -> {
                 writeMPInt(buffer, publicKey.params.p)
                 writeMPInt(buffer, publicKey.params.q)
                 writeMPInt(buffer, publicKey.params.g)
                 writeMPInt(buffer, publicKey.y)
             }
+
             is ECPublicKey -> {
                 // Wire payload: curve name string + uncompressed point string
                 val curveNameSSH = keyType.removePrefix("ecdsa-sha2-")
                 writeString(buffer, curveNameSSH.toByteArray(StandardCharsets.UTF_8))
                 writeString(buffer, encodeECPoint(publicKey.w, publicKey.params.order.bitLength()))
             }
+
             else -> {
                 // Ed25519: raw 32-byte public key is the tail of the X.509 encoding
                 writeString(buffer, publicKey.encoded.takeLast(32).toByteArray())

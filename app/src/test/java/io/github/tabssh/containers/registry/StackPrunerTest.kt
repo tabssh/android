@@ -2,12 +2,12 @@ package io.github.tabssh.containers.registry
 
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.ContainerTransport
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /** A stack directory counts as gone only on a definite "no such directory"; any other failure keeps it. */
 class StackPrunerTest {

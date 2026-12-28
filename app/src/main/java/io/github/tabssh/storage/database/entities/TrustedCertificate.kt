@@ -105,9 +105,7 @@ data class TrustedCertificate(
     /**
      * Check if certificate is expired
      */
-    fun isExpired(): Boolean {
-        return System.currentTimeMillis() > expiresAt
-    }
+    fun isExpired(): Boolean = System.currentTimeMillis() > expiresAt
 
     /**
      * Check if certificate is valid for given hostname
@@ -128,7 +126,7 @@ data class TrustedCertificate(
             val sans = sanList.split(",").map { it.trim() }
             return sans.any { san ->
                 san.equals(targetHostname, ignoreCase = true) ||
-                (san.startsWith("*.") && targetHostname.endsWith(".${san.substring(2)}", ignoreCase = true))
+                    (san.startsWith("*.") && targetHostname.endsWith(".${san.substring(2)}", ignoreCase = true))
             }
         }
 

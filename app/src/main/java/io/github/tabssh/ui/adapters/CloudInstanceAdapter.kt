@@ -81,14 +81,15 @@ class CloudInstanceAdapter(
         b.btnForceRestart.setOnClickListener { onForceRestart(inst) }
 
         // Long-press anywhere on the card opens the SSH credentials editor.
-        b.root.setOnLongClickListener { onEditCredentials(inst); true }
+        b.root.setOnLongClickListener {
+            onEditCredentials(inst)
+            true
+        }
     }
 
     private companion object DiffCallback : DiffUtil.ItemCallback<CloudInstanceState>() {
-        override fun areItemsTheSame(old: CloudInstanceState, new: CloudInstanceState): Boolean =
-            old.id == new.id
+        override fun areItemsTheSame(old: CloudInstanceState, new: CloudInstanceState): Boolean = old.id == new.id
 
-        override fun areContentsTheSame(old: CloudInstanceState, new: CloudInstanceState): Boolean =
-            old == new
+        override fun areContentsTheSame(old: CloudInstanceState, new: CloudInstanceState): Boolean = old == new
     }
 }

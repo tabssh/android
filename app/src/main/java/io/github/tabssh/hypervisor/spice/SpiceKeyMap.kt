@@ -103,8 +103,10 @@ object SpiceKeyMap {
          * plain unicodeChar only when that yields nothing.
          */
         val bare = event.getUnicodeChar(
-            event.metaState and (KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON or
-                KeyEvent.META_SHIFT_RIGHT_ON)
+            event.metaState and (
+                KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON or
+                    KeyEvent.META_SHIFT_RIGHT_ON
+                )
         )
         val ch = if (bare > 0) bare else event.unicodeChar
         if (ch <= 0) return null
@@ -142,7 +144,7 @@ object SpiceKeyMap {
         'z' to 0x2C, 'x' to 0x2D, 'c' to 0x2E, 'v' to 0x2F, 'b' to 0x30,
         'n' to 0x31, 'm' to 0x32,
         ',' to 0x33, '.' to 0x34, '/' to 0x35,
-        ' ' to SpiceConstants.SC_SPACE,
+        ' ' to SpiceConstants.SC_SPACE
     )
 
     /*
@@ -153,6 +155,6 @@ object SpiceKeyMap {
      */
     private val SHIFTED_PUNCTUATION: Set<Char> = setOf(
         '!', '@', '#', '$', '%', '^', '&', '*', '(', ')',
-        '_', '+', '{', '}', '|', ':', '"', '~', '<', '>', '?',
+        '_', '+', '{', '}', '|', ':', '"', '~', '<', '>', '?'
     )
 }

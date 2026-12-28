@@ -1,9 +1,9 @@
 package io.github.tabssh.ui
 
-import org.junit.Test
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * AI.md PART 7, "Cards, switches, buttons and text": five button roles and nothing else, danger means destructive,
@@ -22,8 +22,7 @@ class ButtonRolesTest {
         "?attr/materialButtonOutlinedStyle", "?attr/borderlessButtonStyle"
     )
 
-    private fun projectFile(path: String): File =
-        listOf(File(path), File("../$path")).firstOrNull { it.exists() } ?: error("$path not found")
+    private fun projectFile(path: String): File = listOf(File(path), File("../$path")).firstOrNull { it.exists() } ?: error("$path not found")
 
     private data class Btn(val file: String, val id: String, val style: String, val text: String)
 
@@ -39,7 +38,9 @@ class ButtonRolesTest {
                 .map {
                     val text = it.getAttributeNS(androidNs, "text")
                     Btn(
-                        file.name, it.getAttributeNS(androidNs, "id").substringAfterLast('/'), it.getAttribute("style"),
+                        file.name,
+                        it.getAttributeNS(androidNs, "id").substringAfterLast('/'),
+                        it.getAttribute("style"),
                         if (text.startsWith("@string/")) strings[text.removePrefix("@string/")].orEmpty() else text
                     )
                 }

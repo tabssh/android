@@ -1,10 +1,10 @@
 package io.github.tabssh.containers
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Stack membership detection — the single rule that keeps the dashboard count
@@ -13,8 +13,7 @@ import kotlin.test.assertTrue
  */
 class ComposeMembershipTest {
 
-    private fun identity(name: String, labels: Map<String, String> = emptyMap()) =
-        ComposeMembership.ContainerIdentity(name, labels)
+    private fun identity(name: String, labels: Map<String, String> = emptyMap()) = ComposeMembership.ContainerIdentity(name, labels)
 
     @Test
     fun `compose project label wins over the name`() {

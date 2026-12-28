@@ -5,6 +5,7 @@ import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.storage.database.entities.HypervisorAccount
 import io.github.tabssh.utils.logging.Logger
+import kotlinx.coroutines.CancellationException
 
 /**
  * One-time forward migrations that move secrets out of storage shapes the app
@@ -37,6 +38,48 @@ object LegacySecretMigrations {
      * The current namespace is [ContainerHost.ALIAS_PREFIX].
      */
     const val LEGACY_CONTAINER_HOST_PREFIX = "docker_host_"
+
+    /**
+     * Move legacy identity passwords from the compatibility Room column into
+     * their Keystore aliases. Existing Keystore values win; each database
+     * value is cleared only after its secure copy is present.
+     *
+     * @return true when every legacy database value has been cleared.
+     */
+    suspend fun migrateIdentityPasswords(
+        database: TabSSHDatabase,
+        passwordManager: SecurePasswordManager
+    ): Boolean {
+        val identityDao = database.identityDao()
+        val identities = identityDao.getIdentitiesWithLegacyPasswords()
+        var complete = true
+        for (identity in identities) {
+            val legacy = identity.password ?: continue
+            val alias = "identity_${identity.id}"
+            try {
+                val stored = legacy.isEmpty() || passwordManager.hasStoredPassword(alias) ||
+                    passwordManager.storePassword(
+                        alias,
+                        legacy,
+                        SecurePasswordManager.StorageLevel.ENCRYPTED
+                    )
+                if (stored) {
+                    if (identityDao.clearLegacyPassword(identity.id, legacy) == 0) {
+                        complete = false
+                    }
+                } else {
+                    complete = false
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(TAG, "Identity password migration failed for one row", e)
+                complete = false
+            }
+        }
+        identityDao.normalizeEmptyPasswords()
+        return complete
+    }
 
     /**
      * Move every plaintext `password_{connectionId}` value out of the default

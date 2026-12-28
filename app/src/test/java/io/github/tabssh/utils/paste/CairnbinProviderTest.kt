@@ -1,5 +1,8 @@
 package io.github.tabssh.utils.paste
 
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -9,16 +12,15 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 
 /** Token flow of the Cairnbin upload: reuse a stored token, replace it when the server issues a new one. */
 class CairnbinProviderTest {
 
     private class MemoryTokens(var token: String? = null) : CairnbinTokenStore {
         override fun get(baseUrl: String): String? = token
-        override fun set(baseUrl: String, token: String?) { this.token = token }
+        override fun set(baseUrl: String, token: String?) {
+            this.token = token
+        }
     }
 
     private class FakeServer(private val respond: (authorization: String?) -> Pair<Int, String>) : Interceptor {
@@ -45,8 +47,7 @@ class CairnbinProviderTest {
         append("}}")
     }
 
-    private fun provider(server: FakeServer, tokens: MemoryTokens) =
-        CairnbinProvider("https://pste.us/", tokens, OkHttpClient.Builder().addInterceptor(server).build())
+    private fun provider(server: FakeServer, tokens: MemoryTokens) = CairnbinProvider("https://pste.us/", tokens, OkHttpClient.Builder().addInterceptor(server).build())
 
     @Test
     fun `first upload sends no token and keeps the one the server issues`() = runBlocking {
@@ -70,8 +71,11 @@ class CairnbinProviderTest {
     fun `a rejected token is dropped and the upload repeats without it`() = runBlocking {
         val tokens = MemoryTokens("tok_bad")
         val server = FakeServer { auth ->
-            if (auth != null) 401 to """{"ok":false,"error":"INVALID_TOKEN","message":"invalid token"}"""
-            else created("tok_fresh")
+            if (auth != null) {
+                401 to """{"ok":false,"error":"INVALID_TOKEN","message":"invalid token"}"""
+            } else {
+                created("tok_fresh")
+            }
         }
         assertEquals("https://pste.us/abc", provider(server, tokens).upload("t", "c"))
         assertEquals(listOf<String?>("Bearer tok_bad", null), server.sent)

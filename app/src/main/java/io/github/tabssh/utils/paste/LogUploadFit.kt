@@ -59,9 +59,11 @@ object LogUploadFit {
             kept.addFirst(line)
             keptBytes += size
         }
-        if (kept.isEmpty()) return header + MARKER + String(bytes, bytes.size - budget, budget, Charsets.UTF_8).let { t ->
-            val i = t.indexOf('\n')
-            if (i >= 0) t.substring(i + 1) else t
+        if (kept.isEmpty()) {
+            return header + MARKER + String(bytes, bytes.size - budget, budget, Charsets.UTF_8).let { t ->
+                val i = t.indexOf('\n')
+                if (i >= 0) t.substring(i + 1) else t
+            }
         }
         return header + MARKER + KEPT_MARKER + kept.joinToString("\n", postfix = "\n") + tail
     }

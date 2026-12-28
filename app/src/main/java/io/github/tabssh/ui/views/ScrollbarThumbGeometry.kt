@@ -24,8 +24,10 @@ object ScrollbarThumbGeometry {
     enum class DragClaim {
         /** Movement still within slop — keep watching, decide later. */
         UNDECIDED,
+
         /** Predominantly vertical — the thumb owns this pointer until up. */
         CLAIM,
+
         /** Predominantly horizontal — fall through to normal gesture handling. */
         PASS
     }

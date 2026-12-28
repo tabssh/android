@@ -41,7 +41,7 @@ import org.bouncycastle.pkcs.jcajce.JcePKCSPBEInputDecryptorProviderBuilder
  * Supports RSA, DSA, ECDSA, and Ed25519 keys with import/generation
  */
 class KeyStorage(private val context: Context) {
-    
+
     companion object {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
@@ -49,10 +49,11 @@ class KeyStorage(private val context: Context) {
         private const val SHARED_PREFS_NAME = "tabssh_key_storage"
         private const val PREF_ENCRYPTED_KEY_PREFIX = "encrypted_key_"
         private const val PREF_KEY_IV_PREFIX = "key_iv_"
+
         // JSch-native representation stored alongside PKCS#8 DER
         private const val PREF_JSCH_BYTES_PREFIX = "jsch_bytes_"
         private const val PREF_JSCH_IV_PREFIX = "jsch_iv_"
-        
+
         // Supported key formats for import
         private val OPENSSH_PRIVATE_HEADER = "-----BEGIN OPENSSH PRIVATE KEY-----"
         private val RSA_PRIVATE_HEADER = "-----BEGIN RSA PRIVATE KEY-----"
@@ -62,7 +63,7 @@ class KeyStorage(private val context: Context) {
         private val PKCS8_ENCRYPTED_HEADER = "-----BEGIN ENCRYPTED PRIVATE KEY-----"
         private val PUTTY_HEADER = "PuTTY-User-Key-File-"
     }
-    
+
     /**
      * Key import formats
      */
@@ -74,24 +75,22 @@ class KeyStorage(private val context: Context) {
         PKCS8(PKCS8_HEADER, "PKCS#8 private key format"),
         PKCS8_ENCRYPTED(PKCS8_ENCRYPTED_HEADER, "Encrypted PKCS#8 private key format"),
         PUTTY_PRIVATE(PUTTY_HEADER, "PuTTY private key format");
-        
+
         companion object {
-            fun detectFormat(keyContent: String): KeyFormat? {
-                return values().find { format ->
-                    keyContent.trimStart().startsWith(format.header)
-                }
+            fun detectFormat(keyContent: String): KeyFormat? = values().find { format ->
+                keyContent.trimStart().startsWith(format.header)
             }
         }
     }
-    
+
     private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER)
     private val sharedPrefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, SHARED_PREFS_NAME)
     private val database = TabSSHDatabase.getDatabase(context)
-    
+
     private var isInitialized = false
-    
+
     // BC provider is installed by TabSSHApplication.onCreate(); no-op here.
-    
+
     fun initialize() {
         if (isInitialized) return
 
@@ -105,7 +104,7 @@ class KeyStorage(private val context: Context) {
         }
         isInitialized = true
     }
-    
+
     /**
      * Generate a new SSH key pair
      */
@@ -116,29 +115,31 @@ class KeyStorage(private val context: Context) {
         comment: String = "",
         passphrase: String? = null
     ): GenerateResult = withContext(Dispatchers.IO) {
-        
         if (!KeyType.isValidKeySize(keyType, keySize)) {
             return@withContext GenerateResult.Error(uiText(R.string.key_error_size, keySize, keyType.name))
         }
-        
+
         Logger.d("KeyStorage", "Generating $keyType key with size $keySize")
-        
+
         try {
             val keyPair = when (keyType) {
                 KeyType.RSA -> generateRSAKeyPair(keySize)
+
                 KeyType.DSA -> return@withContext GenerateResult.Error(
                     uiText(R.string.key_error_dsa_generate)
                 )
+
                 KeyType.ECDSA -> generateECDSAKeyPair(keySize)
+
                 KeyType.ED25519 -> generateEd25519KeyPair()
             }
-            
+
             // Calculate fingerprint
             val fingerprint = calculateFingerprint(keyPair.public)
-            
+
             // Use provided name
             val keyName = name
-            
+
             // Store the private key securely; alias defaults to SSH convention.
             val alias = generateDefaultAlias(keyType)
             val keyId = storePrivateKey(
@@ -151,7 +152,7 @@ class KeyStorage(private val context: Context) {
                 fingerprint = fingerprint,
                 passphrase = passphrase
             )
-            
+
             if (keyId != null) {
                 // Store JSch-native bytes so connect-time paths (LibvirtApiClient,
                 // SSHConnection) have the right format without needing to reconstruct.
@@ -171,19 +172,18 @@ class KeyStorage(private val context: Context) {
             } else {
                 GenerateResult.Error(uiText(R.string.key_error_store))
             }
-            
         } catch (e: Exception) {
             Logger.e("KeyStorage", "Failed to generate $keyType key", e)
             GenerateResult.Error(uiText(R.string.key_error_generate, e.message))
         }
     }
-    
+
     private fun generateRSAKeyPair(keySize: Int): KeyPair {
         val keyPairGenerator = KeyPairGenerator.getInstance("RSA")
         keyPairGenerator.initialize(keySize, SecureRandom())
         return keyPairGenerator.generateKeyPair()
     }
-    
+
     private fun generateECDSAKeyPair(keySize: Int): KeyPair {
         val keyPairGenerator = KeyPairGenerator.getInstance("EC")
         val ecGenParameterSpec = when (keySize) {
@@ -195,7 +195,7 @@ class KeyStorage(private val context: Context) {
         keyPairGenerator.initialize(ecGenParameterSpec, SecureRandom())
         return keyPairGenerator.generateKeyPair()
     }
-    
+
     private fun generateEd25519KeyPair(): KeyPair {
         // Ed25519 is provided by the platform on API 30+ (or via a security
         // provider). Previously this silently fell back to ECDSA P-256 when the
@@ -214,10 +214,11 @@ class KeyStorage(private val context: Context) {
             )
         }
     }
-    
+
     /**
      * Import private key from various sources
      */
+
     /**
      * Quickly parse [keyContent] to extract the embedded comment and key type
      * without storing anything. Used to populate import dialog defaults.
@@ -240,6 +241,7 @@ class KeyStorage(private val context: Context) {
                     val type = detectKeyType(parseResult.keyPair.private)
                     KeyPreviewInfo(parseResult.comment, type)
                 }
+
                 is ParseResult.Error -> {
                     val encrypted = parseResult.errorType == KeyImportErrorType.ENCRYPTED_NEEDS_PASSPHRASE ||
                         parseResult.errorType == KeyImportErrorType.WRONG_PASSPHRASE
@@ -319,20 +321,18 @@ class KeyStorage(private val context: Context) {
                 ?: "Imported Key"
 
             importKeyFromText(keyContent, passphrase, displayName)
-            
         } catch (e: Exception) {
             Logger.e("KeyStorage", "Failed to import key from file", e)
             ImportResult.Error(KeyImportErrorType.READ_FAILED, technicalDetail = "${e.javaClass.simpleName}: ${e.message}")
         }
     }
-    
+
     suspend fun importKeyFromText(
         keyContent: String,
         passphrase: String? = null,
         keyName: String = "Imported Key",
         keyAlias: String? = null
     ): ImportResult = withContext(Dispatchers.IO) {
-        
         if (keyContent.isBlank()) {
             return@withContext ImportResult.Error(KeyImportErrorType.EMPTY_CONTENT)
         }
@@ -340,9 +340,9 @@ class KeyStorage(private val context: Context) {
         try {
             val format = KeyFormat.detectFormat(keyContent)
                 ?: return@withContext ImportResult.Error(KeyImportErrorType.UNSUPPORTED_FORMAT)
-            
+
             Logger.d("KeyStorage", "Detected key format: $format")
-            
+
             val parseResult = when (format) {
                 KeyFormat.OPENSSH_PRIVATE -> parseOpenSSHKey(keyContent, passphrase)
                 KeyFormat.RSA_PRIVATE -> parseTraditionalKey(keyContent, passphrase, "RSA")
@@ -401,15 +401,15 @@ class KeyStorage(private val context: Context) {
                         ImportResult.Error(KeyImportErrorType.STORAGE_FAILED)
                     }
                 }
+
                 is ParseResult.Error -> ImportResult.Error(parseResult.errorType, parseResult.technicalDetail)
             }
-
         } catch (e: Exception) {
             Logger.e("KeyStorage", "Failed to import key", e)
             ImportResult.Error(KeyImportErrorType.UNKNOWN, technicalDetail = "${e.javaClass.simpleName}: ${e.message}")
         }
     }
-    
+
     /**
      * Store a private key securely using Android Keystore
      */
@@ -423,17 +423,16 @@ class KeyStorage(private val context: Context) {
         fingerprint: String,
         passphrase: String? = null
     ): String? = withContext(Dispatchers.IO) {
-        
         val keyId = UUID.randomUUID().toString()
-        
+
         try {
             // Create encryption key for this SSH key
             val encryptionKey = createKeyEncryptionKey(keyId)
-            
+
             // Encrypt the private key
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, encryptionKey)
-            
+
             val privateKeyBytes = privateKey.encoded
             val iv = cipher.iv
             val encryptedKeyData = cipher.doFinal(privateKeyBytes)
@@ -441,15 +440,19 @@ class KeyStorage(private val context: Context) {
             // encrypted. JCE returns a fresh array from privateKey.encoded
             // so this does not mutate the live key object's internal state.
             privateKeyBytes.fill(0)
-            
+
             // Store encrypted key data
             val editor = sharedPrefs.edit()
-            editor.putString("$PREF_ENCRYPTED_KEY_PREFIX$keyId", 
-                android.util.Base64.encodeToString(encryptedKeyData, android.util.Base64.NO_WRAP))
-            editor.putString("$PREF_KEY_IV_PREFIX$keyId",
-                android.util.Base64.encodeToString(iv, android.util.Base64.NO_WRAP))
+            editor.putString(
+                "$PREF_ENCRYPTED_KEY_PREFIX$keyId",
+                android.util.Base64.encodeToString(encryptedKeyData, android.util.Base64.NO_WRAP)
+            )
+            editor.putString(
+                "$PREF_KEY_IV_PREFIX$keyId",
+                android.util.Base64.encodeToString(iv, android.util.Base64.NO_WRAP)
+            )
             editor.apply()
-            
+
             // Store key metadata in database
             val storedKey = StoredKey(
                 keyId = keyId,
@@ -461,7 +464,7 @@ class KeyStorage(private val context: Context) {
                 requiresPassphrase = passphrase != null,
                 keySize = getKeySize(privateKey)
             )
-            
+
             database.keyDao().insertKey(storedKey)
 
             // Store passphrase securely if provided
@@ -477,10 +480,9 @@ class KeyStorage(private val context: Context) {
 
             Logger.i("KeyStorage", "Stored SSH key: $name ($keyType)")
             keyId
-            
         } catch (e: Exception) {
             Logger.e("KeyStorage", "Failed to store private key", e)
-            
+
             // Cleanup on failure
             try {
                 sharedPrefs.edit().apply {
@@ -492,11 +494,11 @@ class KeyStorage(private val context: Context) {
             } catch (cleanupError: Exception) {
                 Logger.e("KeyStorage", "Error during cleanup", cleanupError)
             }
-            
+
             null
         }
     }
-    
+
     /**
      * Retrieve a stored private key
      */
@@ -507,19 +509,19 @@ class KeyStorage(private val context: Context) {
                 ?: return@withContext null
             val ivData = sharedPrefs.getString("$PREF_KEY_IV_PREFIX$keyId", null)
                 ?: return@withContext null
-            
+
             val encryptedBytes = android.util.Base64.decode(encryptedKeyData, android.util.Base64.NO_WRAP)
             val iv = android.util.Base64.decode(ivData, android.util.Base64.NO_WRAP)
-            
+
             // Get decryption key
             val encryptionKey = keyStore.getKey("$KEY_ENCRYPTION_ALIAS_PREFIX$keyId", null) as? SecretKey
                 ?: return@withContext null
-            
+
             // Decrypt private key
             val cipher = Cipher.getInstance(TRANSFORMATION)
             val gcmSpec = GCMParameterSpec(128, iv)
             cipher.init(Cipher.DECRYPT_MODE, encryptionKey, gcmSpec)
-            
+
             val decryptedKeyBytes = cipher.doFinal(encryptedBytes)
 
             // Get key metadata to determine algorithm
@@ -537,19 +539,18 @@ class KeyStorage(private val context: Context) {
             // wipe our plaintext buffer so the SSH private key isn't
             // sitting in heap until the next GC sweep.
             decryptedKeyBytes.fill(0)
-            
+
             // Update last used timestamp
             database.keyDao().updateLastUsed(keyId)
-            
+
             Logger.d("KeyStorage", "Retrieved private key: ${storedKey.name}")
             privateKey
-            
         } catch (e: Exception) {
             Logger.e("KeyStorage", "Failed to retrieve private key $keyId", e)
             null
         }
     }
-    
+
     /**
      * List all stored keys
      */
@@ -572,26 +573,25 @@ class KeyStorage(private val context: Context) {
      * OpenSSH format for that algorithm).  For the others, JcaPEMWriter writes
      * the canonical traditional PEM that JSch has always supported.
      */
-    fun toJSchKeyBytes(privateKey: PrivateKey, publicKey: PublicKey, keyType: KeyType): ByteArray {
-        return when (keyType) {
-            KeyType.ED25519 -> {
-                val pkInfo = PrivateKeyInfo.getInstance(privateKey.encoded)
-                // 32 bytes
-                val seed   = (pkInfo.parsePrivateKey() as ASN1OctetString).octets
-                val spki   = SubjectPublicKeyInfo.getInstance(publicKey.encoded)
-                // 32 bytes
-                val pubPt  = spki.publicKeyData.bytes
-                buildOpenSSHEd25519(seed, pubPt)
-            }
-            else -> {
-                // JcaPEMWriter with BouncyCastle writes type-specific PEM:
-                // RSA  → -----BEGIN RSA PRIVATE KEY-----
-                // EC   → -----BEGIN EC PRIVATE KEY-----
-                // DSA  → -----BEGIN DSA PRIVATE KEY-----
-                val sw = StringWriter()
-                JcaPEMWriter(sw).use { it.writeObject(privateKey) }
-                sw.toString().toByteArray(Charsets.US_ASCII)
-            }
+    fun toJSchKeyBytes(privateKey: PrivateKey, publicKey: PublicKey, keyType: KeyType): ByteArray = when (keyType) {
+        KeyType.ED25519 -> {
+            val pkInfo = PrivateKeyInfo.getInstance(privateKey.encoded)
+            // 32 bytes
+            val seed = (pkInfo.parsePrivateKey() as ASN1OctetString).octets
+            val spki = SubjectPublicKeyInfo.getInstance(publicKey.encoded)
+            // 32 bytes
+            val pubPt = spki.publicKeyData.bytes
+            buildOpenSSHEd25519(seed, pubPt)
+        }
+
+        else -> {
+            // JcaPEMWriter with BouncyCastle writes type-specific PEM:
+            // RSA  → -----BEGIN RSA PRIVATE KEY-----
+            // EC   → -----BEGIN EC PRIVATE KEY-----
+            // DSA  → -----BEGIN DSA PRIVATE KEY-----
+            val sw = StringWriter()
+            JcaPEMWriter(sw).use { it.writeObject(privateKey) }
+            sw.toString().toByteArray(Charsets.US_ASCII)
         }
     }
 
@@ -601,13 +601,19 @@ class KeyStorage(private val context: Context) {
      * pubPt  = 32-byte public key point
      */
     private fun buildOpenSSHEd25519(seed: ByteArray, pubPt: ByteArray): ByteArray {
-        require(seed.size == 32)  { "Ed25519 seed must be 32 bytes, got ${seed.size}" }
+        require(seed.size == 32) { "Ed25519 seed must be 32 bytes, got ${seed.size}" }
         require(pubPt.size == 32) { "Ed25519 pub must be 32 bytes, got ${pubPt.size}" }
 
         fun u32(v: Int) = byteArrayOf(
-            (v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte()
+            (v ushr 24).toByte(),
+            (v ushr 16).toByte(),
+            (v ushr 8).toByte(),
+            v.toByte()
         )
-        fun sshStr(s: String): ByteArray { val b = s.toByteArray(Charsets.UTF_8); return u32(b.size) + b }
+        fun sshStr(s: String): ByteArray {
+            val b = s.toByteArray(Charsets.UTF_8)
+            return u32(b.size) + b
+        }
         fun sshBytes(b: ByteArray): ByteArray = u32(b.size) + b
 
         // Public-key blob: ssh-ed25519 || pubPt
@@ -619,7 +625,10 @@ class KeyStorage(private val context: Context) {
         var priv = u32(checkInt) + u32(checkInt)
         priv += sshStr("ssh-ed25519") + sshBytes(pubPt) + sshBytes(seed + pubPt) + sshStr("")
         // Padding: 0x01 0x02 … until length % 8 == 0
-        var pad = 1; while (priv.size % 8 != 0) { priv += byteArrayOf(pad++.toByte()) }
+        var pad = 1
+        while (priv.size % 8 != 0) {
+            priv += byteArrayOf(pad++.toByte())
+        }
 
         // Assemble the file
         var out = "openssh-key-v1\u0000".toByteArray(Charsets.US_ASCII)
@@ -648,17 +657,15 @@ class KeyStorage(private val context: Context) {
      *
      * Called by [io.github.tabssh.backup.import.BackupImporter].
      */
-    fun importKeyFromBackup(keyId: String, jschBytes: ByteArray): Boolean {
-        return try {
-            // Idempotent — returns existing key if present
-            createKeyEncryptionKey(keyId)
-            val stored = storeJSchBytes(keyId, jschBytes)
-            if (stored) Logger.i("KeyStorage", "Restored key material from backup: $keyId")
-            stored
-        } catch (e: Exception) {
-            Logger.e("KeyStorage", "importKeyFromBackup($keyId) failed", e)
-            false
-        }
+    fun importKeyFromBackup(keyId: String, jschBytes: ByteArray): Boolean = try {
+        // Idempotent — returns existing key if present
+        createKeyEncryptionKey(keyId)
+        val stored = storeJSchBytes(keyId, jschBytes)
+        if (stored) Logger.i("KeyStorage", "Restored key material from backup: $keyId")
+        stored
+    } catch (e: Exception) {
+        Logger.e("KeyStorage", "importKeyFromBackup($keyId) failed", e)
+        false
     }
 
     /**
@@ -699,9 +706,9 @@ class KeyStorage(private val context: Context) {
     fun retrieveJSchBytes(keyId: String): ByteArray? {
         return try {
             val encData = sharedPrefs.getString("$PREF_JSCH_BYTES_PREFIX$keyId", null) ?: return null
-            val ivData  = sharedPrefs.getString("$PREF_JSCH_IV_PREFIX$keyId",    null) ?: return null
-            val encKey  = keyStore.getKey("$KEY_ENCRYPTION_ALIAS_PREFIX$keyId", null) as? SecretKey ?: return null
-            val cipher  = Cipher.getInstance(TRANSFORMATION)
+            val ivData = sharedPrefs.getString("$PREF_JSCH_IV_PREFIX$keyId", null) ?: return null
+            val encKey = keyStore.getKey("$KEY_ENCRYPTION_ALIAS_PREFIX$keyId", null) as? SecretKey ?: return null
+            val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, encKey, GCMParameterSpec(128, android.util.Base64.decode(ivData, android.util.Base64.NO_WRAP)))
             cipher.doFinal(android.util.Base64.decode(encData, android.util.Base64.NO_WRAP))
         } catch (e: Exception) {
@@ -805,7 +812,7 @@ class KeyStorage(private val context: Context) {
             false
         }
     }
-    
+
     /**
      * Export a key to file (public key only for security)
      */
@@ -813,24 +820,23 @@ class KeyStorage(private val context: Context) {
         try {
             val storedKey = database.keyDao().getKeyById(keyId)
                 ?: return@withContext false
-            
+
             val privateKey = retrievePrivateKey(keyId)
                 ?: return@withContext false
-            
+
             val publicKey = getPublicKeyFromPrivate(privateKey)
             val publicKeyString = formatPublicKey(publicKey, storedKey.keyType, storedKey.comment)
-            
+
             outputFile.writeText(publicKeyString)
-            
+
             Logger.i("KeyStorage", "Exported public key to: ${outputFile.absolutePath}")
             true
-            
         } catch (e: Exception) {
             Logger.e("KeyStorage", "Failed to export public key $keyId", e)
             false
         }
     }
-    
+
     /**
      * Return the OpenSSH-format public key as a single-line string suitable
      * for copying into an authorized_keys file, or null if the key cannot be
@@ -855,74 +861,74 @@ class KeyStorage(private val context: Context) {
         val storedKey = database.keyDao().getKeyById(keyId)
         return@withContext storedKey?.fingerprint
     }
-    
-    private fun calculateFingerprint(publicKey: PublicKey): String {
-        return try {
-            // ssh-keygen hashes the OpenSSH wire blob, not the X.509/SPKI DER
-            // encoding — reuse the wire-format encoders and decode their base64.
-            val wireBase64 = when (publicKey) {
-                is RSAPublicKey -> encodeRSAPublicKey(publicKey)
-                is DSAPublicKey -> encodeDSAPublicKey(publicKey)
-                is ECPublicKey -> encodeECDSAPublicKey(publicKey)
-                else -> encodeEd25519PublicKey(publicKey)
-            }
-            val wireBlob = android.util.Base64.decode(wireBase64, android.util.Base64.NO_WRAP)
-            val digest = MessageDigest.getInstance("SHA-256")
-            val hash = digest.digest(wireBlob)
 
-            // Format as SHA256:base64 (OpenSSH format, unpadded like ssh-keygen)
-            "SHA256:" + android.util.Base64.encodeToString(
-                hash, android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
-            )
+    private fun calculateFingerprint(publicKey: PublicKey): String = try {
+        // ssh-keygen hashes the OpenSSH wire blob, not the X.509/SPKI DER
+        // encoding — reuse the wire-format encoders and decode their base64.
+        val wireBase64 = when (publicKey) {
+            is RSAPublicKey -> encodeRSAPublicKey(publicKey)
+            is DSAPublicKey -> encodeDSAPublicKey(publicKey)
+            is ECPublicKey -> encodeECDSAPublicKey(publicKey)
+            else -> encodeEd25519PublicKey(publicKey)
+        }
+        val wireBlob = android.util.Base64.decode(wireBase64, android.util.Base64.NO_WRAP)
+        val digest = MessageDigest.getInstance("SHA-256")
+        val hash = digest.digest(wireBlob)
 
-        } catch (e: Exception) {
-            Logger.e("KeyStorage", "Failed to calculate fingerprint", e)
-            "Unknown"
-        }
+        // Format as SHA256:base64 (OpenSSH format, unpadded like ssh-keygen)
+        "SHA256:" + android.util.Base64.encodeToString(
+            hash,
+            android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+        )
+    } catch (e: Exception) {
+        Logger.e("KeyStorage", "Failed to calculate fingerprint", e)
+        "Unknown"
     }
-    
-    private fun detectKeyType(privateKey: PrivateKey): KeyType {
-        return when (privateKey) {
-            is RSAPrivateKey -> KeyType.RSA
-            is DSAPrivateKey -> KeyType.DSA
-            is ECPrivateKey -> KeyType.ECDSA
-            else -> {
-                // Check algorithm name for Ed25519
-                when (privateKey.algorithm) {
-                    "Ed25519" -> KeyType.ED25519
-                    "RSA" -> KeyType.RSA
-                    "DSA" -> KeyType.DSA
-                    "EC" -> KeyType.ECDSA
-                    else -> KeyType.RSA
-                }
+
+    private fun detectKeyType(privateKey: PrivateKey): KeyType = when (privateKey) {
+        is RSAPrivateKey -> KeyType.RSA
+
+        is DSAPrivateKey -> KeyType.DSA
+
+        is ECPrivateKey -> KeyType.ECDSA
+
+        else -> {
+            // Check algorithm name for Ed25519
+            when (privateKey.algorithm) {
+                "Ed25519" -> KeyType.ED25519
+                "RSA" -> KeyType.RSA
+                "DSA" -> KeyType.DSA
+                "EC" -> KeyType.ECDSA
+                else -> KeyType.RSA
             }
         }
     }
-    
-    private fun getKeySize(privateKey: PrivateKey): Int? {
-        return when (privateKey) {
-            is RSAPrivateKey -> privateKey.modulus.bitLength()
-            is DSAPrivateKey -> privateKey.params.p.bitLength()
-            is ECPrivateKey -> {
-                val spec = privateKey.params
-                spec.curve.field.fieldSize
-            }
-            else -> {
-                when (privateKey.algorithm) {
-                    "Ed25519" -> 256
-                    else -> null
-                }
+
+    private fun getKeySize(privateKey: PrivateKey): Int? = when (privateKey) {
+        is RSAPrivateKey -> privateKey.modulus.bitLength()
+
+        is DSAPrivateKey -> privateKey.params.p.bitLength()
+
+        is ECPrivateKey -> {
+            val spec = privateKey.params
+            spec.curve.field.fieldSize
+        }
+
+        else -> {
+            when (privateKey.algorithm) {
+                "Ed25519" -> 256
+                else -> null
             }
         }
     }
-    
+
     private fun createKeyEncryptionKey(keyId: String): SecretKey {
         val keyAlias = "$KEY_ENCRYPTION_ALIAS_PREFIX$keyId"
-        
+
         return try {
             (keyStore.getKey(keyAlias, null) as? SecretKey) ?: run {
                 val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
-                
+
                 val keyGenParameterSpec = KeyGenParameterSpec.Builder(
                     keyAlias,
                     KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
@@ -932,7 +938,7 @@ class KeyStorage(private val context: Context) {
                     .setKeySize(256)
                     .setRandomizedEncryptionRequired(true)
                     .build()
-                
+
                 keyGenerator.init(keyGenParameterSpec)
                 keyGenerator.generateKey()
             }
@@ -941,51 +947,49 @@ class KeyStorage(private val context: Context) {
             throw e
         }
     }
-    
-    private fun parseOpenSSHKey(keyContent: String, passphrase: String?): ParseResult {
-        return try {
-            Logger.d("KeyStorage", "Parsing OpenSSH private key format using SSHKeyParser")
-            
-            // Use SSHKeyParser which properly handles openssh-key-v1 format
-            // It correctly detects encrypted vs unencrypted keys
-            val parsedKey = SSHKeyParser.parse(keyContent, passphrase)
-            
-            // Convert to KeyPair for consistency with other parsers
-            val keyPair = if (parsedKey.privateKey != null) {
-                KeyPair(parsedKey.publicKey, parsedKey.privateKey)
-            } else {
-                // Public key only
-                throw IllegalArgumentException("Public key import not supported via this method")
-            }
-            
-            Logger.i("KeyStorage", "Successfully parsed OpenSSH key with SSHKeyParser")
-            ParseResult.Success(keyPair, parsedKey.comment)
-            
-        } catch (e: IllegalArgumentException) {
-            // SSHKeyParser throws clear error messages
-            Logger.e("KeyStorage", "Failed to parse OpenSSH key: ${e.message}", e)
-            ParseResult.Error(classifyParseException(e, passphrase), technicalDetail = e.message)
-        } catch (e: Exception) {
-            Logger.e("KeyStorage", "Failed to parse OpenSSH key", e)
-            ParseResult.Error(classifyParseException(e, passphrase), technicalDetail = "${e.javaClass.simpleName}: ${e.message}")
+
+    private fun parseOpenSSHKey(keyContent: String, passphrase: String?): ParseResult = try {
+        Logger.d("KeyStorage", "Parsing OpenSSH private key format using SSHKeyParser")
+
+        // Use SSHKeyParser which properly handles openssh-key-v1 format
+        // It correctly detects encrypted vs unencrypted keys
+        val parsedKey = SSHKeyParser.parse(keyContent, passphrase)
+
+        // Convert to KeyPair for consistency with other parsers
+        val keyPair = if (parsedKey.privateKey != null) {
+            KeyPair(parsedKey.publicKey, parsedKey.privateKey)
+        } else {
+            // Public key only
+            throw IllegalArgumentException("Public key import not supported via this method")
         }
+
+        Logger.i("KeyStorage", "Successfully parsed OpenSSH key with SSHKeyParser")
+        ParseResult.Success(keyPair, parsedKey.comment)
+    } catch (e: IllegalArgumentException) {
+        // SSHKeyParser throws clear error messages
+        Logger.e("KeyStorage", "Failed to parse OpenSSH key: ${e.message}", e)
+        ParseResult.Error(classifyParseException(e, passphrase), technicalDetail = e.message)
+    } catch (e: Exception) {
+        Logger.e("KeyStorage", "Failed to parse OpenSSH key", e)
+        ParseResult.Error(classifyParseException(e, passphrase), technicalDetail = "${e.javaClass.simpleName}: ${e.message}")
     }
-    
+
     private fun parseTraditionalKey(keyContent: String, passphrase: String?, algorithm: String): ParseResult {
         return try {
             Logger.d("KeyStorage", "Parsing traditional $algorithm key")
-            
+
             val pemParser = PEMParser(StringReader(keyContent))
             val pemObject = pemParser.readObject()
             pemParser.close()
-            
+
             val converter = JcaPEMKeyConverter().setProvider("BC")
-            
+
             val keyPair = when (pemObject) {
                 is PEMKeyPair -> {
                     // Unencrypted traditional format
                     converter.getKeyPair(pemObject)
                 }
+
                 is PEMEncryptedKeyPair -> {
                     // Encrypted traditional format
                     if (passphrase == null) {
@@ -995,12 +999,14 @@ class KeyStorage(private val context: Context) {
                     val decryptedKeyPair = pemObject.decryptKeyPair(decryptorProvider)
                     converter.getKeyPair(decryptedKeyPair)
                 }
+
                 is PrivateKeyInfo -> {
                     // PKCS#8 format (unencrypted)
                     val privateKey = converter.getPrivateKey(pemObject)
                     val publicKey = getPublicKeyFromPrivate(privateKey)
                     KeyPair(publicKey, privateKey)
                 }
+
                 else -> {
                     return ParseResult.Error(
                         KeyImportErrorType.UNSUPPORTED_FORMAT,
@@ -1014,28 +1020,28 @@ class KeyStorage(private val context: Context) {
 
             Logger.i("KeyStorage", "Successfully parsed $algorithm key")
             ParseResult.Success(keyPair, comment)
-
         } catch (e: Exception) {
             Logger.e("KeyStorage", "Failed to parse traditional $algorithm key", e)
             ParseResult.Error(classifyParseException(e, passphrase), technicalDetail = "${e.javaClass.simpleName}: ${e.message}")
         }
     }
-    
+
     private fun parsePKCS8Key(keyContent: String, passphrase: String?): ParseResult {
         return try {
             Logger.d("KeyStorage", "Parsing PKCS#8 key")
-            
+
             val pemParser = PEMParser(StringReader(keyContent))
             val pemObject = pemParser.readObject()
             pemParser.close()
-            
+
             val converter = JcaPEMKeyConverter().setProvider("BC")
-            
+
             val privateKey = when (pemObject) {
                 is PrivateKeyInfo -> {
                     // Unencrypted PKCS#8
                     converter.getPrivateKey(pemObject)
                 }
+
                 is PKCS8EncryptedPrivateKeyInfo -> {
                     // Encrypted PKCS#8
                     if (passphrase == null) {
@@ -1047,6 +1053,7 @@ class KeyStorage(private val context: Context) {
                     val decryptedKeyInfo = pemObject.decryptPrivateKeyInfo(decryptorProvider)
                     converter.getPrivateKey(decryptedKeyInfo)
                 }
+
                 else -> {
                     return ParseResult.Error(
                         KeyImportErrorType.UNSUPPORTED_FORMAT,
@@ -1060,13 +1067,12 @@ class KeyStorage(private val context: Context) {
 
             Logger.i("KeyStorage", "Successfully parsed PKCS#8 key")
             ParseResult.Success(KeyPair(publicKey, privateKey), comment)
-
         } catch (e: Exception) {
             Logger.e("KeyStorage", "Failed to parse PKCS8 key", e)
             ParseResult.Error(classifyParseException(e, passphrase), technicalDetail = "${e.javaClass.simpleName}: ${e.message}")
         }
     }
-    
+
     private fun parsePuttyKey(keyContent: String, passphrase: String?): ParseResult {
         // Delegates to SSHKeyParser, which implements full .ppk v2 (SHA-1 KDF +
         // HMAC-SHA1 MAC verification) and rejects v3 / Argon2-encrypted keys with
@@ -1085,13 +1091,13 @@ class KeyStorage(private val context: Context) {
             ParseResult.Error(classifyParseException(e, passphrase), technicalDetail = "${e.javaClass.simpleName}: ${e.message}")
         }
     }
-    
+
     private fun reconstructPrivateKey(keyBytes: ByteArray, keyType: KeyType): PrivateKey {
         val keySpec = PKCS8EncodedKeySpec(keyBytes)
         val keyFactory = KeyFactory.getInstance(keyType.getJavaAlgorithm())
         return keyFactory.generatePrivate(keySpec)
     }
-    
+
     internal fun getPublicKeyFromPrivate(privateKey: PrivateKey): PublicKey {
         return when (privateKey) {
             is RSAPrivateCrtKey -> {
@@ -1099,6 +1105,7 @@ class KeyStorage(private val context: Context) {
                 val keyFactory = KeyFactory.getInstance("RSA")
                 keyFactory.generatePublic(keySpec)
             }
+
             is DSAPrivateKey -> {
                 val params = privateKey.params
                 val y = params.g.modPow(privateKey.x, params.p)
@@ -1106,6 +1113,7 @@ class KeyStorage(private val context: Context) {
                 val keyFactory = KeyFactory.getInstance("DSA")
                 keyFactory.generatePublic(keySpec)
             }
+
             is ECPrivateKey -> {
                 try {
                     // EC public key derivation using BouncyCastle
@@ -1130,7 +1138,6 @@ class KeyStorage(private val context: Context) {
                     val pubKeySpec = org.bouncycastle.jce.spec.ECPublicKeySpec(q, bcSpec)
                     val keyFactory = KeyFactory.getInstance("EC", "BC")
                     return keyFactory.generatePublic(pubKeySpec)
-
                 } catch (e: Exception) {
                     Logger.e("KeyStorage", "EC public key derivation failed", e)
                     throw UnsupportedOperationException(
@@ -1138,6 +1145,7 @@ class KeyStorage(private val context: Context) {
                     )
                 }
             }
+
             else -> {
                 // Handle Ed25519 and other key types
                 when (privateKey.algorithm) {
@@ -1161,7 +1169,6 @@ class KeyStorage(private val context: Context) {
                             )
                             val keyFactory = KeyFactory.getInstance("Ed25519", "BC")
                             return keyFactory.generatePublic(X509EncodedKeySpec(spki.encoded))
-
                         } catch (e: Exception) {
                             Logger.e("KeyStorage", "Ed25519 public key derivation failed", e)
                             throw UnsupportedOperationException(
@@ -1169,6 +1176,7 @@ class KeyStorage(private val context: Context) {
                             )
                         }
                     }
+
                     else -> {
                         throw UnsupportedOperationException("Unsupported key type: ${privateKey.algorithm}")
                     }
@@ -1176,7 +1184,7 @@ class KeyStorage(private val context: Context) {
             }
         }
     }
-    
+
     /**
      * Extract a comment from PEM-encoded private key content.
      *
@@ -1187,60 +1195,61 @@ class KeyStorage(private val context: Context) {
      * callers should populate the comment field from the file path or user input.
      */
     private fun extractCommentFromPEM(pemContent: String): String = ""
-    
-    private fun formatPublicKey(publicKey: PublicKey, keyType: String, comment: String?): String {
-        return try {
-            // Format public key in OpenSSH format. KeyType.getOpenSSHIdentifier()
-            // uses the constant defaultKeySize, so for EC keys derive the
-            // identifier from the ACTUAL curve — this also covers the API<33
-            // Ed25519→ECDSA fallback where the stored type says ED25519.
-            val keyTypeStr = if (publicKey is ECPublicKey) {
-                when (val bits = publicKey.params.order.bitLength()) {
-                    256 -> "ecdsa-sha2-nistp256"
-                    384 -> "ecdsa-sha2-nistp384"
-                    521 -> "ecdsa-sha2-nistp521"
-                    else -> throw IllegalArgumentException("Unsupported EC curve: $bits bits")
-                }
-            } else {
-                KeyType.valueOf(keyType).getOpenSSHIdentifier()
+
+    private fun formatPublicKey(publicKey: PublicKey, keyType: String, comment: String?): String = try {
+        // Format public key in OpenSSH format. KeyType.getOpenSSHIdentifier()
+        // uses the constant defaultKeySize, so for EC keys derive the
+        // identifier from the ACTUAL curve — this also covers the API<33
+        // Ed25519→ECDSA fallback where the stored type says ED25519.
+        val keyTypeStr = if (publicKey is ECPublicKey) {
+            when (val bits = publicKey.params.order.bitLength()) {
+                256 -> "ecdsa-sha2-nistp256"
+                384 -> "ecdsa-sha2-nistp384"
+                521 -> "ecdsa-sha2-nistp521"
+                else -> throw IllegalArgumentException("Unsupported EC curve: $bits bits")
+            }
+        } else {
+            KeyType.valueOf(keyType).getOpenSSHIdentifier()
+        }
+
+        // For proper OpenSSH format, we need to encode the key properly
+        // This requires algorithm-specific encoding
+        val keyData = when (keyTypeStr) {
+            "ssh-rsa" -> {
+                val rsaKey = publicKey as RSAPublicKey
+                encodeRSAPublicKey(rsaKey)
             }
 
-            // For proper OpenSSH format, we need to encode the key properly
-            // This requires algorithm-specific encoding
-            val keyData = when (keyTypeStr) {
-                "ssh-rsa" -> {
-                    val rsaKey = publicKey as RSAPublicKey
-                    encodeRSAPublicKey(rsaKey)
-                }
-                "ssh-dss" -> {
-                    val dsaKey = publicKey as DSAPublicKey
-                    encodeDSAPublicKey(dsaKey)
-                }
-                "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521" -> {
-                    val ecKey = publicKey as ECPublicKey
-                    encodeECDSAPublicKey(ecKey)
-                }
-                "ssh-ed25519" -> {
-                    encodeEd25519PublicKey(publicKey)
-                }
-                else -> {
-                    // Fallback to basic encoding
-                    android.util.Base64.encodeToString(publicKey.encoded, android.util.Base64.NO_WRAP)
-                }
+            "ssh-dss" -> {
+                val dsaKey = publicKey as DSAPublicKey
+                encodeDSAPublicKey(dsaKey)
             }
-            
-            val commentStr = comment?.let { " $it" } ?: ""
-            "$keyTypeStr $keyData$commentStr"
-            
-        } catch (e: Exception) {
-            Logger.e("KeyStorage", "Failed to format public key in OpenSSH wire format", e)
-            // Last-resort: log a clear warning. publicKey.encoded is SPKI/DER, not
-            // authorized_keys format — do NOT base64 it as-is (sshd would reject it).
-            // Propagate the error so the caller can surface it to the user.
-            throw e
+
+            "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521" -> {
+                val ecKey = publicKey as ECPublicKey
+                encodeECDSAPublicKey(ecKey)
+            }
+
+            "ssh-ed25519" -> {
+                encodeEd25519PublicKey(publicKey)
+            }
+
+            else -> {
+                // Fallback to basic encoding
+                android.util.Base64.encodeToString(publicKey.encoded, android.util.Base64.NO_WRAP)
+            }
         }
+
+        val commentStr = comment?.let { " $it" } ?: ""
+        "$keyTypeStr $keyData$commentStr"
+    } catch (e: Exception) {
+        Logger.e("KeyStorage", "Failed to format public key in OpenSSH wire format", e)
+        // Last-resort: log a clear warning. publicKey.encoded is SPKI/DER, not
+        // authorized_keys format — do NOT base64 it as-is (sshd would reject it).
+        // Propagate the error so the caller can surface it to the user.
+        throw e
     }
-    
+
     // ── OpenSSH wire-format helpers ──────────────────────────────────────────
     //
     // `PublicKey.encoded` returns the X.509 SPKI/DER blob, NOT the OpenSSH
@@ -1288,17 +1297,21 @@ class KeyStorage(private val context: Context) {
             else -> throw IllegalArgumentException("Unsupported EC curve: $bits bits")
         }
         val curveName = when (bits) {
-            256 -> "nistp256"; 384 -> "nistp384"; else -> "nistp521"
+            256 -> "nistp256"
+            384 -> "nistp384"
+            else -> "nistp521"
         }
         // Uncompressed EC point: 0x04 || x || y, each field ceil(bits/8) bytes.
         val fieldLen = (bits + 7) / 8
         fun bigIntToFixedLen(n: java.math.BigInteger): ByteArray {
             val raw = n.toByteArray()
             return when {
-                raw.size == fieldLen     -> raw
+                raw.size == fieldLen -> raw
+
                 // Strip sign byte
                 raw.size == fieldLen + 1 -> raw.copyOfRange(1, raw.size)
-                else                     -> ByteArray(fieldLen - raw.size) + raw
+
+                else -> ByteArray(fieldLen - raw.size) + raw
             }
         }
         val pointBytes = byteArrayOf(0x04.toByte()) +
@@ -1307,8 +1320,10 @@ class KeyStorage(private val context: Context) {
         val buf = java.io.ByteArrayOutputStream()
         buf.write(opensshWireString(keyType))
         buf.write(opensshWireString(curveName))
-        buf.write(java.nio.ByteBuffer.allocate(4 + pointBytes.size)
-            .putInt(pointBytes.size).put(pointBytes).array())
+        buf.write(
+            java.nio.ByteBuffer.allocate(4 + pointBytes.size)
+                .putInt(pointBytes.size).put(pointBytes).array()
+        )
         return android.util.Base64.encodeToString(buf.toByteArray(), android.util.Base64.NO_WRAP)
     }
 

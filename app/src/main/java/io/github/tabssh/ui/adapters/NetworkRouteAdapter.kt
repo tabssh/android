@@ -11,9 +11,9 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.tabssh.R
+import io.github.tabssh.protocols.tor.TorNativeClient
 import io.github.tabssh.storage.database.entities.NetworkRoute
 import io.github.tabssh.storage.database.entities.NetworkRouteType
-import io.github.tabssh.protocols.tor.TorNativeClient
 
 /**
  * RecyclerView adapter for saved [NetworkRoute] rows (proxies and SSH jump
@@ -88,8 +88,16 @@ class NetworkRouteAdapter(
             popup.menu.add(0, MENU_DELETE, 1, R.string.route_delete)
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
-                    MENU_EDIT -> { onEdit(route); true }
-                    MENU_DELETE -> { onDelete(route); true }
+                    MENU_EDIT -> {
+                        onEdit(route)
+                        true
+                    }
+
+                    MENU_DELETE -> {
+                        onDelete(route)
+                        true
+                    }
+
                     else -> false
                 }
             }
@@ -98,11 +106,9 @@ class NetworkRouteAdapter(
     }
 
     private class DiffCallback : DiffUtil.ItemCallback<NetworkRoute>() {
-        override fun areItemsTheSame(oldItem: NetworkRoute, newItem: NetworkRoute) =
-            oldItem.id == newItem.id
+        override fun areItemsTheSame(oldItem: NetworkRoute, newItem: NetworkRoute) = oldItem.id == newItem.id
 
-        override fun areContentsTheSame(oldItem: NetworkRoute, newItem: NetworkRoute) =
-            oldItem == newItem
+        override fun areContentsTheSame(oldItem: NetworkRoute, newItem: NetworkRoute) = oldItem == newItem
     }
 
     private companion object {

@@ -9,16 +9,10 @@ enum class ConnectionState(val displayName: String) {
     AUTHENTICATING("Authenticating..."),
     CONNECTED("Connected"),
     ERROR("Error");
-    
-    fun isActive(): Boolean {
-        return this == CONNECTING || this == AUTHENTICATING || this == CONNECTED
-    }
-    
-    fun isConnected(): Boolean {
-        return this == CONNECTED
-    }
-    
-    fun canReconnect(): Boolean {
-        return this == DISCONNECTED || this == ERROR
-    }
+
+    fun isActive(): Boolean = this == CONNECTING || this == AUTHENTICATING || this == CONNECTED
+
+    fun isConnected(): Boolean = this == CONNECTED
+
+    fun canReconnect(): Boolean = this == DISCONNECTED || this == ERROR
 }

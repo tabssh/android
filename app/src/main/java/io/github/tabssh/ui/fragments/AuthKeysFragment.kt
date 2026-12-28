@@ -1,12 +1,10 @@
 package io.github.tabssh.ui.fragments
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -17,29 +15,31 @@ import androidx.room.withTransaction
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.tabssh.R
-import io.github.tabssh.ui.dialogs.DialogFields
 import io.github.tabssh.TabSSHApplication
+import io.github.tabssh.crypto.SSHKeyGenerator
 import io.github.tabssh.crypto.keys.GenerateResult
 import io.github.tabssh.crypto.keys.ImportResult
 import io.github.tabssh.crypto.keys.KeyImportErrorType
 import io.github.tabssh.crypto.keys.KeyType
 import io.github.tabssh.crypto.keys.toUserMessage
-import io.github.tabssh.crypto.SSHKeyGenerator
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.StoredKey
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.SupervisorJob
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.ui.adapters.StoredKeyAdapter
+import io.github.tabssh.ui.dialogs.DialogFields
 import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /** Auth tab — Keys sub-tab: raw SSH private keys used by host identities. */
 class AuthKeysFragment : Fragment() {
@@ -86,7 +86,7 @@ class AuthKeysFragment : Fragment() {
                 Logger.e(TAG, "Failed to read cert file", e)
                 withContext(Dispatchers.Main) {
                     if (!isAdded) return@withContext
-                    Toast.makeText(requireContext(), getString(R.string.identity_read_cert_failed_fmt, e.message), Toast.LENGTH_SHORT).show()
+                    showErrorSnackbar(message = getString(R.string.error_mapper_generic))
                 }
             }
         }
@@ -110,14 +110,15 @@ class AuthKeysFragment : Fragment() {
                     out.write(content.toByteArray(Charsets.UTF_8))
                 }
                 withContext(Dispatchers.Main) {
-                    if (!isAdded) return@withContext
-                    Toast.makeText(requireContext(), getString(R.string.identity_private_key_exported_toast), Toast.LENGTH_SHORT).show()
+                    view?.let { root ->
+                        com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_private_key_exported_toast), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                    }
                 }
             } catch (e: Exception) {
                 Logger.e(TAG, "Failed to write private key export", e)
                 withContext(Dispatchers.Main) {
                     if (!isAdded) return@withContext
-                    Toast.makeText(requireContext(), getString(R.string.identity_export_failed_fmt, e.message), Toast.LENGTH_LONG).show()
+                    showErrorSnackbar(message = getString(R.string.error_mapper_generic))
                 }
             }
         }
@@ -137,9 +138,7 @@ class AuthKeysFragment : Fragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View {
-        return inflater.inflate(R.layout.fragment_auth_keys, container, false)
-    }
+    ): View = inflater.inflate(R.layout.fragment_auth_keys, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -169,11 +168,21 @@ class AuthKeysFragment : Fragment() {
         rv.adapter = keyAdapter
 
         keyAdapter.registerAdapterDataObserver(object : androidx.recyclerview.widget.RecyclerView.AdapterDataObserver() {
-            override fun onChanged() { updateKeysEmptyState(view) }
-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) { updateKeysEmptyState(view) }
-            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) { updateKeysEmptyState(view) }
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) { updateKeysEmptyState(view) }
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { updateKeysEmptyState(view) }
+            override fun onChanged() {
+                updateKeysEmptyState(view)
+            }
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
+                updateKeysEmptyState(view)
+            }
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) {
+                updateKeysEmptyState(view)
+            }
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
+                updateKeysEmptyState(view)
+            }
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) {
+                updateKeysEmptyState(view)
+            }
         })
         updateKeysEmptyState(view)
 
@@ -212,11 +221,13 @@ class AuthKeysFragment : Fragment() {
     private fun showSshKeyAddMenu() {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.identity_add_ssh_key_title))
-            .setItems(arrayOf(
-                getString(R.string.identity_menu_import_from_file),
-                getString(R.string.identity_menu_paste_key),
-                getString(R.string.identity_menu_generate_key)
-            )) { _, which ->
+            .setItems(
+                arrayOf(
+                    getString(R.string.identity_menu_import_from_file),
+                    getString(R.string.identity_menu_paste_key),
+                    getString(R.string.identity_menu_generate_key)
+                )
+            ) { _, which ->
                 when (which) {
                     0 -> importKeyLauncher.launch(arrayOf("*/*"))
                     1 -> showKeyPasteDialog()
@@ -229,10 +240,12 @@ class AuthKeysFragment : Fragment() {
     private fun showSshKeyOptionsMenu(key: StoredKey) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(key.getDisplayName())
-            .setItems(arrayOf(
-                getString(R.string.identity_menu_details_more),
-                getString(R.string.identity_menu_delete_key)
-            )) { _, which ->
+            .setItems(
+                arrayOf(
+                    getString(R.string.identity_menu_details_more),
+                    getString(R.string.identity_menu_delete_key)
+                )
+            ) { _, which ->
                 when (which) {
                     0 -> showKeyDetails(key)
                     1 -> confirmDeleteSshKey(key)
@@ -250,10 +263,10 @@ class AuthKeysFragment : Fragment() {
             .setTitle(key.name)
             .setMessage(
                 getString(R.string.sftp_props_type_fmt, key.keyType) + "\n" +
-                getString(R.string.identity_key_fingerprint_fmt, key.fingerprint) + "\n" +
-                getString(R.string.vmware_snapshot_created_time_fmt, java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(key.createdAt))) + "\n" +
-                (if (!key.comment.isNullOrEmpty()) getString(R.string.identity_key_comment_fmt, key.comment) + "\n" else "") +
-                certInfo
+                    getString(R.string.identity_key_fingerprint_fmt, key.fingerprint) + "\n" +
+                    getString(R.string.vmware_snapshot_created_time_fmt, java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(key.createdAt))) + "\n" +
+                    (if (!key.comment.isNullOrEmpty()) getString(R.string.identity_key_comment_fmt, key.comment) + "\n" else "") +
+                    certInfo
             )
             .setPositiveButton(getString(R.string.ok), null)
             .setNeutralButton(getString(R.string.identity_more_button)) { _, _ -> showMoreActionsDialog(key) }
@@ -283,11 +296,20 @@ class AuthKeysFragment : Fragment() {
             .setItems(items.toTypedArray()) { _, which ->
                 when (items[which]) {
                     copyPublicKey -> copyPublicKeyToClipboard(key)
+
                     installOnServer -> showInstallOnServerDialog(key)
+
                     exportPrivateKey -> showExportPrivateKeyDialog(key)
+
                     rename -> showRenameKeyDialog(key)
+
                     attachCertPaste -> showPasteCertDialog(key)
-                    attachCertFile -> { pendingCertKey = key; attachCertLauncher.launch(arrayOf("*/*")) }
+
+                    attachCertFile -> {
+                        pendingCertKey = key
+                        attachCertLauncher.launch(arrayOf("*/*"))
+                    }
+
                     removeCertificate -> setKeyCert(key, null, getString(R.string.identity_certificate_removed_toast))
                 }
             }
@@ -301,7 +323,9 @@ class AuthKeysFragment : Fragment() {
                 .filter { it.protocol == "ssh" }
             if (sshConnections.isEmpty()) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(requireContext(), getString(R.string.identity_no_ssh_connections_saved_toast), Toast.LENGTH_SHORT).show()
+                    view?.let { root ->
+                        com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_no_ssh_connections_saved_toast), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                    }
                 }
                 return@launch
             }
@@ -355,12 +379,16 @@ class AuthKeysFragment : Fragment() {
                     val msg = when {
                         output.contains("already_present") ->
                             getString(R.string.identity_key_already_installed_fmt, profile.host)
+
                         output.contains("installed") ->
                             getString(R.string.identity_key_installed_fmt, profile.host)
+
                         else ->
                             getString(R.string.identity_key_installation_completed_fmt, profile.host)
                     }
-                    Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                    view?.let { root ->
+                        com.google.android.material.snackbar.Snackbar.make(root, msg, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
+                    }
                 }
             } catch (e: Exception) {
                 Logger.e(TAG, "installKeyOnServer failed: ${e.message}", e)
@@ -375,12 +403,16 @@ class AuthKeysFragment : Fragment() {
                     ) {
                         getString(R.string.identity_install_key_bootstrap_failed_fmt, key.name, profile.host)
                     } else {
-                        getString(R.string.identity_install_key_failed_fmt, e.message)
+                        getString(R.string.error_mapper_generic)
                     }
-                    Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+                    showErrorSnackbar(message = message)
                 }
             } finally {
-                try { connection?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("AuthKeysFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    connection?.disconnect()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("AuthKeysFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
             }
         }
     }
@@ -389,13 +421,13 @@ class AuthKeysFragment : Fragment() {
         lifecycleScope.launch(Dispatchers.IO) {
             val text = app.keyStorage.getPublicKeyText(key.keyId)
             withContext(Dispatchers.Main) {
-                if (!isAdded) return@withContext
+                val root = view ?: return@withContext
                 if (text == null) {
-                    Toast.makeText(requireContext(), getString(R.string.identity_read_public_key_failed_toast), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_read_public_key_failed_toast), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@withContext
                 }
                 io.github.tabssh.utils.ClipboardHelper.copy(requireContext(), getString(R.string.identity_public_key_clip_label), text, sensitive = false)
-                Toast.makeText(requireContext(), getString(R.string.identity_public_key_copied_toast), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_public_key_copied_toast), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             }
         }
     }
@@ -403,7 +435,8 @@ class AuthKeysFragment : Fragment() {
     private fun showExportPrivateKeyDialog(key: StoredKey) {
         val form = DialogFields.form(requireContext())
         val passphraseEdit = DialogFields.addSecret(
-            form, getString(R.string.identity_export_passphrase_hint)
+            form,
+            getString(R.string.identity_export_passphrase_hint)
         )
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.identity_export_private_key_title))
@@ -435,9 +468,9 @@ class AuthKeysFragment : Fragment() {
                 null
             }
             withContext(Dispatchers.Main) {
-                if (!isAdded) return@withContext
+                val root = view ?: return@withContext
                 if (pem == null) {
-                    Toast.makeText(requireContext(), getString(R.string.identity_read_key_export_failed_toast), Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_read_key_export_failed_toast), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     return@withContext
                 }
                 pendingExportContent = pem
@@ -456,8 +489,11 @@ class AuthKeysFragment : Fragment() {
     private fun showPasteCertDialog(key: StoredKey) {
         val form = DialogFields.form(requireContext())
         val edit = DialogFields.addMultiline(
-            form, getString(R.string.identity_cert_paste_hint),
-            minLines = 4, maxLines = 8, monospace = true
+            form,
+            getString(R.string.identity_cert_paste_hint),
+            minLines = 4,
+            maxLines = 8,
+            monospace = true
         )
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.identity_attach_cert_title))
@@ -481,11 +517,13 @@ class AuthKeysFragment : Fragment() {
         return true
     }
 
-    private fun setKeyCert(key: StoredKey, cert: String?, toastMsg: String) {
+    private fun setKeyCert(key: StoredKey, cert: String?, feedbackMessage: String) {
         lifecycleScope.launch {
             try {
                 app.database.keyDao().updateKey(key.copy(certificate = cert))
-                Toast.makeText(requireContext(), toastMsg, Toast.LENGTH_SHORT).show()
+                view?.let { root ->
+                    com.google.android.material.snackbar.Snackbar.make(root, feedbackMessage, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                }
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(requireContext(), TAG, e, "Failed to update certificate")
                 showError(getString(R.string.identity_update_cert_failed_fmt, mapped.message), getString(R.string.status_error), copyText = mapped.technicalDetail)
@@ -496,7 +534,9 @@ class AuthKeysFragment : Fragment() {
     private fun showRenameKeyDialog(key: StoredKey) {
         val form = DialogFields.form(requireContext())
         val edit = DialogFields.addText(
-            form, getString(R.string.identity_rename_key_hint), initial = key.name
+            form,
+            getString(R.string.identity_rename_key_hint),
+            initial = key.name
         )
         edit.selectAll()
         MaterialAlertDialogBuilder(requireContext())
@@ -514,7 +554,9 @@ class AuthKeysFragment : Fragment() {
         lifecycleScope.launch {
             try {
                 app.database.keyDao().updateKey(key.copy(name = newName))
-                Toast.makeText(requireContext(), getString(R.string.identity_key_renamed_toast_fmt, newName), Toast.LENGTH_SHORT).show()
+                view?.let { root ->
+                    com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_key_renamed_toast_fmt, newName), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                }
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(requireContext(), TAG, e, "Failed to rename key")
                 showError(getString(R.string.identity_rename_key_failed_fmt, mapped.message), getString(R.string.identity_rename_error_title), copyText = mapped.technicalDetail)
@@ -525,8 +567,11 @@ class AuthKeysFragment : Fragment() {
     private fun showKeyPasteDialog() {
         val form = DialogFields.form(requireContext())
         val edit = DialogFields.addMultiline(
-            form, getString(R.string.paste_ssh_key_hint),
-            minLines = 10, maxLines = 20, monospace = true
+            form,
+            getString(R.string.paste_ssh_key_hint),
+            minLines = 10,
+            maxLines = 20,
+            monospace = true
         )
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.conn_edit_paste_key_title))
@@ -539,7 +584,9 @@ class AuthKeysFragment : Fragment() {
                         val defaultName = preview.comment.takeIf { it.isNotBlank() } ?: getString(R.string.identity_default_pasted_key_name)
                         val defaultAlias = if (preview.keyType != null) {
                             app.keyStorage.generateDefaultAlias(preview.keyType)
-                        } else "pasted_key"
+                        } else {
+                            "pasted_key"
+                        }
                         withContext(Dispatchers.Main) {
                             promptForKeyNameAndAlias(defaultName, defaultAlias) { name, alias ->
                                 importKeyContent(content, name, alias)
@@ -563,7 +610,8 @@ class AuthKeysFragment : Fragment() {
             .setPositiveButton(getString(R.string.next)) { _, _ ->
                 val nameForm = DialogFields.form(requireContext())
                 val nameEdit = DialogFields.addText(
-                    nameForm, getString(R.string.identity_key_generate_name_hint)
+                    nameForm,
+                    getString(R.string.identity_key_generate_name_hint)
                 )
                 MaterialAlertDialogBuilder(requireContext())
                     .setTitle(getString(R.string.identity_key_name_title))
@@ -688,8 +736,11 @@ class AuthKeysFragment : Fragment() {
                     when (result) {
                         is ImportResult.Success -> {
                             Logger.i(TAG, "Key imported: ${result.keyId}")
-                            Toast.makeText(requireContext(), getString(R.string.identity_ssh_key_imported_toast), Toast.LENGTH_SHORT).show()
+                            view?.let { root ->
+                                com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_ssh_key_imported_toast), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                            }
                         }
+
                         is ImportResult.Error -> {
                             if (result.errorType == KeyImportErrorType.ENCRYPTED_NEEDS_PASSPHRASE ||
                                 result.errorType == KeyImportErrorType.WRONG_PASSPHRASE
@@ -751,8 +802,11 @@ class AuthKeysFragment : Fragment() {
                     when (result) {
                         is ImportResult.Success -> {
                             Logger.i(TAG, "Encrypted key imported: ${result.keyId}")
-                            Toast.makeText(requireContext(), getString(R.string.identity_ssh_key_imported_toast), Toast.LENGTH_SHORT).show()
+                            view?.let { root ->
+                                com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_ssh_key_imported_toast), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                            }
                         }
+
                         is ImportResult.Error -> {
                             Logger.e(TAG, "Encrypted key import failed: ${result.errorType} (${result.technicalDetail})")
                             showError(
@@ -777,7 +831,7 @@ class AuthKeysFragment : Fragment() {
     }
 
     private fun generateKey(keyType: KeyType, keySize: Int, keyName: String) {
-        Toast.makeText(requireContext(), getString(R.string.identity_generating_key_toast), Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.identity_generating_key_toast), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val result = app.keyStorage.generateKeyPair(keyType, keySize, keyName)
@@ -789,8 +843,9 @@ class AuthKeysFragment : Fragment() {
                                 .setMessage(getString(R.string.identity_key_generated_message_fmt, keyName, result.fingerprint))
                                 .setPositiveButton(getString(R.string.ok), null)
                                 .show()
+
                         is GenerateResult.Error ->
-                            showError(getString(R.string.identity_generate_key_failed_fmt, result.message), getString(R.string.identity_generation_failed_title))
+                            showError(getString(R.string.error_mapper_generic), getString(R.string.identity_generation_failed_title))
                     }
                 }
             } catch (e: Exception) {
@@ -825,9 +880,15 @@ class AuthKeysFragment : Fragment() {
                 // H6 — record the deletion so it propagates and is not resurrected.
                 TombstoneRecorder.record(app, TombstoneRecorder.KEY, key.keyId)
             }
-            try { app.securePasswordManager.clearPassword("key_passphrase_${key.keyId}") } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("AuthKeysFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                app.securePasswordManager.clearPassword("key_passphrase_${key.keyId}")
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("AuthKeysFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             withContext(Dispatchers.Main) {
-                Toast.makeText(requireContext(), getString(R.string.identity_ssh_key_deleted_toast), Toast.LENGTH_SHORT).show()
+                view?.let { root ->
+                    com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_ssh_key_deleted_toast), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                }
                 Logger.d(TAG, "Deleted SSH key: ${key.name}")
             }
         }
@@ -844,7 +905,9 @@ class AuthKeysFragment : Fragment() {
         requireContext().contentResolver.query(
             uri,
             arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
-            null, null, null
+            null,
+            null,
+            null
         )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
     } catch (e: Exception) {
         Logger.w(TAG, "Display name lookup failed: ${e.message}")
@@ -852,8 +915,7 @@ class AuthKeysFragment : Fragment() {
     }
 
     /** Turn a filename like "id_ed25519.pem" into a human label "id ed25519". */
-    private fun extractKeyNameFromFilename(filename: String): String =
-        filename.replace(Regex("\\.(pem|key|pub)$"), "").replace("_", " ").trim()
+    private fun extractKeyNameFromFilename(filename: String): String = filename.replace(Regex("\\.(pem|key|pub)$"), "").replace("_", " ").trim()
 
     companion object {
         private const val TAG = "AuthKeysFragment"

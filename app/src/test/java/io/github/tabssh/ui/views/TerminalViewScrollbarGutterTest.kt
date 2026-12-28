@@ -3,13 +3,13 @@ package io.github.tabssh.ui.views
 import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import kotlin.test.assertTrue
 
 /**
  * Regression test for the "text hidden at the right edge" bug: the grid was

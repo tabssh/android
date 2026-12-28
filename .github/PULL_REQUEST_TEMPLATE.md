@@ -50,7 +50,7 @@ Fixes #
 ### Test Configuration
 
 - **Device(s):** <!-- e.g., Pixel 8, Samsung S23 -->
-- **Android Version(s):** <!-- e.g., Android 14, 13 -->
+- **Android Version(s):** <!-- e.g., Android 17, 16 -->
 - **APK Variant:** <!-- universal, arm64-v8a, etc. -->
 
 ### Test Cases

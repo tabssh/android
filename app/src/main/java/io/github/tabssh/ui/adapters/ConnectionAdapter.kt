@@ -43,7 +43,7 @@ class ConnectionAdapter(
         selectedIds = ids.toSet()
         notifyItemRangeChanged(0, itemCount)
     }
-    
+
     fun setOnItemLongClickListener(listener: (ConnectionProfile) -> Boolean) {
         onItemLongClickListener = listener
     }
@@ -52,12 +52,11 @@ class ConnectionAdapter(
         val binding = ItemConnectionBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return ConnectionViewHolder(binding)
     }
-    
+
     override fun onBindViewHolder(holder: ConnectionViewHolder, position: Int) {
         holder.bind(getItem(position))
     }
-    
-    
+
     inner class ConnectionViewHolder(
         private val binding: ItemConnectionBinding
     ) : RecyclerView.ViewHolder(binding.root) {
@@ -69,7 +68,7 @@ class ConnectionAdapter(
                     onConnectionClick(getItem(position))
                 }
             }
-            
+
             binding.root.setOnLongClickListener {
                 val position = bindingAdapterPosition
                 if (position != RecyclerView.NO_POSITION) {
@@ -79,7 +78,7 @@ class ConnectionAdapter(
                 }
             }
         }
-        
+
         fun bind(connection: ConnectionProfile) {
             binding.apply {
                 // Selection mode — MaterialCardView's checkable state draws the
@@ -90,9 +89,9 @@ class ConnectionAdapter(
                 }
 
                 // Connection name and details
-                textConnectionName.text = connection.name.takeIf { it.isNotBlank() } 
+                textConnectionName.text = connection.name.takeIf { it.isNotBlank() }
                     ?: connection.getDisplayName()
-                
+
                 textConnectionDetails.text = buildString {
                     append("${connection.username}@${connection.host}")
                     if (connection.port != 22) {
@@ -119,7 +118,7 @@ class ConnectionAdapter(
                 } else {
                     textConnectionCount.visibility = android.view.View.GONE
                 }
-                
+
                 // Connection icon based on type/status
                 iconConnection.setImageResource(getConnectionIcon(connection))
 
@@ -130,13 +129,14 @@ class ConnectionAdapter(
                 } else {
                     colorTagStrip.visibility = android.view.View.GONE
                 }
-                
+
                 // Group badge — shown when connection belongs to a known group
                 val groupName = connection.groupId?.let { groupNames[it] }
                 if (groupName != null) {
                     textGroupBadge.visibility = android.view.View.VISIBLE
                     textGroupBadge.text = binding.root.context.getString(
-                        io.github.tabssh.R.string.connection_group_badge_fmt, groupName
+                        io.github.tabssh.R.string.connection_group_badge_fmt,
+                        groupName
                     )
                 } else {
                     textGroupBadge.visibility = android.view.View.GONE
@@ -152,13 +152,17 @@ class ConnectionAdapter(
                 sentences += if (connection.port != 22) {
                     ctx.getString(
                         io.github.tabssh.R.string.connection_a11y_port_fmt,
-                        connection.getDisplayName(), connection.username,
-                        connection.host, connection.port
+                        connection.getDisplayName(),
+                        connection.username,
+                        connection.host,
+                        connection.port
                     )
                 } else {
                     ctx.getString(
                         io.github.tabssh.R.string.connection_a11y_fmt,
-                        connection.getDisplayName(), connection.username, connection.host
+                        connection.getDisplayName(),
+                        connection.username,
+                        connection.host
                     )
                 }
                 sentences += ctx.getString(
@@ -174,29 +178,31 @@ class ConnectionAdapter(
                 root.contentDescription = sentences.joinToString(". ")
             }
         }
-        
-        private fun getConnectionIcon(connection: ConnectionProfile): Int {
-            return when {
-                connection.host.contains("prod") || connection.host.contains("live") -> 
-                    io.github.tabssh.R.drawable.ic_computer_secure
-                connection.host == "localhost" || connection.host.startsWith("192.168") || connection.host.startsWith("10.") ->
-                    io.github.tabssh.R.drawable.ic_computer_local
-                else -> io.github.tabssh.R.drawable.ic_computer
-            }
+
+        private fun getConnectionIcon(connection: ConnectionProfile): Int = when {
+            connection.host.contains("prod") || connection.host.contains("live") ->
+                io.github.tabssh.R.drawable.ic_computer_secure
+
+            connection.host == "localhost" || connection.host.startsWith("192.168") || connection.host.startsWith("10.") ->
+                io.github.tabssh.R.drawable.ic_computer_local
+
+            else -> io.github.tabssh.R.drawable.ic_computer
         }
-        
+
         private fun getAuthTypeDisplay(authType: io.github.tabssh.ssh.auth.AuthType): String {
             val ctx = binding.root.context
             return when (authType) {
                 io.github.tabssh.ssh.auth.AuthType.PASSWORD ->
                     ctx.getString(io.github.tabssh.R.string.auth_type_password)
+
                 io.github.tabssh.ssh.auth.AuthType.PUBLIC_KEY ->
                     ctx.getString(io.github.tabssh.R.string.identity_auth_type_ssh_key)
+
                 io.github.tabssh.ssh.auth.AuthType.KEYBOARD_INTERACTIVE ->
                     ctx.getString(io.github.tabssh.R.string.auth_type_2fa)
             }
         }
-        
+
         private fun updateStatusIndicator(connection: ConnectionProfile) {
             // Green when the profile has a live session (pooled SSH connection
             // OR a connected tab — the tab check covers mosh, whose bootstrap
@@ -206,19 +212,18 @@ class ConnectionAdapter(
                 as? io.github.tabssh.TabSSHApplication
             val active = app?.hasLiveSessionFor(connection.id) == true
             binding.indicatorStatus.setBackgroundResource(
-                if (active) io.github.tabssh.R.drawable.connection_status_indicator
-                else        io.github.tabssh.R.drawable.connection_status_disconnected
+                if (active) {
+                    io.github.tabssh.R.drawable.connection_status_indicator
+                } else {
+                    io.github.tabssh.R.drawable.connection_status_disconnected
+                }
             )
         }
     }
 
     class DiffCallback : androidx.recyclerview.widget.DiffUtil.ItemCallback<ConnectionProfile>() {
-        override fun areItemsTheSame(oldItem: ConnectionProfile, newItem: ConnectionProfile): Boolean {
-            return oldItem.id == newItem.id
-        }
+        override fun areItemsTheSame(oldItem: ConnectionProfile, newItem: ConnectionProfile): Boolean = oldItem.id == newItem.id
 
-        override fun areContentsTheSame(oldItem: ConnectionProfile, newItem: ConnectionProfile): Boolean {
-            return oldItem == newItem
-        }
+        override fun areContentsTheSame(oldItem: ConnectionProfile, newItem: ConnectionProfile): Boolean = oldItem == newItem
     }
 }

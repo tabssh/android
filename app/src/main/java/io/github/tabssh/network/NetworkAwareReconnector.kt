@@ -60,7 +60,7 @@ class NetworkAwareReconnector(
      *  handshake; does NOT need to catch [kotlinx.coroutines.CancellationException]. */
     private val reconnect: suspend () -> Unit,
     /** Whether automatic reconnecting is wanted right now (the Auto Reconnect setting); read on each drop. */
-    private val enabled: () -> Boolean = { true },
+    private val enabled: () -> Boolean = { true }
 ) {
     /** Backoff attempt counter — reset to 0 whenever the network returns
      *  or a connection is successfully restored. */
@@ -80,8 +80,10 @@ class NetworkAwareReconnector(
     companion object {
         /** Maximum reconnect delay in ms (5 minutes). */
         private const val MAX_DELAY_MS = 300_000L
+
         /** Base delay in ms for the first retry (5 seconds). */
         private const val BASE_DELAY_MS = 5_000L
+
         /** Fallback poll interval for missed network callbacks (5 minutes). */
         private const val POLL_INTERVAL_MS = 5 * 60 * 1000L
     }

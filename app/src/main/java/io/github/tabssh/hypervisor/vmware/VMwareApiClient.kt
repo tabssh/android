@@ -1,20 +1,19 @@
 package io.github.tabssh.hypervisor.vmware
 import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
-
 import io.github.tabssh.utils.uiText
+import java.io.IOException
+import java.io.StringReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 import org.json.JSONArray
+import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
-import java.io.IOException
-import java.io.StringReader
 
 /**
  * VMware vSphere REST API Client
@@ -103,8 +102,10 @@ class VMwareApiClient(
          * caller-supplied or server-supplied id retarget the request.
          */
         internal fun requireValidMoRef(value: String): String {
-            require(value.isNotEmpty() && value.length <= 128 &&
-                value.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }) {
+            require(
+                value.isNotEmpty() && value.length <= 128 &&
+                    value.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }
+            ) {
                 uiText(R.string.err_hv_vmware_ref)
             }
             require(!value.contains("..")) { uiText(R.string.err_hv_vmware_ref) }
@@ -146,7 +147,12 @@ class VMwareApiClient(
             .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .callTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         io.github.tabssh.crypto.tls.HypervisorTrustManagerFactory.installTrust(
-            builder, verifySsl, pinnedCertSha256, capturedPin, host, port,
+            builder,
+            verifySsl,
+            pinnedCertSha256,
+            capturedPin,
+            host,
+            port,
             onPinCaptured = onPinCaptured
         )
         client = builder.build()
@@ -154,7 +160,11 @@ class VMwareApiClient(
 
     /** Cancel any in-flight HTTP calls. Safe to call from Activity.onDestroy(). */
     fun cancelAll() {
-        try { client.dispatcher.cancelAll() } catch (e: Exception) { Logger.w("VMwareAPI", "cancelAll: ${e.message}") }
+        try {
+            client.dispatcher.cancelAll()
+        } catch (e: Exception) {
+            Logger.w("VMwareAPI", "cancelAll: ${e.message}")
+        }
     }
 
     suspend fun authenticate(): Boolean = withContext(Dispatchers.IO) {
@@ -173,29 +183,29 @@ class VMwareApiClient(
                     }
                 }
             } else {
-            val credentials = "$username:$password"
-            val encodedCredentials = android.util.Base64.encodeToString(
-                credentials.toByteArray(),
-                android.util.Base64.NO_WRAP
-            )
+                val credentials = "$username:$password"
+                val encodedCredentials = android.util.Base64.encodeToString(
+                    credentials.toByteArray(),
+                    android.util.Base64.NO_WRAP
+                )
 
-            val request = Request.Builder()
-                .url("$baseUrl/session")
-                .post("".toRequestBody())
-                .addHeader("Authorization", "Basic $encodedCredentials")
-                .build()
+                val request = Request.Builder()
+                    .url("$baseUrl/session")
+                    .post("".toRequestBody())
+                    .addHeader("Authorization", "Basic $encodedCredentials")
+                    .build()
 
-            client.newCall(request).execute().use { response ->
-                val token = parseSessionId(readBounded(response))
-                if (response.isSuccessful && token != null) {
-                    sessionId = token
-                    Logger.i("VMwareAPI", "Authentication successful")
-                    true
-                } else {
-                    Logger.e("VMwareAPI", "Authentication failed: ${response.code}")
-                    false
+                client.newCall(request).execute().use { response ->
+                    val token = parseSessionId(readBounded(response))
+                    if (response.isSuccessful && token != null) {
+                        sessionId = token
+                        Logger.i("VMwareAPI", "Authentication successful")
+                        true
+                    } else {
+                        Logger.e("VMwareAPI", "Authentication failed: ${response.code}")
+                        false
+                    }
                 }
-            }
             }
         } catch (e: CancellationException) {
             throw e
@@ -217,22 +227,21 @@ class VMwareApiClient(
                 val vmId = requireValidMoRef(vm.getString("vm"))
                 val detail = unwrapValueObject(apiGet("/vcenter/vm/$vmId"))
 
-                vms.add(VMwareVM(
-                    vm = vmId,
-                    name = vm.getString("name"),
-                    powerState = vm.getString("power_state"),
-                    cpuCount = detail.getJSONObject("cpu").getInt("count"),
-                    memoryMB = detail.getJSONObject("memory").getLong("size_MiB")
-                ))
+                vms.add(
+                    VMwareVM(
+                        vm = vmId,
+                        name = vm.getString("name"),
+                        powerState = vm.getString("power_state"),
+                        cpuCount = detail.getJSONObject("cpu").getInt("count"),
+                        memoryMB = detail.getJSONObject("memory").getLong("size_MiB")
+                    )
+                )
             }
-            
+
             Logger.d("VMwareAPI", "Retrieved ${vms.size} VMs")
             vms
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Logger.e("VMwareAPI", "Failed to get VMs", e)
-            emptyList()
         }
     }
 
@@ -324,8 +333,11 @@ class VMwareApiClient(
     private fun authenticatedRequestBuilder(url: String): Request.Builder {
         val request = Request.Builder().url(url)
         val token = bearerToken
-        if (!token.isNullOrBlank()) request.addHeader("Authorization", "Bearer $token")
-        else request.addHeader("vmware-api-session-id", sessionId ?: "")
+        if (!token.isNullOrBlank()) {
+            request.addHeader("Authorization", "Bearer $token")
+        } else {
+            request.addHeader("vmware-api-session-id", sessionId ?: "")
+        }
         return request
     }
 
@@ -335,15 +347,14 @@ class VMwareApiClient(
      * hostile or malfunctioning endpoint could otherwise stream until the
      * process dies.
      */
-    private fun readBounded(response: Response): String? =
-        response.body?.source()?.let { source ->
-            source.request(MAX_RESPONSE_BYTES + 1L)
-            if (source.buffer.size > MAX_RESPONSE_BYTES) {
-                Logger.w("VMwareAPI", "Response exceeded $MAX_RESPONSE_BYTES bytes — rejecting")
-                throw IOException(uiText(R.string.err_vmw_too_large))
-            }
-            source.readByteString().utf8()
+    private fun readBounded(response: Response): String? = response.body?.source()?.let { source ->
+        source.request(MAX_RESPONSE_BYTES + 1L)
+        if (source.buffer.size > MAX_RESPONSE_BYTES) {
+            Logger.w("VMwareAPI", "Response exceeded $MAX_RESPONSE_BYTES bytes — rejecting")
+            throw IOException(uiText(R.string.err_vmw_too_large))
         }
+        source.readByteString().utf8()
+    }
 
     // ── VNC-via-vmx console (vim25 SOAP) ──────────────────────────────────────
 
@@ -505,12 +516,11 @@ class VMwareApiClient(
     }
 
     /** Build the standard vim25 SOAP envelope around one operation body. */
-    private fun soapEnvelope(body: String): String =
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
-            "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" " +
-            "xmlns:vim25=\"urn:vim25\">" +
-            "<soapenv:Body>$body</soapenv:Body>" +
-            "</soapenv:Envelope>"
+    private fun soapEnvelope(body: String): String = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+        "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" " +
+        "xmlns:vim25=\"urn:vim25\">" +
+        "<soapenv:Body>$body</soapenv:Body>" +
+        "</soapenv:Envelope>"
 
     /** Escape the five XML special characters for safe embedding in a SOAP envelope. */
     private fun xmlEscape(s: String): String = s
@@ -574,11 +584,14 @@ class VMwareApiClient(
                     when (parser.name) {
                         // Each propSet carries <name>config.extraConfig|runtime.host</name>
                         "name" -> currentProp = parser.nextText()
+
                         "key" -> if (currentProp == "config.extraConfig") currentKey = parser.nextText()
+
                         "value" -> if (currentProp == "config.extraConfig" && currentKey != null) {
                             extraConfig[currentKey] = parser.nextText()
                             currentKey = null
                         }
+
                         // runtime.host's <val> is a text-only ManagedObjectReference
                         "val" -> if (currentProp == "runtime.host") hostRef = parser.nextText()
                     }
@@ -834,8 +847,11 @@ class VMwareApiClient(
                             ref = null
                             name = null
                         }
+
                         "snapshot" -> if (inNode && ref == null) ref = parser.nextText()
+
                         "name" -> if (inNode && name == null) name = parser.nextText()
+
                         "createTime" -> if (inNode && ref != null && name != null) {
                             snapshots.add(VMwareSnapshot(ref, name, parseXsdDateTime(parser.nextText())))
                             ref = null
@@ -852,20 +868,18 @@ class VMwareApiClient(
     }
 
     /** Parse a vim25 xsd:dateTime (e.g. 2024-01-02T03:04:05.123456Z or with a ±hh:mm offset) into epoch millis; 0 when unparseable. */
-    private fun parseXsdDateTime(value: String): Long {
-        return try {
-            // Drop fractional seconds — sub-second precision is irrelevant for display
-            val cleaned = value.trim().replace(Regex("\\.\\d+"), "")
-            val format = if (cleaned.endsWith("Z")) "yyyy-MM-dd'T'HH:mm:ss'Z'" else "yyyy-MM-dd'T'HH:mm:ssXXX"
-            val parser = java.text.SimpleDateFormat(format, java.util.Locale.US)
-            if (cleaned.endsWith("Z")) parser.timeZone = java.util.TimeZone.getTimeZone("UTC")
-            parser.parse(cleaned)?.time ?: 0L
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.w("VMwareAPI", "Unparseable xsd:dateTime '${sanitizeServerText(value)}': ${e.message}")
-            0L
-        }
+    private fun parseXsdDateTime(value: String): Long = try {
+        // Drop fractional seconds — sub-second precision is irrelevant for display
+        val cleaned = value.trim().replace(Regex("\\.\\d+"), "")
+        val format = if (cleaned.endsWith("Z")) "yyyy-MM-dd'T'HH:mm:ss'Z'" else "yyyy-MM-dd'T'HH:mm:ssXXX"
+        val parser = java.text.SimpleDateFormat(format, java.util.Locale.US)
+        if (cleaned.endsWith("Z")) parser.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        parser.parse(cleaned)?.time ?: 0L
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.w("VMwareAPI", "Unparseable xsd:dateTime '${sanitizeServerText(value)}': ${e.message}")
+        0L
     }
 
     /**

@@ -120,18 +120,25 @@ class RfbClientKeyInputEndToEndTest {
         // C2S message loop — record KeyEvents, skip everything else by its
         // RFC 6143 message length so the stream never desyncs.
         while (!Thread.currentThread().isInterrupted) {
-            val type = try { din.readUnsignedByte() } catch (_: EOFException) { return }
+            val type = try {
+                din.readUnsignedByte()
+            } catch (_: EOFException) {
+                return
+            }
             when (type) {
                 // SetPixelFormat: 3 pad + 16-byte format.
                 0 -> din.skipFully(19)
+
                 // SetEncodings: 1 pad + u16 count + count * s32.
                 2 -> {
                     din.skipFully(1)
                     val count = din.readUnsignedShort()
                     din.skipFully(count * 4)
                 }
+
                 // FramebufferUpdateRequest: incremental + x + y + w + h.
                 3 -> din.skipFully(9)
+
                 // KeyEvent: down + 2 pad + u32 keysym — the assertion target.
                 4 -> {
                     val down = din.readUnsignedByte() == 1
@@ -139,21 +146,26 @@ class RfbClientKeyInputEndToEndTest {
                     val keysym = din.readInt().toLong() and 0xFFFFFFFFL
                     receivedKeys.put(Key(keysym, down))
                 }
+
                 // PointerEvent: mask + x + y.
                 5 -> din.skipFully(5)
+
                 // ClientCutText: 3 pad + u32 length + text.
                 6 -> {
                     din.skipFully(3)
                     din.skipFully(din.readInt().toLong())
                 }
+
                 // EnableContinuousUpdates: enable + x + y + w + h.
                 150 -> din.skipFully(9)
+
                 // SetDesktopSize: pad + w + h + numScreens + pad + screens.
                 251 -> {
                     din.skipFully(5)
                     val screens = din.readUnsignedByte()
                     din.skipFully(1 + screens * 16)
                 }
+
                 else -> throw AssertionError("Unexpected C2S message type $type")
             }
         }
@@ -260,7 +272,8 @@ class RfbClientKeyInputEndToEndTest {
         rfb.sendClipboardText("blocked")
         assertEquals(
             "pre-handshake input must not reach the wire",
-            0, pipeOut.bufferedBytes
+            0,
+            pipeOut.bufferedBytes
         )
         pipeOut.close()
     }

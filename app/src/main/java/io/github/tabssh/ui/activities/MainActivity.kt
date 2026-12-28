@@ -6,31 +6,32 @@ import android.os.Build
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
-import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
+import io.github.tabssh.hypervisor.console.ConsoleErrorClassifier
 import io.github.tabssh.hypervisor.vnc.VncDirectConnector
+import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.HypervisorProfile
 import io.github.tabssh.storage.database.entities.HypervisorType
 import io.github.tabssh.storage.database.entities.VncHost
 import io.github.tabssh.ui.adapters.MainPagerAdapter
 import io.github.tabssh.ui.adapters.MainTab
-import io.github.tabssh.ssh.auth.AuthType
-import io.github.tabssh.hypervisor.console.ConsoleErrorClassifier
 import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Main activity with 5-tab JuiceSSH-inspired layout
@@ -65,7 +66,9 @@ class MainActivity : TabSSHActivity() {
                 app.tabManager.getAllTabsSealed()
                     .map { io.github.tabssh.utils.NotificationHelper.perTabNotificationId(it.tabId) }
                     .toSet()
-            } catch (_: Exception) { emptySet() }
+            } catch (_: Exception) {
+                emptySet()
+            }
             nm.activeNotifications
                 .filter { it.id in 10_000..99_999 && it.id !in liveIds }
                 .forEach { nm.cancel(it.id) }
@@ -99,10 +102,12 @@ class MainActivity : TabSSHActivity() {
         val explicitTab = intent.getIntExtra("start_tab", -1).takeIf { it in 0..4 }
         val initialTabIndex = explicitTab ?: when (startup) {
             // Frequent tab in MainPagerAdapter
-            "frequent"    -> MainTab.FREQUENT
-            "last_tab"    -> app.preferencesManager.getLastMainTab(MainTab.HOSTS).coerceIn(0, 4)
+            "frequent" -> MainTab.FREQUENT
+
+            "last_tab" -> app.preferencesManager.getLastMainTab(MainTab.HOSTS).coerceIn(0, 4)
+
             // Connections tab (default)
-            else          -> MainTab.HOSTS
+            else -> MainTab.HOSTS
         }
         // Optional deep-link into Auth's sub-tabs (e.g. Configure OCI -> VMs,
         // unresolved-keys Snackbar / Ctrl+Shift+K "SSH Keys" -> Keys). Written into
@@ -131,52 +136,52 @@ class MainActivity : TabSSHActivity() {
         // `confirm_exit` preference. Closing an open drawer is handled by
         // TabSSHActivity, whose callback is registered later and therefore
         // runs first.
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                val confirmExit = app.preferencesManager.isConfirmExit()
-                if (confirmExit) {
-                    MaterialAlertDialogBuilder(this@MainActivity)
-                        .setTitle(R.string.app_name)
-                        .setMessage(R.string.exit_confirm_message)
-                        .setPositiveButton(R.string.action_exit) { _, _ ->
-                            isEnabled = false
-                            onBackPressedDispatcher.onBackPressed()
-                        }
-                        .setNegativeButton(R.string.cancel, null)
-                        .show()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val confirmExit = app.preferencesManager.isConfirmExit()
+                    if (confirmExit) {
+                        MaterialAlertDialogBuilder(this@MainActivity)
+                            .setTitle(R.string.app_name)
+                            .setMessage(R.string.exit_confirm_message)
+                            .setPositiveButton(R.string.action_exit) { _, _ ->
+                                isEnabled = false
+                                onBackPressedDispatcher.onBackPressed()
+                            }
+                            .setNegativeButton(R.string.cancel, null)
+                            .show()
+                    } else {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                 }
             }
-        })
+        )
 
         // A drawer action picked on another screen routes here (MainActivity
         // is singleTop) because its UI lives on the home screen.
         handleNavAction(intent)
-
-        // Request notification permission for Android 13+
-        requestNotificationPermissionIfNeeded()
 
         // Show startup error dialog if any component failed to initialize
         checkStartupErrors()
 
         Logger.i("MainActivity", "MainActivity created successfully")
     }
-    
+
     /**
      * If any component failed to initialize, show a dialog so the user can see
      * the error without needing ADB or a log viewer.
      */
     private fun checkStartupErrors() {
         val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, io.github.tabssh.TabSSHApplication.STARTUP_PREFS)
-        val error = prefs.getString(io.github.tabssh.TabSSHApplication.KEY_STARTUP_ERROR, null)
-        if (!error.isNullOrBlank()) {
+        val failedComponents = prefs.getString(io.github.tabssh.TabSSHApplication.KEY_STARTUP_ERROR, null)
+        if (!failedComponents.isNullOrBlank()) {
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.main_startup_warning_title)
-                .setMessage(getString(R.string.main_startup_warning_message, error))
+                .setMessage(getString(R.string.main_startup_warning_message, failedComponents))
                 .setPositiveButton(R.string.main_startup_warning_copy_dismiss) { _, _ ->
-                    io.github.tabssh.utils.ClipboardHelper.copy(this@MainActivity, "TabSSH Error", error, sensitive = false)
+                    io.github.tabssh.utils.ClipboardHelper.copy(this@MainActivity, "TabSSH Error", failedComponents, sensitive = false)
                     prefs.edit().remove(io.github.tabssh.TabSSHApplication.KEY_STARTUP_ERROR).apply()
                 }
                 .setNegativeButton(R.string.main_startup_warning_dismiss) { _, _ ->
@@ -184,42 +189,6 @@ class MainActivity : TabSSHActivity() {
                 }
                 .setCancelable(false)
                 .show()
-        }
-    }
-
-    /**
-     * Request notification permission for Android 13+ (API 33+)
-     */
-    private fun requestNotificationPermissionIfNeeded() {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != 
-                android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(
-                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
-                    1001
-                )
-            }
-        }
-    }
-    
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        
-        if (requestCode == 1001) {
-            if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                Logger.i("MainActivity", "Notification permission granted")
-            } else {
-                Logger.w("MainActivity", "Notification permission denied")
-                android.widget.Toast.makeText(
-                    this,
-                    getString(R.string.main_notifications_disabled),
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
-            }
         }
     }
 
@@ -252,7 +221,7 @@ class MainActivity : TabSSHActivity() {
      */
     private fun openHypervisorManager(hypervisor: HypervisorProfile) {
         if (hypervisor.type == HypervisorType.OCI) {
-            Toast.makeText(this, getString(R.string.main_oci_managed_under_cloud_accounts), Toast.LENGTH_SHORT).show()
+            showStatusSnackbar(getString(R.string.main_oci_managed_under_cloud_accounts))
             return
         }
         val intent = when (hypervisor.type) {
@@ -353,7 +322,13 @@ class MainActivity : TabSSHActivity() {
         var selectedKeyId: String? = null
         lifecycleScope.launch {
             val keys = withContext(Dispatchers.IO) {
-                try { app.database.keyDao().getAllKeysList() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
+                try {
+                    app.database.keyDao().getAllKeysList()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                }
             }
             val none = getString(R.string.main_quick_connect_key_none)
             val labels = listOf(none) + keys.map { it.getDisplayName() }
@@ -427,7 +402,8 @@ class MainActivity : TabSSHActivity() {
                                 app.database.vncHostDao().insert(vncHost)
                                 if (password.isNotEmpty()) {
                                     app.securePasswordManager.storePassword(
-                                        "vnc_host_${vncHost.id}", password,
+                                        "vnc_host_${vncHost.id}",
+                                        password,
                                         io.github.tabssh.crypto.storage.SecurePasswordManager.StorageLevel.ENCRYPTED
                                     )
                                 }
@@ -436,10 +412,12 @@ class MainActivity : TabSSHActivity() {
                                 }
                                 val tab = app.tabManager.createVncTab(vncHost)
                                 if (tab == null) {
-                                    try { rfbClient.stop() } catch (e: Exception) {
+                                    try {
+                                        rfbClient.stop()
+                                    } catch (e: Exception) {
                                         Logger.d("MainActivity", "rfbClient.stop() suppressed after max-tabs reject: ${e.message}")
                                     }
-                                    Toast.makeText(this@MainActivity, getString(R.string.virt_viewer_max_tabs), Toast.LENGTH_SHORT).show()
+                                    showErrorSnackbar(message = getString(R.string.virt_viewer_max_tabs))
                                     return@launch
                                 }
                                 tab.rfbClient = rfbClient
@@ -451,7 +429,7 @@ class MainActivity : TabSSHActivity() {
                                 )
                             } catch (e: Exception) {
                                 val mapped = ThrowableMapper.map(this@MainActivity, "MainActivity", e, "Failed to save VNC host")
-                                Toast.makeText(this@MainActivity, getString(R.string.main_quick_connect_save_failed, mapped.message), Toast.LENGTH_LONG).show()
+                                showErrorSnackbar(message = getString(R.string.main_quick_connect_save_failed, mapped.message))
                             }
                         }
                     } else {
@@ -475,10 +453,12 @@ class MainActivity : TabSSHActivity() {
                                 }
                                 val tab = app.tabManager.createVncTab(null, ephemeralDisplayName = transientHost.name)
                                 if (tab == null) {
-                                    try { rfbClient.stop() } catch (e: Exception) {
+                                    try {
+                                        rfbClient.stop()
+                                    } catch (e: Exception) {
                                         Logger.d("MainActivity", "rfbClient.stop() suppressed after max-tabs reject: ${e.message}")
                                     }
-                                    Toast.makeText(this@MainActivity, getString(R.string.virt_viewer_max_tabs), Toast.LENGTH_SHORT).show()
+                                    showErrorSnackbar(message = getString(R.string.virt_viewer_max_tabs))
                                     return@launch
                                 }
                                 tab.rfbClient = rfbClient
@@ -560,17 +540,18 @@ class MainActivity : TabSSHActivity() {
                 app.database.connectionDao().insertConnection(profile)
                 if (password != null) {
                     app.securePasswordManager.storePassword(
-                        profile.id, password,
+                        profile.id,
+                        password,
                         io.github.tabssh.crypto.storage.SecurePasswordManager.StorageLevel.ENCRYPTED
                     )
                 }
                 Logger.i("MainActivity", "Saved + connecting to $username@$hostname:$port (id=${profile.id})")
-                Toast.makeText(this@MainActivity, getString(R.string.main_quick_connect_saved, name), Toast.LENGTH_SHORT).show()
+                showStatusSnackbar(getString(R.string.main_quick_connect_saved, name))
                 val intent = TabTerminalActivity.createIntent(this@MainActivity, profile, autoConnect = true)
                 startActivity(intent)
             } catch (e: Exception) {
                 val mapped = ThrowableMapper.map(this@MainActivity, "MainActivity", e, "Failed to save connection")
-                Toast.makeText(this@MainActivity, getString(R.string.main_quick_connect_save_failed, mapped.message), Toast.LENGTH_LONG).show()
+                showErrorSnackbar(message = getString(R.string.main_quick_connect_save_failed, mapped.message))
             }
         }
     }
@@ -579,15 +560,18 @@ class MainActivity : TabSSHActivity() {
      * Splits "user@host" or resolves username for plain "host".
      * Priority: explicit user@ > Settings default username > "root"
      */
-    private fun resolveQuickConnectUser(input: String): Pair<String, String> {
-        return if (input.contains("@")) {
-            val atIdx = input.indexOf("@")
-            input.substring(0, atIdx) to input.substring(atIdx + 1)
-        } else {
-            val defaultUser = app.preferencesManager.getDefaultUsername().trim()
-            val user = if (defaultUser.isNotEmpty()) defaultUser else "root"
-            user to input
-        }
+    private fun showStatusSnackbar(message: String) {
+        val content = findViewById<View>(android.R.id.content) ?: return
+        Snackbar.make(content, message, Snackbar.LENGTH_SHORT).show()
+    }
+
+    private fun resolveQuickConnectUser(input: String): Pair<String, String> = if (input.contains("@")) {
+        val atIdx = input.indexOf("@")
+        input.substring(0, atIdx) to input.substring(atIdx + 1)
+    } else {
+        val defaultUser = app.preferencesManager.getDefaultUsername().trim()
+        val user = if (defaultUser.isNotEmpty()) defaultUser else "root"
+        user to input
     }
 
     /** A typed password wins; otherwise the chosen key; otherwise keyboard-interactive so the server asks. */
@@ -618,7 +602,8 @@ class MainActivity : TabSSHActivity() {
         if (password != null) {
             lifecycleScope.launch {
                 app.securePasswordManager.storePassword(
-                    quickProfile.id, password,
+                    quickProfile.id,
+                    password,
                     io.github.tabssh.crypto.storage.SecurePasswordManager.StorageLevel.SESSION_ONLY
                 )
             }

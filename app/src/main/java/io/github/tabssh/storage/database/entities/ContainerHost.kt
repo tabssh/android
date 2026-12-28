@@ -153,8 +153,7 @@ data class ContainerHost(
      * (`ConnectableHost.cloudInstanceId` format) rather than a saved
      * Hosts-tab [ConnectionProfile].
      */
-    fun linksCloudInstance(): Boolean =
-        linkedConnectionId != null && ConnectableHost.parseCloudInstanceId(linkedConnectionId) != null
+    fun linksCloudInstance(): Boolean = linkedConnectionId != null && ConnectableHost.parseCloudInstanceId(linkedConnectionId) != null
 
     /** Typed view of [engine]; an unknown stored id resolves to Docker. */
     fun engineType(): ContainerEngine = ContainerEngine.fromId(engine)
@@ -163,8 +162,7 @@ data class ContainerHost(
      * Remote CLI binary to invoke for this host: the explicit override when set,
      * otherwise the engine's own binary name resolved through the remote PATH.
      */
-    fun cliBinary(): String =
-        engineCliPath?.takeIf { it.isNotBlank() } ?: engineType().cliBinary
+    fun cliBinary(): String = engineCliPath?.takeIf { it.isNotBlank() } ?: engineType().cliBinary
 
     /**
      * Socket locations to try, in order. A blank [socketPath] means "probe the
@@ -172,13 +170,11 @@ data class ContainerHost(
      * user who typed a path does not want a silent fallback to a different
      * daemon. May be a `tcp://` or `ssh://` endpoint rather than a unix path.
      */
-    fun socketCandidates(): List<String> =
-        socketPath.takeIf { it.isNotBlank() }?.let { listOf(it) }
-            ?: engineType().defaultSocketPaths
+    fun socketCandidates(): List<String> = socketPath.takeIf { it.isNotBlank() }?.let { listOf(it) }
+        ?: engineType().defaultSocketPaths
 
     /** True when [socketPath] names a network endpoint instead of a unix socket. */
-    fun usesNetworkEndpoint(): Boolean =
-        socketPath.startsWith("tcp://") || socketPath.startsWith("ssh://")
+    fun usesNetworkEndpoint(): Boolean = socketPath.startsWith("tcp://") || socketPath.startsWith("ssh://")
 
     companion object {
         /** Keystore alias namespace for custom-endpoint SSH passwords. */

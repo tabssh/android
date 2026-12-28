@@ -3,10 +3,10 @@ package io.github.tabssh.hypervisor.viewer
 import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
-import org.w3c.dom.Element
 import java.io.StringReader
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.parsers.ParserConfigurationException
+import org.w3c.dom.Element
 
 /**
  * Best-effort parser for JNLP (Java Network Launch Protocol) files handed
@@ -130,12 +130,11 @@ object JnlpFile {
      * call sites that only need to know whether the payload was usable.
      */
     @JvmStatic
-    fun parseOrNull(content: String): JnlpConnection? =
-        try {
-            parse(content)
-        } catch (e: JnlpParseException) {
-            null
-        }
+    fun parseOrNull(content: String): JnlpConnection? = try {
+        parse(content)
+    } catch (e: JnlpParseException) {
+        null
+    }
 
     /**
      * Cheap sniff for whether a payload looks like a `.jnlp` file, used to
@@ -144,8 +143,7 @@ object JnlpFile {
      * end to end.
      */
     @JvmStatic
-    fun looksLikeJnlpFile(content: String): Boolean =
-        content.take(4096).contains("<jnlp", ignoreCase = true)
+    fun looksLikeJnlpFile(content: String): Boolean = content.take(4096).contains("<jnlp", ignoreCase = true)
 
     /**
      * Build a DOM [Element] for the `<jnlp>` root, with every entity/DTD
@@ -244,23 +242,21 @@ object JnlpFile {
      * `https://192.0.2.10:443/` — the address the BMC's own web UI is
      * running on, which is also where its console service listens.
      */
-    private fun hostFromUrl(url: String): String? =
-        try {
-            java.net.URI(url).host?.takeIf { it.isNotBlank() }
-        } catch (e: Exception) {
-            Logger.w("JnlpFile", "hostFromUrl failed: ${e.javaClass.simpleName}: ${e.message}")
-            null
-        }
+    private fun hostFromUrl(url: String): String? = try {
+        java.net.URI(url).host?.takeIf { it.isNotBlank() }
+    } catch (e: Exception) {
+        Logger.w("JnlpFile", "hostFromUrl failed: ${e.javaClass.simpleName}: ${e.message}")
+        null
+    }
 
     /**
      * Reject host values that could not be a host name or IP literal — same
      * rule [VirtViewerFile] applies.
      */
-    private fun isPlausibleHost(host: String): Boolean =
-        host.isNotBlank() && host.none {
-            it.isWhitespace() || it.isISOControl() ||
-                it == '/' || it == '\\' || it == '@' || it == '"'
-        }
+    private fun isPlausibleHost(host: String): Boolean = host.isNotBlank() && host.none {
+        it.isWhitespace() || it.isISOControl() ||
+            it == '/' || it == '\\' || it == '@' || it == '"'
+    }
 }
 
 /**
@@ -284,9 +280,8 @@ data class JnlpConnection(
     val title: String?
 ) {
     /** Redacted rendering — see [VirtViewerConnection.toString] for why. */
-    override fun toString(): String =
-        "JnlpConnection(host=$host, port=$port, " +
-            "ticket=${if (ticket.isNullOrEmpty()) "<none>" else "xxxxx"}, title=$title)"
+    override fun toString(): String = "JnlpConnection(host=$host, port=$port, " +
+        "ticket=${if (ticket.isNullOrEmpty()) "<none>" else "xxxxx"}, title=$title)"
 }
 
 /**

@@ -1,12 +1,11 @@
 package io.github.tabssh.ui.fragments
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -14,8 +13,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.room.withTransaction
 import com.google.android.material.button.MaterialButton
-import androidx.appcompat.app.AlertDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
@@ -23,14 +22,15 @@ import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.storage.database.entities.Identity
 import io.github.tabssh.storage.database.entities.StoredKey
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.ui.adapters.IdentityAdapter
 import io.github.tabssh.ui.fragments.AuthConstants.PASSWORD_MASK
 import io.github.tabssh.ui.utils.showSecurely
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /** Auth tab — SSH sub-tab: host identities (SSH auth credential sets). */
 class AuthSshFragment : Fragment() {
@@ -62,11 +62,21 @@ class AuthSshFragment : Fragment() {
         rv.adapter = identityAdapter
 
         identityAdapter.registerAdapterDataObserver(object : androidx.recyclerview.widget.RecyclerView.AdapterDataObserver() {
-            override fun onChanged() { updateIdentitiesEmptyState(view) }
-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) { updateIdentitiesEmptyState(view) }
-            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) { updateIdentitiesEmptyState(view) }
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) { updateIdentitiesEmptyState(view) }
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { updateIdentitiesEmptyState(view) }
+            override fun onChanged() {
+                updateIdentitiesEmptyState(view)
+            }
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
+                updateIdentitiesEmptyState(view)
+            }
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) {
+                updateIdentitiesEmptyState(view)
+            }
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
+                updateIdentitiesEmptyState(view)
+            }
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) {
+                updateIdentitiesEmptyState(view)
+            }
         })
         updateIdentitiesEmptyState(view)
 
@@ -103,12 +113,14 @@ class AuthSshFragment : Fragment() {
     private fun showIdentityOptionsMenu(identity: Identity) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(identity.getDisplayName())
-            .setItems(arrayOf(
-                getString(R.string.identity_menu_edit),
-                getString(R.string.identity_menu_apply_to_connections),
-                getString(R.string.identity_menu_view_linked_connections),
-                getString(R.string.identity_menu_delete)
-            )) { _, which ->
+            .setItems(
+                arrayOf(
+                    getString(R.string.identity_menu_edit),
+                    getString(R.string.identity_menu_apply_to_connections),
+                    getString(R.string.identity_menu_view_linked_connections),
+                    getString(R.string.identity_menu_delete)
+                )
+            ) { _, which ->
                 when (which) {
                     0 -> showEditIdentityDialog(identity)
                     1 -> showApplyToConnectionsDialog(identity)
@@ -188,13 +200,10 @@ class AuthSshFragment : Fragment() {
         authTypeSpinner.setOnItemClickListener { _, _, pos, _ -> applyAuthVisibility(pos) }
 
         if (existing != null) {
-            // Identities persist password=null with the secret in the Keystore
-            // (alias identity_${id}) — check there asynchronously, keeping the
-            // DB column as a fallback for legacy rows that predate the move.
+            // Identity passwords are read only from the Keystore alias.
             lifecycleScope.launch(Dispatchers.IO) {
                 val identitySecretAlias = "identity_${existing.id}"
-                val hasPassword = !existing.password.isNullOrEmpty() ||
-                    app.securePasswordManager.hasStoredPassword(identitySecretAlias) ||
+                val hasPassword = app.securePasswordManager.hasStoredPassword(identitySecretAlias) ||
                     app.securePasswordManager.retrievePassword(identitySecretAlias)?.isNotBlank() == true
                 withContext(Dispatchers.Main) {
                     if (hasPassword) {
@@ -227,12 +236,17 @@ class AuthSshFragment : Fragment() {
                     }
                     val selectedKeyId: String? = if (authType == AuthType.PUBLIC_KEY) {
                         val sel = sshKeySpinner.text.toString()
-                        if (sel == getString(R.string.identity_no_key)) null
-                        else allKeysList.find { "${it.name} (${it.keyType})" == sel }?.keyId
-                    } else null
+                        if (sel == getString(R.string.identity_no_key)) {
+                            null
+                        } else {
+                            allKeysList.find { "${it.name} (${it.keyType})" == sel }?.keyId
+                        }
+                    } else {
+                        null
+                    }
 
                     if (name.isBlank() || username.isBlank()) {
-                        Toast.makeText(requireContext(), getString(R.string.identity_name_username_required), Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.identity_name_username_required), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         if (username.isBlank()) usernameInput.error = getString(R.string.identity_name_username_required)
                         return@setOnClickListener
                     }
@@ -243,19 +257,23 @@ class AuthSshFragment : Fragment() {
                     } else {
                         val passwordWasEdited = passwordText != PASSWORD_MASK
                         val newPassword = when {
-                            !passwordWasEdited -> existing.password
+                            !passwordWasEdited -> null
                             passwordText.isBlank() -> null
                             else -> passwordText
                         }
-                        updateIdentity(existing.copy(
-                            name = name,
-                            username = username,
-                            authType = authType,
-                            password = newPassword,
-                            keyId = selectedKeyId,
-                            description = description.ifBlank { null },
-                            modifiedAt = System.currentTimeMillis()
-                        ), passwordWasEdited)
+                        updateIdentity(
+                            existing.copy(
+                                name = name,
+                                username = username,
+                                authType = authType,
+                                password = "",
+                                keyId = selectedKeyId,
+                                description = description.ifBlank { null },
+                                modifiedAt = System.currentTimeMillis()
+                            ),
+                            passwordWasEdited,
+                            newPassword
+                        )
                     }
                     dialog.dismiss()
                 }
@@ -267,7 +285,9 @@ class AuthSshFragment : Fragment() {
             val allConnections = app.database.connectionDao().getAllConnectionsList()
             if (allConnections.isEmpty()) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(requireContext(), getString(R.string.identity_no_connections_available), Toast.LENGTH_SHORT).show()
+                    view?.let { root ->
+                        com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_no_connections_available), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                    }
                 }
                 return@launch
             }
@@ -298,22 +318,26 @@ class AuthSshFragment : Fragment() {
 
     private fun applyIdentityToConnections(identity: Identity, connectionIds: List<String>) {
         if (connectionIds.isEmpty()) {
-            Toast.makeText(requireContext(), getString(R.string.identity_no_connections_selected), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.identity_no_connections_selected), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 app.database.connectionDao().applyIdentityToConnections(identity.id, connectionIds)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        requireContext(),
-                        getString(R.string.identity_applied_to_connections_fmt, identity.name, connectionIds.size),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    view?.let { root ->
+                        com.google.android.material.snackbar.Snackbar.make(
+                            root,
+                            getString(R.string.identity_applied_to_connections_fmt, identity.name, connectionIds.size),
+                            com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(requireContext(), getString(R.string.identity_apply_failed_fmt, e.message), Toast.LENGTH_SHORT).show()
+                    view?.let { root ->
+                        com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_apply_failed_fmt, getString(R.string.error_mapper_generic)), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                    }
                 }
                 Logger.e(TAG, "Failed to apply identity", e)
             }
@@ -347,7 +371,9 @@ class AuthSshFragment : Fragment() {
         lifecycleScope.launch(Dispatchers.IO) {
             app.database.connectionDao().removeIdentityFromAllConnections(identity.id)
             withContext(Dispatchers.Main) {
-                Toast.makeText(requireContext(), getString(R.string.identity_removed_from_all_connections), Toast.LENGTH_SHORT).show()
+                view?.let { root ->
+                    com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_removed_from_all_connections), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -362,27 +388,57 @@ class AuthSshFragment : Fragment() {
     }
 
     private fun createIdentity(
-        name: String, username: String, authType: AuthType,
-        password: String?, keyId: String?, description: String?
+        name: String,
+        username: String,
+        authType: AuthType,
+        password: String?,
+        keyId: String?,
+        description: String?
     ) {
         lifecycleScope.launch(Dispatchers.IO) {
             val identity = Identity(
                 name = name,
                 username = username,
                 authType = authType,
-                password = null,
+                password = "",
                 keyId = keyId,
                 description = description
             )
-            app.database.identityDao().insert(identity)
-            if (password != null) {
-                app.securePasswordManager.storePassword(
-                    "identity_${identity.id}", password,
-                    SecurePasswordManager.StorageLevel.ENCRYPTED
-                )
+            try {
+                app.database.identityDao().insert(identity)
+                if (password != null) {
+                    val stored = app.securePasswordManager.storePassword(
+                        "identity_${identity.id}",
+                        password,
+                        SecurePasswordManager.StorageLevel.ENCRYPTED
+                    )
+                    io.github.tabssh.ssh.auth.IdentityPasswordPolicy.requireStoreSuccess(stored)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                try {
+                    app.securePasswordManager.clearPassword("identity_${identity.id}")
+                } catch (cleanupError: Exception) {
+                    Logger.e(TAG, "Failed to clear identity secret after save failure", cleanupError)
+                }
+                try {
+                    app.database.identityDao().delete(identity)
+                } catch (cleanupError: Exception) {
+                    Logger.e(TAG, "Failed to remove identity after secure-store failure", cleanupError)
+                }
+                Logger.e(TAG, "Failed to create identity securely", e)
+                withContext(Dispatchers.Main) {
+                    showIdentitySecretStoreError {
+                        createIdentity(name, username, authType, password, keyId, description)
+                    }
+                }
+                return@launch
             }
             withContext(Dispatchers.Main) {
-                Toast.makeText(requireContext(), getString(R.string.identity_created_toast_fmt, name), Toast.LENGTH_SHORT).show()
+                view?.let { root ->
+                    com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_created_toast_fmt, name), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                }
                 Logger.d(TAG, "Created identity: $name")
                 // Immediately offer to link the new identity to connections so the
                 // user doesn't have to discover "Apply to Connections" separately.
@@ -391,32 +447,50 @@ class AuthSshFragment : Fragment() {
         }
     }
 
-    private fun updateIdentity(identity: Identity, passwordWasEdited: Boolean) {
+    private fun updateIdentity(identity: Identity, passwordWasEdited: Boolean, password: String?) {
         lifecycleScope.launch(Dispatchers.IO) {
-            val legacyPassword = identity.password
-            val updated = identity.copy(password = null)
-            app.database.identityDao().update(updated)
-            when {
-                passwordWasEdited && !identity.password.isNullOrBlank() -> {
-                    app.securePasswordManager.storePassword(
-                        "identity_${identity.id}", identity.password,
-                        SecurePasswordManager.StorageLevel.ENCRYPTED
-                    )
+            val updated = identity.copy(password = "")
+            try {
+                when {
+                    passwordWasEdited && !password.isNullOrBlank() -> {
+                        val stored = app.securePasswordManager.storePassword(
+                            "identity_${identity.id}",
+                            password,
+                            SecurePasswordManager.StorageLevel.ENCRYPTED
+                        )
+                        io.github.tabssh.ssh.auth.IdentityPasswordPolicy.requireStoreSuccess(stored)
+                    }
+
+                    passwordWasEdited -> {
+                        app.securePasswordManager.clearPassword("identity_${identity.id}")
+                    }
                 }
-                passwordWasEdited -> {
-                    app.securePasswordManager.clearPassword("identity_${identity.id}")
+                app.database.identityDao().update(updated)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(TAG, "Failed to update identity securely", e)
+                withContext(Dispatchers.Main) {
+                    showIdentitySecretStoreError {
+                        updateIdentity(identity, passwordWasEdited, password)
+                    }
                 }
-                legacyPassword != null -> {
-                    app.securePasswordManager.storePassword(
-                        "identity_${identity.id}", legacyPassword,
-                        SecurePasswordManager.StorageLevel.ENCRYPTED
-                    )
-                }
+                return@launch
             }
             withContext(Dispatchers.Main) {
-                Toast.makeText(requireContext(), getString(R.string.identity_updated_toast), Toast.LENGTH_SHORT).show()
+                view?.let { root ->
+                    com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_updated_toast), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                }
                 Logger.d(TAG, "Updated identity: ${identity.name}")
             }
+        }
+    }
+
+    private fun showIdentitySecretStoreError(retry: () -> Unit) {
+        view?.let { root ->
+            Snackbar.make(root, R.string.identity_secret_store_failed, Snackbar.LENGTH_LONG)
+                .setAction(R.string.retry) { retry() }
+                .show()
         }
     }
 
@@ -428,9 +502,15 @@ class AuthSshFragment : Fragment() {
                 // H6 — record the deletion so it propagates and is not resurrected.
                 TombstoneRecorder.record(app, TombstoneRecorder.IDENTITY, identity.id)
             }
-            try { app.securePasswordManager.clearPassword("identity_${identity.id}") } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("AuthSshFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                app.securePasswordManager.clearPassword("identity_${identity.id}")
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("AuthSshFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             withContext(Dispatchers.Main) {
-                Toast.makeText(requireContext(), getString(R.string.identity_deleted_toast), Toast.LENGTH_SHORT).show()
+                view?.let { root ->
+                    com.google.android.material.snackbar.Snackbar.make(root, getString(R.string.identity_deleted_toast), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                }
                 Logger.d(TAG, "Deleted identity: ${identity.name}")
             }
         }

@@ -1,7 +1,15 @@
 package io.github.tabssh.hypervisor.oci
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.io.StringReader
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.MessageDigest
+import java.security.interfaces.RSAPrivateKey
+import java.security.interfaces.RSAPublicKey
+import java.security.spec.RSAPublicKeySpec
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
 import org.bouncycastle.openssl.PEMEncryptedKeyPair
 import org.bouncycastle.openssl.PEMKeyPair
@@ -10,14 +18,6 @@ import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
 import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8DecryptorProviderBuilder
 import org.bouncycastle.openssl.jcajce.JcePEMDecryptorProviderBuilder
 import org.bouncycastle.pkcs.PKCS8EncryptedPrivateKeyInfo
-import io.github.tabssh.utils.logging.Logger
-import java.io.StringReader
-import java.security.KeyPair
-import java.security.MessageDigest
-import java.security.interfaces.RSAPrivateKey
-import java.security.interfaces.RSAPublicKey
-import java.security.spec.RSAPublicKeySpec
-import java.security.KeyFactory
 
 /**
  * Holds an unlocked OCI API-key keypair plus its OCI-style fingerprint.
@@ -48,7 +48,8 @@ class OciKeyMaterial private constructor(
             ) {
                 java.security.Security.removeProvider("BC")
                 java.security.Security.insertProviderAt(
-                    org.bouncycastle.jce.provider.BouncyCastleProvider(), 1
+                    org.bouncycastle.jce.provider.BouncyCastleProvider(),
+                    1
                 )
             }
         }
@@ -76,12 +77,14 @@ class OciKeyMaterial private constructor(
                         .setProvider("BC").build(pp)
                     converter.getKeyPair(obj.decryptKeyPair(decryptor))
                 }
+
                 is PEMKeyPair -> try {
                     converter.getKeyPair(obj)
                 } catch (e: Exception) {
                     Logger.w("OciKeyMaterial", "Failed to convert PEM keypair: ${e.message}")
                     throw IllegalArgumentException(uiText(R.string.err_hv_oci_load_failed, e.message), e)
                 }
+
                 is PKCS8EncryptedPrivateKeyInfo -> {
                     val pp = passphrase ?: throw IllegalArgumentException(
                         uiText(R.string.err_hv_oci_passphrase)
@@ -91,6 +94,7 @@ class OciKeyMaterial private constructor(
                     val info = obj.decryptPrivateKeyInfo(decryptor)
                     privateKeyInfoToKeyPair(info, converter)
                 }
+
                 is PrivateKeyInfo -> try {
                     privateKeyInfoToKeyPair(obj, converter)
                 } catch (e: IllegalArgumentException) {
@@ -100,6 +104,7 @@ class OciKeyMaterial private constructor(
                     Logger.w("OciKeyMaterial", "Failed to load private key info: ${e.message}")
                     throw IllegalArgumentException(uiText(R.string.err_hv_oci_load_failed, e.message), e)
                 }
+
                 else -> throw IllegalArgumentException(
                     uiText(R.string.err_hv_oci_pem_object, obj::class.java.simpleName)
                 )

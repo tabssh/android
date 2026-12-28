@@ -65,8 +65,11 @@ internal object Cbor {
             val ai = initial and 0x1F
             return when (major) {
                 0 -> Value.IntValue(readUInt(ai))
+
                 2 -> Value.BytesValue(readBytes(readLength(ai, 1)))
+
                 3 -> Value.TextValue(String(readBytes(readLength(ai, 1)), Charsets.UTF_8))
+
                 4 -> {
                     val n = readLength(ai, 1)
                     val items = ArrayList<Value>(n)
@@ -75,6 +78,7 @@ internal object Cbor {
                     depth--
                     Value.ArrayValue(items)
                 }
+
                 5 -> {
                     // A map entry is a key plus a value, so it needs at least
                     // 2 remaining bytes.
@@ -89,13 +93,18 @@ internal object Cbor {
                     depth--
                     Value.MapValue(map)
                 }
+
                 7 -> when (ai) {
                     20 -> Value.False
+
                     21 -> Value.True
+
                     // null and undefined both map to Null for our schemas
                     22, 23 -> Value.Null
+
                     else -> throw CborException("unsupported simple value ai=$ai at byte ${pos - 1}")
                 }
+
                 else -> throw CborException("unsupported major type $major at byte ${pos - 1}")
             }
         }
@@ -137,19 +146,26 @@ internal object Cbor {
 
         private fun readUInt(ai: Int): Long = when {
             ai < 24 -> ai.toLong()
+
             ai == 24 -> readByte().toLong()
+
             ai == 25 -> ((readByte().toLong() shl 8) or readByte().toLong())
+
             ai == 26 -> {
-                ((readByte().toLong() shl 24) or
+                (
+                    (readByte().toLong() shl 24) or
                         (readByte().toLong() shl 16) or
                         (readByte().toLong() shl 8) or
-                        readByte().toLong())
+                        readByte().toLong()
+                    )
             }
+
             ai == 27 -> {
                 var v = 0L
                 repeat(8) { v = (v shl 8) or readByte().toLong() }
                 v
             }
+
             else -> throw CborException("indefinite-length not supported (ai=$ai) at byte ${pos - 1}")
         }
     }
@@ -220,7 +236,7 @@ object QrPayloadCodec {
             deviceLabel = deviceLabel,
             connections = connections,
             groups = groups,
-            identities = identities,
+            identities = identities
         )
     }
 
@@ -255,7 +271,7 @@ object QrPayloadCodec {
             proxyUsername = m.textField("proxy_username"),
             proxyAuthType = m.textField("proxy_auth_type"),
             sshKeyPublic = m.textField("ssh_key_public"),
-            sshKeyFingerprint = m.textField("ssh_key_fingerprint"),
+            sshKeyFingerprint = m.textField("ssh_key_fingerprint")
         )
     }
 
@@ -266,7 +282,7 @@ object QrPayloadCodec {
             parentName = m.textField("parent_name"),
             color = m.textField("color"),
             icon = m.textField("icon"),
-            sortOrder = m.intField("sort_order")?.toInt() ?: 0,
+            sortOrder = m.intField("sort_order")?.toInt() ?: 0
         )
     }
 
@@ -276,12 +292,11 @@ object QrPayloadCodec {
             name = m.textField("name") ?: throw IllegalArgumentException("identity.name missing"),
             username = m.textField("username") ?: throw IllegalArgumentException("identity.username missing"),
             authType = m.textField("auth_type") ?: "PASSWORD",
-            description = m.textField("description"),
+            description = m.textField("description")
         )
     }
 
-    private fun Map<String, Cbor.Value>.intField(key: String): Long? =
-        (this[key] as? Cbor.Value.IntValue)?.value
+    private fun Map<String, Cbor.Value>.intField(key: String): Long? = (this[key] as? Cbor.Value.IntValue)?.value
 
     private fun supportedVersion(map: Map<String, Cbor.Value>, supported: Int, kind: String): Int {
         val version = map.intField("version") ?: throw IllegalArgumentException("missing version")
@@ -299,23 +314,21 @@ object QrPayloadCodec {
         }
     }
 
-    private fun Map<String, Cbor.Value>.bytesField(key: String): ByteArray? =
-        (this[key] as? Cbor.Value.BytesValue)?.value
+    private fun Map<String, Cbor.Value>.bytesField(key: String): ByteArray? = (this[key] as? Cbor.Value.BytesValue)?.value
 
-    private fun Map<String, Cbor.Value>.boolField(key: String): Boolean? =
-        when (this[key]) {
-            Cbor.Value.True -> true
-            Cbor.Value.False -> false
-            else -> null
-        }
+    private fun Map<String, Cbor.Value>.boolField(key: String): Boolean? = when (this[key]) {
+        Cbor.Value.True -> true
+        Cbor.Value.False -> false
+        else -> null
+    }
 
     private fun base64Decode(s: String): ByteArray {
         // android.util.Base64 (not java.util.Base64) — the latter requires
         // API 26 and we support API 21+. The DEFAULT flag tolerates either
         // standard or URL-safe alphabets and missing padding.
         val flags = android.util.Base64.DEFAULT or
-                android.util.Base64.NO_WRAP or
-                android.util.Base64.URL_SAFE
+            android.util.Base64.NO_WRAP or
+            android.util.Base64.URL_SAFE
         // First try url-safe; if that errors out on a '+' or '/' fall back
         // to standard alphabet by stripping those flags.
         return try {
@@ -324,7 +337,7 @@ object QrPayloadCodec {
             Logger.w("QrPayloadCodec", "base64Decode failed: ${e.javaClass.simpleName}: ${e.message}")
             android.util.Base64.decode(
                 s.replace("\\s+".toRegex(), ""),
-                android.util.Base64.DEFAULT or android.util.Base64.NO_WRAP,
+                android.util.Base64.DEFAULT or android.util.Base64.NO_WRAP
             )
         }
     }

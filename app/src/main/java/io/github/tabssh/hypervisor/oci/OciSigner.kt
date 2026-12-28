@@ -1,18 +1,18 @@
 package io.github.tabssh.hypervisor.oci
 
+import android.util.Base64
 import io.github.tabssh.utils.logging.Logger
+import java.security.MessageDigest
+import java.security.Signature
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.Buffer
-import java.security.MessageDigest
-import java.security.Signature
-import java.text.SimpleDateFormat
-import android.util.Base64
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 
 /**
  * OCI HTTP request signer per draft-cavage-http-signatures-08, the variant
@@ -76,7 +76,9 @@ class OciSigner(
         val base = listOf("(request-target)", "host", "date")
         return if (hasBody(method)) {
             base + listOf("x-content-sha256", "content-type", "content-length")
-        } else base
+        } else {
+            base
+        }
     }
 
     /** RFC 1123 / `EEE, dd MMM yyyy HH:mm:ss z`, GMT. The format OCI requires. */
@@ -117,10 +119,12 @@ class OciSigner(
                 "(request-target)" -> {
                     sb.append(method.lowercase(Locale.US)).append(' ').append(pathAndQuery)
                 }
+
                 "host" -> {
                     val host = headers["host"] ?: headers["Host"]
                     sb.append(host ?: defaultHost(url))
                 }
+
                 else -> {
                     val v = lookupHeader(headers, name)
                         ?: throw IllegalStateException("Missing required header for signing: $name")
@@ -227,9 +231,12 @@ class OciSigner(
 
         // Debug: log the signed header names so OCI signing failures are easy
         // to correlate with the Authorization header on the wire.
-        Logger.d("OciSigner", "${original.method} ${url.encodedPath} — signed: ${
-            snapshot.keys.joinToString(", ")
-        }")
+        Logger.d(
+            "OciSigner",
+            "${original.method} ${url.encodedPath} — signed: ${
+                snapshot.keys.joinToString(", ")
+            }"
+        )
 
         val signed = builder.build()
         chain.proceed(signed)

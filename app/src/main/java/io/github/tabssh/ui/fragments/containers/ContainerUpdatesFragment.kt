@@ -9,7 +9,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -18,9 +17,9 @@ import com.google.android.material.textfield.TextInputLayout
 import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerSessionManager
 import io.github.tabssh.containers.registry.HostUpdateScanner
-import io.github.tabssh.containers.registry.StackPruner
 import io.github.tabssh.containers.registry.RegistryClient
 import io.github.tabssh.containers.registry.Resolved
+import io.github.tabssh.containers.registry.StackPruner
 import io.github.tabssh.containers.registry.UpdateApplier
 import io.github.tabssh.containers.registry.UpdateChecker
 import io.github.tabssh.containers.registry.UpdateSettings
@@ -37,11 +36,11 @@ import io.github.tabssh.ui.dialogs.ContainerErrorPresenter
 import io.github.tabssh.ui.dialogs.UpdateApplyDialog
 import io.github.tabssh.ui.utils.ContainerText
 import io.github.tabssh.ui.utils.TriStateToggle
+import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import io.github.tabssh.utils.logging.Logger
 
 /**
  * Updates destination (Docker and Podman). Top to bottom: a summary of this host's update
@@ -114,18 +113,22 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
         buttonCheckNow.setOnClickListener { checkNow() }
 
         // The host's update settings live in the overflow menu, only while this tab is the visible one.
-        requireActivity().addMenuProvider(object : androidx.core.view.MenuProvider {
-            override fun onCreateMenu(menu: android.view.Menu, menuInflater: android.view.MenuInflater) {
-                menu.add(android.view.Menu.NONE, R.id.action_update_settings, android.view.Menu.NONE, R.string.container_updates_menu_settings)
-                    .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_NEVER)
-            }
+        requireActivity().addMenuProvider(
+            object : androidx.core.view.MenuProvider {
+                override fun onCreateMenu(menu: android.view.Menu, menuInflater: android.view.MenuInflater) {
+                    menu.add(android.view.Menu.NONE, R.id.action_update_settings, android.view.Menu.NONE, R.string.container_updates_menu_settings)
+                        .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_NEVER)
+                }
 
-            override fun onMenuItemSelected(menuItem: android.view.MenuItem): Boolean {
-                if (menuItem.itemId != R.id.action_update_settings) return false
-                showSettingsDialog()
-                return true
-            }
-        }, viewLifecycleOwner, androidx.lifecycle.Lifecycle.State.RESUMED)
+                override fun onMenuItemSelected(menuItem: android.view.MenuItem): Boolean {
+                    if (menuItem.itemId != R.id.action_update_settings) return false
+                    showSettingsDialog()
+                    return true
+                }
+            },
+            viewLifecycleOwner,
+            androidx.lifecycle.Lifecycle.State.RESUMED
+        )
 
         // Base class wires sessionFlow/refreshFlow into onSessionReady.
         super.onViewCreated(view, savedInstanceState)
@@ -148,7 +151,10 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
                     .flatMap { c -> c.names.map { it.trimStart('/') }.ifEmpty { listOf(c.id.take(12)) } }
                     .toSet()
                 val gone = HostUpdateScanner.clearPendingForMissing(
-                    policyDao, host.name, loadedPolicies, existing
+                    policyDao,
+                    host.name,
+                    loadedPolicies,
+                    existing
                 ).map { it.id }.toSet()
                 if (gone.isNotEmpty()) loadedPolicies = loadedPolicies.filter { it.id !in gone }
             }
@@ -165,6 +171,7 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
                     content.visibility = View.VISIBLE
                     render()
                 }
+
                 else -> {
                     content.visibility = View.GONE
                     errorState.visibility = View.VISIBLE
@@ -217,7 +224,9 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
             getString(
                 R.string.container_updates_last_checked,
                 DateUtils.getRelativeTimeSpanString(
-                    host.lastUpdateCheck, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
+                    host.lastUpdateCheck,
+                    System.currentTimeMillis(),
+                    DateUtils.MINUTE_IN_MILLIS
                 )
             )
         } else {
@@ -293,26 +302,23 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
         }
     }
 
-    private fun hostHint(selected: Boolean?, inherited: Resolved<Boolean>): String =
-        if (selected == null) {
-            getString(
-                R.string.container_updates_hint_inherited,
-                valueLabel(inherited.value),
-                getString(R.string.container_updates_tier_global)
-            )
-        } else {
-            getString(R.string.container_updates_hint_set_host, valueLabel(selected))
-        }
+    private fun hostHint(selected: Boolean?, inherited: Resolved<Boolean>): String = if (selected == null) {
+        getString(
+            R.string.container_updates_hint_inherited,
+            valueLabel(inherited.value),
+            getString(R.string.container_updates_tier_global)
+        )
+    } else {
+        getString(R.string.container_updates_hint_set_host, valueLabel(selected))
+    }
 
     private fun valueLabel(on: Boolean): String = getString(
         if (on) R.string.container_updates_value_on else R.string.container_updates_value_off
     )
 
-    private fun nameOf(container: ContainerSummary): String =
-        container.names.firstOrNull()?.trimStart('/') ?: container.id.take(12)
+    private fun nameOf(container: ContainerSummary): String = container.names.firstOrNull()?.trimStart('/') ?: container.id.take(12)
 
-    private fun projectOf(container: ContainerSummary): String? =
-        container.labels[UpdateApplier.COMPOSE_PROJECT_LABEL]?.takeIf { it.isNotEmpty() }
+    private fun projectOf(container: ContainerSummary): String? = container.labels[UpdateApplier.COMPOSE_PROJECT_LABEL]?.takeIf { it.isNotEmpty() }
 
     private fun renderAvailable() {
         listAvailable.removeAllViews()
@@ -380,17 +386,29 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
             val title = getString(R.string.container_updates_stack_row_title, ContainerText.display(project))
             addSettingRow(inflater, title, null, resolve(host, null, stack), 0) {
                 AutoUpdatePolicyDialog.show(
-                    requireContext(), app, manager.hostId, project, project, true
+                    requireContext(),
+                    app,
+                    manager.hostId,
+                    project,
+                    project,
+                    true
                 ) { session?.let { onSessionReady(it) } }
             }
             for (container in containers.filter { projectOf(it) == project }.sortedBy { nameOf(it) }) {
                 val name = nameOf(container)
                 addSettingRow(
-                    inflater, ContainerText.display(name), container.image,
-                    resolve(host, stack, byName[name]), resources.getDimensionPixelSize(R.dimen.space_lg)
+                    inflater,
+                    ContainerText.display(name),
+                    container.image,
+                    resolve(host, stack, byName[name]),
+                    resources.getDimensionPixelSize(R.dimen.space_lg)
                 ) {
                     AutoUpdatePolicyDialog.show(
-                        requireContext(), app, manager.hostId, name, project
+                        requireContext(),
+                        app,
+                        manager.hostId,
+                        name,
+                        project
                     ) { session?.let { onSessionReady(it) } }
                 }
             }
@@ -398,11 +416,17 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
         for (container in standalone) {
             val name = nameOf(container)
             addSettingRow(
-                inflater, ContainerText.display(name), container.image,
-                resolve(host, null, byName[name]), 0
+                inflater,
+                ContainerText.display(name),
+                container.image,
+                resolve(host, null, byName[name]),
+                0
             ) {
                 AutoUpdatePolicyDialog.show(
-                    requireContext(), app, manager.hostId, name
+                    requireContext(),
+                    app,
+                    manager.hostId,
+                    name
                 ) { session?.let { onSessionReady(it) } }
             }
         }
@@ -465,9 +489,7 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
                 } catch (e: Exception) {
                     Logger.w(TAG, "saving the host update settings failed: ${e.message}")
                     if (isAdded) {
-                        Toast.makeText(
-                            requireContext(), R.string.container_updates_settings_save_failed, Toast.LENGTH_SHORT
-                        ).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.container_updates_settings_save_failed, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     }
                     return@withLock
                 }
@@ -507,7 +529,9 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
                 val appContext = requireContext().applicationContext
                 val dao = app.database.containerAutoUpdatePolicyDao()
                 val checker = UpdateChecker(
-                    dao, app.database.registryCredentialDao(), RegistryClient()
+                    dao,
+                    app.database.registryCredentialDao(),
+                    RegistryClient()
                 ) { credentialId -> RegistryCredentialStore.retrieve(appContext, credentialId) }
                 val hostPolicies = dao.getPoliciesForHost(host.id).first()
                 val failures = mutableListOf<String>()
@@ -523,9 +547,15 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
                 io.github.tabssh.containers.registry.UpdateCheckStatus.record(
                     host.id,
                     io.github.tabssh.containers.registry.UpdateCheckStatus.HostResult(
-                        if (found == null) io.github.tabssh.containers.registry.UpdateCheckStatus.Outcome.LIST_FAILED
-                        else io.github.tabssh.containers.registry.UpdateCheckStatus.Outcome.CHECKED,
-                        System.currentTimeMillis(), failures.size, failures.firstOrNull(), removed
+                        if (found == null) {
+                            io.github.tabssh.containers.registry.UpdateCheckStatus.Outcome.LIST_FAILED
+                        } else {
+                            io.github.tabssh.containers.registry.UpdateCheckStatus.Outcome.CHECKED
+                        },
+                        System.currentTimeMillis(),
+                        failures.size,
+                        failures.firstOrNull(),
+                        removed
                     )
                 )
                 if (found != null) {
@@ -537,21 +567,35 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
                 if (!isAdded) return@launch
                 val message = when {
                     found == null && removed > 0 -> getString(R.string.container_updates_check_failed_removed, removed)
+
                     found == null -> getString(R.string.container_updates_check_failed)
+
                     failures.isNotEmpty() -> getString(R.string.container_updates_check_partial, failures.size)
+
                     found.isEmpty() -> getString(R.string.container_updates_check_none)
+
                     else -> resources.getQuantityString(
-                        R.plurals.container_updates_check_found, found.size, found.size
+                        R.plurals.container_updates_check_found,
+                        found.size,
+                        found.size
                     )
                 }
-                Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+                if (found == null || failures.isNotEmpty()) {
+                    com.google.android.material.snackbar.Snackbar.make(
+                        requireView(),
+                        message,
+                        com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+                    ).show()
+                } else {
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                }
                 onSessionReady(current)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "update check on ${host.name} failed", e)
                 if (isAdded) {
-                    Toast.makeText(requireContext(), R.string.container_updates_check_failed, Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.container_updates_check_failed, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             } finally {
                 checking = false

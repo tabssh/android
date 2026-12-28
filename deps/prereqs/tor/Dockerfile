@@ -1,7 +1,7 @@
 # tor/Dockerfile — Reproducible NDK cross-compile environment for tor.
 #
 # Produces a statically-linked `tor` client binary per Android ABI, bundled
-# into the APK as app/src/main/jniLibs/<abi>/libtor.so (the `lib*.so` naming
+# into the APK from the project-temp generated native-library directory (the `lib*.so` naming
 # trick makes Android's installer unpack it to nativeLibraryDir and mark it
 # executable — it is a real ELF executable, not a shared object, exactly like
 # the mosh-client binary).
@@ -14,10 +14,11 @@
 #
 # Usage:
 #   docker build -t tabssh/tor-build tor/
-#   docker run --rm -v $(pwd)/tor:/work tabssh/tor-build \
+#   docker run --rm -v "$PWD/deps/prereqs/tor:/work:ro" \
+#     -v "$PROJECT_TMP_DIR/runs/native-build:/output" -e OUT_DIR=/output tabssh/tor-build \
 #     /work/build-android.sh x86_64
 #
-# Output ends up at /work/out/<abi>/tor.
+# Output ends up under $PROJECT_TMP_DIR/runs/native-build/<abi>/tor.
 
 FROM debian:bookworm-slim
 

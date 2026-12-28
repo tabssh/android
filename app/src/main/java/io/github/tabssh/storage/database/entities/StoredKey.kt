@@ -4,8 +4,8 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import kotlinx.serialization.Serializable
 import java.util.UUID
+import kotlinx.serialization.Serializable
 
 /**
  * Database entity representing a stored SSH private key
@@ -21,14 +21,14 @@ import java.util.UUID
 data class StoredKey(
     @PrimaryKey
     val keyId: String = UUID.randomUUID().toString(),
-    
+
     @ColumnInfo(name = "name")
     val name: String,
-    
+
     // RSA, DSA, ECDSA, Ed25519
     @ColumnInfo(name = "key_type")
     val keyType: String,
-    
+
     @ColumnInfo(name = "comment")
     val comment: String? = null,
 
@@ -51,13 +51,13 @@ data class StoredKey(
 
     @ColumnInfo(name = "fingerprint")
     val fingerprint: String,
-    
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),
-    
+
     @ColumnInfo(name = "last_used")
     val lastUsed: Long = 0,
-    
+
     @ColumnInfo(name = "requires_passphrase")
     val requiresPassphrase: Boolean = false,
 
@@ -101,12 +101,10 @@ data class StoredKey(
             "$name - $safeComment"
         }
     }
-    
-    fun getShortFingerprint(): String {
-        return if (fingerprint.length > 20) {
-            "${fingerprint.take(8)}...${fingerprint.takeLast(8)}"
-        } else {
-            fingerprint
-        }
+
+    fun getShortFingerprint(): String = if (fingerprint.length > 20) {
+        "${fingerprint.take(8)}...${fingerprint.takeLast(8)}"
+    } else {
+        fingerprint
     }
 }

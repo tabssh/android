@@ -12,13 +12,27 @@
 def prelude() {
     return '''#!/bin/bash
 set -eo pipefail
+REMOTE_URL="${GIT_URL:-$(git config --get remote.origin.url)}"
+case "$REMOTE_URL" in
+  *://*) REMOTE_PATH="${REMOTE_URL#*://}"; REMOTE_PATH="${REMOTE_PATH#*/}" ;;
+  *@*:* ) REMOTE_PATH="${REMOTE_URL#*:}" ;;
+  *) echo "ERROR: cannot derive PROJECT_ORG from GIT_URL/remote.origin.url" >&2; exit 78 ;;
+esac
+REMOTE_PATH="${REMOTE_PATH%.git}"
+PROJECT_ORG="${REMOTE_PATH%%/*}"
+PROJECT_RUN_SUFFIX="$(printf '%s' "${BUILD_TAG:-${BUILD_NUMBER:-local}}" | tr -c 'A-Za-z0-9._-' '-')"
+eval "$(bash scripts/resolve-project-temp.sh "$PROJECT_ORG" "$PROJECT_RUN_SUFFIX")"
+trap 'bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"' EXIT
+bash scripts/gradle-bootstrap.sh
 # Bounded retry (3 attempts) of a Gradle invocation, for transient plugin and
 # dependency resolution failures only; any other failure fails on the first attempt.
 gw() {
   local attempt rc log
-  log="$(mktemp)"
+  : "${RUN_DIR:?RUN_DIR must be resolved before Gradle}"
+  log="$(mktemp "$RUN_DIR/gradle-retry.XXXXXX")"
   for attempt in 1 2 3; do
-    { ./gradlew "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}; } || true
+    bash scripts/gradle-bootstrap.sh || { rc=$?; rm -f -- "$log"; return "$rc"; }
+    { ./gradlew --no-problems-report "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}; } || true
     if [ "$rc" -eq 0 ]; then
       rm -f "$log"
       return 0
@@ -35,6 +49,13 @@ gw() {
 '''
 }
 
+def projectTempDockerArgs() {
+    if (!env.HOME) {
+        error('Jenkins agent HOME is required to mount the persistent project temp directory')
+    }
+    return "-u 0:0 -v '${env.HOME}/.local/tmp:/jenkins-project-temp' -e TMPDIR=/jenkins-project-temp"
+}
+
 def keystoreShell() {
     return '''if [ -z "${KEYSTORE_BASE64:-}" ]; then
   echo "ERROR: KEYSTORE_BASE64 credential is not set. Add it under Manage Jenkins > Credentials." >&2
@@ -44,7 +65,9 @@ if [ -z "${KEYSTORE_PASSWORD:-}" ]; then
   echo "ERROR: KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD is missing. Add it under Manage Jenkins > Credentials." >&2
   exit 78
 fi
-printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore.jks
+umask 077
+export KEYSTORE_PATH="$RUN_DIR/keystore.jks"
+printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
 '''
 }
 
@@ -55,75 +78,87 @@ TABSSH_REPO="$SLUG" scripts/fetch-mosh-binaries.sh
 TABSSH_REPO="$SLUG" scripts/fetch-spice-libs.sh
 TABSSH_REPO="$SLUG" scripts/fetch-tor-binaries.sh
 scripts/fetch-fonts.sh
+NATIVE_LIB_DIR="${PROJECT_TMP_DIR}/android/build/generated/nativeLibs"
+FONT_DIR="${PROJECT_TMP_DIR}/android/build/generated/assets/fonts"
 for abi in arm64-v8a armeabi-v7a x86_64 x86; do
   for lib in libmosh-client.so libtabssh_native.so libtor.so; do
-    if [ ! -f "app/src/main/jniLibs/$abi/$lib" ]; then
+    if [ ! -f "$NATIVE_LIB_DIR/$abi/$lib" ]; then
       echo "ERROR: $lib missing for $abi - every published build must bundle mosh, SPICE and Tor for all ABIs" >&2
       exit 1
     fi
   done
 done
-FONTS=$(ls app/src/main/assets/fonts/*.ttf 2>/dev/null | wc -l)
+FONTS=$(find "$FONT_DIR" -maxdepth 1 -type f -name '*.ttf' | wc -l)
 if [ "$FONTS" -lt 9 ]; then
-  echo "ERROR: Only $FONTS of 9 bundled Nerd Fonts present in assets/fonts" >&2
+  echo "ERROR: Only $FONTS of 9 bundled Nerd Fonts present in the generated asset directory" >&2
   exit 1
 fi
 '''
 }
 
 def stageShell(String flavor) {
-    return '''mkdir -p dist
-cp "${PROJECT_TMP_DIR}/android/build/app/outputs/apk/@FLAVOR@/"*-android-*.apk dist/
-PROJECT_NAME="$(basename "$(ls dist/*-android-universal.apk | head -1)" -android-universal.apk)"
-cp "${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/@FLAVOR@/mapping.txt" dist/mapping.txt
-printf 'version: %s\\ncommit: %s\\nbuild_epoch: %s\\n' "$VERSION" "$(git rev-parse HEAD)" "$BUILD_EPOCH" > dist/version.txt
-git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
-SBOM=$(find "${PROJECT_TMP_DIR}/android/build/app" \\( -name '*.json' -a -path '*cyclonedx*' \\) -o -name 'bom.json' | head -1)
+    return '''mkdir -p "$RELEASE_DIR"
+cp "${PROJECT_TMP_DIR}/android/build/app/outputs/apk/@FLAVOR@/"*-android-*.apk "$RELEASE_DIR/"
+PROJECT_NAME="$(basename "$(ls "$RELEASE_DIR"/*-android-universal.apk | head -1)" -android-universal.apk)"
+cp "${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/@FLAVOR@/mapping.txt" "$RELEASE_DIR/mapping.txt"
+printf 'version: %s\ncommit: %s\nbuild_epoch: %s\n' "$VERSION" "$(git rev-parse HEAD)" "$BUILD_EPOCH" > "$RELEASE_DIR/version.txt"
+git archive --format=tar.gz -o "$RELEASE_DIR/${PROJECT_NAME}-source.tar.gz" HEAD
+SBOM=$(find "${PROJECT_TMP_DIR}/android/build/app" \( -name '*.json' -a -path '*cyclonedx*' \) -o -name 'bom.json' | head -1)
 if [ -z "$SBOM" ]; then
   echo "ERROR: CycloneDX SBOM not found under $PROJECT_TMP_DIR/android/build/app" >&2
   exit 1
 fi
-cp "$SBOM" "dist/${PROJECT_NAME}-sbom.cdx.json"
-cd dist
-sha256sum -- * > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt
-sha512sum -- * | grep -v -- ' sha256.txt$' > sha512.txt.tmp && mv sha512.txt.tmp sha512.txt
+cp "$SBOM" "$RELEASE_DIR/${PROJECT_NAME}-sbom.cdx.json"
+cd "$RELEASE_DIR"
+shopt -s nullglob
+staged_assets=(*)
+if [ "${#staged_assets[@]}" -eq 0 ]; then
+  echo "ERROR: no staged release assets were found" >&2
+  exit 1
+fi
+sha256sum -- "${staged_assets[@]}" > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt
+sha512sum -- "${staged_assets[@]}" > sha512.txt.tmp && mv sha512.txt.tmp sha512.txt
 ls -lh
-cd ..
+cd "$WORKSPACE"
 '''.replace('@FLAVOR@', flavor)
 }
 
 def notesShell() {
     return '''{
-  printf '# %s %s\\n\\n' "$PROJECT_NAME" "$NOTES_HEADING"
+  printf '# %s %s\n\n' "$PROJECT_NAME" "$NOTES_HEADING"
   if [ -n "${NOTES_INTRO:-}" ]; then
-    printf '%s\\n\\n' "$NOTES_INTRO"
+    printf '%s\n\n' "$NOTES_INTRO"
   fi
-  printf '## Downloads\\n\\n'
-  printf -- '- **%s-android-universal.apk** - Recommended (works on all devices)\\n' "$PROJECT_NAME"
-  printf -- '- **%s-android-arm64.apk** - Modern ARM 64-bit devices\\n' "$PROJECT_NAME"
-  printf -- '- **%s-android-arm.apk** - Older ARM 32-bit devices\\n' "$PROJECT_NAME"
-  printf -- '- **%s-android-amd64.apk** - x86_64 (emulators, Chromebooks)\\n' "$PROJECT_NAME"
-  printf -- '- **%s-android-x86.apk** - x86 32-bit (older emulators)\\n\\n' "$PROJECT_NAME"
-  printf 'Checksums: see `sha256.txt` / `sha512.txt` release assets.\\n\\n'
-} > dist-release-notes.md
-if grep -nE '\\$\\{|\\{\\{|\\{(project_name|project_org|version)\\}' dist-release-notes.md; then
-  echo "ERROR: dist-release-notes.md still contains an unexpanded variable or placeholder. Build it with printf so shell variables expand." >&2
+  printf '## Downloads\n\n'
+  printf -- '- **%s-android-universal.apk** - Recommended (works on all devices)\n' "$PROJECT_NAME"
+  printf -- '- **%s-android-arm64.apk** - Modern ARM 64-bit devices\n' "$PROJECT_NAME"
+  printf -- '- **%s-android-arm.apk** - Older ARM 32-bit devices\n' "$PROJECT_NAME"
+  printf -- '- **%s-android-amd64.apk** - x86_64 (emulators, Chromebooks)\n' "$PROJECT_NAME"
+  printf -- '- **%s-android-x86.apk** - x86 32-bit (older emulators)\n\n' "$PROJECT_NAME"
+  printf 'Checksums: see `sha256.txt` / `sha512.txt` release assets.\n\n'
+} > "$NOTES_FILE"
+if grep -nE '\\$\\{|\\{\\{|\\{(project_name|project_org|version)\\}' "$NOTES_FILE"; then
+  echo "ERROR: release notes still contain an unexpanded variable or placeholder. Build them with printf so shell variables expand." >&2
   exit 1
 fi
 for apk in universal arm64 arm amd64 x86; do
-  if [ ! -f "dist/${PROJECT_NAME}-android-${apk}.apk" ]; then
-    echo "ERROR: release notes list ${PROJECT_NAME}-android-${apk}.apk but it is not among the staged assets in dist/. Check the APK splits the build produced." >&2
+  if [ ! -f "$RELEASE_DIR/${PROJECT_NAME}-android-${apk}.apk" ]; then
+    echo "ERROR: release notes list ${PROJECT_NAME}-android-${apk}.apk but the APK is not staged under $RELEASE_DIR." >&2
     exit 1
   fi
 done
-SECTION=""
-if [ -n "${CL_VERSION:-}" ]; then
-  SECTION="$(awk -v v="$CL_VERSION" 'index($0,"## [" v "]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md)"
-fi
-if [ -z "$SECTION" ]; then
-  SECTION="$(awk 'index($0,"## [Unreleased]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md | awk -v max=100000 '{n+=length($0)+1} n>max{print "... trimmed to fit the release body limit; the full list is in CHANGELOG.md"; exit} {print}')"
-fi
-printf '## Changelog\\n\\n%s\\n' "$SECTION" >> dist-release-notes.md
+TAG_FOR_LINK="${TAG_NAME:-devel}"
+CHANGELOG_BASE="$(git config --get remote.origin.url | sed -E 's#\\.git$##; s#^git@([^:]+):#https://\\1/#')"
+CHANGELOG_HOST="$(printf '%s' "$CHANGELOG_BASE" | sed -E 's#^[a-z+]+://([^@/]*@)?([^/:]+).*#\\2#')"
+case "$CHANGELOG_HOST" in
+  github.com) CHANGELOG_ROUTE=blob ;;
+  *gitlab*) CHANGELOG_ROUTE=-/blob ;;
+  *) CHANGELOG_ROUTE=src/tag ;;
+esac
+if [ -n "${CL_VERSION:-}" ]; then SECTION_MODE=stable; else SECTION_MODE=unreleased; fi
+bash scripts/append-release-changelog.sh "$NOTES_FILE" "$SECTION_MODE" \
+  "${CL_VERSION:-}" "$TAG_FOR_LINK" \
+  "$CHANGELOG_BASE/$CHANGELOG_ROUTE/$TAG_FOR_LINK/CHANGELOG.md"
 '''
 }
 
@@ -140,7 +175,7 @@ esac
 if [ "$RELEASE_PROVIDER" = github ]; then
   export GH_TOKEN="$RELEASE_TOKEN"
   rel_delete() { gh release delete "$REL_TAG" --repo "$SLUG" --yes --cleanup-tag || true; }
-  rel_create() { gh release create "$REL_TAG" dist/* --repo "$SLUG" --title "$REL_TITLE" --notes-file dist-release-notes.md --target "$RELEASE_SHA" "$REL_FLAG"; }
+  rel_create() { gh release create "$REL_TAG" "$RELEASE_DIR"/* --repo "$SLUG" --title "$REL_TITLE" --notes-file "$NOTES_FILE" --target "$RELEASE_SHA" "$REL_FLAG"; }
 else
   export PROVIDER="$RELEASE_PROVIDER" TOKEN="$RELEASE_TOKEN"
   if [ "$RELEASE_PROVIDER" = gitlab ]; then
@@ -149,7 +184,7 @@ else
     export API_URL="https://$HOST/api/v1" REPO="$SLUG"
   fi
   rel_delete() { bash scripts/provider-release.sh delete "$REL_TAG" || true; }
-  rel_create() { bash scripts/provider-release.sh create "$REL_TAG" "$REL_TITLE" dist-release-notes.md "$REL_PRE" "$RELEASE_SHA" dist/*; }
+  rel_create() { bash scripts/provider-release.sh create "$REL_TAG" "$REL_TITLE" "$NOTES_FILE" "$REL_PRE" "$RELEASE_SHA" "$RELEASE_DIR"/*; }
 fi
 for attempt in 1 2 3; do
   if [ "$REL_REPLACE" = true ] || [ "$attempt" -gt 1 ]; then
@@ -247,7 +282,6 @@ pipeline {
 
     environment {
         // Derived from the job's build tag, never a hardcoded org/project path
-        PROJECT_TMP_DIR = "/tmp/${env.BUILD_TAG}"
         BUILD_IMAGE = 'casjaysdev/android@sha256:40a926d7959f6bcaa635a6c4de2ede01f17071d8104af77723968522484b604e'
         TRUFFLEHOG_IMAGE = 'trufflesecurity/trufflehog@sha256:1cec88f18ca39e26e04e61fe9d886c9c4e5f2fc0ba4f2ed185cac0722bd8a076'
         // Captured once per run (AI.md PART 13); Gradle derives versionCode from it
@@ -257,59 +291,61 @@ pipeline {
     stages {
         stage('Gates') {
             parallel {
-                stage('Build') {
-                    agent {
-                        docker {
-                            image "${env.BUILD_IMAGE}"
-                            args '-u 0:0'
-                        }
-                    }
-                    steps {
-                        sh 'chmod +x gradlew'
-                        sh(prelude() + '''gw kspDebugKotlin compileDebugKotlin --no-daemon
+                stage('Toolchain Gates') {
+                    stages {
+                        stage('Build') {
+                            agent {
+                                docker {
+                                    image "${env.BUILD_IMAGE}"
+                                    args projectTempDockerArgs()
+                                }
+                            }
+                            steps {
+                                sh 'chmod +x gradlew'
+                                sh(prelude() + '''gw kspDebugKotlin compileDebugKotlin processDebugResources --no-daemon
 ''')
-                    }
-                }
-
-                stage('Test') {
-                    agent {
-                        docker {
-                            image "${env.BUILD_IMAGE}"
-                            args '-u 0:0'
+                            }
                         }
-                    }
-                    steps {
-                        sh 'chmod +x gradlew'
-                        sh(prelude() + '''gw lintDebug ktlintCheck testDebugUnitTest --no-daemon
+
+                        stage('Test') {
+                            agent {
+                                docker {
+                                    image "${env.BUILD_IMAGE}"
+                                    args projectTempDockerArgs()
+                                }
+                            }
+                            steps {
+                                sh 'chmod +x gradlew'
+                                sh(prelude() + '''gw lintDebug ktlintCheck testDebugUnitTest processDebugResources --no-daemon
+bash scripts/test-release-notes.sh
+bash scripts/test-project-temp.sh
 ''')
-                        sh(prelude() + validateShell())
-                    }
-                }
-
-                stage('Dependency Check') {
-                    when {
-                        triggeredBy 'TimerTrigger'
-                    }
-                    agent {
-                        docker {
-                            image "${env.BUILD_IMAGE}"
-                            args '-u 0:0'
+                                sh(prelude() + validateShell())
+                            }
                         }
-                    }
-                    environment {
-                        NVD_API_KEY = credentials('NVD_API_KEY')
-                    }
-                    steps {
-                        sh 'git config --global --add safe.directory "$WORKSPACE"'
-                        sh 'chmod +x gradlew'
-                        sh(prelude() + '''if [ -z "$NVD_API_KEY" ]; then
+
+                        stage('Dependency Check') {
+                            when {
+                                triggeredBy 'TimerTrigger'
+                            }
+                            agent {
+                                docker {
+                                    image "${env.BUILD_IMAGE}"
+                                    args projectTempDockerArgs()
+                                }
+                            }
+                            steps {
+                                sh 'git config --global --add safe.directory "$WORKSPACE"'
+                                sh 'chmod +x gradlew'
+                                sh(prelude() + '''if [ -z "${NVD_API_KEY:-}" ]; then
   echo "DependencyCheck skipped: NVD_API_KEY is not set"
 else
   gw dependencyCheckAggregate --no-daemon
 fi
 ''')
+                            }
+                        }
                     }
-                }
 
                 stage('Security') {
                     agent {
@@ -338,17 +374,12 @@ fi
             agent {
                 docker {
                     image "${env.BUILD_IMAGE}"
-                    args '-u 0:0'
+                    args projectTempDockerArgs()
                 }
             }
             environment {
                 KEYSTORE_BASE64 = credentials('KEYSTORE_BASE64')
                 KEYSTORE_PASSWORD = credentials('KEYSTORE_PASSWORD')
-                // KEY_PASSWORD is optional - falls back to KEYSTORE_PASSWORD
-                // (AI.md PART 13); Jenkins credentials() bindings cannot be
-                // conditionally absent, so this credential is provisioned as
-                // an empty-string secret when no separate key password exists.
-                KEY_PASSWORD = credentials('KEY_PASSWORD')
                 RELEASE_TOKEN = credentials('RELEASE_TOKEN')
             }
             steps {
@@ -369,7 +400,6 @@ REL_PRE=true
 REL_REPLACE=true
 ''' + publishShell())
                 // No provenance-attestation step - GitHub-only (AI.md PART 13).
-                archiveArtifacts artifacts: 'dist/*', fingerprint: true
             }
         }
 
@@ -380,17 +410,12 @@ REL_REPLACE=true
             agent {
                 docker {
                     image "${env.BUILD_IMAGE}"
-                    args '-u 0:0'
+                    args projectTempDockerArgs()
                 }
             }
             environment {
                 KEYSTORE_BASE64 = credentials('KEYSTORE_BASE64')
                 KEYSTORE_PASSWORD = credentials('KEYSTORE_PASSWORD')
-                // KEY_PASSWORD is optional - falls back to KEYSTORE_PASSWORD
-                // (AI.md PART 13); Jenkins credentials() bindings cannot be
-                // conditionally absent, so this credential is provisioned as
-                // an empty-string secret when no separate key password exists.
-                KEY_PASSWORD = credentials('KEY_PASSWORD')
                 RELEASE_TOKEN = credentials('RELEASE_TOKEN')
             }
             steps {
@@ -416,7 +441,6 @@ REL_PRE=true
 REL_REPLACE=false
 ''' + publishShell())
                 // No provenance-attestation step - GitHub-only (AI.md PART 13).
-                archiveArtifacts artifacts: 'dist/*', fingerprint: true
             }
         }
 
@@ -427,19 +451,13 @@ REL_REPLACE=false
             agent {
                 docker {
                     image "${env.BUILD_IMAGE}"
-                    args '-u 0:0'
+                    args projectTempDockerArgs()
                 }
             }
             environment {
                 KEYSTORE_BASE64 = credentials('KEYSTORE_BASE64')
                 KEYSTORE_PASSWORD = credentials('KEYSTORE_PASSWORD')
-                // KEY_PASSWORD is optional - falls back to KEYSTORE_PASSWORD
-                // (AI.md PART 13); Jenkins credentials() bindings cannot be
-                // conditionally absent, so this credential is provisioned as
-                // an empty-string secret when no separate key password exists.
-                KEY_PASSWORD = credentials('KEY_PASSWORD')
                 RELEASE_TOKEN = credentials('RELEASE_TOKEN')
-                NVD_API_KEY = credentials('NVD_API_KEY')
             }
             steps {
                 sh 'git config --global --add safe.directory "$WORKSPACE"'
@@ -455,7 +473,7 @@ if ! printf '%s' "$TAG_NAME" | grep -Eq '^[vV]?[0-9]+\\.[0-9]+\\.[0-9]+$'; then
   echo "ERROR: the tag $TAG_NAME is not a stable release tag. Delete it and push MAJOR.MINOR.PATCH with an optional leading v or V (a -beta tag is released by the Beta stage)." >&2
   exit 1
 fi
-''' + keystoreShell() + '''gw test --no-daemon
+''' + keystoreShell() + '''gw ktlintCheck lintDebug test --no-daemon
 # Aggregate, not Analyze - see AI.md PART 12; CVSS >= 7.0 fails; suppressions
 # read from the shared .github/dependency-check-suppressions.xml path.
 if [ -z "${NVD_API_KEY:-}" ]; then
@@ -467,7 +485,7 @@ gw jacocoTestReport jacocoTestCoverageVerification --no-daemon
 ''' + nativeShell() + '''VERSION="${TAG_NAME#[vV]}"
 export VERSION SOURCE_DATE_EPOCH="$BUILD_EPOCH" RELEASE_BUILD=true
 gw assembleRelease --no-daemon
-gw assembleFdroidRelease --no-daemon
+BUILD_EPOCH="$(git log -1 --format=%ct "$TAG_NAME")" SOURCE_DATE_EPOCH="$(git log -1 --format=%ct "$TAG_NAME")" gw assembleFdroidRelease --no-daemon
 gw :app:cyclonedxBom --no-daemon
 ''' + stageShell('release') + '''NOTES_HEADING="$VERSION"
 NOTES_INTRO=""
@@ -479,7 +497,6 @@ REL_PRE=false
 REL_REPLACE=true
 ''' + publishShell())
                 // No provenance-attestation step - GitHub-only (AI.md PART 13).
-                archiveArtifacts artifacts: 'dist/*', fingerprint: true
             }
         }
     }

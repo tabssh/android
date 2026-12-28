@@ -7,23 +7,23 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.PasteRecord
 import io.github.tabssh.utils.ClipboardHelper
 import io.github.tabssh.utils.paste.PasteDeleteOutcome
 import io.github.tabssh.utils.paste.PasteTracker
 import io.github.tabssh.utils.tabSSHApp
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
 
 /** The pastes this device created, newest first, with Open, Copy link and Delete. */
 class MyPastesActivity : TabSSHActivity() {
@@ -66,7 +66,7 @@ class MyPastesActivity : TabSSHActivity() {
                 if (tracker.syncOwned(server)) confirmed++
             }
             if (manual) {
-                Toast.makeText(this@MyPastesActivity, getString(R.string.my_pastes_refreshed_fmt, confirmed, servers.size), Toast.LENGTH_SHORT).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.my_pastes_refreshed_fmt, confirmed, servers.size), Snackbar.LENGTH_SHORT).show()
             }
         }
     }
@@ -80,14 +80,17 @@ class MyPastesActivity : TabSSHActivity() {
             val row = inflater.inflate(R.layout.item_my_paste, listPastes, false)
             row.findViewById<TextView>(R.id.text_title).text = record.title.ifBlank { record.url }
             row.findViewById<TextView>(R.id.text_subtitle).text = getString(
-                R.string.my_pastes_subtitle_fmt, format.format(Date(record.createdAt)), record.serverUrl.substringAfter("://"), record.url
+                R.string.my_pastes_subtitle_fmt,
+                format.format(Date(record.createdAt)),
+                record.serverUrl.substringAfter("://"),
+                record.url
             )
             row.findViewById<MaterialButton>(R.id.button_open).setOnClickListener {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(record.url)))
             }
             row.findViewById<MaterialButton>(R.id.button_copy).setOnClickListener {
                 ClipboardHelper.copy(this, getString(R.string.report_issue_clipboard_label), record.url, sensitive = false)
-                Toast.makeText(this, R.string.report_issue_url_copied_toast, Toast.LENGTH_SHORT).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.report_issue_url_copied_toast, Snackbar.LENGTH_SHORT).show()
             }
             row.findViewById<MaterialButton>(R.id.button_delete).setOnClickListener { confirmDelete(record) }
             listPastes.addView(row)
@@ -111,15 +114,19 @@ class MyPastesActivity : TabSSHActivity() {
                     tracker.forget(record)
                     toast(R.string.my_pastes_deleted)
                 }
+
                 PasteDeleteOutcome.NotFound -> {
                     tracker.forget(record)
                     toast(R.string.my_pastes_not_found)
                 }
+
                 PasteDeleteOutcome.Unsupported -> {
                     tracker.forget(record)
                     toast(R.string.my_pastes_removed_from_list)
                 }
+
                 PasteDeleteOutcome.TokenRejected -> offerListOnlyRemoval(record, getString(R.string.my_pastes_token_rejected))
+
                 is PasteDeleteOutcome.Failed -> offerListOnlyRemoval(record, outcome.message)
             }
         }
@@ -137,5 +144,5 @@ class MyPastesActivity : TabSSHActivity() {
             .show()
     }
 
-    private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_SHORT).show()
+    private fun toast(res: Int) = Snackbar.make(findViewById<android.view.View>(android.R.id.content), res, Snackbar.LENGTH_SHORT).show()
 }

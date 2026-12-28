@@ -10,15 +10,19 @@ import kotlin.test.assertNull
 /** A connection links to the VPS it belongs to by address, and a domain points at saved connections, unless overridden. */
 class HostLinkResolverTest {
 
-    private fun conn(host: String, vps: String? = null, id: String = host) =
-        ConnectionProfile(id = id, name = host, host = host, username = "root", createdAt = 1L, modifiedAt = 1L, vpsLink = vps)
+    private fun conn(host: String, vps: String? = null, id: String = host) = ConnectionProfile(id = id, name = host, host = host, username = "root", createdAt = 1L, modifiedAt = 1L, vpsLink = vps)
 
-    private fun vps(id: String, v4: String? = null, v6: String? = null, linked: String? = null, host: String = "h$id") =
-        VpsHost(id = id, tenant = "t", hostname = host, ipv4 = v4, ipv6 = v6, linkedDomain = linked, createdAt = 1L, modifiedAt = 1L)
+    private fun vps(id: String, v4: String? = null, v6: String? = null, linked: String? = null, host: String = "h$id") = VpsHost(id = id, tenant = "t", hostname = host, ipv4 = v4, ipv6 = v6, linkedDomain = linked, createdAt = 1L, modifiedAt = 1L)
 
     private fun domain(id: String, name: String, host: String? = null) = Domain(
-        id = id, domainName = name, privacyProtection = "ON", statusAtRegistrar = "Active", autoRenew = "ON",
-        createdAt = 1L, modifiedAt = 1L, linkedHost = host
+        id = id,
+        domainName = name,
+        privacyProtection = "ON",
+        statusAtRegistrar = "Active",
+        autoRenew = "ON",
+        createdAt = 1L,
+        modifiedAt = 1L,
+        linkedHost = host
     )
 
     private val servers = listOf(
@@ -27,8 +31,7 @@ class HostLinkResolverTest {
     )
     private val domains = listOf(domain("d1", "example.com"), domain("d2", "sub.example.com"), domain("d3", "other.org"))
 
-    private fun connectionIds(d: Domain, all: List<ConnectionProfile>, tracked: List<Domain> = domains) =
-        HostLinkResolver.connectionsForDomain(d, all, servers, tracked).map { it.id }
+    private fun connectionIds(d: Domain, all: List<ConnectionProfile>, tracked: List<Domain> = domains) = HostLinkResolver.connectionsForDomain(d, all, servers, tracked).map { it.id }
 
     @Test
     fun `a connection to an ipv4 links to that vps`() {

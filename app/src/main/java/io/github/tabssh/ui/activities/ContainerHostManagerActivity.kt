@@ -8,7 +8,6 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -28,12 +27,12 @@ import io.github.tabssh.ui.dialogs.PruneConfirmDialog
 import io.github.tabssh.ui.fragments.containers.ContainerTabSpec
 import io.github.tabssh.ui.fragments.containers.ContainerTabs
 import io.github.tabssh.ui.utils.ContainerEngineLabels
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Per-host container manager.
@@ -49,7 +48,9 @@ import io.github.tabssh.utils.tabSSHApp
  * card naming the reason with a Retest action (IDEA.md § Container host
  * management).
  */
-class ContainerHostManagerActivity : TabSSHActivity(), io.github.tabssh.ui.utils.AlwaysSecureScreen {
+class ContainerHostManagerActivity :
+    TabSSHActivity(),
+    io.github.tabssh.ui.utils.AlwaysSecureScreen {
 
     companion object {
         const val EXTRA_HOST_ID = "container_host_id"
@@ -211,39 +212,42 @@ class ContainerHostManagerActivity : TabSSHActivity(), io.github.tabssh.ui.utils
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_refresh -> {
-                refreshFlow.tryEmit(Unit)
-                true
-            }
-            R.id.action_retest_transport -> {
-                acquireSession(force = true)
-                true
-            }
-            R.id.action_prune_images -> {
-                prune(
-                    R.string.container_prune_images_title,
-                    R.string.container_prune_images_message
-                ) { it.pruneImages() }
-                true
-            }
-            R.id.action_prune_volumes -> {
-                prune(
-                    R.string.container_prune_volumes_title,
-                    R.string.container_prune_volumes_message
-                ) { it.pruneVolumes() }
-                true
-            }
-            R.id.action_prune_networks -> {
-                prune(
-                    R.string.container_prune_networks_title,
-                    R.string.container_prune_networks_message
-                ) { it.pruneNetworks() }
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_refresh -> {
+            refreshFlow.tryEmit(Unit)
+            true
         }
+
+        R.id.action_retest_transport -> {
+            acquireSession(force = true)
+            true
+        }
+
+        R.id.action_prune_images -> {
+            prune(
+                R.string.container_prune_images_title,
+                R.string.container_prune_images_message
+            ) { it.pruneImages() }
+            true
+        }
+
+        R.id.action_prune_volumes -> {
+            prune(
+                R.string.container_prune_volumes_title,
+                R.string.container_prune_volumes_message
+            ) { it.pruneVolumes() }
+            true
+        }
+
+        R.id.action_prune_networks -> {
+            prune(
+                R.string.container_prune_networks_title,
+                R.string.container_prune_networks_message
+            ) { it.pruneNetworks() }
+            true
+        }
+
+        else -> super.onOptionsItemSelected(item)
     }
 
     /** Confirm, then run one prune operation and refresh the fragments. */
@@ -264,13 +268,10 @@ class ContainerHostManagerActivity : TabSSHActivity(), io.github.tabssh.ui.utils
                     if (!isAlive) return@launch
                     when (result) {
                         is ContainerResult.Success -> {
-                            Toast.makeText(
-                                this@ContainerHostManagerActivity,
-                                R.string.container_prune_done,
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.container_prune_done, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                             refreshFlow.tryEmit(Unit)
                         }
+
                         else -> ContainerErrorPresenter.present(this@ContainerHostManagerActivity, result)
                     }
                 } finally {
@@ -280,8 +281,7 @@ class ContainerHostManagerActivity : TabSSHActivity(), io.github.tabssh.ui.utils
         }
     }
 
-    private inner class ContainerPagerAdapter(activity: AppCompatActivity) :
-        FragmentStateAdapter(activity) {
+    private inner class ContainerPagerAdapter(activity: AppCompatActivity) : FragmentStateAdapter(activity) {
 
         override fun getItemCount(): Int = tabs.size
 

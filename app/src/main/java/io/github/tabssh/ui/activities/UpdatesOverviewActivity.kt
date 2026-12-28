@@ -6,27 +6,27 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import io.github.tabssh.containers.registry.PendingUnit
-import io.github.tabssh.containers.registry.UpdateAllRunner
-import io.github.tabssh.containers.registry.UpdateApplier
-import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.background.ContainerUpdateCheckWorker
 import io.github.tabssh.containers.ContainerSessionManager
+import io.github.tabssh.containers.registry.PendingUnit
+import io.github.tabssh.containers.registry.UpdateAllRunner
+import io.github.tabssh.containers.registry.UpdateApplier
 import io.github.tabssh.containers.registry.UpdateCheckStatus
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.ui.dialogs.UpdateApplyDialog
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -56,12 +56,12 @@ class UpdatesOverviewActivity : TabSSHActivity() {
 
         findViewById<MaterialButton>(R.id.button_check_all).setOnClickListener {
             ContainerUpdateCheckWorker.checkNow(applicationContext)
-            Toast.makeText(this, R.string.container_updates_check_all_started, Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.container_updates_check_all_started, Snackbar.LENGTH_SHORT).show()
         }
 
         findViewById<MaterialButton>(R.id.button_cancel_check).setOnClickListener {
             if (ContainerUpdateCheckWorker.cancelRunningCheck()) {
-                Toast.makeText(this, R.string.container_updates_check_cancelled, Toast.LENGTH_SHORT).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.container_updates_check_cancelled, Snackbar.LENGTH_SHORT).show()
             }
         }
 
@@ -70,10 +70,16 @@ class UpdatesOverviewActivity : TabSSHActivity() {
         val dao = tabSSHApp.database.containerAutoUpdatePolicyDao()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { dao.observePending().collect { lastPending = it; render(it) } }
+                launch {
+                    dao.observePending().collect {
+                        lastPending = it
+                        render(it)
+                    }
+                }
                 launch {
                     kotlinx.coroutines.flow.combine(
-                        UpdateCheckStatus.results, UpdateCheckStatus.running
+                        UpdateCheckStatus.results,
+                        UpdateCheckStatus.running
                     ) { _, _ -> Unit }.collect { render(lastPending) }
                 }
                 // What each host is doing right now, and the elapsed time while a check runs.
@@ -99,13 +105,19 @@ class UpdatesOverviewActivity : TabSSHActivity() {
         val total = byHost.values.sumOf { it.size }
         textSummary.visibility = if (total == 0) View.GONE else View.VISIBLE
         textSummary.text = resources.getQuantityString(
-            R.plurals.container_updates_overview_summary, total, total, byHost.size
+            R.plurals.container_updates_overview_summary,
+            total,
+            total,
+            byHost.size
         )
         textEmpty.visibility = if (total == 0) View.VISIBLE else View.GONE
         findViewById<View>(R.id.button_update_all).visibility = if (total == 0) View.GONE else View.VISIBLE
         textEmpty.setText(
-            if (hosts.isEmpty()) R.string.container_updates_overview_no_hosts
-            else R.string.container_updates_overview_none
+            if (hosts.isEmpty()) {
+                R.string.container_updates_overview_no_hosts
+            } else {
+                R.string.container_updates_overview_none
+            }
         )
 
         val inflater = LayoutInflater.from(this)
@@ -193,25 +205,32 @@ class UpdatesOverviewActivity : TabSSHActivity() {
                     if (r.failedChecks > 0) {
                         lines += getString(
                             R.string.container_updates_status_failed_checks,
-                            host, r.failedChecks, ContainerText.display(r.firstFailure, 120)
+                            host,
+                            r.failedChecks,
+                            ContainerText.display(r.firstFailure, 120)
                         )
                     }
                 }
+
                 UpdateCheckStatus.Outcome.NO_CONNECTION -> lines += if (r.removedUpdates > 0) {
                     getString(R.string.container_updates_status_no_connection_removed, host, r.removedUpdates)
                 } else {
                     getString(R.string.container_updates_status_no_connection, host)
                 }
+
                 UpdateCheckStatus.Outcome.LIST_FAILED -> lines += if (r.removedUpdates > 0) {
                     getString(R.string.container_updates_status_list_failed_removed, host, r.removedUpdates)
                 } else {
                     getString(R.string.container_updates_status_list_failed, host)
                 }
-                UpdateCheckStatus.Outcome.NO_NETWORK -> noNetworkRemoved += r.removedUpdates
-                UpdateCheckStatus.Outcome.TIMED_OUT -> lines += getString(
-                    R.string.container_updates_status_timed_out, host, (ContainerUpdateCheckWorker.HOST_LIMIT_MS / 60_000).toInt()
-                )
 
+                UpdateCheckStatus.Outcome.NO_NETWORK -> noNetworkRemoved += r.removedUpdates
+
+                UpdateCheckStatus.Outcome.TIMED_OUT -> lines += getString(
+                    R.string.container_updates_status_timed_out,
+                    host,
+                    (ContainerUpdateCheckWorker.HOST_LIMIT_MS / 60_000).toInt()
+                )
             }
         }
         if (results.values.any { it.outcome == UpdateCheckStatus.Outcome.NO_NETWORK }) {
@@ -322,28 +341,36 @@ class UpdatesOverviewActivity : TabSSHActivity() {
                             textStep.text = getString(R.string.container_updates_update_all_host, event.host)
                             append("== ${event.host}: ${event.containers} container(s)")
                         }
+
                         is UpdateAllRunner.Event.UnitStarted -> {
                             progressBar.isIndeterminate = false
                             progressBar.max = event.total
                             progressBar.progress = event.index - 1
                             textStep.text = getString(
                                 R.string.container_updates_update_all_progress,
-                                ContainerText.display(event.label), event.index, event.total
+                                ContainerText.display(event.label),
+                                event.index,
+                                event.total
                             )
                             append("[${event.index}/${event.total}] ${event.label}")
                         }
+
                         is UpdateAllRunner.Event.Line -> append("    ${event.text}")
+
                         is UpdateAllRunner.Event.UnitDone -> {
                             val line = when {
                                 event.failed > 0 -> getString(
                                     R.string.container_updates_update_all_unit_failed,
-                                    event.label, ContainerText.display(event.detail, 200)
+                                    event.label,
+                                    ContainerText.display(event.detail, 200)
                                 )
+
                                 else -> getString(R.string.container_updates_update_all_item_ok, event.label)
                             }
                             append(line)
                             progressBar.progress = progressBar.progress + 1
                         }
+
                         is UpdateAllRunner.Event.Finished -> summary = event
                     }
                 }
@@ -351,14 +378,16 @@ class UpdatesOverviewActivity : TabSSHActivity() {
                 throw e
             } catch (e: Exception) {
                 Logger.e("UpdatesOverview", "update all threw", e)
-                append(ContainerText.display(e.message, 200))
+                append(getString(R.string.error_mapper_generic))
             }
             progressBar.visibility = View.GONE
             textStep.setText(R.string.container_update_apply_done)
             summary?.let {
                 textStatus.visibility = View.VISIBLE
                 textStatus.text = getString(
-                    R.string.container_updates_update_all_summary, it.updated, it.failed
+                    R.string.container_updates_update_all_summary,
+                    it.updated,
+                    it.failed
                 )
             }
             updating = false
@@ -394,11 +423,8 @@ class UpdatesOverviewActivity : TabSSHActivity() {
                     result.value.transport,
                     name
                 ) { }
-                else -> Toast.makeText(
-                    this@UpdatesOverviewActivity,
-                    R.string.container_updates_overview_connect_failed,
-                    Toast.LENGTH_LONG
-                ).show()
+
+                else -> Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.container_updates_overview_connect_failed, Snackbar.LENGTH_LONG).show()
             }
         }
     }

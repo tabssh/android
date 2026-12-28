@@ -43,12 +43,14 @@ data class BillingCycle(val mode: Mode, val count: Int, val period: Period) {
     /** English label used in exported Markdown, e.g. "Annually", "Every 3 years", "6 times a year". */
     fun englishLabel(): String = when {
         mode == Mode.TIMES_PER -> "$count times a ${period.word}"
+
         count == 1 -> when (period) {
             Period.DAY -> "Daily"
             Period.WEEK -> "Weekly"
             Period.MONTH -> "Monthly"
             Period.YEAR -> "Annually"
         }
+
         else -> "Every $count ${period.word}s"
     }
 
@@ -66,6 +68,7 @@ data class BillingCycle(val mode: Mode, val count: Int, val period: Period) {
             Period.MONTH -> Calendar.MONTH to count
             Period.YEAR -> Calendar.YEAR to count
         }
+
         Mode.TIMES_PER -> {
             val months = if (period == Period.YEAR) MONTHS_PER_YEAR else 1
             if (months % count == 0) {
@@ -95,8 +98,7 @@ data class BillingCycle(val mode: Mode, val count: Int, val period: Period) {
          * Build a cycle from dropdown choices. "1 time per year" is the same
          * cadence as "every 1 year", so it is stored as the latter.
          */
-        fun of(mode: Mode, count: Int, period: Period): BillingCycle =
-            if (mode == Mode.TIMES_PER && count == 1) BillingCycle(Mode.EVERY, 1, period) else BillingCycle(mode, count, period)
+        fun of(mode: Mode, count: Int, period: Period): BillingCycle = if (mode == Mode.TIMES_PER && count == 1) BillingCycle(Mode.EVERY, 1, period) else BillingCycle(mode, count, period)
 
         /**
          * Read a stored or typed cycle: the canonical [storageText] shapes, an
@@ -129,14 +131,22 @@ data class BillingCycle(val mode: Mode, val count: Int, val period: Period) {
             }
             return when (normalized) {
                 "daily", "day" -> BillingCycle(Mode.EVERY, 1, Period.DAY)
+
                 "weekly", "week" -> BillingCycle(Mode.EVERY, 1, Period.WEEK)
+
                 "monthly", "month" -> BillingCycle(Mode.EVERY, 1, Period.MONTH)
+
                 "quarterly" -> BillingCycle(Mode.EVERY, 3, Period.MONTH)
+
                 "semiannually", "semi-annually", "semiannual", "semi-annual", "twice a year" ->
                     BillingCycle(Mode.TIMES_PER, 2, Period.YEAR)
+
                 "yearly", "annually", "anually", "annual", "year" -> ANNUALLY
+
                 "biennially", "biennial", "biannually", "biannual" -> BillingCycle(Mode.EVERY, 2, Period.YEAR)
+
                 "triennially", "triennial", "triannually", "triannual" -> BillingCycle(Mode.EVERY, 3, Period.YEAR)
+
                 else -> null
             }
         }

@@ -1,18 +1,21 @@
 package io.github.tabssh.ui.activities
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.setPadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanIntentResult
 import com.journeyapps.barcodescanner.ScanOptions
@@ -47,7 +50,7 @@ import kotlinx.coroutines.withContext
  *      ↓ (user confirms)
  *   importToDatabase
  *      ↓
- *   Toast.success → finish()
+ *   show success feedback → finish()
  *
  * The activity itself is a thin shell — most of the user-facing work
  * happens in modal dialogs.
@@ -64,6 +67,7 @@ class ImportFromQrActivity : TabSSHActivity() {
     private lateinit var statusText: TextView
     private var scannedText: String? = null
     private var codeAttemptsRemaining = MAX_CODE_ATTEMPTS
+    private var awaitingCameraSettings = false
 
     private val scanLauncher: ActivityResultLauncher<ScanOptions> =
         registerForActivityResult(ScanContract()) { result -> onScanFinished(result) }
@@ -98,10 +102,62 @@ class ImportFromQrActivity : TabSSHActivity() {
         outState.putInt(STATE_ATTEMPTS, codeAttemptsRemaining)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (awaitingCameraSettings) {
+            awaitingCameraSettings = false
+            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+            if (granted) launchScanner() else abortWith(getString(R.string.import_qr_camera_permission_required))
+        }
+    }
+
     private fun ensureCameraPermissionThenScan() {
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED
-        if (granted) launchScanner() else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            launchScanner()
+            return
+        }
+        val preferences = io.github.tabssh.storage.preferences.PreferenceManager.of(this)
+        when (
+            io.github.tabssh.utils.PermissionRequestPolicy.action(
+                shouldShowRequestPermissionRationale(Manifest.permission.CAMERA),
+                preferences.wasPairingCameraPermissionRequested()
+            )
+        ) {
+            io.github.tabssh.utils.PermissionRequestAction.OPEN_SETTINGS -> {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.import_qr_camera_permission_title)
+                    .setMessage(R.string.import_qr_camera_permission_settings)
+                    .setNegativeButton(R.string.cancel) { _, _ -> finish() }
+                    .setPositiveButton(R.string.import_qr_open_settings) { _, _ ->
+                        awaitingCameraSettings = true
+                        openCameraPermissionSettings()
+                    }
+                    .show()
+            }
+
+            io.github.tabssh.utils.PermissionRequestAction.REQUEST,
+            io.github.tabssh.utils.PermissionRequestAction.SHOW_RATIONALE -> {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.import_qr_camera_permission_title)
+                    .setMessage(R.string.import_qr_camera_permission_rationale)
+                    .setNegativeButton(R.string.cancel) { _, _ -> finish() }
+                    .setPositiveButton(R.string.import_qr_camera_permission_continue) { _, _ ->
+                        preferences.setPairingCameraPermissionRequested(true)
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                    .show()
+            }
+        }
+    }
+
+    private fun openCameraPermissionSettings() {
+        startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:$packageName"))
+        )
     }
 
     private fun launchScanner() {
@@ -132,7 +188,9 @@ class ImportFromQrActivity : TabSSHActivity() {
 
         val form = DialogFields.form(this)
         val edit = DialogFields.addText(
-            form, getString(R.string.import_qr_code_hint), inputType = InputType.TYPE_CLASS_NUMBER
+            form,
+            getString(R.string.import_qr_code_hint),
+            inputType = InputType.TYPE_CLASS_NUMBER
         ).apply {
             setSelectAllOnFocus(true)
             // Soft keyboard hint; doesn't enforce length (we validate on confirm).
@@ -141,9 +199,13 @@ class ImportFromQrActivity : TabSSHActivity() {
 
         val attemptsHint = if (codeAttemptsRemaining < MAX_CODE_ATTEMPTS) {
             resources.getQuantityString(
-                R.plurals.import_qr_attempts_left, codeAttemptsRemaining, codeAttemptsRemaining
+                R.plurals.import_qr_attempts_left,
+                codeAttemptsRemaining,
+                codeAttemptsRemaining
             )
-        } else ""
+        } else {
+            ""
+        }
 
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.import_qr_dialog_title)
@@ -152,7 +214,7 @@ class ImportFromQrActivity : TabSSHActivity() {
             .setPositiveButton(R.string.import_qr_decrypt) { _, _ ->
                 val code = edit.text.toString().trim()
                 if (code.length != 6 || !code.all { it.isDigit() }) {
-                    Toast.makeText(this, R.string.import_qr_code_invalid, Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.import_qr_code_invalid, Snackbar.LENGTH_SHORT).show()
                     promptForCode()
                     return@setPositiveButton
                 }
@@ -192,14 +254,18 @@ class ImportFromQrActivity : TabSSHActivity() {
                     showFatalError(getString(R.string.import_qr_error_too_many_attempts))
                 }
             }
+
             FailureReason.EXPIRED ->
                 showFatalError(getString(R.string.import_qr_error_expired))
+
             FailureReason.UNSUPPORTED_VERSION, FailureReason.UNSUPPORTED_PAYLOAD_VERSION ->
                 showFatalError(getString(R.string.import_qr_error_unsupported_version))
+
             FailureReason.BAD_ENVELOPE, FailureReason.BAD_PAYLOAD ->
                 showFatalError(getString(R.string.import_qr_error_bad_payload))
+
             FailureReason.INTERNAL_ERROR ->
-                showFatalError(getString(R.string.import_qr_error_internal_fmt, failure.message))
+                showFatalError(getString(R.string.error_mapper_generic))
         }
     }
 
@@ -224,7 +290,10 @@ class ImportFromQrActivity : TabSSHActivity() {
                 body.append(
                     getString(
                         R.string.import_qr_preview_connection_line_fmt,
-                        c.name, c.username, c.host, c.port
+                        c.name,
+                        c.username,
+                        c.host,
+                        c.port
                     )
                 )
             }
@@ -281,10 +350,7 @@ class ImportFromQrActivity : TabSSHActivity() {
                 Logger.e(TAG, "Import failed", e)
                 withContext(Dispatchers.Main) {
                     showFatalError(
-                        getString(
-                            R.string.import_qr_import_failed_fmt,
-                            e.message ?: e::class.simpleName.orEmpty()
-                        )
+                        getString(R.string.error_mapper_generic)
                     )
                 }
                 return@launch
@@ -300,26 +366,32 @@ class ImportFromQrActivity : TabSSHActivity() {
         val parts = buildList {
             add(
                 resources.getQuantityString(
-                    R.plurals.import_qr_summary_connections, summary.connections, summary.connections
+                    R.plurals.import_qr_summary_connections,
+                    summary.connections,
+                    summary.connections
                 )
             )
             if (summary.groups > 0) {
                 add(
                     resources.getQuantityString(
-                        R.plurals.import_qr_summary_groups, summary.groups, summary.groups
+                        R.plurals.import_qr_summary_groups,
+                        summary.groups,
+                        summary.groups
                     )
                 )
             }
             if (summary.identities > 0) {
                 add(
                     resources.getQuantityString(
-                        R.plurals.import_qr_summary_identities, summary.identities, summary.identities
+                        R.plurals.import_qr_summary_identities,
+                        summary.identities,
+                        summary.identities
                     )
                 )
             }
         }
         val msg = getString(R.string.import_qr_summary_fmt, parts.joinToString(separator))
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), msg, Snackbar.LENGTH_LONG).show()
         if (summary.skipped.isNotEmpty()) {
             Logger.w(TAG, "Skipped: ${summary.skipped.joinToString(", ")}")
         }
@@ -332,14 +404,15 @@ class ImportFromQrActivity : TabSSHActivity() {
         // Issue #167 — route through DialogUtils for the Copy button. Add a
         // dismiss callback so back/outside-tap still finish()s the activity.
         io.github.tabssh.ui.utils.DialogUtils.showErrorDialog(
-            this, getString(R.string.import_qr_failed_title), message,
+            this,
+            getString(R.string.import_qr_failed_title),
+            message,
             onDismiss = { finish() }
         )
     }
 
     private fun abortWith(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        Snackbar.make(findViewById<android.view.View>(android.R.id.content), message, Snackbar.LENGTH_LONG).show()
         finish()
     }
-
 }

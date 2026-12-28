@@ -145,6 +145,5 @@ data class MonitorSlot(
 
     /** True if enough time has elapsed since the last probe to warrant a new
      *  check, given this slot's configured interval. */
-    fun isDue(nowMs: Long): Boolean =
-        lastCheckedAt == 0L || nowMs - lastCheckedAt >= effectiveIntervalMinutes * 60_000L
+    fun isDue(nowMs: Long): Boolean = lastCheckedAt == 0L || nowMs - lastCheckedAt >= effectiveIntervalMinutes * 60_000L
 }

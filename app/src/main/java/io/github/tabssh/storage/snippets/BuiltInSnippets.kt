@@ -41,15 +41,14 @@ object BuiltInSnippets {
         "unset SUDO APT"
     ).joinToString("\n")
 
-    private fun snippet(name: String, command: String, description: String, category: String, order: Int) =
-        Snippet(
-            id = UUID.nameUUIDFromBytes("tabssh-default-snippet:$name".toByteArray()).toString(),
-            name = name,
-            command = command,
-            description = description,
-            category = category,
-            sortOrder = order
-        )
+    private fun snippet(name: String, command: String, description: String, category: String, order: Int) = Snippet(
+        id = UUID.nameUUIDFromBytes("tabssh-default-snippet:$name".toByteArray()).toString(),
+        name = name,
+        command = command,
+        description = description,
+        category = category,
+        sortOrder = order
+    )
 
     private const val SUDO_PREFIX =
         "S=; [ \"\$(id -u)\" -ne 0 ] && command -v sudo >/dev/null 2>&1 && S=sudo; "

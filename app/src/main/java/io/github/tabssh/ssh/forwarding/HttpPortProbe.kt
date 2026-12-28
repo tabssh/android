@@ -1,11 +1,11 @@
 package io.github.tabssh.ssh.forwarding
 
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.Socket
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Wave 3.4 — Best-effort HTTP probe of a freshly forwarded local port.
@@ -49,7 +49,11 @@ object HttpPortProbe {
             Logger.d(TAG, "Probe :$localPort failed: ${e.message}")
             false
         } finally {
-            try { s?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("HttpPortProbe", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                s?.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("HttpPortProbe", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 
@@ -76,8 +80,7 @@ object HttpPortProbe {
      * Collapse control characters and clamp length before a peer-controlled
      * banner reaches the log, so it cannot forge extra log lines.
      */
-    private fun sanitiseForLog(raw: String): String =
-        raw.take(MAX_LOGGED_LINE_CHARS).map { if (it.code in 32..126) it else '.' }.joinToString("")
+    private fun sanitiseForLog(raw: String): String = raw.take(MAX_LOGGED_LINE_CHARS).map { if (it.code in 32..126) it else '.' }.joinToString("")
 
     private const val MAX_STATUS_LINE_BYTES = 512
     private const val MAX_LOGGED_LINE_CHARS = 128

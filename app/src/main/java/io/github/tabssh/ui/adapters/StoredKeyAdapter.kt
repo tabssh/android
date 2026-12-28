@@ -46,9 +46,7 @@ class StoredKeyAdapter(
     }
 
     private class Diff : DiffUtil.ItemCallback<StoredKey>() {
-        override fun areItemsTheSame(oldItem: StoredKey, newItem: StoredKey) =
-            oldItem.keyId == newItem.keyId
-        override fun areContentsTheSame(oldItem: StoredKey, newItem: StoredKey) =
-            oldItem == newItem
+        override fun areItemsTheSame(oldItem: StoredKey, newItem: StoredKey) = oldItem.keyId == newItem.keyId
+        override fun areContentsTheSame(oldItem: StoredKey, newItem: StoredKey) = oldItem == newItem
     }
 }

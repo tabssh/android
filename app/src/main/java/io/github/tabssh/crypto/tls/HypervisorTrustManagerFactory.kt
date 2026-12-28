@@ -2,12 +2,12 @@ package io.github.tabssh.crypto.tls
 
 import android.annotation.SuppressLint
 import io.github.tabssh.utils.logging.Logger
-import okhttp3.OkHttpClient
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
+import okhttp3.OkHttpClient
 
 /**
  * Configures TLS for user-managed infrastructure endpoints.

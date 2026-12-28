@@ -132,11 +132,10 @@ object IncusApiParsers {
      * Human download progress an image-pull operation reports
      * ("rootfs: 42% (3.20MB/s)"), or null while the daemon has published none.
      */
-    fun parseDownloadProgress(body: String): String? =
-        syncObject(body)
-            ?.optJSONObject("metadata")
-            ?.optString("download_progress")
-            ?.takeIf { it.isNotEmpty() }
+    fun parseDownloadProgress(body: String): String? = syncObject(body)
+        ?.optJSONObject("metadata")
+        ?.optString("download_progress")
+        ?.takeIf { it.isNotEmpty() }
 
     // ── Instances ────────────────────────────────────────────────────────────
 
@@ -361,8 +360,7 @@ object IncusApiParsers {
      * Names come back pool-qualified ("default/data") because a volume is only
      * addressable together with its pool.
      */
-    fun parseVolumeList(body: String, pool: String, poolDriver: String): List<ContainerVolumeSummary> =
-        volumesFrom(syncArray(body), pool, poolDriver)
+    fun parseVolumeList(body: String, pool: String, poolDriver: String): List<ContainerVolumeSummary> = volumesFrom(syncArray(body), pool, poolDriver)
 
     /** Volume listing from an already-unwrapped array. */
     fun volumesFrom(arr: JSONArray?, pool: String, poolDriver: String): List<ContainerVolumeSummary> {
@@ -404,8 +402,7 @@ object IncusApiParsers {
     // ── Snapshots ────────────────────────────────────────────────────────────
 
     /** `GET /1.0/instances/<name>/snapshots?recursion=1`. */
-    fun parseSnapshotList(body: String, instance: String): List<ContainerSnapshotSummary> =
-        snapshotsFrom(syncArray(body), instance)
+    fun parseSnapshotList(body: String, instance: String): List<ContainerSnapshotSummary> = snapshotsFrom(syncArray(body), instance)
 
     /** Snapshot listing from an already-unwrapped array. */
     fun snapshotsFrom(arr: JSONArray?, instance: String): List<ContainerSnapshotSummary> {
@@ -451,8 +448,7 @@ object IncusApiParsers {
     // ── Projects ─────────────────────────────────────────────────────────────
 
     /** `GET /1.0/projects?recursion=1`; [active] marks the current scope. */
-    fun parseProjectList(body: String, active: String?): List<ContainerProjectSummary> =
-        projectsFrom(syncArray(body), active)
+    fun parseProjectList(body: String, active: String?): List<ContainerProjectSummary> = projectsFrom(syncArray(body), active)
 
     /** Project listing from an already-unwrapped array. */
     fun projectsFrom(arr: JSONArray?, active: String?): List<ContainerProjectSummary> {

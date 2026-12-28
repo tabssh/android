@@ -4,22 +4,22 @@ import android.content.Context
 import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.io.File
-import java.io.InputStream
-import java.io.OutputStream
 
 /**
  * Wave 9.2 — In-app native Mosh client.
  *
- * Spawns the bundled `mosh-client` binary (cross-compiled per ABI under
- * `app/src/main/jniLibs/<abi>/libmosh-client.so` — the `lib*.so` naming
- * trick is required so Android's APK installer copies the file into
+ * Spawns the bundled `mosh-client` binary (cross-compiled per ABI and staged
+ * under the project temp build tree — the `lib*.so` naming trick is required
+ * so Android's APK installer copies the file into
  * `Context.applicationInfo.nativeLibraryDir` AND marks it executable.
  * The file itself isn't a shared object; it's a real ELF executable).
  *
@@ -63,7 +63,11 @@ object MoshNativeClient {
         if (!candidate.canExecute()) {
             // Should never happen — Android marks jniLibs entries executable —
             // but defensively chmod in case the user is on a quirky device.
-            try { candidate.setExecutable(true) } catch (e: Exception) { Logger.d("MoshNativeClient", "resolveBinary failed: ${e.javaClass.simpleName}: ${e.message}") }
+            try {
+                candidate.setExecutable(true)
+            } catch (e: Exception) {
+                Logger.d("MoshNativeClient", "resolveBinary failed: ${e.javaClass.simpleName}: ${e.message}")
+            }
             if (!candidate.canExecute()) {
                 Logger.w(TAG, "mosh-client at ${candidate.absolutePath} is not executable")
                 return null
@@ -117,11 +121,10 @@ object MoshNativeClient {
      * anything that could be mistaken for an option (leading '-') or that
      * carries whitespace / NUL / shell metacharacters.
      */
-    internal fun isValidHostArgument(host: String): Boolean =
-        host.isNotEmpty() &&
-            host.length <= 255 &&
-            !host.startsWith("-") &&
-            HOST_ARG_REGEX.matches(host)
+    internal fun isValidHostArgument(host: String): Boolean = host.isNotEmpty() &&
+        host.length <= 255 &&
+        !host.startsWith("-") &&
+        HOST_ARG_REGEX.matches(host)
 
     private val HOST_ARG_REGEX = Regex("^[A-Za-z0-9._:\\[\\]-]+$")
 
@@ -149,17 +152,43 @@ object MoshNativeClient {
             true
         }
 
-        fun exitValue(): Int? = try { process.exitValue() } catch (_: IllegalThreadStateException) { null }
+        fun exitValue(): Int? = try {
+            process.exitValue()
+        } catch (_: IllegalThreadStateException) {
+            null
+        }
 
         fun close() {
-            try { errJob.cancel() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { errScope.cancel() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { process.outputStream.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { process.inputStream.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { process.errorStream.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                errJob.cancel()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                errScope.cancel()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                process.outputStream.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                process.inputStream.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                process.errorStream.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             try {
                 if (isAlive()) process.destroy()
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("MoshNativeClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 }

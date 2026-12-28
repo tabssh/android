@@ -1,9 +1,9 @@
 package io.github.tabssh.containers
 
 import io.github.tabssh.containers.ContainerSessionPolicy.CacheEntry
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Eviction decisions for the Docker session cache — dead, idle, and LRU
@@ -13,8 +13,7 @@ class ContainerSessionPolicyTest {
 
     private val idle = 10 * 60 * 1000L
 
-    private fun entry(id: Long, lastUsedAgo: Long, connected: Boolean = true, now: Long = 1_000_000L) =
-        CacheEntry(id, now - lastUsedAgo, connected)
+    private fun entry(id: Long, lastUsedAgo: Long, connected: Boolean = true, now: Long = 1_000_000L) = CacheEntry(id, now - lastUsedAgo, connected)
 
     @Test
     fun `live fresh sessions under cap are kept`() {
@@ -65,7 +64,10 @@ class ContainerSessionPolicyTest {
     fun `dead and idle evictions free capacity before LRU kicks in`() {
         // Cap 2: one dead + one idle eviction brings 4 down to 2 — no LRU needed.
         val entries = listOf(
-            entry(1, 0, connected = false), entry(2, idle + 1), entry(3, 1000), entry(4, 500)
+            entry(1, 0, connected = false),
+            entry(2, idle + 1),
+            entry(3, 1000),
+            entry(4, 500)
         )
         assertEquals(setOf(1L, 2L), ContainerSessionPolicy.selectVictims(entries, 1_000_000L, 2, idle))
     }

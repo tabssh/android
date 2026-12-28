@@ -9,14 +9,14 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.Spinner
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.ConnectionProfile
-import kotlinx.coroutines.launch
+import io.github.tabssh.utils.showErrorSnackbar
 import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.launch
 
 /**
  * Locale/Tasker plugin configuration screen (ACTION_EDIT_SETTING).
@@ -64,7 +64,9 @@ class LocaleEditActivity : AppCompatActivity() {
         waitCheck = findViewById(R.id.check_wait_result)
 
         actionSpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item, actionLabels
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            actionLabels
         )
         actionSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -118,18 +120,18 @@ class LocaleEditActivity : AppCompatActivity() {
     private fun saveAndFinish() {
         val profile = profiles.getOrNull(connectionSpinner.selectedItemPosition)
         if (profile == null) {
-            Toast.makeText(this, getString(R.string.locale_toast_add_connection_first), Toast.LENGTH_LONG).show()
+            showErrorSnackbar(message = getString(R.string.locale_toast_add_connection_first))
             return
         }
         val action = actionValues[actionSpinner.selectedItemPosition]
         val command = commandInput.text.toString()
         val keys = keysInput.text.toString()
         if (action == TaskerWorker.ACTION_SEND_COMMAND && command.isBlank()) {
-            Toast.makeText(this, getString(R.string.locale_toast_enter_command), Toast.LENGTH_SHORT).show()
+            showErrorSnackbar(message = getString(R.string.locale_toast_enter_command))
             return
         }
         if (action == TaskerWorker.ACTION_SEND_KEYS && keys.isBlank()) {
-            Toast.makeText(this, getString(R.string.locale_toast_enter_keys), Toast.LENGTH_SHORT).show()
+            showErrorSnackbar(message = getString(R.string.locale_toast_enter_keys))
             return
         }
 
@@ -142,14 +144,17 @@ class LocaleEditActivity : AppCompatActivity() {
             waitForResult = waitCheck.isChecked
         )
         if (!LocalePlugin.isBundleValid(bundle)) {
-            Toast.makeText(this, getString(R.string.locale_toast_request_too_large), Toast.LENGTH_LONG).show()
+            showErrorSnackbar(message = getString(R.string.locale_toast_request_too_large))
             return
         }
         val blurb = LocalePlugin.buildBlurb(action, profile.name, command, keys)
-        setResult(RESULT_OK, Intent().apply {
-            putExtra(LocalePlugin.EXTRA_BUNDLE, bundle)
-            putExtra(LocalePlugin.EXTRA_STRING_BLURB, blurb)
-        })
+        setResult(
+            RESULT_OK,
+            Intent().apply {
+                putExtra(LocalePlugin.EXTRA_BUNDLE, bundle)
+                putExtra(LocalePlugin.EXTRA_STRING_BLURB, blurb)
+            }
+        )
         finish()
     }
 }

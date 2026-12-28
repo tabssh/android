@@ -17,6 +17,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.BuildConfig
 import io.github.tabssh.R
 import io.github.tabssh.ui.utils.AppUpdatePrompt
@@ -43,7 +44,9 @@ import kotlinx.coroutines.withContext
  * behaviour and drawer navigation — is supplied here so that all screens
  * behave identically.
  */
-abstract class TabSSHActivity : AppCompatActivity(), NavigationView.OnNavigationItemSelectedListener {
+abstract class TabSSHActivity :
+    AppCompatActivity(),
+    NavigationView.OnNavigationItemSelectedListener {
 
     /**
      * How the navigation drawer may be opened on this screen.
@@ -241,6 +244,7 @@ abstract class TabSSHActivity : AppCompatActivity(), NavigationView.OnNavigation
                 toolbar.navigationContentDescription = getString(R.string.navigation_drawer_open)
                 toolbar.setNavigationOnClickListener { openNavigationDrawer() }
             }
+
             NavigationAffordance.UP -> {
                 toolbar.setNavigationIcon(R.drawable.ic_arrow_back)
                 toolbar.navigationContentDescription = getString(R.string.navigation_up_description)
@@ -355,8 +359,7 @@ abstract class TabSSHActivity : AppCompatActivity(), NavigationView.OnNavigation
         drawerLayout?.closeDrawer(GravityCompat.START)
     }
 
-    protected fun isNavigationDrawerOpen(): Boolean =
-        drawerLayout?.isDrawerOpen(GravityCompat.START) == true
+    protected fun isNavigationDrawerOpen(): Boolean = drawerLayout?.isDrawerOpen(GravityCompat.START) == true
 
     override fun onNavigationItemSelected(item: MenuItem): Boolean {
         closeNavigationDrawer()
@@ -526,11 +529,7 @@ abstract class TabSSHActivity : AppCompatActivity(), NavigationView.OnNavigation
             logType = "app",
             onClear = {
                 Logger.clearAppLog()
-                android.widget.Toast.makeText(
-                    this,
-                    R.string.log_app_cleared,
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.log_app_cleared, Snackbar.LENGTH_SHORT).show()
             }
         )
     }
@@ -568,11 +567,7 @@ abstract class TabSSHActivity : AppCompatActivity(), NavigationView.OnNavigation
                 logType = "debug",
                 onClear = {
                     Logger.clearLogs()
-                    android.widget.Toast.makeText(
-                        this@TabSSHActivity,
-                        R.string.log_debug_cleared,
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.log_debug_cleared, Snackbar.LENGTH_SHORT).show()
                 }
             )
         }

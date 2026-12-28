@@ -48,30 +48,32 @@ object PanesLayout {
         if (count == 1) return listOf(Cell(0, 0, width, height))
         return when (layout) {
             ROW -> rowCells(count, 0, 0, width, height)
+
             COLUMN -> columnCells(count, 0, 0, width, height)
+
             MAIN_LEFT -> {
                 val split = width / 2
                 listOf(Cell(0, 0, split, height)) + columnCells(count - 1, split, 0, width, height)
             }
+
             MAIN_TOP -> {
                 val split = height / 2
                 listOf(Cell(0, 0, width, split)) + rowCells(count - 1, 0, split, width, height)
             }
+
             else -> gridCells(count, width, height)
         }
     }
 
     /** [count] tiles side by side across the area from [left] to [right], between [top] and [bottom]. */
-    private fun rowCells(count: Int, left: Int, top: Int, right: Int, bottom: Int): List<Cell> =
-        (0 until count).map { i ->
-            Cell(left + (right - left) * i / count, top, left + (right - left) * (i + 1) / count, bottom)
-        }
+    private fun rowCells(count: Int, left: Int, top: Int, right: Int, bottom: Int): List<Cell> = (0 until count).map { i ->
+        Cell(left + (right - left) * i / count, top, left + (right - left) * (i + 1) / count, bottom)
+    }
 
     /** [count] tiles stacked down the area from [top] to [bottom], between [left] and [right]. */
-    private fun columnCells(count: Int, left: Int, top: Int, right: Int, bottom: Int): List<Cell> =
-        (0 until count).map { i ->
-            Cell(left, top + (bottom - top) * i / count, right, top + (bottom - top) * (i + 1) / count)
-        }
+    private fun columnCells(count: Int, left: Int, top: Int, right: Int, bottom: Int): List<Cell> = (0 until count).map { i ->
+        Cell(left, top + (bottom - top) * i / count, right, top + (bottom - top) * (i + 1) / count)
+    }
 
     /** Near-square grid: 2 windows side by side, 3 and 4 in two rows, 5 and 6 in two rows of up to three. */
     private fun gridCells(count: Int, width: Int, height: Int): List<Cell> {

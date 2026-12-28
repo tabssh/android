@@ -1,8 +1,8 @@
 package io.github.tabssh
 
-import org.junit.Test
 import java.io.File
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * AI.md PART 0 "Kotlin Style & Idioms" and "NEVER DO": `!!` is forbidden outside test code, and a comment sits above the
@@ -10,11 +10,9 @@ import kotlin.test.assertTrue
  */
 class SourceRulesTest {
 
-    private fun root(): File =
-        listOf(File("app/src"), File("src")).firstOrNull { it.exists() } ?: error("app/src not found")
+    private fun root(): File = listOf(File("app/src"), File("src")).firstOrNull { it.exists() } ?: error("app/src not found")
 
-    private fun kotlinFiles(sub: String): List<File> =
-        File(root(), sub).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+    private fun kotlinFiles(sub: String): List<File> = File(root(), sub).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
 
     private fun isCommentLine(line: String): Boolean {
         val t = line.trimStart()

@@ -1,9 +1,9 @@
 package io.github.tabssh.ui
 
-import org.junit.Test
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * AI.md PART 7, "No key-shaped text": a visible string never shows a resource name, a translation key (`widgets.clock`),
@@ -22,21 +22,21 @@ class VisibleStringsTest {
     // Strings that explain the placeholder syntax itself and so must show the braces as written.
     private val documentsBraceSyntax = setOf("snippet_edit_variables_tip")
 
-    private fun projectFile(path: String): File =
-        listOf(File(path), File("../$path")).firstOrNull { it.exists() } ?: error("$path not found")
+    private fun projectFile(path: String): File = listOf(File(path), File("../$path")).firstOrNull { it.exists() } ?: error("$path not found")
 
-    private fun strings(): List<Triple<String, String, String>> =
-        projectFile("app/src/main/res").listFiles { f -> f.isDirectory && f.name.startsWith("values") }!!
-            .flatMap { dir ->
-                val file = File(dir, "strings.xml")
-                if (!file.exists()) emptyList() else {
-                    val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
-                    val nodes = doc.getElementsByTagName("string")
-                    (0 until nodes.length).map { nodes.item(it) as org.w3c.dom.Element }
-                        .filter { it.getAttribute("translatable") != "false" }
-                        .map { Triple(dir.name, it.getAttribute("name"), it.textContent.trim()) }
-                }
+    private fun strings(): List<Triple<String, String, String>> = projectFile("app/src/main/res").listFiles { f -> f.isDirectory && f.name.startsWith("values") }!!
+        .flatMap { dir ->
+            val file = File(dir, "strings.xml")
+            if (!file.exists()) {
+                emptyList()
+            } else {
+                val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+                val nodes = doc.getElementsByTagName("string")
+                (0 until nodes.length).map { nodes.item(it) as org.w3c.dom.Element }
+                    .filter { it.getAttribute("translatable") != "false" }
+                    .map { Triple(dir.name, it.getAttribute("name"), it.textContent.trim()) }
             }
+        }
 
     @Test
     fun `no string is a translation key or a bare null`() {

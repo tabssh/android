@@ -1,10 +1,10 @@
 package io.github.tabssh.terminal
 
 import android.view.KeyEvent
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Pure-mapping tests for the key-code translation and OSC 8 sanitiser in
@@ -79,8 +79,10 @@ class TermuxBridgeKeyMappingTest {
 
     @Test
     fun `special keys keep their vt sequences`() {
-        assertEquals(listOf<Byte>(0x1B, '['.code.toByte(), 'A'.code.toByte()),
-            seq(KeyEvent.KEYCODE_DPAD_UP).toList())
+        assertEquals(
+            listOf<Byte>(0x1B, '['.code.toByte(), 'A'.code.toByte()),
+            seq(KeyEvent.KEYCODE_DPAD_UP).toList()
+        )
         assertEquals(listOf<Byte>(13), seq(KeyEvent.KEYCODE_ENTER).toList())
         assertEquals(listOf<Byte>(9), seq(KeyEvent.KEYCODE_TAB).toList())
         assertEquals(listOf<Byte>(127), seq(KeyEvent.KEYCODE_DEL).toList())

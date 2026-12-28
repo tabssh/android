@@ -28,34 +28,32 @@ object ContainerHostPasswordStore {
      * Get the stored password for this container host. Returns null if
      * nothing is stored — the SSH layer then falls back to prompting.
      */
-    suspend fun retrieve(context: Context, id: Long): String? =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication
-                ?: return@withContext null
-            try {
-                app.securePasswordManager.retrievePassword(aliasFor(id))
-            } catch (e: Exception) {
-                Logger.w(TAG, "retrieve($id) threw", e)
-                null
-            }
+    suspend fun retrieve(context: Context, id: Long): String? = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication
+            ?: return@withContext null
+        try {
+            app.securePasswordManager.retrievePassword(aliasFor(id))
+        } catch (e: Exception) {
+            Logger.w(TAG, "retrieve($id) threw", e)
+            null
         }
+    }
 
     /** Persist a (possibly new) password for a container host. Returns Keystore-write success. */
-    suspend fun store(context: Context, id: Long, password: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val app = context.applicationContext as? TabSSHApplication
-                ?: return@withContext false
-            try {
-                app.securePasswordManager.storePassword(
-                    aliasFor(id),
-                    password,
-                    SecurePasswordManager.StorageLevel.ENCRYPTED
-                )
-            } catch (e: Exception) {
-                Logger.w(TAG, "store($id) threw", e)
-                false
-            }
+    suspend fun store(context: Context, id: Long, password: String): Boolean = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? TabSSHApplication
+            ?: return@withContext false
+        try {
+            app.securePasswordManager.storePassword(
+                aliasFor(id),
+                password,
+                SecurePasswordManager.StorageLevel.ENCRYPTED
+            )
+        } catch (e: Exception) {
+            Logger.w(TAG, "store($id) threw", e)
+            false
         }
+    }
 
     /**
      * Delete the stored password — call from every container host delete

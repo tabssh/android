@@ -19,7 +19,7 @@ class XapiConsoleUrlTest {
     @Test
     fun `session id is appended to a location that has a query string`() {
         assertEquals(
-            "wss://xen.example/console?ref=OpaqueRef:abc&session_id=OpaqueRef:sess",
+            "wss://xen.example/console?ref=OpaqueRef:abc&session_id=OpaqueRef%3Asess",
             XCPngApiClient.consoleUrlWithSession(
                 "wss://xen.example/console?ref=OpaqueRef:abc",
                 "OpaqueRef:sess"
@@ -30,8 +30,16 @@ class XapiConsoleUrlTest {
     @Test
     fun `session id is appended to a location with no query string`() {
         assertEquals(
-            "wss://xen.example/console?session_id=OpaqueRef:sess",
+            "wss://xen.example/console?session_id=OpaqueRef%3Asess",
             XCPngApiClient.consoleUrlWithSession("wss://xen.example/console", "OpaqueRef:sess")
+        )
+    }
+
+    @Test
+    fun `session id is appended to an insecure websocket location`() {
+        assertEquals(
+            "ws://xen.example/console?session_id=session",
+            XCPngApiClient.consoleUrlWithSession("ws://xen.example/console", "session")
         )
     }
 
@@ -46,6 +54,18 @@ class XapiConsoleUrlTest {
         val url = "wss://xen.example/console?ref=OpaqueRef:abc"
         assertEquals(url, XCPngApiClient.consoleUrlWithSession(url, null))
         assertEquals(url, XCPngApiClient.consoleUrlWithSession(url, ""))
+    }
+
+    @Test
+    fun `console references and session identifiers cannot add query parameters`() {
+        assertEquals(
+            "wss://xen.example/console?ref=OpaqueRef%3Aone%26admin%3Dtrue&session_id=OpaqueRef%3Asess%26admin%3Dtrue",
+            XCPngApiClient.consoleUrl(
+                "xen.example",
+                "OpaqueRef:one&admin=true",
+                "OpaqueRef:sess&admin=true"
+            )
+        )
     }
 
     // ── Xen Orchestra: server-supplied console URL ───────────────────────────

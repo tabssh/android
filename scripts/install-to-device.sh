@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-##@Version 202608142059-git
+##@Version 202612271211-git
 # scripts/install-to-device.sh — install TabSSH APK to a connected device via ADB.
 
 # Not `set -e`: adb failures are handled explicitly with tailored messages.
 set -uo pipefail
 
-VERSION="202608142059-git"
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
+VERSION="202612271211-git"
 
 # The candidate APK paths below are relative, so anchor to the repo root
 # instead of trusting the caller's working directory. Remember where the
 # caller was so a relative APK argument still resolves against it.
 ORIG_PWD="$PWD"
 cd -- "${BASH_SOURCE[0]%/*}/.." || exit 1
+SCRIPT_DIR="$PWD/scripts"
+PROJECT_TMP_DIR="${PROJECT_TMP_DIR:-$(bash "$SCRIPT_DIR/project-temp-root.sh")}"
 
 echo "📱 TabSSH APK Installer"
 echo "========================"
@@ -20,7 +24,6 @@ echo ""
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
@@ -52,7 +55,7 @@ APK_PATH=""
 APK_TYPE=""
 
 # Build output lives under the project temp root, never in the checkout
-BUILD_OUT="${PROJECT_TMP_DIR:-${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh}/android/build/app/outputs"
+BUILD_OUT="$PROJECT_TMP_DIR/android/build/app/outputs"
 USER_APK="${1:-}"
 if [ -n "$USER_APK" ]; then
     # User-specified APK: absolute paths as given, relative ones resolved

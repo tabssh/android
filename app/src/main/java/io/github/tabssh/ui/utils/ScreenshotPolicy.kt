@@ -24,9 +24,17 @@ object ScreenshotPolicy {
 
     /** The saved level; before one was ever chosen, the old "Prevent screenshots" switch decides. */
     fun modeFrom(prefs: SharedPreferences): String {
-        val stored = try { prefs.getString(KEY_MODE, null) } catch (_: ClassCastException) { null }
+        val stored = try {
+            prefs.getString(KEY_MODE, null)
+        } catch (_: ClassCastException) {
+            null
+        }
         if (stored == MODE_DISABLED || stored == MODE_LIMITED || stored == MODE_ALLOW) return stored
-        val legacyPrevent = try { prefs.getBoolean(LEGACY_KEY_PREVENT, false) } catch (_: ClassCastException) { false }
+        val legacyPrevent = try {
+            prefs.getBoolean(LEGACY_KEY_PREVENT, false)
+        } catch (_: ClassCastException) {
+            false
+        }
         return if (legacyPrevent) MODE_DISABLED else MODE_LIMITED
     }
 

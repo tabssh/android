@@ -96,8 +96,7 @@ class EngineSocketResolver(
         }
 
         /** Parse an `ssh://user@host` override into its bare target. */
-        fun parseSshTarget(socketPath: String): String? =
-            socketPath.removePrefix("ssh://").trim().takeIf { it.isNotEmpty() }
+        fun parseSshTarget(socketPath: String): String? = socketPath.removePrefix("ssh://").trim().takeIf { it.isNotEmpty() }
 
         /**
          * Build the one-shot remote sweep over [candidates].
@@ -223,10 +222,12 @@ class EngineSocketResolver(
                     Logger.d(TAG, "resolved ${engine.id} socket for host ${host.id}")
                     ContainerResult.Success(endpoint)
                 }
+
                 is SocketProbe.Denied -> ContainerResult.PermissionDenied(
                     ContainerTransportMessages.socketPermission(engine),
                     detail = probe.path
                 )
+
                 SocketProbe.Missing -> ContainerResult.TransportUnavailable(
                     ContainerTransportMessages.socketMissing(engine),
                     detail = candidates.joinToString(", ")

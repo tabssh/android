@@ -13,10 +13,10 @@ import io.github.tabssh.containers.runconfig.RecreateContainer.RecreateStep
 import io.github.tabssh.containers.transport.ContainerTransport
 import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import io.github.tabssh.utils.logging.Logger
 
 /**
  * Manual "apply this pending update now" dialog — the UI-driven counterpart
@@ -114,10 +114,12 @@ object UpdateApplyDialog {
                     when (event) {
                         is UpdateApplier.ApplyEvent.StepStarted ->
                             textStep.text = stepLabel(context, event.step)
+
                         is UpdateApplier.ApplyEvent.Output -> {
                             live += event.line
                             showLive()
                         }
+
                         is UpdateApplier.ApplyEvent.PullProgress -> {
                             val e = event.event
                             val status = ContainerText.display(e.status, MAX_STATUS)
@@ -126,7 +128,9 @@ object UpdateApplyDialog {
                             val bytes = if (e.totalBytes > 0) {
                                 " " + android.text.format.Formatter.formatShortFileSize(context, e.currentBytes) +
                                     " / " + android.text.format.Formatter.formatShortFileSize(context, e.totalBytes)
-                            } else ""
+                            } else {
+                                ""
+                            }
                             val line = (e.layerId?.let { "$it: " } ?: "") + status + bytes
                             val key = e.layerId
                             val at = key?.let { layerLine[it] }
@@ -138,19 +142,23 @@ object UpdateApplyDialog {
                             }
                             showLive()
                         }
+
                         is UpdateApplier.ApplyEvent.Completed -> {
                             textStep.setText(R.string.container_update_apply_done)
                             textStatus.visibility = View.GONE
                             showOutput(scrollOutput, textOutput, event.output)
                             finishProgress(dialog, progressBar)
                         }
+
                         is UpdateApplier.ApplyEvent.Failed -> {
                             textStatus.visibility = View.VISIBLE
                             val stepName = stepLabel(context, event.step)
                             val message = ContainerText.display(event.message, MAX_STATUS)
                             textStatus.text = if (event.rolledBack) {
                                 context.getString(
-                                    R.string.container_update_apply_failed_rolled_back, stepName, message
+                                    R.string.container_update_apply_failed_rolled_back,
+                                    stepName,
+                                    message
                                 )
                             } else {
                                 context.getString(R.string.container_update_apply_failed, stepName, message)

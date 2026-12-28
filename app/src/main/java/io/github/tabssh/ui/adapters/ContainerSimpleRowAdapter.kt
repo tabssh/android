@@ -15,8 +15,7 @@ import io.github.tabssh.ui.utils.ContainerText
  * volume, network, snapshot, profile and project lists — subclasses supply the
  * row key and the title/subtitle/detail mapping.
  */
-abstract class ContainerSimpleRowAdapter<T> :
-    RecyclerView.Adapter<ContainerSimpleRowAdapter<T>.ViewHolder>() {
+abstract class ContainerSimpleRowAdapter<T> : RecyclerView.Adapter<ContainerSimpleRowAdapter<T>.ViewHolder>() {
 
     private var items: List<T> = emptyList()
     private var onItemClickListener: ((T) -> Unit)? = null
@@ -46,10 +45,8 @@ abstract class ContainerSimpleRowAdapter<T> :
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = old.size
             override fun getNewListSize(): Int = newList.size
-            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                keyOf(old[oldItemPosition]) == keyOf(newList[newItemPosition])
-            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition] == newList[newItemPosition]
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = keyOf(old[oldItemPosition]) == keyOf(newList[newItemPosition])
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition] == newList[newItemPosition]
         })
         items = newList
         diff.dispatchUpdatesTo(this)

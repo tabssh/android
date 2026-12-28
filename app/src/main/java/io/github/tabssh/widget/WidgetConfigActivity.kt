@@ -16,8 +16,8 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.ui.activities.ConnectionEditActivity
 import io.github.tabssh.ui.adapters.ConnectionAdapter
-import kotlinx.coroutines.launch
 import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.launch
 
 /**
  * Configuration activity for widgets
@@ -35,25 +35,25 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+
         // Set result to CANCELED initially
         setResult(RESULT_CANCELED)
-        
+
         // Get widget ID from intent
         widgetId = intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        
+
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             finish()
             return
         }
-        
+
         setContentView(R.layout.activity_widget_config)
-        
+
         app = tabSSHApp
-        
+
         setupViews()
         loadConnections()
     }
@@ -100,11 +100,11 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun saveConnectionAndFinish(connection: ConnectionProfile) {
         // Save connection preference (connection ID is a String, not Long)
         ConnectionWidgetProvider.saveConnectionPref(this, widgetId, connection.id)
-        
+
         // Update widget
         val appWidgetManager = AppWidgetManager.getInstance(this)
         ConnectionWidgetProvider.updateWidget(this, appWidgetManager, widgetId)
-        
+
         // Return result
         val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
         setResult(RESULT_OK, resultValue)

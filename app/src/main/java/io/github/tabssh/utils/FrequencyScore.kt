@@ -35,8 +35,7 @@ object FrequencyScore {
         connections: List<ConnectionProfile>,
         limit: Int,
         now: Long = System.currentTimeMillis()
-    ): List<ConnectionProfile> =
-        connections
-            .sortedByDescending { score(it.connectionCount, it.lastConnected, now) }
-            .take(limit)
+    ): List<ConnectionProfile> = connections
+        .sortedByDescending { score(it.connectionCount, it.lastConnected, now) }
+        .take(limit)
 }

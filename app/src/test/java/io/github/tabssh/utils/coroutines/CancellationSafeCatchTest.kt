@@ -1,13 +1,13 @@
 package io.github.tabssh.utils.coroutines
 
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * Proves [catchExceptCancellation] rethrows coroutine cancellation instead
@@ -22,7 +22,10 @@ class CancellationSafeCatchTest {
         val started = CompletableDeferred<Unit>()
 
         val job = launch {
-            catchExceptCancellation(onError = { onErrorInvoked = true; "fallback" }) {
+            catchExceptCancellation(onError = {
+                onErrorInvoked = true
+                "fallback"
+            }) {
                 started.complete(Unit)
                 delay(Long.MAX_VALUE)
                 "unreachable"

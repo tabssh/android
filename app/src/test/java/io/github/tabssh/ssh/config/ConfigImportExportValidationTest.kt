@@ -1,9 +1,9 @@
 package io.github.tabssh.ssh.config
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Transport-audit regression tests for the untrusted-config paths.

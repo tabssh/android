@@ -2,11 +2,6 @@ package io.github.tabssh.crypto.storage
 
 import android.content.Context
 import android.os.Build
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.biometric.BiometricManager
@@ -15,7 +10,6 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import io.github.tabssh.R
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.suspendCancellableCoroutine
 import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
@@ -23,27 +17,33 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 /**
  * Manages secure password storage using Android Keystore with multiple security levels
  * Provides hardware-backed encryption for sensitive SSH credentials
  */
 class SecurePasswordManager(private val context: Context) {
-    
+
     companion object {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val KEY_ALIAS_PREFIX = "tabssh_password_"
         private const val BIOMETRIC_KEY_ALIAS_PREFIX = "tabssh_bio_password_"
         private const val GCM_TAG_LENGTH = 16
-        
+
         private const val SHARED_PREFS_NAME = "tabssh_secure_storage"
         private const val PREF_STORAGE_LEVEL_PREFIX = "storage_level_"
         private const val PREF_ENCRYPTED_DATA_PREFIX = "encrypted_data_"
         private const val PREF_IV_PREFIX = "iv_"
         private const val PREF_TIMESTAMP_PREFIX = "timestamp_"
     }
-    
+
     /**
      * Password storage security levels
      */
@@ -52,14 +52,12 @@ class SecurePasswordManager(private val context: Context) {
         SESSION_ONLY(1, "Store for session only"),
         ENCRYPTED(2, "Store encrypted with device security"),
         BIOMETRIC(3, "Store with biometric protection");
-        
+
         companion object {
-            fun fromValue(value: Int): StorageLevel {
-                return values().find { it.value == value } ?: ENCRYPTED
-            }
+            fun fromValue(value: Int): StorageLevel = values().find { it.value == value } ?: ENCRYPTED
         }
     }
-    
+
     private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER)
     private val sharedPrefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, SHARED_PREFS_NAME)
 
@@ -71,7 +69,7 @@ class SecurePasswordManager(private val context: Context) {
     // Lives as long as the SecurePasswordManager instance (i.e. the process).
     // SupervisorJob so a failed biometric coroutine doesn't cancel siblings.
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    
+
     // Security policy settings.
     //
     // `defaultStorageLevel` is the only field actually consulted at runtime —
@@ -84,9 +82,9 @@ class SecurePasswordManager(private val context: Context) {
     // Persisted policy lives in PreferenceManager (e.g. requireBiometric) —
     // that is the source of truth consumed by the rest of the app.
     private var defaultStorageLevel = StorageLevel.ENCRYPTED
-    
+
     private var isInitialized = false
-    
+
     fun initialize() {
         if (isInitialized) return
 
@@ -101,7 +99,7 @@ class SecurePasswordManager(private val context: Context) {
         }
         isInitialized = true
     }
-    
+
     /**
      * Store a password with the specified security level
      */
@@ -110,12 +108,11 @@ class SecurePasswordManager(private val context: Context) {
         password: String,
         level: StorageLevel = defaultStorageLevel
     ): Boolean {
-        
         if (password.isBlank()) {
             Logger.w("SecurePasswordManager", "Cannot store empty password")
             return false
         }
-        
+
         return try {
             when (level) {
                 StorageLevel.NEVER -> {
@@ -123,15 +120,18 @@ class SecurePasswordManager(private val context: Context) {
                     clearPassword(connectionId)
                     true
                 }
+
                 StorageLevel.SESSION_ONLY -> {
                     sessionPasswords[connectionId] = password
                     clearPersistedPassword(connectionId)
                     Logger.d("SecurePasswordManager", "Stored password in session for $connectionId")
                     true
                 }
+
                 StorageLevel.ENCRYPTED -> {
                     storeEncryptedPassword(connectionId, password, false)
                 }
+
                 StorageLevel.BIOMETRIC -> {
                     if (isBiometricAvailable()) {
                         storeEncryptedPassword(connectionId, password, true)
@@ -146,38 +146,43 @@ class SecurePasswordManager(private val context: Context) {
             false
         }
     }
-    
+
     private suspend fun storeEncryptedPassword(
         connectionId: String,
         password: String,
         useBiometric: Boolean
     ): Boolean {
-        
         val keyAlias = if (useBiometric) {
             "$BIOMETRIC_KEY_ALIAS_PREFIX$connectionId"
         } else {
             "$KEY_ALIAS_PREFIX$connectionId"
         }
-        
+
         try {
             // Generate or get existing key
             val secretKey = getOrCreateSecretKey(keyAlias, useBiometric)
-            
+
             // Encrypt password
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-            
+
             val iv = cipher.iv
             val encryptedData = cipher.doFinal(password.toByteArray(Charsets.UTF_8))
-            
+
             // Store encrypted data and metadata
             val editor = sharedPrefs.edit()
-            editor.putString("$PREF_ENCRYPTED_DATA_PREFIX$connectionId", 
-                android.util.Base64.encodeToString(encryptedData, android.util.Base64.NO_WRAP))
-            editor.putString("$PREF_IV_PREFIX$connectionId", 
-                android.util.Base64.encodeToString(iv, android.util.Base64.NO_WRAP))
-            editor.putInt("$PREF_STORAGE_LEVEL_PREFIX$connectionId", 
-                if (useBiometric) StorageLevel.BIOMETRIC.value else StorageLevel.ENCRYPTED.value)
+            editor.putString(
+                "$PREF_ENCRYPTED_DATA_PREFIX$connectionId",
+                android.util.Base64.encodeToString(encryptedData, android.util.Base64.NO_WRAP)
+            )
+            editor.putString(
+                "$PREF_IV_PREFIX$connectionId",
+                android.util.Base64.encodeToString(iv, android.util.Base64.NO_WRAP)
+            )
+            editor.putInt(
+                "$PREF_STORAGE_LEVEL_PREFIX$connectionId",
+                if (useBiometric) StorageLevel.BIOMETRIC.value else StorageLevel.ENCRYPTED.value
+            )
             editor.putLong("$PREF_TIMESTAMP_PREFIX$connectionId", System.currentTimeMillis())
             // Use commit() (synchronous) since this is always called from a background thread
             // (Dispatchers.IO). apply() queues an async write; if the process is killed before
@@ -194,13 +199,12 @@ class SecurePasswordManager(private val context: Context) {
 
             Logger.d("SecurePasswordManager", "Stored encrypted password for $connectionId (biometric: $useBiometric)")
             return true
-            
         } catch (e: Exception) {
             Logger.e("SecurePasswordManager", "Failed to encrypt password for $connectionId", e)
             return false
         }
     }
-    
+
     /**
      * Retrieve a stored password
      */
@@ -211,12 +215,12 @@ class SecurePasswordManager(private val context: Context) {
                 Logger.d("SecurePasswordManager", "Retrieved password from session for $connectionId")
                 return password
             }
-            
+
             // Check if we have persistent storage
             val storageLevel = StorageLevel.fromValue(
                 sharedPrefs.getInt("$PREF_STORAGE_LEVEL_PREFIX$connectionId", -1)
             )
-            
+
             if (storageLevel == StorageLevel.NEVER) {
                 return null
             }
@@ -230,49 +234,46 @@ class SecurePasswordManager(private val context: Context) {
 
             // Retrieve encrypted password
             retrieveEncryptedPassword(connectionId, storageLevel == StorageLevel.BIOMETRIC)
-            
         } catch (e: Exception) {
             Logger.e("SecurePasswordManager", "Failed to retrieve password for $connectionId", e)
             null
         }
     }
-    
+
     private suspend fun retrieveEncryptedPassword(
         connectionId: String,
         requiresBiometric: Boolean
     ): String? {
-        
         val keyAlias = if (requiresBiometric) {
             "$BIOMETRIC_KEY_ALIAS_PREFIX$connectionId"
         } else {
             "$KEY_ALIAS_PREFIX$connectionId"
         }
-        
+
         try {
             // Get stored data
             val encryptedDataStr = sharedPrefs.getString("$PREF_ENCRYPTED_DATA_PREFIX$connectionId", null)
                 ?: return null
             val ivStr = sharedPrefs.getString("$PREF_IV_PREFIX$connectionId", null)
                 ?: return null
-            
+
             val encryptedData = android.util.Base64.decode(encryptedDataStr, android.util.Base64.NO_WRAP)
             val iv = android.util.Base64.decode(ivStr, android.util.Base64.NO_WRAP)
-            
+
             // Get secret key
             val secretKey = keyStore.getKey(keyAlias, null) as? SecretKey
                 ?: return null
-            
+
             // Decrypt password
             val cipher = Cipher.getInstance(TRANSFORMATION)
             val gcmSpec = GCMParameterSpec(GCM_TAG_LENGTH * 8, iv)
             cipher.init(Cipher.DECRYPT_MODE, secretKey, gcmSpec)
-            
+
             val decryptedData = cipher.doFinal(encryptedData)
             val password = String(decryptedData, Charsets.UTF_8)
-            
+
             Logger.d("SecurePasswordManager", "Retrieved encrypted password for $connectionId")
             return password
-            
         } catch (e: Exception) {
             Logger.e("SecurePasswordManager", "Failed to decrypt password for $connectionId", e)
             // Do NOT auto-delete on decryption failure. A key-invalidation event
@@ -283,7 +284,7 @@ class SecurePasswordManager(private val context: Context) {
             return null
         }
     }
-    
+
     /**
      * Store password with biometric authentication
      */
@@ -292,33 +293,33 @@ class SecurePasswordManager(private val context: Context) {
         password: String,
         activity: FragmentActivity
     ): Boolean {
-        
         if (!isBiometricAvailable()) {
             Logger.w("SecurePasswordManager", "Biometric authentication not available")
             return false
         }
-        
+
         return suspendCancellableCoroutine { continuation ->
-            val biometricPrompt = BiometricPrompt(activity, 
+            val biometricPrompt = BiometricPrompt(
+                activity,
                 ContextCompat.getMainExecutor(context),
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                         super.onAuthenticationSucceeded(result)
                         Logger.d("SecurePasswordManager", "Biometric authentication succeeded for password storage")
-                        
+
                         // Store password after successful biometric authentication
                         managerScope.launch {
                             val success = storeEncryptedPassword(connectionId, password, true)
                             continuation.resume(success)
                         }
                     }
-                    
+
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                         super.onAuthenticationError(errorCode, errString)
                         Logger.e("SecurePasswordManager", "Biometric authentication error: $errString")
                         continuation.resume(false)
                     }
-                    
+
                     override fun onAuthenticationFailed() {
                         super.onAuthenticationFailed()
                         // Fires once per unrecognized attempt while the prompt stays
@@ -326,19 +327,20 @@ class SecurePasswordManager(private val context: Context) {
                         // callback double-resumes and crashes with IllegalStateException.
                         Logger.w("SecurePasswordManager", "Biometric authentication failed")
                     }
-                })
-            
+                }
+            )
+
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
                 .setTitle(context.getString(R.string.secure_password_store_prompt_title))
                 .setSubtitle(context.getString(R.string.secure_password_store_prompt_subtitle))
                 .setDescription(context.getString(R.string.secure_password_store_prompt_description))
                 .setNegativeButtonText(context.getString(R.string.cancel))
                 .build()
-            
+
             biometricPrompt.authenticate(promptInfo)
         }
     }
-    
+
     /**
      * Retrieve password with biometric authentication
      */
@@ -346,33 +348,33 @@ class SecurePasswordManager(private val context: Context) {
         connectionId: String,
         activity: FragmentActivity
     ): String? {
-        
         if (!isBiometricAvailable()) {
             Logger.w("SecurePasswordManager", "Biometric authentication not available")
             return null
         }
-        
+
         return suspendCancellableCoroutine { continuation ->
-            val biometricPrompt = BiometricPrompt(activity,
+            val biometricPrompt = BiometricPrompt(
+                activity,
                 ContextCompat.getMainExecutor(context),
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                         super.onAuthenticationSucceeded(result)
                         Logger.d("SecurePasswordManager", "Biometric authentication succeeded for password retrieval")
-                        
+
                         // Retrieve password after successful biometric authentication
                         managerScope.launch {
                             val password = retrieveEncryptedPassword(connectionId, true)
                             continuation.resume(password)
                         }
                     }
-                    
+
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                         super.onAuthenticationError(errorCode, errString)
                         Logger.e("SecurePasswordManager", "Biometric authentication error: $errString")
                         continuation.resume(null)
                     }
-                    
+
                     override fun onAuthenticationFailed() {
                         super.onAuthenticationFailed()
                         // Fires once per unrecognized attempt while the prompt stays
@@ -380,19 +382,20 @@ class SecurePasswordManager(private val context: Context) {
                         // callback double-resumes and crashes with IllegalStateException.
                         Logger.w("SecurePasswordManager", "Biometric authentication failed")
                     }
-                })
-            
+                }
+            )
+
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
                 .setTitle(context.getString(R.string.secure_password_access_prompt_title))
                 .setSubtitle(context.getString(R.string.secure_password_access_prompt_subtitle))
                 .setDescription(context.getString(R.string.secure_password_access_prompt_description))
                 .setNegativeButtonText(context.getString(R.string.cancel))
                 .build()
-            
+
             biometricPrompt.authenticate(promptInfo)
         }
     }
-    
+
     /**
      * Clear password for a connection.
      *
@@ -438,7 +441,7 @@ class SecurePasswordManager(private val context: Context) {
             .commit()
         if (!cleared) Logger.w("SecurePasswordManager", "SharedPrefs commit() returned false clearing $connectionId")
     }
-    
+
     /**
      * Every alias that currently has a Keystore-persisted secret.
      *
@@ -447,12 +450,11 @@ class SecurePasswordManager(private val context: Context) {
      * enough for the sync layer to call on every collection pass when it
      * needs the live secret-alias set for tombstone diffing.
      */
-    fun storedAliases(): Set<String> =
-        sharedPrefs.all.keys
-            .asSequence()
-            .filter { it.startsWith(PREF_ENCRYPTED_DATA_PREFIX) }
-            .map { it.removePrefix(PREF_ENCRYPTED_DATA_PREFIX) }
-            .toSet()
+    fun storedAliases(): Set<String> = sharedPrefs.all.keys
+        .asSequence()
+        .filter { it.startsWith(PREF_ENCRYPTED_DATA_PREFIX) }
+        .map { it.removePrefix(PREF_ENCRYPTED_DATA_PREFIX) }
+        .toSet()
 
     /**
      * Whether [alias] has a Keystore-persisted secret, decided without
@@ -460,8 +462,7 @@ class SecurePasswordManager(private val context: Context) {
      * they do not survive process death and must never be treated as
      * durable storage.
      */
-    fun hasStoredPassword(alias: String): Boolean =
-        sharedPrefs.contains("$PREF_ENCRYPTED_DATA_PREFIX$alias")
+    fun hasStoredPassword(alias: String): Boolean = sharedPrefs.contains("$PREF_ENCRYPTED_DATA_PREFIX$alias")
 
     /** When the persisted secret of [alias] was last saved, in epoch milliseconds, or null when none is persisted. */
     fun storedAt(alias: String): Long? = sharedPrefs.getLong("$PREF_TIMESTAMP_PREFIX$alias", 0L).takeIf { it > 0L }
@@ -471,10 +472,10 @@ class SecurePasswordManager(private val context: Context) {
      */
     fun clearAllPasswords() {
         Logger.d("SecurePasswordManager", "Clearing all stored passwords")
-        
+
         // Clear session storage
         sessionPasswords.clear()
-        
+
         // Get all connection IDs from preferences
         val connectionIds = mutableSetOf<String>()
         sharedPrefs.all.keys.forEach { key ->
@@ -484,40 +485,40 @@ class SecurePasswordManager(private val context: Context) {
                 }
             }
         }
-        
+
         // Clear each connection's data
         connectionIds.forEach { connectionId ->
             clearPersistedPassword(connectionId)
         }
-        
+
         Logger.i("SecurePasswordManager", "Cleared all stored passwords (${connectionIds.size} connections)")
     }
-    
+
     /**
      * Clear sensitive data on app crash
      */
     fun clearSensitiveDataOnCrash() {
         Logger.w("SecurePasswordManager", "Clearing sensitive data due to crash")
-        
+
         // Clear session-only passwords (persistent encrypted data remains)
         sessionPasswords.clear()
-        
+
         // Could also clear temporary cached data here
     }
-    
+
     /**
      * Clear all sensitive data from memory
      */
     fun clearSensitiveData() {
         Logger.d("SecurePasswordManager", "Clearing sensitive data from memory")
-        
+
         // Clear session storage
         sessionPasswords.clear()
-        
+
         // Force garbage collection to clear memory
         System.gc()
     }
-    
+
     /**
      * Check if biometric authentication is available
      */
@@ -528,25 +529,23 @@ class SecurePasswordManager(private val context: Context) {
             else -> false
         }
     }
-    
+
     /**
      * Get or create a secret key for encryption
      */
-    private fun getOrCreateSecretKey(keyAlias: String, requiresBiometric: Boolean): SecretKey {
-        return try {
-            // Try to get existing key
-            (keyStore.getKey(keyAlias, null) as? SecretKey) 
-                ?: createSecretKey(keyAlias, requiresBiometric)
-        } catch (e: Exception) {
-            // Key might be corrupted, create new one
-            Logger.w("SecurePasswordManager", "Existing key corrupted, creating new one", e)
-            createSecretKey(keyAlias, requiresBiometric)
-        }
+    private fun getOrCreateSecretKey(keyAlias: String, requiresBiometric: Boolean): SecretKey = try {
+        // Try to get existing key
+        (keyStore.getKey(keyAlias, null) as? SecretKey)
+            ?: createSecretKey(keyAlias, requiresBiometric)
+    } catch (e: Exception) {
+        // Key might be corrupted, create new one
+        Logger.w("SecurePasswordManager", "Existing key corrupted, creating new one", e)
+        createSecretKey(keyAlias, requiresBiometric)
     }
-    
+
     private fun createSecretKey(keyAlias: String, requiresBiometric: Boolean): SecretKey {
         val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
-        
+
         val keyGenParameterSpec = KeyGenParameterSpec.Builder(
             keyAlias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
@@ -570,11 +569,11 @@ class SecurePasswordManager(private val context: Context) {
                 }
             }
             .build()
-        
+
         keyGenerator.init(keyGenParameterSpec)
         return keyGenerator.generateKey()
     }
-    
+
     /**
      * Get storage statistics
      */
@@ -582,10 +581,10 @@ class SecurePasswordManager(private val context: Context) {
         val sessionCount = sessionPasswords.size
         val encryptedCount = sharedPrefs.all.keys.count { it.startsWith(PREF_ENCRYPTED_DATA_PREFIX) }
         val biometricCount = sharedPrefs.all.keys.count { key ->
-            key.startsWith(PREF_STORAGE_LEVEL_PREFIX) && 
-            sharedPrefs.getInt(key, -1) == StorageLevel.BIOMETRIC.value
+            key.startsWith(PREF_STORAGE_LEVEL_PREFIX) &&
+                sharedPrefs.getInt(key, -1) == StorageLevel.BIOMETRIC.value
         }
-        
+
         return StorageStatistics(
             sessionOnlyCount = sessionCount,
             encryptedCount = encryptedCount - biometricCount,
@@ -593,7 +592,7 @@ class SecurePasswordManager(private val context: Context) {
             totalCount = sessionCount + encryptedCount
         )
     }
-    
+
     /**
      * Set security policy.
      *
@@ -612,7 +611,7 @@ class SecurePasswordManager(private val context: Context) {
         defaultStorageLevel = defaultLevel
         Logger.d("SecurePasswordManager", "Security policy updated: level=$defaultLevel (other knobs ignored — see PreferenceManager)")
     }
-    
+
     /**
      * Check if host requires enhanced security
      */

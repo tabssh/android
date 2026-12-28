@@ -167,7 +167,7 @@ object BatteryOptimizationHelper {
             "Vivo" to Intent().setClassName(
                 "com.vivo.permissionmanager",
                 "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
-            ),
+            )
         )
 
         for ((label, intent) in candidates) {

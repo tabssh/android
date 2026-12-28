@@ -178,8 +178,7 @@ class SpiceUriTest {
     }
 
     @Test
-    fun `rejects a host carrying a control character`() =
-        parseFails("spice://h%00evil:5900")
+    fun `rejects a host carrying a control character`() = parseFails("spice://h%00evil:5900")
 
     @Test
     fun `parseOrNull returns null instead of throwing`() {

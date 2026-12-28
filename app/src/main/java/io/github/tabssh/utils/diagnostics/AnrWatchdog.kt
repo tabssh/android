@@ -27,9 +27,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class AnrWatchdog(
     private val timeoutMs: Long = 5000,
-    private val cooldownMs: Long = 5000,
+    private val cooldownMs: Long = 5000
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+
     @Volatile private var workerThread: Thread? = null
 
     /** Idempotent — calling start() while already running is a no-op. */

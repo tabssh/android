@@ -1,13 +1,13 @@
 package io.github.tabssh.containers.transport
 
 import io.github.tabssh.storage.database.entities.ContainerHost
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Compose lifecycle routing in [RemoteExecOps]: composemgr is preferred for every stack verb when
@@ -16,7 +16,9 @@ import kotlin.test.assertTrue
 class ComposeLifecycleRoutingTest {
 
     private val host = ContainerHost(
-        name = "h", engine = "docker", composeBasePath = "/srv/me/compose"
+        name = "h",
+        engine = "docker",
+        composeBasePath = "/srv/me/compose"
     )
 
     private class Recorder(val withComposemgr: Boolean, val findOutput: String = "") {
@@ -33,9 +35,13 @@ class ComposeLifecycleRoutingTest {
                 when {
                     cmd.startsWith("command -v composemgr") ->
                         ExecResult(if (withComposemgr) "/usr/local/bin/composemgr\n" else "", "", if (withComposemgr) 0 else 1)
+
                     cmd.contains("compose version") -> ExecResult("v2", "", 0)
+
                     cmd.startsWith("find ") -> ExecResult(findOutput, "", 0)
+
                     cmd.contains(" ls ") -> ExecResult("[]", "", 0)
+
                     else -> ExecResult("ok", "", 0)
                 }
             }

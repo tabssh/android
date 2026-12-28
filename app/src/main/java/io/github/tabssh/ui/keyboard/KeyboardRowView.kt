@@ -32,8 +32,10 @@ class KeyboardRowView @JvmOverloads constructor(
     companion object {
         /** Fixed width (dp) for pinned anchor keys so they never shift position. */
         private const val KEY_PINNED_WIDTH_DP = 52
+
         /** Delay before a held key starts auto-repeating (matches typical soft keyboards). */
         private const val INITIAL_DELAY_MS = 400L
+
         /** Interval between auto-repeat sends once repeating has begun (~18/sec). */
         private const val REPEAT_INTERVAL_MS = 55L
     }
@@ -73,8 +75,7 @@ class KeyboardRowView @JvmOverloads constructor(
         requestLayout()
     }
 
-    private fun rowHeightPx(): Int =
-        resources.getDimensionPixelSize(R.dimen.keyboard_row_height)
+    private fun rowHeightPx(): Int = resources.getDimensionPixelSize(R.dimen.keyboard_row_height)
 
     /**
      * Set keys for this row.
@@ -148,13 +149,17 @@ class KeyboardRowView @JvmOverloads constructor(
         if (!active) btn.setHighlight(if (dimmed) 0 else accentColor)
         btn.alpha = when {
             // Forced dim: feature disabled by the user
-            dimmed           -> 0.25f
-            active           -> 1.0f
+            dimmed -> 0.25f
+
+            active -> 1.0f
+
             // mux detected, not armed — slightly dim
             accentColor != 0 -> 0.95f
-            enabled          -> 0.7f
+
+            enabled -> 0.7f
+
             // Very dim: "nothing to send"
-            else             -> 0.25f
+            else -> 0.25f
         }
     }
 
@@ -203,8 +208,8 @@ class KeyboardRowView @JvmOverloads constructor(
         when (key.category) {
             KeyboardKey.KeyCategory.MODIFIER -> btn.alpha = 0.7f
             KeyboardKey.KeyCategory.FUNCTION -> btn.alpha = 0.85f
-            KeyboardKey.KeyCategory.ACTION   -> btn.alpha = 0.95f
-            else                             -> btn.alpha = 1.0f
+            KeyboardKey.KeyCategory.ACTION -> btn.alpha = 0.95f
+            else -> btn.alpha = 1.0f
         }
 
         // Click listener stays on every key so TalkBack's ACTION_CLICK (double-tap)
@@ -238,6 +243,7 @@ class KeyboardRowView @JvmOverloads constructor(
         when {
             key.category == KeyboardKey.KeyCategory.ACTION && key.id == "TOGGLE" ->
                 onToggleClickListener?.invoke()
+
             else -> onKeyClickListener?.invoke(key)
         }
     }
@@ -256,8 +262,7 @@ class KeyboardRowView @JvmOverloads constructor(
         this.onToggleClickListener = listener
     }
 
-    private fun dpToPx(dp: Int): Int =
-        (dp * resources.displayMetrics.density).toInt()
+    private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
 
     // ── Lightweight key button ────────────────────────────────────────────────
 
@@ -277,8 +282,10 @@ class KeyboardRowView @JvmOverloads constructor(
     private class KeyButton(context: Context, label: String) : View(context) {
 
         var label: String = label
-            set(v) { field = v; invalidate() }
-
+            set(v) {
+                field = v
+                invalidate()
+            }
 
         // Default stroke/text colors — resolved from the theme (single-attr resolution,
         // not obtainStyledAttributes, so the perf note above still holds) because the
@@ -288,6 +295,7 @@ class KeyboardRowView @JvmOverloads constructor(
             .getColor(this, com.google.android.material.R.attr.colorOutline)
         private val defaultTextColor = com.google.android.material.color.MaterialColors
             .getColor(this, com.google.android.material.R.attr.colorOnSurface)
+
         // Active (latched) fill colours: constant green fill with dark green text in both
         // modes — the fill covers the key, so the surface colour underneath is irrelevant.
         private val activeFillColor = androidx.core.content.ContextCompat
@@ -315,6 +323,7 @@ class KeyboardRowView @JvmOverloads constructor(
             // visible on both the light and dark keyboard surface
             color = androidx.core.graphics.ColorUtils.setAlphaComponent(defaultTextColor, 0x33)
         }
+
         // Locked-modifier indicator: an inner dark-green ring drawn inside the
         // green active fill, so a LOCKED modifier reads differently at a glance
         // from a one-shot armed one.
@@ -326,8 +335,10 @@ class KeyboardRowView @JvmOverloads constructor(
         private val rectF = RectF()
         private val lockRectF = RectF()
         private val cornerR = context.resources.getDimension(R.dimen.keyboard_key_corner_radius)
+
         // true = latched modifier / active PREFIX
         private var isActive = false
+
         // true = modifier locked on (inner ring)
         private var isLocked = false
 
@@ -374,6 +385,7 @@ class KeyboardRowView @JvmOverloads constructor(
                     repeatHandler.postDelayed(repeatRunnable, INITIAL_DELAY_MS)
                     return true
                 }
+
                 MotionEvent.ACTION_MOVE -> {
                     val inside = event.x >= 0f && event.y >= 0f &&
                         event.x <= width && event.y <= height
@@ -383,6 +395,7 @@ class KeyboardRowView @JvmOverloads constructor(
                     }
                     return true
                 }
+
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     stopRepeat()
                     isPressed = false
@@ -409,7 +422,7 @@ class KeyboardRowView @JvmOverloads constructor(
             isActive = active
             isLocked = active && locked
             strokePaint.color = if (active) activeFillColor else defaultStrokeColor
-            textPaint.color   = if (active) activeTextColor else defaultTextColor
+            textPaint.color = if (active) activeTextColor else defaultTextColor
             invalidate()
         }
 
@@ -424,7 +437,7 @@ class KeyboardRowView @JvmOverloads constructor(
             // active fill state wins
             if (isActive) return
             strokePaint.color = if (color != 0) color else defaultStrokeColor
-            textPaint.color   = if (color != 0) color else defaultTextColor
+            textPaint.color = if (color != 0) color else defaultTextColor
             invalidate()
         }
 

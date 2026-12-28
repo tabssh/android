@@ -1,11 +1,11 @@
 package io.github.tabssh.utils
 
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /**
  * Covers [LocalFileSource.Plain]'s snapshot semantics (Workstream 3): every

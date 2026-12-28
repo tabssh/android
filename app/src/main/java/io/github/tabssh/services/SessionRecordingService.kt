@@ -163,6 +163,7 @@ class SessionRecordingService : Service() {
                 stopRecordingAndSelf()
                 return START_NOT_STICKY
             }
+
             ACTION_PAUSE_RECORDING, ACTION_RESUME_RECORDING -> {
                 startForeground(NOTIFICATION_ID, buildNotification(startedAtMillis, isPaused))
                 // A stray pause/resume with no active capture (service was
@@ -177,6 +178,7 @@ class SessionRecordingService : Service() {
                 }
                 return START_NOT_STICKY
             }
+
             ACTION_START_RECORDING -> {
                 if (isRecording) {
                     Logger.w(TAG, "Start requested while already recording — ignoring")
@@ -189,6 +191,7 @@ class SessionRecordingService : Service() {
                 }
                 return START_NOT_STICKY
             }
+
             else -> {
                 // Unknown/empty action with nothing to do — satisfy the
                 // startForeground() contract, then stop immediately.
@@ -247,9 +250,13 @@ class SessionRecordingService : Service() {
 
             val display = projection.createVirtualDisplay(
                 "TabSSH-SessionRecording",
-                width, height, densityDpi,
+                width,
+                height,
+                densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                recorder.surface, null, null
+                recorder.surface,
+                null,
+                null
             )
 
             virtualDisplay = display
@@ -275,12 +282,10 @@ class SessionRecordingService : Service() {
      * raw-string-key idiom as `auto_record_sessions`, no typed
      * `PreferencesManager` accessor needed for a single-consumer setting).
      */
-    private fun videoEncodingBitRate(): Int {
-        return when (io.github.tabssh.storage.preferences.PreferenceManager.of(this).getVideoRecordingQuality()) {
-            "low" -> 3_000_000
-            "high" -> 16_000_000
-            else -> 8_000_000
-        }
+    private fun videoEncodingBitRate(): Int = when (io.github.tabssh.storage.preferences.PreferenceManager.of(this).getVideoRecordingQuality()) {
+        "low" -> 3_000_000
+        "high" -> 16_000_000
+        else -> 8_000_000
     }
 
     private data class Metrics(val width: Int, val height: Int, val densityDpi: Int)
@@ -363,15 +368,39 @@ class SessionRecordingService : Service() {
     private fun teardownCapture() {
         isRecording = false
         isPaused = false
-        try { mediaRecorder?.stop() } catch (e: Exception) { Logger.e(TAG, "Recorder stop failed", e) }
-        try { mediaRecorder?.release() } catch (e: Exception) { Logger.e(TAG, "Recorder release failed", e) }
+        try {
+            mediaRecorder?.stop()
+        } catch (e: Exception) {
+            Logger.e(TAG, "Recorder stop failed", e)
+        }
+        try {
+            mediaRecorder?.release()
+        } catch (e: Exception) {
+            Logger.e(TAG, "Recorder release failed", e)
+        }
         mediaRecorder = null
-        try { virtualDisplay?.release() } catch (e: Exception) { Logger.e(TAG, "VirtualDisplay release failed", e) }
+        try {
+            virtualDisplay?.release()
+        } catch (e: Exception) {
+            Logger.e(TAG, "VirtualDisplay release failed", e)
+        }
         virtualDisplay = null
-        try { mediaProjection?.unregisterCallback(projectionCallback) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SessionRecordingService", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-        try { mediaProjection?.stop() } catch (e: Exception) { Logger.e(TAG, "Projection stop failed", e) }
+        try {
+            mediaProjection?.unregisterCallback(projectionCallback)
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("SessionRecordingService", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
+        try {
+            mediaProjection?.stop()
+        } catch (e: Exception) {
+            Logger.e(TAG, "Projection stop failed", e)
+        }
         mediaProjection = null
-        try { outputFd?.close() } catch (e: Exception) { Logger.e(TAG, "Output fd close failed", e) }
+        try {
+            outputFd?.close()
+        } catch (e: Exception) {
+            Logger.e(TAG, "Output fd close failed", e)
+        }
         outputFd = null
         currentFilename = null
     }
@@ -384,14 +413,18 @@ class SessionRecordingService : Service() {
     private fun buildNotification(startedAt: Long, paused: Boolean = false): Notification {
         val tapTarget = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
-            this, 0, tapTarget,
+            this,
+            0,
+            tapTarget,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val stopIntent = Intent(this, SessionRecordingService::class.java).apply {
             action = ACTION_STOP_RECORDING
         }
         val stopPendingIntent = PendingIntent.getService(
-            this, 0, stopIntent,
+            this,
+            0,
+            stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val text = when {
@@ -404,7 +437,7 @@ class SessionRecordingService : Service() {
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
-            .addAction(0, "Stop", stopPendingIntent)
+            .addAction(0, localized(R.string.session_recording_stop_action), stopPendingIntent)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)

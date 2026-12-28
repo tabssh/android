@@ -1,10 +1,10 @@
 package io.github.tabssh.containers.transport
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Envelope, instance, image, storage, network, snapshot, profile, project and
@@ -251,14 +251,21 @@ class IncusApiParsersTest {
     fun `converts two state readings into a stats sample`() {
         val previous = IncusApiParsers.InstanceStateSample(
             cpuUsageNanos = 1_000_000_000,
-            memUsageBytes = 0, memPeakBytes = 0,
-            netInputBytes = 0, netOutputBytes = 0, diskUsageBytes = 0, processes = 0
+            memUsageBytes = 0,
+            memPeakBytes = 0,
+            netInputBytes = 0,
+            netOutputBytes = 0,
+            diskUsageBytes = 0,
+            processes = 0
         )
         val current = IncusApiParsers.InstanceStateSample(
             cpuUsageNanos = 1_500_000_000,
-            memUsageBytes = 536_870_912, memPeakBytes = 805_306_368,
-            netInputBytes = 1500, netOutputBytes = 2250,
-            diskUsageBytes = 11_811_160_064, processes = 42
+            memUsageBytes = 536_870_912,
+            memPeakBytes = 805_306_368,
+            netInputBytes = 1500,
+            netOutputBytes = 2250,
+            diskUsageBytes = 11_811_160_064,
+            processes = 42
         )
 
         val stats = IncusApiParsers.statsFrom(current, previous, 1_000, 1_073_741_824)
@@ -277,8 +284,12 @@ class IncusApiParsersTest {
     fun `the first stats sample reports no cpu rate and falls back to peak memory`() {
         val current = IncusApiParsers.InstanceStateSample(
             cpuUsageNanos = 1_000_000_000,
-            memUsageBytes = 256, memPeakBytes = 1024,
-            netInputBytes = 0, netOutputBytes = 0, diskUsageBytes = 0, processes = 3
+            memUsageBytes = 256,
+            memPeakBytes = 1024,
+            netInputBytes = 0,
+            netOutputBytes = 0,
+            diskUsageBytes = 0,
+            processes = 3
         )
 
         val stats = IncusApiParsers.statsFrom(current, null, 1_000, 0)

@@ -112,14 +112,17 @@ class MultiRowKeyboardView @JvmOverloads constructor(
             // the user's row-count setting without any additional cap.
             // Smaller screens keep the LANDSCAPE_MAX_ROWS ceiling so the terminal
             // area remains usable.
-            return if (sw >= 720) portraitRowCount
-            else minOf(portraitRowCount, LANDSCAPE_MAX_ROWS)
+            return if (sw >= 720) {
+                portraitRowCount
+            } else {
+                minOf(portraitRowCount, LANDSCAPE_MAX_ROWS)
+            }
         }
 
         val portraitCap = when {
             sw >= 720 -> LARGE_TABLET_PORTRAIT_MAX_ROWS
             sw >= 600 -> TABLET_PORTRAIT_MAX_ROWS
-            else      -> MAX_ROWS
+            else -> MAX_ROWS
         }
         return minOf(portraitRowCount, portraitCap).coerceAtLeast(MIN_ROWS)
     }
@@ -220,9 +223,7 @@ class MultiRowKeyboardView @JvmOverloads constructor(
     /**
      * Get layout for all rows
      */
-    fun getLayout(): List<List<KeyboardKey>> {
-        return keyboardRows.map { it.getKeys() }
-    }
+    fun getLayout(): List<List<KeyboardKey>> = keyboardRows.map { it.getKeys() }
 
     /**
      * Rebuild row views based on numberOfRows
@@ -265,6 +266,7 @@ class MultiRowKeyboardView @JvmOverloads constructor(
     private fun handleRowKey(key: KeyboardKey) {
         when (key.category) {
             KeyboardKey.KeyCategory.MODIFIER -> handleModifierTap(key)
+
             else -> {
                 // The activity is responsible for the modifier-aware sending.
                 // We just emit the raw key plus the current modifier state.
@@ -289,6 +291,7 @@ class MultiRowKeyboardView @JvmOverloads constructor(
             "FN" -> {
                 if (fnMode) restoreFromFn() else enterFnMode()
             }
+
             "CTL", "ALT", "SFT" -> {
                 val newMod = if (currentModifier == key.id) null else key.id
                 setCurrentModifier(newMod)
@@ -422,7 +425,7 @@ class MultiRowKeyboardView @JvmOverloads constructor(
             KeyboardKey("F3", "F3", "\u001bOR", KeyboardKey.KeyCategory.FUNCTION),
             KeyboardKey("F4", "F4", "\u001bOS", KeyboardKey.KeyCategory.FUNCTION),
             KeyboardKey("F5", "F5", "\u001b[15~", KeyboardKey.KeyCategory.FUNCTION),
-            KeyboardKey("F6", "F6", "\u001b[17~", KeyboardKey.KeyCategory.FUNCTION),
+            KeyboardKey("F6", "F6", "\u001b[17~", KeyboardKey.KeyCategory.FUNCTION)
         )
         val fnRow2 = listOf(
             KeyboardKey("F7", "F7", "\u001b[18~", KeyboardKey.KeyCategory.FUNCTION),
@@ -430,7 +433,7 @@ class MultiRowKeyboardView @JvmOverloads constructor(
             KeyboardKey("F9", "F9", "\u001b[20~", KeyboardKey.KeyCategory.FUNCTION),
             KeyboardKey("F10", "F10", "\u001b[21~", KeyboardKey.KeyCategory.FUNCTION),
             KeyboardKey("F11", "F11", "\u001b[23~", KeyboardKey.KeyCategory.FUNCTION),
-            KeyboardKey("F12", "F12", "\u001b[24~", KeyboardKey.KeyCategory.FUNCTION),
+            KeyboardKey("F12", "F12", "\u001b[24~", KeyboardKey.KeyCategory.FUNCTION)
         )
 
         // Show first two rows of F-keys, blank any extras.
@@ -529,15 +532,21 @@ class MultiRowKeyboardView @JvmOverloads constructor(
         const val MIN_ROWS = 1
         const val MAX_ROWS = 5
         const val DEFAULT_ROWS = 3
+
         /** ID of the transient stop-recording key toggled by [setRecordingIndicatorVisible]. */
         const val STOP_RECORDING_KEY_ID = "STOP_RECORDING"
         private val STOP_RECORDING_KEY = KeyboardKey(
-            STOP_RECORDING_KEY_ID, "⏹", "", KeyboardKey.KeyCategory.ACTION
+            STOP_RECORDING_KEY_ID,
+            "⏹",
+            "",
+            KeyboardKey.KeyCategory.ACTION
         )
+
         /** Maximum rows shown in landscape to preserve terminal vertical space.
          *  Set to 3 to match the default portrait row count — the split keyboard
          *  layout saves horizontal space, not vertical, so 3 rows fit cleanly. */
         const val LANDSCAPE_MAX_ROWS = 3
+
         /**
          * Portrait caps for tablet-class screens. The user's setting is always
          * a ceiling — these values only kick in when the screen is large enough
@@ -549,9 +558,11 @@ class MultiRowKeyboardView @JvmOverloads constructor(
          * 10"+ tablet        ≥ 720 dp                 Galaxy Tab S, iPad-class
          */
         const val TABLET_PORTRAIT_MAX_ROWS = 3
+
         /** Raised from 2 → 3 so a 10-inch tablet shows 3 rows in portrait,
          *  matching the landscape count and the user's configured default. */
         const val LARGE_TABLET_PORTRAIT_MAX_ROWS = 3
+
         /** Re-exported here for convenience; matches [KeyboardLayoutManager.CURRENT_DEFAULT_LAYOUT_VERSION]. */
         const val CURRENT_DEFAULT_LAYOUT_VERSION = KeyboardLayoutManager.CURRENT_DEFAULT_LAYOUT_VERSION
         private const val TAG = "MultiRowKeyboardView"
@@ -573,24 +584,24 @@ class MultiRowKeyboardView @JvmOverloads constructor(
             //
             // CTL, TAB, ENT, ESC at 1.5×: larger touch target than a symbol key,
             // tighter than 2× was so the label fills the box without wasted padding.
-            val ctl   = KeyboardKey("CTL",   "CTL",  "", KeyboardKey.KeyCategory.MODIFIER, 1.5f)
-            val tab   = KeyboardKey("TAB",   "TAB",  "\t", widthMultiplier = 1.5f)
-            val ent   = KeyboardKey("ENTER", "ENT",  "\r", widthMultiplier = 1.5f)
-            val esc   = KeyboardKey("ESC",   "ESC",  "\u001b", widthMultiplier = 1.5f)
-            val alt   = KeyboardKey("ALT",   "ALT",  "", KeyboardKey.KeyCategory.MODIFIER)
-            val sft   = KeyboardKey("SFT",   "SFT",  "", KeyboardKey.KeyCategory.MODIFIER)
-            val fn    = KeyboardKey("FN",    "FN",   "", KeyboardKey.KeyCategory.MODIFIER)
-            val up    = KeyboardKey("UP",    "↑",    "\u001b[A", KeyboardKey.KeyCategory.ARROW)
-            val down  = KeyboardKey("DOWN",  "↓",    "\u001b[B", KeyboardKey.KeyCategory.ARROW)
-            val left  = KeyboardKey("LEFT",  "←",    "\u001b[D", KeyboardKey.KeyCategory.ARROW)
-            val right = KeyboardKey("RIGHT", "→",    "\u001b[C", KeyboardKey.KeyCategory.ARROW)
-            val colon = KeyboardKey("COLON", ":",    ":",          KeyboardKey.KeyCategory.SYMBOL)
-            val slash = KeyboardKey("SLASH", "/",    "/",          KeyboardKey.KeyCategory.SYMBOL)
-            val home  = KeyboardKey("HOME",  "HOME", "\u001b[1~")
-            val end   = KeyboardKey("END",   "END",  "\u001b[4~")
-            val pgup  = KeyboardKey("PGUP",  "PGUP", "\u001b[5~")
-            val pgdn  = KeyboardKey("PGDN",  "PGDN", "\u001b[6~")
-            val clip   = KeyboardKey("CLIPBOARD", "📋", "", KeyboardKey.KeyCategory.ACTION)
+            val ctl = KeyboardKey("CTL", "CTL", "", KeyboardKey.KeyCategory.MODIFIER, 1.5f)
+            val tab = KeyboardKey("TAB", "TAB", "\t", widthMultiplier = 1.5f)
+            val ent = KeyboardKey("ENTER", "ENT", "\r", widthMultiplier = 1.5f)
+            val esc = KeyboardKey("ESC", "ESC", "\u001b", widthMultiplier = 1.5f)
+            val alt = KeyboardKey("ALT", "ALT", "", KeyboardKey.KeyCategory.MODIFIER)
+            val sft = KeyboardKey("SFT", "SFT", "", KeyboardKey.KeyCategory.MODIFIER)
+            val fn = KeyboardKey("FN", "FN", "", KeyboardKey.KeyCategory.MODIFIER)
+            val up = KeyboardKey("UP", "↑", "\u001b[A", KeyboardKey.KeyCategory.ARROW)
+            val down = KeyboardKey("DOWN", "↓", "\u001b[B", KeyboardKey.KeyCategory.ARROW)
+            val left = KeyboardKey("LEFT", "←", "\u001b[D", KeyboardKey.KeyCategory.ARROW)
+            val right = KeyboardKey("RIGHT", "→", "\u001b[C", KeyboardKey.KeyCategory.ARROW)
+            val colon = KeyboardKey("COLON", ":", ":", KeyboardKey.KeyCategory.SYMBOL)
+            val slash = KeyboardKey("SLASH", "/", "/", KeyboardKey.KeyCategory.SYMBOL)
+            val home = KeyboardKey("HOME", "HOME", "\u001b[1~")
+            val end = KeyboardKey("END", "END", "\u001b[4~")
+            val pgup = KeyboardKey("PGUP", "PGUP", "\u001b[5~")
+            val pgdn = KeyboardKey("PGDN", "PGDN", "\u001b[6~")
+            val clip = KeyboardKey("CLIPBOARD", "📋", "", KeyboardKey.KeyCategory.ACTION)
             // PREFIX(2×): sends the current multiplexer prefix (C-Space / C-x defaults).
             // Placed at the start of row3 so it sits directly under ENT on row2,
             // matching the user's "pinned left under ENT" spec.
@@ -607,45 +618,45 @@ class MultiRowKeyboardView @JvmOverloads constructor(
             // symbols fill the rest of the row at standard width.
             val row3 = listOf(
                 prefix,
-                KeyboardKey("PIPE",       "|",  "|",  KeyboardKey.KeyCategory.SYMBOL),
-                KeyboardKey("BACKSLASH",  "\\", "\\", KeyboardKey.KeyCategory.SYMBOL),
-                KeyboardKey("MINUS",      "-",  "-",  KeyboardKey.KeyCategory.SYMBOL),
-                KeyboardKey("TILDE",      "~",  "~",  KeyboardKey.KeyCategory.SYMBOL),
-                KeyboardKey("UNDERSCORE", "_",  "_",  KeyboardKey.KeyCategory.SYMBOL),
-                KeyboardKey("BACKTICK",   "`",  "`",  KeyboardKey.KeyCategory.SYMBOL),
-                KeyboardKey("DOLLAR",     "$",  "$",  KeyboardKey.KeyCategory.SYMBOL),
-                KeyboardKey("STAR",       "*",  "*",  KeyboardKey.KeyCategory.SYMBOL),
-                KeyboardKey("LT",         "<",  "<",  KeyboardKey.KeyCategory.SYMBOL),
-                KeyboardKey("GT",         ">",  ">",  KeyboardKey.KeyCategory.SYMBOL),
+                KeyboardKey("PIPE", "|", "|", KeyboardKey.KeyCategory.SYMBOL),
+                KeyboardKey("BACKSLASH", "\\", "\\", KeyboardKey.KeyCategory.SYMBOL),
+                KeyboardKey("MINUS", "-", "-", KeyboardKey.KeyCategory.SYMBOL),
+                KeyboardKey("TILDE", "~", "~", KeyboardKey.KeyCategory.SYMBOL),
+                KeyboardKey("UNDERSCORE", "_", "_", KeyboardKey.KeyCategory.SYMBOL),
+                KeyboardKey("BACKTICK", "`", "`", KeyboardKey.KeyCategory.SYMBOL),
+                KeyboardKey("DOLLAR", "$", "$", KeyboardKey.KeyCategory.SYMBOL),
+                KeyboardKey("STAR", "*", "*", KeyboardKey.KeyCategory.SYMBOL),
+                KeyboardKey("LT", "<", "<", KeyboardKey.KeyCategory.SYMBOL),
+                KeyboardKey("GT", ">", ">", KeyboardKey.KeyCategory.SYMBOL),
                 clip
             )
 
             // Row 4 (layouts ≥ 4): F1-F6
             val row4 = listOf(
-                KeyboardKey("F1",  "F1",  "\u001bOP",   KeyboardKey.KeyCategory.FUNCTION),
-                KeyboardKey("F2",  "F2",  "\u001bOQ",   KeyboardKey.KeyCategory.FUNCTION),
-                KeyboardKey("F3",  "F3",  "\u001bOR",   KeyboardKey.KeyCategory.FUNCTION),
-                KeyboardKey("F4",  "F4",  "\u001bOS",   KeyboardKey.KeyCategory.FUNCTION),
-                KeyboardKey("F5",  "F5",  "\u001b[15~", KeyboardKey.KeyCategory.FUNCTION),
-                KeyboardKey("F6",  "F6",  "\u001b[17~", KeyboardKey.KeyCategory.FUNCTION)
+                KeyboardKey("F1", "F1", "\u001bOP", KeyboardKey.KeyCategory.FUNCTION),
+                KeyboardKey("F2", "F2", "\u001bOQ", KeyboardKey.KeyCategory.FUNCTION),
+                KeyboardKey("F3", "F3", "\u001bOR", KeyboardKey.KeyCategory.FUNCTION),
+                KeyboardKey("F4", "F4", "\u001bOS", KeyboardKey.KeyCategory.FUNCTION),
+                KeyboardKey("F5", "F5", "\u001b[15~", KeyboardKey.KeyCategory.FUNCTION),
+                KeyboardKey("F6", "F6", "\u001b[17~", KeyboardKey.KeyCategory.FUNCTION)
             )
 
             // Row 5 (layout 5 only): F7-F12
             val row5 = listOf(
-                KeyboardKey("F7",  "F7",  "\u001b[18~", KeyboardKey.KeyCategory.FUNCTION),
-                KeyboardKey("F8",  "F8",  "\u001b[19~", KeyboardKey.KeyCategory.FUNCTION),
-                KeyboardKey("F9",  "F9",  "\u001b[20~", KeyboardKey.KeyCategory.FUNCTION),
+                KeyboardKey("F7", "F7", "\u001b[18~", KeyboardKey.KeyCategory.FUNCTION),
+                KeyboardKey("F8", "F8", "\u001b[19~", KeyboardKey.KeyCategory.FUNCTION),
+                KeyboardKey("F9", "F9", "\u001b[20~", KeyboardKey.KeyCategory.FUNCTION),
                 KeyboardKey("F10", "F10", "\u001b[21~", KeyboardKey.KeyCategory.FUNCTION),
                 KeyboardKey("F11", "F11", "\u001b[23~", KeyboardKey.KeyCategory.FUNCTION),
                 KeyboardKey("F12", "F12", "\u001b[24~", KeyboardKey.KeyCategory.FUNCTION)
             )
 
             return when (rowCount) {
-                1    -> listOf(row1)
-                2    -> listOf(row1, row2)
-                3    -> listOf(row1, row2, row3)
-                4    -> listOf(row1, row2, row3, row4)
-                5    -> listOf(row1, row2, row3, row4, row5)
+                1 -> listOf(row1)
+                2 -> listOf(row1, row2)
+                3 -> listOf(row1, row2, row3)
+                4 -> listOf(row1, row2, row3, row4)
+                5 -> listOf(row1, row2, row3, row4, row5)
                 else -> listOf(emptyList())
             }
         }

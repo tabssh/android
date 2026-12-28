@@ -149,10 +149,13 @@ class NetworkDetector(private val context: Context) {
         return when {
             // 64KB for high-speed
             state.isHighSpeed && !state.isMetered -> 65536
+
             // 32KB for normal
             state.isConnected && !state.isMetered -> 32768
+
             // 16KB for metered
             state.isMetered -> 16384
+
             // 8KB for poor/no connection
             else -> 8192
         }

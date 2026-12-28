@@ -1,37 +1,36 @@
 package io.github.tabssh.sftp
-import java.util.UUID
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.SftpException
 import io.github.tabssh.R
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.UUID
 import java.util.Vector
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * Manages SFTP operations for file transfer and browsing
  * Provides high-level interface for file operations with progress tracking
  */
 class SFTPManager(private val sshConnection: SSHConnection) {
-    
+
     private var sftpChannel: ChannelSftp? = null
     private val transferScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -53,10 +52,10 @@ class SFTPManager(private val sshConnection: SSHConnection) {
     // Active transfers. ConcurrentHashMap because entries are added on the caller
     // thread and removed from transfer coroutines running on Dispatchers.IO.
     private val activeTransfers = ConcurrentHashMap<String, TransferTask>()
-    
+
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
-    
+
     // Transfer settings. Fixed for now — there is no UI or preference that
     // varies them, so they are not mutable state.
     // 32KB
@@ -126,7 +125,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
     init {
         Logger.d("SFTPManager", "Created SFTP manager for connection ${sshConnection.id}")
     }
-    
+
     /**
      * Connect SFTP channel
      */
@@ -135,13 +134,13 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             Logger.d("SFTPManager", "SFTP already connected")
             return@withContext true
         }
-        
+
         return@withContext try {
             val channel = sshConnection.openSftpChannel()
             if (channel != null) {
                 sftpChannel = channel
                 _isConnected.value = true
-                
+
                 Logger.i("SFTPManager", "SFTP connected")
                 notifyListeners { onSFTPConnected() }
                 true
@@ -154,7 +153,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             false
         }
     }
-    
+
     /**
      * Advance [stream] by exactly [count] bytes, or throw.
      *
@@ -184,11 +183,11 @@ class SFTPManager(private val sshConnection: SSHConnection) {
      */
     fun disconnect() {
         Logger.d("SFTPManager", "Disconnecting SFTP")
-        
+
         // Cancel all active transfers
         activeTransfers.values.forEach { it.cancel() }
         activeTransfers.clear()
-        
+
         // Clear the field first so any withChannel() that has not yet taken the
         // mutex falls straight through to its default, then tear the channel down
         // behind channelMutex. disconnect() is not suspend, so it previously
@@ -212,7 +211,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
 
         notifyListeners { onSFTPDisconnected() }
     }
-    
+
     /**
      * List files and directories in remote path
      */
@@ -246,7 +245,6 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                         )
                     }
                 }.sortedWith(compareBy<RemoteFileInfo> { !it.isDirectory }.thenBy { it.name.lowercase() })
-
             } catch (e: SftpException) {
                 Logger.e("SFTPManager", "Failed to list remote files in $path", e)
                 // Re-thrown (not swallowed as an empty list) so the caller can
@@ -258,7 +256,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             }
         }
     }
-    
+
     /**
      * Get remote file attributes
      */
@@ -285,7 +283,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             }
         }
     }
-    
+
     /**
      * Upload file to remote server
      */
@@ -295,7 +293,6 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         listener: TransferListener? = null,
         allowResume: Boolean = false
     ): TransferTask {
-
         val transferId = generateTransferId()
         val task = TransferTask(
             id = transferId,
@@ -306,15 +303,15 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             listener = listener,
             allowResume = allowResume
         )
-        
+
         activeTransfers[transferId] = task
-        
+
         transferScope.launch {
             transferSlots.withPermit {
                 performUpload(task)
             }
         }
-        
+
         Logger.d("SFTPManager", "Started upload: ${localFile.name} -> $remotePath")
         return task
     }
@@ -331,7 +328,6 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         remoteDir: String,
         listener: TransferListener? = null
     ): TransferTask {
-
         val transferId = generateTransferId()
         val totalBytes = localDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
@@ -409,7 +405,6 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             } catch (e: Exception) {
                 Logger.w("SFTPManager", "Audit log (sftpUpload) failed: ${e.message}")
             }
-
         } catch (e: CancellationException) {
             task.complete(TransferResult.Cancelled)
             throw e
@@ -525,7 +520,6 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         listener: TransferListener? = null,
         allowResume: Boolean = false
     ): TransferTask {
-
         val transferId = generateTransferId()
 
         // Get remote file size
@@ -541,15 +535,15 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             listener = listener,
             allowResume = allowResume
         )
-        
+
         activeTransfers[transferId] = task
-        
+
         transferScope.launch {
             transferSlots.withPermit {
                 performDownload(task)
             }
         }
-        
+
         Logger.d("SFTPManager", "Started download: $remotePath -> ${localFile.name}")
         return task
     }
@@ -567,7 +561,6 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         localDir: File,
         listener: TransferListener? = null
     ): TransferTask {
-
         val transferId = generateTransferId()
         val totalBytes = withContext(Dispatchers.IO) {
             withChannel(0L) { channel -> remoteDirectorySize(channel, remotePath) }
@@ -671,7 +664,6 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             } catch (e: Exception) {
                 Logger.w("SFTPManager", "Audit log (sftpDownload) failed: ${e.message}")
             }
-
         } catch (e: CancellationException) {
             task.complete(TransferResult.Cancelled)
             throw e
@@ -778,12 +770,12 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         try {
             task.updateState(TransferState.ACTIVE)
             val localFile = File(task.localPath)
-            
+
             if (!localFile.exists()) {
                 task.complete(TransferResult.Error(uiText(R.string.sftp_error_no_local_file)))
                 return@withContext
             }
-            
+
             // Check if we should resume
             val remoteExists = try {
                 channel.stat(task.remotePath)
@@ -792,7 +784,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                 Logger.w("SFTPManager", "performUpload failed: ${e.javaClass.simpleName}: ${e.message}")
                 false
             }
-            
+
             val remoteSize = if (remoteExists) {
                 try {
                     channel.stat(task.remotePath).size
@@ -800,7 +792,9 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                     Logger.w("SFTPManager", "performUpload failed: ${e.javaClass.simpleName}: ${e.message}")
                     0L
                 }
-            } else 0L
+            } else {
+                0L
+            }
 
             val startOffset = resumeOffset(
                 resumeSupport = resumeSupport,
@@ -831,7 +825,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                     transferWithProgress(inputStream, out, task)
                 }
             }
-            
+
             // Set file permissions if requested
             if (preservePermissions) {
                 try {
@@ -841,7 +835,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                     Logger.w("SFTPManager", "Failed to preserve permissions", e)
                 }
             }
-            
+
             // Set timestamps if requested
             if (preserveTimestamps) {
                 try {
@@ -851,7 +845,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                     Logger.w("SFTPManager", "Failed to preserve timestamps", e)
                 }
             }
-            
+
             // transferWithProgress exits its copy loop on cancellation, so a
             // cancelled transfer would otherwise fall through and report Success
             // over a partial file. Surface the cancellation as Cancelled instead.
@@ -876,7 +870,6 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             } catch (e: Exception) {
                 Logger.w("SFTPManager", "Audit log (sftpUpload) failed: ${e.message}")
             }
-
         } catch (e: CancellationException) {
             // Scope cancellation is not a transfer error — reporting it as one
             // hid a cancelled transfer behind a bogus TransferResult.Error.
@@ -895,7 +888,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             activeTransfers.remove(task.id)
         }
     }
-    
+
     private suspend fun performDownload(task: TransferTask) = withContext(Dispatchers.IO) {
         // Dedicated per-transfer channel — see performUpload for the rationale.
         val channel = sshConnection.openDedicatedSftpChannel()
@@ -907,7 +900,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         try {
             task.updateState(TransferState.ACTIVE)
             val localFile = File(task.localPath)
-            
+
             // Check if we should resume
             val startOffset = resumeOffset(
                 resumeSupport = resumeSupport,
@@ -949,7 +942,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                     transferWithProgress(inputStream, output, task)
                 }
             }
-            
+
             // Set file permissions if requested
             if (preservePermissions) {
                 try {
@@ -959,7 +952,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                     Logger.w("SFTPManager", "Failed to preserve permissions", e)
                 }
             }
-            
+
             // Set timestamps if requested
             if (preserveTimestamps) {
                 try {
@@ -969,7 +962,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                     Logger.w("SFTPManager", "Failed to preserve timestamps", e)
                 }
             }
-            
+
             // A cancelled download leaves a partial file on disk — report
             // Cancelled rather than falling through to a false Success.
             if (task.isCancelled()) {
@@ -993,7 +986,6 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             } catch (e: Exception) {
                 Logger.w("SFTPManager", "Audit log (sftpDownload) failed: ${e.message}")
             }
-
         } catch (e: CancellationException) {
             // Same as the upload path: cancellation must propagate, not be
             // reported to the UI as a failed transfer.
@@ -1012,7 +1004,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             activeTransfers.remove(task.id)
         }
     }
-    
+
     private suspend fun transferWithProgress(
         input: InputStream,
         output: OutputStream,
@@ -1020,7 +1012,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
     ) {
         val buffer = ByteArray(bufferSize)
         var lastProgressUpdate = System.currentTimeMillis()
-        
+
         try {
             while (!task.isCancelled()) {
                 // Honour a pause request. Nothing used to read isPaused(), so
@@ -1034,10 +1026,10 @@ class SFTPManager(private val sshConnection: SSHConnection) {
 
                 val bytesRead = input.read(buffer)
                 if (bytesRead <= 0) break
-                
+
                 output.write(buffer, 0, bytesRead)
                 task.addBytesTransferred(bytesRead.toLong())
-                
+
                 // Update progress periodically (not on every chunk for performance)
                 val now = System.currentTimeMillis()
                 // Update every 100ms
@@ -1045,24 +1037,23 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                     task.notifyProgress()
                     lastProgressUpdate = now
                 }
-                
+
                 // Check for cancellation
                 if (task.isCancelled()) {
                     break
                 }
-                
+
                 // Yield to prevent blocking
                 yield()
             }
-            
+
             output.flush()
-            
         } catch (e: Exception) {
             Logger.e("SFTPManager", "Error during transfer", e)
             throw e
         }
     }
-    
+
     /**
      * Create remote directory
      */
@@ -1078,7 +1069,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             }
         }
     }
-    
+
     /**
      * Delete remote file or directory
      */
@@ -1105,12 +1096,12 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             }
         }
     }
-    
+
     private fun deleteRemoteDirectoryRecursive(channel: ChannelSftp, path: String) {
         try {
             @Suppress("UNCHECKED_CAST")
             val entries = channel.ls(path) as Vector<ChannelSftp.LsEntry>
-            
+
             entries.forEach { entry ->
                 if (entry.filename != "." && entry.filename != "..") {
                     val entryPath = "$path/${entry.filename}"
@@ -1121,14 +1112,14 @@ class SFTPManager(private val sshConnection: SSHConnection) {
                     }
                 }
             }
-            
+
             channel.rmdir(path)
         } catch (e: SftpException) {
             Logger.e("SFTPManager", "Error deleting directory contents: $path", e)
             throw e
         }
     }
-    
+
     /**
      * Rename/move remote file or directory
      */
@@ -1144,7 +1135,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             }
         }
     }
-    
+
     /**
      * Change remote file permissions
      */
@@ -1160,7 +1151,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             }
         }
     }
-    
+
     /**
      * Get current remote working directory
      */
@@ -1176,7 +1167,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             }
         }
     }
-    
+
     /**
      * Change remote working directory
      */
@@ -1192,7 +1183,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             }
         }
     }
-    
+
     /**
      * Check if remote path exists
      */
@@ -1207,12 +1198,12 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             }
         }
     }
-    
+
     /**
      * Get all active transfers
      */
     fun getActiveTransfers(): List<TransferTask> = activeTransfers.values.toList()
-    
+
     /**
      * Cancel a transfer
      */
@@ -1220,19 +1211,19 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         activeTransfers[transferId]?.cancel()
         activeTransfers.remove(transferId)
     }
-    
+
     /**
      * Cancel all transfers
      */
     fun cancelAllTransfers() {
         Logger.d("SFTPManager", "Cancelling all transfers (${activeTransfers.size} active)")
-        
+
         activeTransfers.values.forEach { it.cancel() }
         activeTransfers.clear()
     }
-    
+
     // Helper methods
-    
+
     private fun generateTransferId(): String = UUID.randomUUID().toString()
 
     /**
@@ -1240,11 +1231,10 @@ class SFTPManager(private val sshConnection: SSHConnection) {
      * metadata operations never touch JSch's non-thread-safe channel
      * concurrently. Returns [default] when the channel is not open.
      */
-    private suspend fun <T> withChannel(default: T, block: suspend (ChannelSftp) -> T): T =
-        channelMutex.withLock {
-            val channel = sftpChannel ?: return@withLock default
-            block(channel)
-        }
+    private suspend fun <T> withChannel(default: T, block: suspend (ChannelSftp) -> T): T = channelMutex.withLock {
+        val channel = sftpChannel ?: return@withLock default
+        block(channel)
+    }
 
     /**
      * True if [name] is a single, safe path component. A malicious or compromised
@@ -1252,14 +1242,13 @@ class SFTPManager(private val sshConnection: SSHConnection) {
      * separator or "..", which would let a later download escape the chosen local
      * directory (path traversal). Reject anything that is not a plain component.
      */
-    private fun isSafeRemoteName(name: String): Boolean =
-        name.isNotEmpty() &&
+    private fun isSafeRemoteName(name: String): Boolean = name.isNotEmpty() &&
         name != "." &&
         name != ".." &&
         !name.contains('/') &&
         !name.contains('\\') &&
         name.none { it.code < 0x20 }
-    
+
     private fun getLocalFilePermissions(file: File): Int {
         // Convert Java file permissions to Unix octal format
         var permissions = 0
@@ -1279,7 +1268,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             permissions or 0x24
         }
     }
-    
+
     private fun setLocalFilePermissions(file: File, permissionsString: String) {
         // Parse Unix permissions string and apply to local file
         // This is limited on Android but we can set basic read/write/execute
@@ -1287,7 +1276,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             val readable = permissionsString[1] == 'r'
             val writable = permissionsString[2] == 'w'
             val executable = permissionsString[3] == 'x'
-            
+
             file.setReadable(readable)
             file.setWritable(writable)
             file.setExecutable(executable)
@@ -1295,27 +1284,27 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             Logger.w("SFTPManager", "Failed to set local file permissions", e)
         }
     }
-    
+
     // Listener management
-    
+
     fun addListener(listener: SFTPListener) {
         listeners.add(listener)
     }
-    
+
     fun removeListener(listener: SFTPListener) {
         listeners.remove(listener)
     }
-    
+
     private inline fun notifyListeners(action: SFTPListener.() -> Unit) {
         listeners.forEach { it.action() }
     }
-    
+
     /**
      * Cleanup resources
      */
     fun cleanup() {
         Logger.d("SFTPManager", "Cleaning up SFTP manager")
-        
+
         cancelAllTransfers()
         disconnect()
         transferScope.cancel()

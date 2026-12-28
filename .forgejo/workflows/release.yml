@@ -26,8 +26,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  PROJECT_TMP_DIR: /tmp/${{ github.repository }}
 
 jobs:
   ensure-build-image:
@@ -78,6 +76,11 @@ jobs:
         fi
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Resolve project temp directories
+      env:
+        PROJECT_ORG: ${{ github.repository_owner }}
+        PROJECT_RUN_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+      run: bash scripts/resolve-project-temp.sh "$PROJECT_ORG" "$PROJECT_RUN_SUFFIX" "$GITHUB_ENV"
 
     - name: Trust the checked-out workspace inside the container
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -87,16 +90,19 @@ jobs:
 
     - name: Install Gradle retry helper
       run: |
+        bash scripts/gradle-bootstrap.sh
         # Bounded retry (3 attempts) for transient plugin/dependency resolution
         # failures only; any other failure fails on the first attempt.
         mkdir -p "$RUNNER_TEMP/bin"
         cat > "$RUNNER_TEMP/bin/gw" << 'EOF'
         #!/usr/bin/env bash
         set -uo pipefail
-        log="$(mktemp)"
+        : "${RUN_DIR:?RUN_DIR must be resolved before Gradle}"
+        log="$(mktemp "$RUN_DIR/gradle-retry.XXXXXX")"
         trap 'rm -f "$log"' EXIT
         for attempt in 1 2 3; do
-          ./gradlew "$@" 2>&1 | tee "$log"
+          bash scripts/gradle-bootstrap.sh || exit $?
+          ./gradlew --no-problems-report "$@" 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
           [ "$rc" -eq 0 ] && exit 0
           if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
@@ -113,9 +119,7 @@ jobs:
     - name: Gradle cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ~/.gradle/caches
-          ~/.gradle/wrapper
+        path: ${{ env.GRADLE_USER_HOME }}
         key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
         restore-keys: |
           gradle-${{ runner.os }}-
@@ -133,11 +137,13 @@ jobs:
           echo "::error::KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD is missing. Add it under repo Settings > Actions > Secrets." >&2
           exit 78
         fi
-        printf '%s' "$KEYSTORE_B64" | base64 -d > keystore.jks
+        umask 077
+        printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUN_DIR/keystore.jks"
+        echo "KEYSTORE_PATH=$RUN_DIR/keystore.jks" >> "$GITHUB_ENV"
         echo "Keystore decoded and ready"
 
     - name: Run all tests
-      run: gw test --no-daemon
+      run: gw ktlintCheck lintDebug test --no-daemon
 
     - name: Run security scan
       env:
@@ -200,13 +206,13 @@ jobs:
       run: |
         for abi in arm64-v8a armeabi-v7a x86_64 x86; do
           for lib in libmosh-client.so libtabssh_native.so libtor.so; do
-            if [ ! -f "app/src/main/jniLibs/$abi/$lib" ]; then
+            if [ ! -f "${PROJECT_TMP_DIR}/android/build/generated/nativeLibs/$abi/$lib" ]; then
               echo "::error::$lib missing for $abi — every published build must bundle mosh, SPICE and Tor for all ABIs" >&2
               exit 1
             fi
           done
         done
-        FONTS=$(ls app/src/main/assets/fonts/*.ttf 2>/dev/null | wc -l)
+        FONTS=$(ls "${PROJECT_TMP_DIR}"/android/build/generated/assets/fonts/*.ttf 2>/dev/null | wc -l)
         if [ "$FONTS" -lt 9 ]; then
           echo "::error::Only $FONTS of 9 bundled Nerd Fonts present in assets/fonts" >&2
           exit 1
@@ -222,6 +228,13 @@ jobs:
         KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
+    - name: Resolve reproducible F-Droid build epoch
+      id: fdroid_version
+      run: |
+        TAG_NAME="${GITHUB_REF#refs/tags/}"
+        BUILD_EPOCH="$(git log -1 --format=%ct "$TAG_NAME")"
+        echo "BUILD_EPOCH=${BUILD_EPOCH}" >> "$GITHUB_OUTPUT"
+
     - name: Build F-Droid compatible APK (sanity check, not uploaded)
       run: |
         # Smoke test only — F-Droid distributes via their own build
@@ -230,7 +243,7 @@ jobs:
         echo "F-Droid build succeeded — proguard-fdroid.pro is healthy"
         ls -lh ${PROJECT_TMP_DIR}/android/build/app/outputs/apk/fdroidRelease/*.apk
       env:
-        BUILD_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
+        BUILD_EPOCH: ${{ steps.fdroid_version.outputs.BUILD_EPOCH }}
         VERSION: ${{ steps.version.outputs.VERSION }}
         KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -246,27 +259,33 @@ jobs:
         VERSION: ${{ steps.version.outputs.VERSION }}
         BUILD_EPOCH: ${{ steps.version.outputs.BUILD_EPOCH }}
       run: |
-        mkdir -p dist
-        cp ${PROJECT_TMP_DIR}/android/build/app/outputs/apk/release/*-android-*.apk dist/
-        PROJECT_NAME="$(basename "$(ls dist/*-android-universal.apk | head -1)" -android-universal.apk)"
+        mkdir -p "$RELEASE_DIR"
+        cp "${PROJECT_TMP_DIR}/android/build/app/outputs/apk/release/"*-android-*.apk "$RELEASE_DIR/"
+        PROJECT_NAME="$(basename "$(ls "$RELEASE_DIR"/*-android-universal.apk | head -1)" -android-universal.apk)"
         echo "PROJECT_NAME=${PROJECT_NAME}" >> "$GITHUB_ENV"
-        cp ${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/release/mapping.txt dist/mapping.txt
+        cp "${PROJECT_TMP_DIR}/android/build/app/outputs/mapping/release/mapping.txt" "$RELEASE_DIR/mapping.txt"
 
         printf 'version: %s\ncommit: %s\nbuild_epoch: %s\n' \
-          "${VERSION}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > dist/version.txt
+          "${VERSION}" "$(git rev-parse HEAD)" "${BUILD_EPOCH}" > "$RELEASE_DIR"/version.txt
 
-        git archive --format=tar.gz -o "dist/${PROJECT_NAME}-source.tar.gz" HEAD
+        git archive --format=tar.gz -o "$RELEASE_DIR/${PROJECT_NAME}-source.tar.gz" HEAD
 
         SBOM=$(find "${PROJECT_TMP_DIR}/android/build/app" \( -name '*.json' -a -path '*cyclonedx*' \) -o -name 'bom.json' | head -1)
         if [ -z "$SBOM" ]; then
           echo "::error::CycloneDX SBOM not found under $PROJECT_TMP_DIR/android/build/app" >&2
           exit 1
         fi
-        cp "$SBOM" dist/${PROJECT_NAME}-sbom.cdx.json
+        cp "$SBOM" "$RELEASE_DIR/${PROJECT_NAME}-sbom.cdx.json"
 
-        cd dist
-        sha256sum -- * > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt
-        sha512sum -- * | grep -v -- ' sha256.txt$' > sha512.txt.tmp && mv sha512.txt.tmp sha512.txt
+        cd "$RELEASE_DIR"
+        shopt -s nullglob
+        staged_assets=(*)
+        if [ "${#staged_assets[@]}" -eq 0 ]; then
+          echo "ERROR: no staged release assets were found" >&2
+          exit 1
+        fi
+        sha256sum -- "${staged_assets[@]}" > sha256.txt.tmp && mv sha256.txt.tmp sha256.txt
+        sha512sum -- "${staged_assets[@]}" > sha512.txt.tmp && mv sha512.txt.tmp sha512.txt
         ls -lh
 
     # No attest-build-provenance step — GitHub-only (AI.md PART 13).
@@ -287,17 +306,17 @@ jobs:
           echo ""
           echo "Checksums: see \`sha256.txt\` / \`sha512.txt\` release assets."
           echo ""
-        } > RELEASE_NOTES.md
+        } > "$NOTES_FILE"
 
     - name: Check generated text
       run: |
-        if grep -nE '\$\{|\{\{|\{(project_name|project_org|version)\}' RELEASE_NOTES.md; then
-          echo "::error::RELEASE_NOTES.md still contains an unexpanded variable or placeholder. Build it with an unquoted heredoc or printf so shell variables expand." >&2
+        if grep -nE '\$\{|\{\{|\{(project_name|project_org|version)\}' "$NOTES_FILE"; then
+          echo "::error::Release notes still contain an unexpanded variable or placeholder. Build it with an unquoted heredoc or printf so shell variables expand." >&2
           exit 1
         fi
         for apk in universal arm64 arm amd64 x86; do
-          if [ ! -f "dist/${PROJECT_NAME}-android-${apk}.apk" ]; then
-            echo "::error::Release notes list ${PROJECT_NAME}-android-${apk}.apk but it is not among the staged assets in dist/. Check the APK splits the build produced." >&2
+          if [ ! -f "$RELEASE_DIR/${PROJECT_NAME}-android-${apk}.apk" ]; then
+            echo "::error::Release notes list ${PROJECT_NAME}-android-${apk}.apk but it is not among the staged assets in $RELEASE_DIR. Check the APK splits the build produced." >&2
             exit 1
           fi
         done
@@ -306,15 +325,8 @@ jobs:
       env:
         VERSION: ${{ steps.version.outputs.VERSION }}
       run: |
-        SECTION="$(awk -v v="$VERSION" 'index($0,"## [" v "]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md)"
-        if [ -z "$SECTION" ]; then
-          SECTION="$(awk 'index($0,"## [Unreleased]")==1{f=1;next} f&&/^## /{exit} f' CHANGELOG.md | awk -v max=100000 '{n+=length($0)+1} n>max{print "... trimmed to fit the release body limit; the full list is in CHANGELOG.md"; exit} {print}')"
-        fi
-        {
-          echo "## Changelog"
-          echo ""
-          printf '%s\n' "$SECTION"
-        } >> RELEASE_NOTES.md
+        TAG_NAME="${{ steps.version.outputs.TAG_NAME }}"
+        bash scripts/append-release-changelog.sh "$NOTES_FILE" stable "$VERSION" "$TAG_NAME" "${{ github.server_url }}/${{ github.repository }}/src/tag/$TAG_NAME/CHANGELOG.md"
 
     - name: Publish release
       env:
@@ -329,7 +341,7 @@ jobs:
         # release object first so asset uploads cannot collide.
         for attempt in 1 2 3; do
           bash scripts/provider-release.sh delete "$TAG_NAME" || true
-          if bash scripts/provider-release.sh create "$TAG_NAME" "$TAG_NAME" RELEASE_NOTES.md false "$GITHUB_SHA" dist/*; then
+          if bash scripts/provider-release.sh create "$TAG_NAME" "$TAG_NAME" "$NOTES_FILE" false "$GITHUB_SHA" "$RELEASE_DIR"/*; then
             echo "Release created on attempt $attempt"
             exit 0
           fi
@@ -344,6 +356,13 @@ jobs:
         MATRIX_TOKEN: ${{ secrets.MATRIX_TOKEN }}
         MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
       run: ./scripts/notify-release.sh "${{ github.ref_name }}"
+
+    - name: Remove run-scoped release files
+      if: always()
+      run: |
+        if [ -n "${RUN_DIR:-}" ]; then
+          bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
+        fi
 
     - name: Fix workspace permissions for host post-steps
       if: always()

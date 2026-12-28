@@ -1,8 +1,6 @@
 package io.github.tabssh.containers.transport
 
 import io.github.tabssh.utils.logging.Logger
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.EOFException
 import java.io.InputStream
 import java.io.Reader
@@ -10,6 +8,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Pure parsers for Docker Engine REST API responses. No I/O beyond the
@@ -102,18 +102,16 @@ object DockerApiParsers {
     // ── Response object parsers ─────────────────────────────────────────────
 
     /** `GET /version` body. */
-    fun parseVersion(body: String): ContainerEngineVersion? {
-        return try {
-            val obj = JSONObject(body)
-            ContainerEngineVersion(
-                version = obj.optString("Version"),
-                apiVersion = obj.optString("ApiVersion"),
-                minApiVersion = obj.optString("MinAPIVersion").ifEmpty { null }
-            )
-        } catch (e: Exception) {
-            Logger.w("DockerApiParsers", "parseVersion: unparsable /version body (${body.length} chars): ${e.message}")
-            null
-        }
+    fun parseVersion(body: String): ContainerEngineVersion? = try {
+        val obj = JSONObject(body)
+        ContainerEngineVersion(
+            version = obj.optString("Version"),
+            apiVersion = obj.optString("ApiVersion"),
+            minApiVersion = obj.optString("MinAPIVersion").ifEmpty { null }
+        )
+    } catch (e: Exception) {
+        Logger.w("DockerApiParsers", "parseVersion: unparsable /version body (${body.length} chars): ${e.message}")
+        null
     }
 
     /** `GET /containers/json` body (JSON array). */
@@ -211,26 +209,24 @@ object DockerApiParsers {
     }
 
     /** `GET /info` body. */
-    fun parseInfo(body: String): ContainerEngineInfo? {
-        return try {
-            val obj = JSONObject(body)
-            ContainerEngineInfo(
-                name = obj.optString("Name"),
-                serverVersion = obj.optString("ServerVersion"),
-                operatingSystem = obj.optString("OperatingSystem"),
-                architecture = obj.optString("Architecture"),
-                containersTotal = obj.optInt("Containers"),
-                containersRunning = obj.optInt("ContainersRunning"),
-                containersPaused = obj.optInt("ContainersPaused"),
-                containersStopped = obj.optInt("ContainersStopped"),
-                images = obj.optInt("Images"),
-                memTotalBytes = obj.optLong("MemTotal"),
-                ncpu = obj.optInt("NCPU")
-            )
-        } catch (e: Exception) {
-            Logger.w("DockerApiParsers", "parseInfo: unparsable /info body (${body.length} chars): ${e.message}")
-            null
-        }
+    fun parseInfo(body: String): ContainerEngineInfo? = try {
+        val obj = JSONObject(body)
+        ContainerEngineInfo(
+            name = obj.optString("Name"),
+            serverVersion = obj.optString("ServerVersion"),
+            operatingSystem = obj.optString("OperatingSystem"),
+            architecture = obj.optString("Architecture"),
+            containersTotal = obj.optInt("Containers"),
+            containersRunning = obj.optInt("ContainersRunning"),
+            containersPaused = obj.optInt("ContainersPaused"),
+            containersStopped = obj.optInt("ContainersStopped"),
+            images = obj.optInt("Images"),
+            memTotalBytes = obj.optLong("MemTotal"),
+            ncpu = obj.optInt("NCPU")
+        )
+    } catch (e: Exception) {
+        Logger.w("DockerApiParsers", "parseInfo: unparsable /info body (${body.length} chars): ${e.message}")
+        null
     }
 
     /**
@@ -301,69 +297,67 @@ object DockerApiParsers {
      * CPU% uses the engine's documented formula:
      * (cpuDelta / systemDelta) * onlineCpus * 100.
      */
-    fun parseApiStats(body: String): ContainerStats? {
-        return try {
-            val obj = JSONObject(body)
-            val cpu = obj.optJSONObject("cpu_stats")
-            val precpu = obj.optJSONObject("precpu_stats")
-            val cpuTotal = cpu?.optJSONObject("cpu_usage")?.optLong("total_usage") ?: 0
-            val preCpuTotal = precpu?.optJSONObject("cpu_usage")?.optLong("total_usage") ?: 0
-            val systemTotal = cpu?.optLong("system_cpu_usage") ?: 0
-            val preSystemTotal = precpu?.optLong("system_cpu_usage") ?: 0
-            val onlineCpus = (cpu?.optInt("online_cpus") ?: 0).takeIf { it > 0 }
-                ?: (cpu?.optJSONObject("cpu_usage")?.optJSONArray("percpu_usage")?.length() ?: 1)
-            val cpuDelta = (cpuTotal - preCpuTotal).toDouble()
-            val systemDelta = (systemTotal - preSystemTotal).toDouble()
-            val cpuPercent = if (cpuDelta > 0 && systemDelta > 0) {
-                (cpuDelta / systemDelta) * onlineCpus * 100.0
-            } else {
-                0.0
-            }
-
-            val mem = obj.optJSONObject("memory_stats")
-            val memUsage = mem?.optLong("usage") ?: 0
-            val memLimit = mem?.optLong("limit") ?: 0
-            val memPercent = if (memLimit > 0) memUsage.toDouble() / memLimit * 100.0 else 0.0
-
-            var rx = 0L
-            var tx = 0L
-            val networks = obj.optJSONObject("networks")
-            if (networks != null) {
-                for (key in networks.keys()) {
-                    val iface = networks.optJSONObject(key) ?: continue
-                    rx += iface.optLong("rx_bytes")
-                    tx += iface.optLong("tx_bytes")
-                }
-            }
-
-            var blockRead = 0L
-            var blockWrite = 0L
-            val blkio = obj.optJSONObject("blkio_stats")?.optJSONArray("io_service_bytes_recursive")
-            if (blkio != null) {
-                for (i in 0 until blkio.length()) {
-                    val entry = blkio.optJSONObject(i) ?: continue
-                    when (entry.optString("op").lowercase()) {
-                        "read" -> blockRead += entry.optLong("value")
-                        "write" -> blockWrite += entry.optLong("value")
-                    }
-                }
-            }
-
-            ContainerStats(
-                cpuPercent = cpuPercent,
-                memUsageBytes = memUsage,
-                memLimitBytes = memLimit,
-                memPercent = memPercent,
-                netInputBytes = rx,
-                netOutputBytes = tx,
-                blockReadBytes = blockRead,
-                blockWriteBytes = blockWrite,
-                pids = obj.optJSONObject("pids_stats")?.optInt("current") ?: 0
-            )
-        } catch (e: Exception) {
-            Logger.w("DockerApiParsers", "parseApiStats: unparsable stats body (${body.length} chars): ${e.message}")
-            null
+    fun parseApiStats(body: String): ContainerStats? = try {
+        val obj = JSONObject(body)
+        val cpu = obj.optJSONObject("cpu_stats")
+        val precpu = obj.optJSONObject("precpu_stats")
+        val cpuTotal = cpu?.optJSONObject("cpu_usage")?.optLong("total_usage") ?: 0
+        val preCpuTotal = precpu?.optJSONObject("cpu_usage")?.optLong("total_usage") ?: 0
+        val systemTotal = cpu?.optLong("system_cpu_usage") ?: 0
+        val preSystemTotal = precpu?.optLong("system_cpu_usage") ?: 0
+        val onlineCpus = (cpu?.optInt("online_cpus") ?: 0).takeIf { it > 0 }
+            ?: (cpu?.optJSONObject("cpu_usage")?.optJSONArray("percpu_usage")?.length() ?: 1)
+        val cpuDelta = (cpuTotal - preCpuTotal).toDouble()
+        val systemDelta = (systemTotal - preSystemTotal).toDouble()
+        val cpuPercent = if (cpuDelta > 0 && systemDelta > 0) {
+            (cpuDelta / systemDelta) * onlineCpus * 100.0
+        } else {
+            0.0
         }
+
+        val mem = obj.optJSONObject("memory_stats")
+        val memUsage = mem?.optLong("usage") ?: 0
+        val memLimit = mem?.optLong("limit") ?: 0
+        val memPercent = if (memLimit > 0) memUsage.toDouble() / memLimit * 100.0 else 0.0
+
+        var rx = 0L
+        var tx = 0L
+        val networks = obj.optJSONObject("networks")
+        if (networks != null) {
+            for (key in networks.keys()) {
+                val iface = networks.optJSONObject(key) ?: continue
+                rx += iface.optLong("rx_bytes")
+                tx += iface.optLong("tx_bytes")
+            }
+        }
+
+        var blockRead = 0L
+        var blockWrite = 0L
+        val blkio = obj.optJSONObject("blkio_stats")?.optJSONArray("io_service_bytes_recursive")
+        if (blkio != null) {
+            for (i in 0 until blkio.length()) {
+                val entry = blkio.optJSONObject(i) ?: continue
+                when (entry.optString("op").lowercase()) {
+                    "read" -> blockRead += entry.optLong("value")
+                    "write" -> blockWrite += entry.optLong("value")
+                }
+            }
+        }
+
+        ContainerStats(
+            cpuPercent = cpuPercent,
+            memUsageBytes = memUsage,
+            memLimitBytes = memLimit,
+            memPercent = memPercent,
+            netInputBytes = rx,
+            netOutputBytes = tx,
+            blockReadBytes = blockRead,
+            blockWriteBytes = blockWrite,
+            pids = obj.optJSONObject("pids_stats")?.optInt("current") ?: 0
+        )
+    } catch (e: Exception) {
+        Logger.w("DockerApiParsers", "parseApiStats: unparsable stats body (${body.length} chars): ${e.message}")
+        null
     }
 
     // ── Log stream demultiplexing ───────────────────────────────────────────

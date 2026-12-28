@@ -46,55 +46,43 @@ object IncusCliParsers {
     }
 
     /** `<cli> list --format json`. */
-    fun parseInstanceList(output: String): List<ContainerSummary> =
-        IncusApiParsers.instancesFrom(jsonArray(output))
+    fun parseInstanceList(output: String): List<ContainerSummary> = IncusApiParsers.instancesFrom(jsonArray(output))
 
     /** `<cli> image list --format json`. */
-    fun parseImageList(output: String): List<ContainerImageSummary> =
-        IncusApiParsers.imagesFrom(jsonArray(output))
+    fun parseImageList(output: String): List<ContainerImageSummary> = IncusApiParsers.imagesFrom(jsonArray(output))
 
     /** `<cli> network list --format json`. */
-    fun parseNetworkList(output: String): List<ContainerNetworkSummary> =
-        IncusApiParsers.networksFrom(jsonArray(output))
+    fun parseNetworkList(output: String): List<ContainerNetworkSummary> = IncusApiParsers.networksFrom(jsonArray(output))
 
     /** `<cli> storage list --format json` — pool name to pool driver. */
-    fun parseStoragePools(output: String): Map<String, String> =
-        IncusApiParsers.storagePoolsFrom(jsonArray(output))
+    fun parseStoragePools(output: String): Map<String, String> = IncusApiParsers.storagePoolsFrom(jsonArray(output))
 
     /** `<cli> storage volume list <pool> --format json`. */
-    fun parseVolumeList(output: String, pool: String, poolDriver: String): List<ContainerVolumeSummary> =
-        IncusApiParsers.volumesFrom(jsonArray(output), pool, poolDriver)
+    fun parseVolumeList(output: String, pool: String, poolDriver: String): List<ContainerVolumeSummary> = IncusApiParsers.volumesFrom(jsonArray(output), pool, poolDriver)
 
     /** `<cli> query /1.0/instances/<name>/snapshots?recursion=1`. */
-    fun parseSnapshotList(output: String, instance: String): List<ContainerSnapshotSummary> =
-        IncusApiParsers.snapshotsFrom(jsonArray(output), instance)
+    fun parseSnapshotList(output: String, instance: String): List<ContainerSnapshotSummary> = IncusApiParsers.snapshotsFrom(jsonArray(output), instance)
 
     /** `<cli> profile list --format json`. */
-    fun parseProfileList(output: String): List<ContainerProfileSummary> =
-        IncusApiParsers.profilesFrom(jsonArray(output))
+    fun parseProfileList(output: String): List<ContainerProfileSummary> = IncusApiParsers.profilesFrom(jsonArray(output))
 
     /** `<cli> project list --format json`. */
-    fun parseProjectList(output: String, active: String?): List<ContainerProjectSummary> =
-        IncusApiParsers.projectsFrom(jsonArray(output), active)
+    fun parseProjectList(output: String, active: String?): List<ContainerProjectSummary> = IncusApiParsers.projectsFrom(jsonArray(output), active)
 
     /** `<cli> query /1.0/instances/<name>/state`. */
-    fun parseInstanceState(output: String): IncusApiParsers.InstanceStateSample? =
-        IncusApiParsers.instanceStateFrom(jsonObject(output))
+    fun parseInstanceState(output: String): IncusApiParsers.InstanceStateSample? = IncusApiParsers.instanceStateFrom(jsonObject(output))
 
     /** `<cli> query /1.0`. */
-    fun parseServerInfo(output: String): ContainerEngineInfo? =
-        IncusApiParsers.serverInfoFrom(jsonObject(output))
+    fun parseServerInfo(output: String): ContainerEngineInfo? = IncusApiParsers.serverInfoFrom(jsonObject(output))
 
     /** `<cli> query /1.0`. */
-    fun parseServerVersion(output: String): ContainerEngineVersion? =
-        IncusApiParsers.serverVersionFrom(jsonObject(output))
+    fun parseServerVersion(output: String): ContainerEngineVersion? = IncusApiParsers.serverVersionFrom(jsonObject(output))
 
     /**
      * The instance `config` map from `<cli> query /1.0/instances/<name>`,
      * which is where the memory ceiling used to scale live stats lives.
      */
-    fun parseInstanceConfig(output: String): Map<String, String> =
-        IncusApiParsers.parseStringMap(jsonObject(output)?.optJSONObject("config"))
+    fun parseInstanceConfig(output: String): Map<String, String> = IncusApiParsers.parseStringMap(jsonObject(output)?.optJSONObject("config"))
 
     /**
      * Classify a failed `incus`/`lxc` invocation. The engine-independent
@@ -118,6 +106,7 @@ object IncusCliParsers {
                     ContainerTransportMessages.socketPermission(engine),
                     detail = "$context: ${stderr.trim().ifEmpty { stdout.trim() }}"
                 )
+
             text.contains("error: not found") ||
                 text.contains("instance not found") ||
                 text.contains("no such object") ||
@@ -130,6 +119,7 @@ object IncusCliParsers {
                     context,
                     detail = stderr.trim().ifEmpty { stdout.trim() }
                 )
+
             else -> DockerCliParsers.classifyFailure(context, stderr, stdout, engine)
         }
     }

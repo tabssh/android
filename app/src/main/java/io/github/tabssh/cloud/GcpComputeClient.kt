@@ -1,25 +1,24 @@
 package io.github.tabssh.cloud
 
+import android.util.Base64
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.security.KeyFactory
+import java.security.Signature
+import java.security.spec.PKCS8EncodedKeySpec
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import org.json.JSONObject
-import java.net.URLEncoder
-import java.security.KeyFactory
-import java.security.Signature
-import java.security.spec.PKCS8EncodedKeySpec
-import android.util.Base64
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /**
  * Wave 8.2 — GCP Compute Engine inventory.
@@ -82,15 +81,17 @@ class GcpComputeClient : CloudProvider {
             throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_project))
         }
 
-        val accessToken = exchangeJwtForAccessToken(clientEmail, privateKeyPem,
-            "https://www.googleapis.com/auth/compute.readonly")
+        val accessToken = exchangeJwtForAccessToken(
+            clientEmail,
+            privateKeyPem,
+            "https://www.googleapis.com/auth/compute.readonly"
+        )
 
         val out = mutableListOf<ImportCandidate>()
         var pageToken: String? = null
         do {
             val url = buildString {
-                append("https://compute.googleapis.com/compute/v1/projects/$projectId/aggregated/instances?maxResults=500&returnPartialSuccess=true")
-                if (pageToken != null) append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
+                append(gcpAggregatedInstancesUrl(projectId, pageToken))
             }
             val req = Request.Builder()
                 .url(url)
@@ -103,7 +104,10 @@ class GcpComputeClient : CloudProvider {
                 if (!resp.isSuccessful) {
                     val msg = try {
                         JSONObject(raw).optJSONObject("error")?.optString("message") ?: resp.message
-                    } catch (e: Exception) { Logger.w("GcpComputeClient", "fetchInventory failed: ${e.javaClass.simpleName}: ${e.message}"); resp.message }
+                    } catch (e: Exception) {
+                        Logger.w("GcpComputeClient", "fetchInventory failed: ${e.javaClass.simpleName}: ${e.message}")
+                        resp.message
+                    }
                     if (resp.code == 401 || resp.code == 403) {
                         throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected_detail, resp.code, msg))
                     }
@@ -119,95 +123,101 @@ class GcpComputeClient : CloudProvider {
         out
     }
 
-    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> =
-        withContext(Dispatchers.IO) {
-            val sa = try { JSONObject(bearerToken) } catch (_: Exception) {
-                throw IllegalStateException(uiText(R.string.err_cloud_gcp_need_json))
-            }
-            val clientEmail = sa.optString("client_email").ifBlank {
-                throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_email))
-            }
-            val privateKeyPem = sa.optString("private_key").ifBlank {
-                throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_key))
-            }
-            val projectId = sa.optString("project_id").ifBlank {
-                throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_project))
-            }
-
-            val accessToken = exchangeJwtForAccessToken(clientEmail, privateKeyPem,
-                "https://www.googleapis.com/auth/compute.readonly")
-
-            val out = mutableListOf<CloudInstanceState>()
-            var pageToken: String? = null
-            do {
-                val url = buildString {
-                    append("https://compute.googleapis.com/compute/v1/projects/$projectId/aggregated/instances?maxResults=500&returnPartialSuccess=true")
-                    if (pageToken != null) append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
-                }
-                val req = Request.Builder()
-                    .url(url)
-                    .header("Authorization", "Bearer $accessToken")
-                    .header("Accept", "application/json")
-                    .get()
-                    .build()
-                val rawBody = http.newCall(req).execute().use { resp ->
-                    val raw = readCloudResponseBody(resp.body)
-                    if (!resp.isSuccessful) {
-                        val msg = try {
-                            JSONObject(raw).optJSONObject("error")?.optString("message") ?: resp.message
-                        } catch (e: Exception) { Logger.w("GcpComputeClient", "fetchLiveInstances failed: ${e.javaClass.simpleName}: ${e.message}"); resp.message }
-                        if (resp.code == 401 || resp.code == 403) {
-                            throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected_detail, resp.code, msg))
-                        }
-                        throw IllegalStateException(uiText(R.string.err_cloud_gcp_http, resp.code, msg))
-                    }
-                    raw
-                }
-                val root = JSONObject(rawBody)
-                val items = root.optJSONObject("items")
-                if (items != null) {
-                    val zoneKeys = items.keys()
-                    while (zoneKeys.hasNext()) {
-                        val zoneKey = zoneKeys.next()
-                        val zoneObj = items.optJSONObject(zoneKey) ?: continue
-                        val instances = zoneObj.optJSONArray("instances") ?: continue
-                        val zone = zoneKey.removePrefix("zones/")
-                        for (i in 0 until instances.length()) {
-                            val inst = instances.optJSONObject(i) ?: continue
-                            val rawStatus = inst.optString("status", "unknown")
-                            val normStatus = when (rawStatus) {
-                                "RUNNING" -> "running"
-                                "TERMINATED", "STOPPED" -> "stopped"
-                                "SUSPENDED" -> "suspended"
-                                "STOPPING", "SUSPENDING", "DEPROVISIONING" -> "stopping"
-                                "PENDING", "PENDING_STOP" -> "stopping"
-                                "STAGING", "PROVISIONING" -> "starting"
-                                "REPAIRING" -> "rebooting"
-                                else -> "unknown"
-                            }
-                            val publicIp = pickPublicIp(inst)
-                            val privateIp = pickPrivateIp(inst)
-                            val name = inst.optString("name", "gce-${inst.optString("id")}")
-                            out += CloudInstanceState(
-                                // Key by "zone/name" — an instance name is only unique per
-                                // zone, so a name-only id could act on the wrong instance.
-                                id = "$zone/$name",
-                                name = inst.optString("name", "gce-instance"),
-                                ip = publicIp,
-                                privateIp = privateIp,
-                                status = normStatus,
-                                rawStatus = rawStatus,
-                                region = zoneToRegion(zone),
-                                metadata = mapOf("zone" to zone, "project" to projectId)
-                            )
-                        }
-                    }
-                }
-                pageToken = root.optString("nextPageToken").takeIf { it.isNotBlank() }
-            } while (pageToken != null)
-            cachedInstances = out
-            out
+    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> = withContext(Dispatchers.IO) {
+        val sa = try {
+            JSONObject(bearerToken)
+        } catch (_: Exception) {
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_need_json))
         }
+        val clientEmail = sa.optString("client_email").ifBlank {
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_email))
+        }
+        val privateKeyPem = sa.optString("private_key").ifBlank {
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_key))
+        }
+        val projectId = sa.optString("project_id").ifBlank {
+            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_project))
+        }
+
+        val accessToken = exchangeJwtForAccessToken(
+            clientEmail,
+            privateKeyPem,
+            "https://www.googleapis.com/auth/compute.readonly"
+        )
+
+        val out = mutableListOf<CloudInstanceState>()
+        var pageToken: String? = null
+        do {
+            val url = buildString {
+                append(gcpAggregatedInstancesUrl(projectId, pageToken))
+            }
+            val req = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            val rawBody = http.newCall(req).execute().use { resp ->
+                val raw = readCloudResponseBody(resp.body)
+                if (!resp.isSuccessful) {
+                    val msg = try {
+                        JSONObject(raw).optJSONObject("error")?.optString("message") ?: resp.message
+                    } catch (e: Exception) {
+                        Logger.w("GcpComputeClient", "fetchLiveInstances failed: ${e.javaClass.simpleName}: ${e.message}")
+                        resp.message
+                    }
+                    if (resp.code == 401 || resp.code == 403) {
+                        throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected_detail, resp.code, msg))
+                    }
+                    throw IllegalStateException(uiText(R.string.err_cloud_gcp_http, resp.code, msg))
+                }
+                raw
+            }
+            val root = JSONObject(rawBody)
+            val items = root.optJSONObject("items")
+            if (items != null) {
+                val zoneKeys = items.keys()
+                while (zoneKeys.hasNext()) {
+                    val zoneKey = zoneKeys.next()
+                    val zoneObj = items.optJSONObject(zoneKey) ?: continue
+                    val instances = zoneObj.optJSONArray("instances") ?: continue
+                    val zone = zoneKey.removePrefix("zones/")
+                    for (i in 0 until instances.length()) {
+                        val inst = instances.optJSONObject(i) ?: continue
+                        val rawStatus = inst.optString("status", "unknown")
+                        val normStatus = when (rawStatus) {
+                            "RUNNING" -> "running"
+                            "TERMINATED", "STOPPED" -> "stopped"
+                            "SUSPENDED" -> "suspended"
+                            "STOPPING", "SUSPENDING", "DEPROVISIONING" -> "stopping"
+                            "PENDING", "PENDING_STOP" -> "stopping"
+                            "STAGING", "PROVISIONING" -> "starting"
+                            "REPAIRING" -> "rebooting"
+                            else -> "unknown"
+                        }
+                        val publicIp = pickPublicIp(inst)
+                        val privateIp = pickPrivateIp(inst)
+                        val name = inst.optString("name", "gce-${inst.optString("id")}")
+                        out += CloudInstanceState(
+                            // Key by "zone/name" — an instance name is only unique per
+                            // zone, so a name-only id could act on the wrong instance.
+                            id = "$zone/$name",
+                            name = inst.optString("name", "gce-instance"),
+                            ip = publicIp,
+                            privateIp = privateIp,
+                            status = normStatus,
+                            rawStatus = rawStatus,
+                            region = zoneToRegion(zone),
+                            metadata = mapOf("zone" to zone, "project" to projectId)
+                        )
+                    }
+                }
+            }
+            pageToken = root.optString("nextPageToken").takeIf { it.isNotBlank() }
+        } while (pageToken != null)
+        cachedInstances = out
+        out
+    }
 
     override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean {
         // A SUSPENDED instance is not brought back by `start` — it needs `resume`.
@@ -215,8 +225,7 @@ class GcpComputeClient : CloudProvider {
         return gcpPowerAction(bearerToken, instanceId, if (raw == "SUSPENDED") "resume" else "start")
     }
 
-    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean =
-        gcpPowerAction(bearerToken, instanceId, "stop")
+    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean = gcpPowerAction(bearerToken, instanceId, "stop")
 
     /**
      * GCP has no `restart` method: `reset` is a hard power cycle. The graceful
@@ -230,64 +239,67 @@ class GcpComputeClient : CloudProvider {
     }
 
     /** GCP `reset` is a hard power cycle — the force-restart equivalent. */
-    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean =
-        gcpPowerAction(bearerToken, instanceId, "reset")
+    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean = gcpPowerAction(bearerToken, instanceId, "reset")
 
     /**
      * Poll the instance until it leaves the transitional states, so a restart
      * issues `start` only after the guest has finished shutting down. Bounded
      * so a stuck instance cannot block the caller forever.
      */
-    private suspend fun awaitStopped(bearerToken: String, instanceId: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val sa = try {
-                JSONObject(bearerToken)
-            } catch (_: Exception) {
-                return@withContext false
-            }
-            val projectId = sa.optString("project_id").ifBlank { return@withContext false }
-            val privateKeyPem = sa.optString("private_key").ifBlank { return@withContext false }
-            val clientEmail = sa.optString("client_email").ifBlank { return@withContext false }
-            val zone = resolveZone(instanceId) ?: return@withContext false
-            val instanceName = instanceId.substringAfterLast('/')
-            val accessToken = exchangeJwtForAccessToken(
-                clientEmail, privateKeyPem, "https://www.googleapis.com/auth/compute"
-            )
-            val url = "https://compute.googleapis.com/compute/v1/projects/$projectId/zones/$zone/instances/$instanceName"
-            repeat(RESTART_POLL_ATTEMPTS) {
-                val req = Request.Builder()
-                    .url(url)
-                    .header("Authorization", "Bearer $accessToken")
-                    .header("Accept", "application/json")
-                    .get()
-                    .build()
-                val status = http.newCall(req).execute().use { resp ->
-                    if (resp.code == 401 || resp.code == 403) {
-                        throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected, resp.code))
-                    }
-                    if (!resp.isSuccessful) {
-                        throw IllegalStateException(uiText(R.string.err_cloud_gcp_http, resp.code, resp.message))
-                    }
-                    JSONObject(readCloudResponseBody(resp.body)).optString("status")
-                }
-                if (status == "STOPPED" || status == "TERMINATED") return@withContext true
-                if (status == "RUNNING") return@withContext false
-                delay(RESTART_POLL_INTERVAL_MS)
-            }
-            false
+    private suspend fun awaitStopped(bearerToken: String, instanceId: String): Boolean = withContext(Dispatchers.IO) {
+        val sa = try {
+            JSONObject(bearerToken)
+        } catch (_: Exception) {
+            return@withContext false
         }
+        val projectId = sa.optString("project_id").ifBlank { return@withContext false }
+        val privateKeyPem = sa.optString("private_key").ifBlank { return@withContext false }
+        val clientEmail = sa.optString("client_email").ifBlank { return@withContext false }
+        val zone = resolveZone(instanceId) ?: return@withContext false
+        val instanceName = instanceId.substringAfterLast('/')
+        val accessToken = exchangeJwtForAccessToken(
+            clientEmail,
+            privateKeyPem,
+            "https://www.googleapis.com/auth/compute"
+        )
+        val url = gcpInstanceUrl(projectId, zone, instanceName)
+        repeat(RESTART_POLL_ATTEMPTS) {
+            val req = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            val status = http.newCall(req).execute().use { resp ->
+                if (resp.code == 401 || resp.code == 403) {
+                    throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected, resp.code))
+                }
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException(uiText(R.string.err_cloud_gcp_http, resp.code, resp.message))
+                }
+                JSONObject(readCloudResponseBody(resp.body)).optString("status")
+            }
+            if (isGcpStopComplete(status)) return@withContext true
+            delay(RESTART_POLL_INTERVAL_MS)
+        }
+        false
+    }
 
-    private fun resolveZone(instanceId: String): String? =
-        cachedInstances.firstOrNull { it.id == instanceId }?.metadata?.get("zone")
-            ?: instanceId.substringBefore('/', "").takeIf { it.isNotEmpty() }
+    internal fun isGcpStopComplete(status: String): Boolean {
+        val isStopped = status.equals("STOPPED", ignoreCase = true)
+        val isTerminated = status.equals("TERMINATED", ignoreCase = true)
+        return isStopped || isTerminated
+    }
+
+    private fun resolveZone(instanceId: String): String? = cachedInstances.firstOrNull { it.id == instanceId }?.metadata?.get("zone")
+        ?: instanceId.substringBefore('/', "").takeIf { it.isNotEmpty() }
 
     /**
      * Zone names end in a `-<letter><digit>` shard suffix (`us-central1-a`),
      * so the region is that suffix stripped. The UI labels `region` as a
      * region, and a zone is misleading there.
      */
-    private fun zoneToRegion(zone: String): String =
-        zone.replace(Regex("-[a-z]$"), "")
+    private fun zoneToRegion(zone: String): String = zone.replace(Regex("-[a-z]$"), "")
 
     private suspend fun gcpPowerAction(
         bearerToken: String,
@@ -315,10 +327,13 @@ class GcpComputeClient : CloudProvider {
             ?: throw IllegalStateException(uiText(R.string.err_cloud_gcp_instance_id, instanceId))
         val instanceName = instanceId.substringAfterLast('/')
 
-        val accessToken = exchangeJwtForAccessToken(clientEmail, privateKeyPem,
-            "https://www.googleapis.com/auth/compute")
+        val accessToken = exchangeJwtForAccessToken(
+            clientEmail,
+            privateKeyPem,
+            "https://www.googleapis.com/auth/compute"
+        )
 
-        val url = "https://compute.googleapis.com/compute/v1/projects/$projectId/zones/$zone/instances/$instanceName/$action"
+        val url = gcpInstanceUrl(projectId, zone, instanceName, action)
         val body = "{}".toRequestBody("application/json".toMediaTypeOrNull())
         val req = Request.Builder()
             .url(url)
@@ -384,9 +399,29 @@ class GcpComputeClient : CloudProvider {
         return token
     }
 
+    private fun gcpAggregatedInstancesUrl(projectId: String, pageToken: String?): String = cloudActionUrl(
+        "https://compute.googleapis.com",
+        "compute",
+        "v1",
+        "projects",
+        projectId,
+        "aggregated",
+        "instances"
+    ).newBuilder().apply {
+        addQueryParameter("maxResults", "500")
+        addQueryParameter("returnPartialSuccess", "true")
+        pageToken?.let { addQueryParameter("pageToken", it) }
+    }.build().toString()
+
+    private fun gcpInstanceUrl(projectId: String, zone: String, instanceName: String, action: String? = null): String = cloudActionUrl(
+        "https://compute.googleapis.com",
+        "compute", "v1", "projects", projectId, "zones", zone, "instances", instanceName
+    ).let { base ->
+        (if (action == null) base else base.newBuilder().addPathSegment(action).build()).toString()
+    }
+
     /** The OAuth `error` code from a token-endpoint body, or `unknown` if unparseable. */
-    private fun oauthError(body: String): String =
-        runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "unknown" }
+    private fun oauthError(body: String): String = runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "unknown" }
 
     private fun signRs256(data: String, privateKeyPem: String): String {
         val pkcs8Der = pemToDer(privateKeyPem)
@@ -417,16 +452,16 @@ class GcpComputeClient : CloudProvider {
         return Base64.decode(cleaned, Base64.DEFAULT)
     }
 
-    private fun b64UrlNoPad(s: String): String =
-        Base64.encodeToString(
-            s.toByteArray(Charsets.UTF_8),
-            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
+    private fun b64UrlNoPad(s: String): String = Base64.encodeToString(
+        s.toByteArray(Charsets.UTF_8),
+        Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+    )
 
     private fun parseInstances(json: String, accountName: String): List<ImportCandidate> {
         val out = mutableListOf<ImportCandidate>()
         val root = JSONObject(json)
-        val items = root.optJSONObject("items") ?: return out
+        val items = root.optJSONObject("items")
+            ?: throw java.io.IOException(uiText(R.string.err_cloud_invalid_response))
         // items is { "zones/us-central1-a": { "instances": [...] }, ... }
         val zoneKeys = items.keys()
         while (zoneKeys.hasNext()) {

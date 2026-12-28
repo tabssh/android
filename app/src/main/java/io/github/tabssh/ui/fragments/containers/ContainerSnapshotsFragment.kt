@@ -8,7 +8,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -51,9 +50,7 @@ class ContainerSnapshotsFragment : ContainerPageFragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_container_list, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_container_list, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         recyclerView = view.findViewById(R.id.recycler_list)
@@ -112,6 +109,7 @@ class ContainerSnapshotsFragment : ContainerPageFragment() {
                     ?: instance.id.take(12)
                 when (val result = session.transport.listSnapshots(ref)) {
                     is ContainerResult.Success -> snapshots += result.value
+
                     // One unreadable instance must not blank the snapshots of
                     // every readable one; it is reported only if none succeed.
                     else -> if (failure == null) failure = result
@@ -154,19 +152,17 @@ class ContainerSnapshotsFragment : ContainerPageFragment() {
                 // Validate before the value reaches the transport: a name with
                 // whitespace or a leading dash would be parsed as CLI flags.
                 if (instance.isEmpty()) {
-                    Toast.makeText(
-                        requireContext(), R.string.container_error_instance_required, Toast.LENGTH_SHORT
+                    com.google.android.material.snackbar.Snackbar.make(
+                        requireView(),
+                        R.string.container_error_instance_required,
+                        com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
                     ).show()
                 } else if (name.isEmpty()) {
-                    Toast.makeText(
-                        requireContext(), R.string.container_error_name_required, Toast.LENGTH_SHORT
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.container_error_name_required, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 } else if (!ContainerNames.isValidResourceName(instance) ||
                     !ContainerNames.isValidResourceName(name)
                 ) {
-                    Toast.makeText(
-                        requireContext(), R.string.container_error_name_format, Toast.LENGTH_LONG
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.container_error_name_format, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 } else {
                     createSnapshot(instance, name, checkStateful.isChecked)
                 }
@@ -182,7 +178,9 @@ class ContainerSnapshotsFragment : ContainerPageFragment() {
     private fun showSnapshotMenu(snapshot: ContainerSnapshotSummary) {
         if (!isAdded) return
         ContainerActionSheet.show(
-            requireContext(), snapshot.name, snapshot.instance,
+            requireContext(),
+            snapshot.name,
+            snapshot.instance,
             listOf(
                 ContainerActionSheet.Action(
                     R.drawable.ic_container_snapshot,
@@ -192,7 +190,9 @@ class ContainerSnapshotsFragment : ContainerPageFragment() {
                     confirmRestore(snapshot)
                 },
                 ContainerActionSheet.Action(
-                    R.drawable.ic_clear, getString(R.string.container_action_remove), destructive = true
+                    R.drawable.ic_clear,
+                    getString(R.string.container_action_remove),
+                    destructive = true
                 ) {
                     confirmRemove(snapshot)
                 }
@@ -243,11 +243,14 @@ class ContainerSnapshotsFragment : ContainerPageFragment() {
                 progressBar.visibility = View.GONE
                 when (result) {
                     is ContainerResult.Success -> {
-                        Toast.makeText(
-                            requireContext(), R.string.container_action_success, Toast.LENGTH_SHORT
+                        com.google.android.material.snackbar.Snackbar.make(
+                            requireView(),
+                            R.string.container_action_success,
+                            com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
                         ).show()
                         onSessionReady(current)
                     }
+
                     else -> ContainerErrorPresenter.present(requireContext(), result)
                 }
             } finally {

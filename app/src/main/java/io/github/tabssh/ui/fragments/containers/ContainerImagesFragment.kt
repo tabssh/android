@@ -8,7 +8,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -48,9 +47,7 @@ class ContainerImagesFragment : ContainerPageFragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_container_list, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_container_list, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         recyclerView = view.findViewById(R.id.recycler_list)
@@ -110,6 +107,7 @@ class ContainerImagesFragment : ContainerPageFragment() {
                     recyclerView.visibility = if (empty) View.GONE else View.VISIBLE
                     emptyState.visibility = if (empty) View.VISIBLE else View.GONE
                 }
+
                 else -> {
                     recyclerView.visibility = View.GONE
                     emptyState.visibility = View.GONE
@@ -126,13 +124,17 @@ class ContainerImagesFragment : ContainerPageFragment() {
         val title = image.repoTags.firstOrNull()
             ?: getString(R.string.container_image_dangling)
         ContainerActionSheet.show(
-            requireContext(), title, image.id.take(24),
+            requireContext(),
+            title,
+            image.id.take(24),
             listOf(
                 ContainerActionSheet.Action(R.drawable.ic_info, getString(R.string.container_option_inspect)) {
                     inspectImage(ref, title)
                 },
                 ContainerActionSheet.Action(
-                    R.drawable.ic_clear, getString(R.string.container_action_remove), destructive = true
+                    R.drawable.ic_clear,
+                    getString(R.string.container_action_remove),
+                    destructive = true
                 ) {
                     confirmRemove(ref, title)
                 }
@@ -148,6 +150,7 @@ class ContainerImagesFragment : ContainerPageFragment() {
             when (result) {
                 is ContainerResult.Success ->
                     ContainerInspectDialog.show(requireContext(), title, result.value)
+
                 else -> ContainerErrorPresenter.present(requireContext(), result)
             }
         }
@@ -180,11 +183,14 @@ class ContainerImagesFragment : ContainerPageFragment() {
                 progressBar.visibility = View.GONE
                 when (result) {
                     is ContainerResult.Success -> {
-                        Toast.makeText(
-                            requireContext(), R.string.container_action_success, Toast.LENGTH_SHORT
+                        com.google.android.material.snackbar.Snackbar.make(
+                            requireView(),
+                            R.string.container_action_success,
+                            com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
                         ).show()
                         onSessionReady(current)
                     }
+
                     else -> ContainerErrorPresenter.present(requireContext(), result)
                 }
             } finally {

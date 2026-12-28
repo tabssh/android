@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-##@Version 202608142059-git
+##@Version 202612280847-git
 # scripts/android-emulator.sh — manage TabSSH test emulators.
 #
 # Usage:
@@ -21,8 +21,8 @@
 #
 # Env overrides:
 #   ANDROID_HOME / ANDROID_SDK_ROOT — SDK root (else picks /opt/android, etc.)
-#   ANDROID_AVD_HOME                — AVD home (default $HOME/.config/.android/avd)
-#   API_LEVEL                       — Android API to install (default 34)
+#   ANDROID_AVD_HOME                — AVD home (default $PROJECT_TMP_DIR/android/avd)
+#   API_LEVEL                       — Android API to install (default 37)
 #   FORCE_RECREATE=1                — wipe & recreate the AVD on next start
 #
 # Permissions: the script chmods itself + the AVD directory to be user-owned
@@ -31,11 +31,17 @@
 
 set -euo pipefail
 
-VERSION="202608142059-git"
-API_LEVEL="${API_LEVEL:-34}"
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
+VERSION="202612280847-git"
+API_LEVEL="${API_LEVEL:-37}"
 SDK=""
 SDKMGR=""
 AVDMGR=""
+SCRIPT_PATH="$(realpath -- "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="${SCRIPT_PATH%/*}"
+PROJECT_TMP_DIR="${PROJECT_TMP_DIR:-$(bash "$SCRIPT_DIR/project-temp-root.sh")}"
+RUNS_DIR="$PROJECT_TMP_DIR/runs"
 
 # ── locate SDK ────────────────────────────────────────────────────────────
 for candidate in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /opt/android /opt/android-sdk "$HOME/Android/Sdk"; do
@@ -50,7 +56,7 @@ if [[ -z "${SDK:-}" ]]; then
 fi
 export ANDROID_HOME="$SDK"
 export ANDROID_SDK_ROOT="$SDK"
-export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.config/.android/avd}"
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$PROJECT_TMP_DIR/android/avd}"
 mkdir -p "$ANDROID_AVD_HOME"
 chmod 700 "$ANDROID_AVD_HOME" 2>/dev/null || true
 
@@ -157,6 +163,19 @@ __running_serial_for() {
   done
 }
 
+__cleanup_emulator_runs() {
+  local match_name="${1:-}" match_serial="${2:-}" state run_dir run_name run_serial
+  [[ -d "$RUNS_DIR" && ! -L "$RUNS_DIR" ]] || return 0
+  while IFS= read -r -d '' state; do
+    run_dir="${state%/emulator-state}"
+    [ -f "$state" ] && [ ! -L "$state" ] || continue
+    read -r run_name run_serial < "$state"
+    [[ -z "$match_name" || "$match_name" == "$run_name" ]] || continue
+    [[ -z "$match_serial" || "$match_serial" == "$run_serial" ]] || continue
+    bash "$SCRIPT_DIR/cleanup-project-temp-run.sh" "$PROJECT_TMP_DIR" "$run_dir"
+  done < <(find "$RUNS_DIR" -mindepth 2 -maxdepth 2 -type f -name emulator-state -print0)
+}
+
 __start_avd() {
   local type="$1" size="${2:-}"
   __ensure_sdk
@@ -182,6 +201,7 @@ __start_avd() {
     "$ADB" devices
     return 0
   fi
+  __cleanup_emulator_runs "$name" ""
 
   # A DIFFERENT TabSSH emulator already running? Stop it first — only one
   # at a time, per the "we don't want a whole bunch" rule.
@@ -191,6 +211,7 @@ __start_avd() {
     if [[ -n "$other" && "$other" != "$name" ]]; then
       echo "🛑 Stopping currently-running '$other' ($serial) before starting '$name'…"
       "$ADB" -s "$serial" emu kill 2>/dev/null || true
+      __cleanup_emulator_runs "$other" "$serial"
       sleep 2
     fi
   done
@@ -211,8 +232,13 @@ __start_avd() {
   local serial="emulator-$emu_port"
 
   echo "🚀 Booting $name on $serial …"
-  local logdir="${TMPDIR:-$HOME/.local/tmp}/tabssh/tabssh/emulator"
-  mkdir -p "$logdir"
+  if [[ -L "$RUNS_DIR" ]]; then
+    echo "Refusing symlinked project runs directory: $RUNS_DIR" >&2
+    return 65
+  fi
+  mkdir -p "$RUNS_DIR"
+  local logdir
+  logdir="$(mktemp -d "$RUNS_DIR/tabssh-XXXXXX")"
   nohup "$EMU" \
     -avd "$name" \
     -port "$emu_port" \
@@ -220,7 +246,9 @@ __start_avd() {
     -gpu swiftshader_indirect \
     -accel auto \
     >"$logdir/${name}.log" 2>&1 &
-  echo "  pid=$! log=$logdir/${name}.log"
+  local emulator_pid=$!
+  printf '%s %s\n' "$name" "$serial" > "$logdir/emulator-state"
+  echo "  pid=$emulator_pid log=$logdir/${name}.log"
 
   echo -n "⏳ Waiting for $serial "
   for _ in $(seq 1 60); do
@@ -245,7 +273,7 @@ __start_avd() {
   "$ADB" devices
   echo
   echo "Install the latest debug APK with:"
-  echo "  $ADB -s $serial install -r ${PWD}/binaries/tabssh-android-amd64.apk"
+  echo "  $ADB -s $serial install -r $PROJECT_TMP_DIR/android/build/app/outputs/apk/debug/tabssh-android-amd64.apk"
 }
 
 __stop_avd() {
@@ -256,19 +284,25 @@ __stop_avd() {
     local serial
     serial="$(__running_serial_for "$name")"
     if [[ -z "$serial" ]]; then
+      __cleanup_emulator_runs "$name" ""
       echo "ℹ  '$name' is not running."
       return 0
     fi
     "$ADB" -s "$serial" emu kill 2>/dev/null || true
+    __cleanup_emulator_runs "$name" "$serial"
     echo "🛑 Stopped $name ($serial)"
   else
     # Stop all emulators we can see.
     local stopped=0
     for serial in $("$ADB" devices 2>/dev/null | awk '/^emulator-/ {print $1}'); do
+      local name
+      name=$("$ADB" -s "$serial" emu avd name 2>/dev/null | head -1 | tr -d '\r')
       "$ADB" -s "$serial" emu kill 2>/dev/null || true
+      __cleanup_emulator_runs "$name" "$serial"
       stopped=$((stopped+1))
       echo "🛑 Stopped $serial"
     done
+    __cleanup_emulator_runs "" ""
     [[ $stopped -eq 0 ]] && echo "ℹ  No emulators running."
   fi
 }

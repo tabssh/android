@@ -17,22 +17,22 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.setMargins
 import androidx.core.view.setPadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.themes.definitions.BuiltInThemes
 import io.github.tabssh.themes.definitions.ImportThemeResult
 import io.github.tabssh.themes.definitions.Theme
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Wave 2.4 — In-app theme editor.
@@ -58,10 +58,9 @@ class ThemeEditorActivity : TabSSHActivity() {
         private const val MATCH_PARENT = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP_CONTENT = ViewGroup.LayoutParams.WRAP_CONTENT
 
-        fun createIntent(context: Context, baseThemeId: String? = null): Intent =
-            Intent(context, ThemeEditorActivity::class.java).apply {
-                if (baseThemeId != null) putExtra(EXTRA_BASE_THEME_ID, baseThemeId)
-            }
+        fun createIntent(context: Context, baseThemeId: String? = null): Intent = Intent(context, ThemeEditorActivity::class.java).apply {
+            if (baseThemeId != null) putExtra(EXTRA_BASE_THEME_ID, baseThemeId)
+        }
     }
 
     private lateinit var app: TabSSHApplication
@@ -117,7 +116,9 @@ class ThemeEditorActivity : TabSSHActivity() {
         baseBtn.setOnClickListener {
             showBasePicker { id ->
                 hasUnsavedChanges = true
-                seedFromBase(id); refreshAllSwatches(); refreshPreview()
+                seedFromBase(id)
+                refreshAllSwatches()
+                refreshPreview()
             }
         }
         content.addView(baseBtn)
@@ -131,7 +132,9 @@ class ThemeEditorActivity : TabSSHActivity() {
         nameInput?.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) { hasUnsavedChanges = true }
+            override fun afterTextChanged(s: Editable?) {
+                hasUnsavedChanges = true
+            }
         })
         content.addView(nameInput)
 
@@ -257,19 +260,22 @@ class ThemeEditorActivity : TabSSHActivity() {
                 }
             }
         })
-        swatch.setOnClickListener { showHsvDialog(getColor(key)) { c ->
-            hasUnsavedChanges = true
-            setColor(key, c)
-            hexEdit.setText(toHex(c))
-            swatch.background = makeSwatch(c)
-            refreshPreview()
-        } }
+        swatch.setOnClickListener {
+            showHsvDialog(getColor(key)) { c ->
+                hasUnsavedChanges = true
+                setColor(key, c)
+                hexEdit.setText(toHex(c))
+                swatch.background = makeSwatch(c)
+                refreshPreview()
+            }
+        }
         return row
     }
 
     private fun showHsvDialog(initial: Int, onPick: (Int) -> Unit) {
         // Simple HSV sliders. Three SeekBars for H/S/V plus a preview swatch.
-        val hsv = FloatArray(3); Color.colorToHSV(initial, hsv)
+        val hsv = FloatArray(3)
+        Color.colorToHSV(initial, hsv)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16))
@@ -281,11 +287,9 @@ class ThemeEditorActivity : TabSSHActivity() {
         }
         layout.addView(preview)
 
-        fun mkBar(max: Int, value: Float): android.widget.SeekBar {
-            return android.widget.SeekBar(this).apply {
-                this.max = max
-                progress = (value * max).toInt().coerceIn(0, max)
-            }
+        fun mkBar(max: Int, value: Float): android.widget.SeekBar = android.widget.SeekBar(this).apply {
+            this.max = max
+            progress = (value * max).toInt().coerceIn(0, max)
         }
         val hueBar = mkBar(360, hsv[0] / 360f)
         val satBar = mkBar(100, hsv[1])
@@ -306,7 +310,9 @@ class ThemeEditorActivity : TabSSHActivity() {
         }
         listOf(hueBar, satBar, valBar).forEach { bar ->
             bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(b: android.widget.SeekBar?, p: Int, fromUser: Boolean) { updatePreview() }
+                override fun onProgressChanged(b: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                    updatePreview()
+                }
                 override fun onStartTrackingTouch(b: android.widget.SeekBar?) {}
                 override fun onStopTrackingTouch(b: android.widget.SeekBar?) {}
             })
@@ -367,7 +373,7 @@ class ThemeEditorActivity : TabSSHActivity() {
     private fun saveTheme() {
         val name = nameInput?.text?.toString()?.trim().orEmpty()
         if (name.isBlank()) {
-            Toast.makeText(this, getString(io.github.tabssh.R.string.port_forward_error_name), Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(io.github.tabssh.R.string.port_forward_error_name), Snackbar.LENGTH_SHORT).show()
             return
         }
         val theme = Theme(
@@ -387,15 +393,12 @@ class ThemeEditorActivity : TabSSHActivity() {
         lifecycleScope.launch {
             when (val r = withContext(Dispatchers.IO) { app.themeManager.saveCustomTheme(theme) }) {
                 is ImportThemeResult.Success -> {
-                    Toast.makeText(
-                        this@ThemeEditorActivity,
-                        getString(io.github.tabssh.R.string.cloud_accounts_toast_saved, r.theme.name),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(io.github.tabssh.R.string.cloud_accounts_toast_saved, r.theme.name), Snackbar.LENGTH_SHORT).show()
                     Logger.i(TAG, "Saved custom theme ${r.theme.id}")
                     hasUnsavedChanges = false
                     finish()
                 }
+
                 is ImportThemeResult.Error -> {
                     io.github.tabssh.ui.utils.DialogUtils.showErrorDialog(
                         this@ThemeEditorActivity,
@@ -421,8 +424,7 @@ class ThemeEditorActivity : TabSSHActivity() {
         cornerRadius = 6f
     }
 
-    private fun toHex(c: Int): String =
-        String.format("#%08X", c)
+    private fun toHex(c: Int): String = String.format("#%08X", c)
 
     /** Accepts #AARRGGBB, #RRGGBB, RRGGBB. Returns null on parse fail. */
     private fun parseHex(s: String): Int? {
@@ -433,9 +435,10 @@ class ThemeEditorActivity : TabSSHActivity() {
                 8 -> t.toLong(16).toInt()
                 else -> null
             }
-        } catch (_: NumberFormatException) { null }
+        } catch (_: NumberFormatException) {
+            null
+        }
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }

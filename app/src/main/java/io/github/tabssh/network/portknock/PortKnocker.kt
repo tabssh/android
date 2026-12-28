@@ -1,35 +1,36 @@
 package io.github.tabssh.network.portknock
 
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.nio.channels.SocketChannel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Port knocker for opening firewall ports via knock sequences
  * Supports both TCP and UDP knocking
  */
 class PortKnocker {
-    
+
     data class KnockConfig(
         val port: Int,
         val protocol: Protocol
     )
-    
+
     enum class Protocol {
-        TCP, UDP
+        TCP,
+        UDP
     }
-    
+
     companion object {
         private const val KNOCK_TIMEOUT_MS = 2000
         private const val UDP_PAYLOAD = "KNOCK"
     }
-    
+
     /**
      * Execute a port knock sequence
      */
@@ -50,7 +51,7 @@ class PortKnocker {
             // never run on the main thread. The withContext above pins
             // the whole sequence to Dispatchers.IO regardless of caller.
             val address = InetAddress.getByName(host)
-            
+
             sequence.forEachIndexed { index, knock ->
                 val success = when (knock.protocol) {
                     Protocol.TCP -> knockTCP(address, knock.port)
@@ -80,7 +81,7 @@ class PortKnocker {
             false
         }
     }
-    
+
     private fun knockTCP(address: InetAddress, port: Int): Boolean {
         var channel: SocketChannel? = null
         try {
@@ -104,20 +105,19 @@ class PortKnocker {
             }
         }
     }
-    
+
     private fun knockUDP(address: InetAddress, port: Int): Boolean {
         var socket: DatagramSocket? = null
         try {
             socket = DatagramSocket()
             socket.soTimeout = KNOCK_TIMEOUT_MS
-            
+
             val payload = UDP_PAYLOAD.toByteArray()
             val packet = DatagramPacket(payload, payload.size, address, port)
             socket.send(packet)
-            
+
             Logger.d("PortKnocker", "UDP knock sent to port $port")
             return true
-            
         } catch (e: Exception) {
             Logger.e("PortKnocker", "UDP knock failed", e)
             return false
@@ -129,26 +129,26 @@ class PortKnocker {
             }
         }
     }
-    
+
     fun parseKnockSequence(json: String): List<KnockConfig> {
         try {
             val list = mutableListOf<KnockConfig>()
             val pattern = """"port"\s*:\s*(\d+)\s*,\s*"protocol"\s*:\s*"(TCP|UDP)"""".toRegex()
             val matches = pattern.findAll(json)
-            
+
             matches.forEach { match ->
                 val port = match.groupValues[1].toInt()
                 val protocol = Protocol.valueOf(match.groupValues[2])
                 list.add(KnockConfig(port, protocol))
             }
-            
+
             return list
         } catch (e: Exception) {
             Logger.e("PortKnocker", "Failed to parse knock sequence", e)
             return emptyList()
         }
     }
-    
+
     fun serializeKnockSequence(sequence: List<KnockConfig>): String {
         val items = sequence.joinToString(",") { knock ->
             """{"port":${knock.port},"protocol":"${knock.protocol.name}"}"""

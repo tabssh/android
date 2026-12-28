@@ -4,12 +4,12 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalOutput
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 /**
  * A program that splits the screen (herdr, tmux, vim) wraps a long link at its own pane edge: the row stops at the

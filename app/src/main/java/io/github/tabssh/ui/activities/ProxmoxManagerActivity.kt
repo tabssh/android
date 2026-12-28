@@ -6,7 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
@@ -14,9 +13,11 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.HypervisorPasswordStore
+import io.github.tabssh.hypervisor.HypervisorInventorySnapshotMapper
 import io.github.tabssh.hypervisor.console.ConsoleEventListener
 import io.github.tabssh.hypervisor.console.HypervisorConsoleManager
 import io.github.tabssh.hypervisor.proxmox.ProxmoxApiClient
@@ -24,11 +25,14 @@ import io.github.tabssh.ssh.connection.ConnectionState
 import io.github.tabssh.storage.database.entities.HypervisorProfile
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.ui.dialogs.DialogFields
+import io.github.tabssh.ui.dialogs.promptProxmoxSecondFactor
 import io.github.tabssh.ui.tabs.ConsoleConnectParams
 import io.github.tabssh.ui.tabs.HypervisorConsoleType
 import io.github.tabssh.utils.Format
+import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.replaceAllWithDiff
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -37,8 +41,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
-import io.github.tabssh.ui.dialogs.promptProxmoxSecondFactor
 
 /**
  * Displays the list of VMs on a single Proxmox hypervisor. Launched by
@@ -56,7 +58,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
         /** Upper bound on a server-supplied name rendered in a row, dialog or log line. */
         private const val MAX_NAME_LENGTH = 128
 
-        /** Upper bound on an error detail surfaced in a dialog or toast. */
+        /** Upper bound on an error detail surfaced in a dialog or Snackbar. */
         private const val MAX_DETAIL_LENGTH = 300
 
         /**
@@ -240,10 +242,8 @@ class ProxmoxManagerActivity : TabSSHActivity() {
             } catch (e: io.github.tabssh.hypervisor.proxmox.PasskeyNotSupportedException) {
                 showError(getString(R.string.proxmox_connect_passkey_unsupported))
             } catch (e: Exception) {
-                Logger.e(TAG, "Connect failed", e)
-                // e.message can be a raw server error body; Proxmox echoes the
-                // request path (which carries the auth ticket) on some errors.
-                showError(getString(R.string.proxmox_connect_failed_fmt, safeName(profile.name), safeDetail(e.message)))
+                val mapped = ThrowableMapper.map(this@ProxmoxManagerActivity, TAG, e, "Connect failed")
+                showError(getString(R.string.proxmox_connect_failed_fmt, safeName(profile.name), mapped.message))
             }
         }
     }
@@ -275,7 +275,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
 
     private fun refreshVMs() {
         val client = currentClient ?: run {
-            Toast.makeText(this, getString(R.string.hypervisor_not_connected_wait), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.hypervisor_not_connected_wait), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         if (actionInFlight) return
@@ -292,6 +292,15 @@ class ProxmoxManagerActivity : TabSSHActivity() {
     private suspend fun loadVMs(client: ProxmoxApiClient) {
         showProgress(getString(R.string.vmware_loading_vms))
         try {
+            val cacheDao = app.database.hypervisorInventorySnapshotDao()
+            val cached = cacheDao.getForProfile(currentHypervisorId, HypervisorInventorySnapshotMapper.PROXMOX)
+            if (cached.isNotEmpty()) {
+                adapter.replaceAllWithDiff(
+                    items = vms,
+                    newItems = HypervisorInventorySnapshotMapper.toProxmox(cached),
+                    areItemsTheSame = { a, b -> a.vmid == b.vmid && a.node == b.node }
+                )
+            }
             val vmList = client.getAllVMs()
             // Fetch IPs for running VMs concurrently — guest-agent queries can
             // take up to ~4 s each; serial would stall the list for N×4 s.
@@ -311,15 +320,24 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                                 null
                             }
                             vm.copy(ipAddress = ip)
-                        } else vm
+                        } else {
+                            vm
+                        }
                     }
                 }.awaitAll()
             }
             // The awaited API hop can land after the user has left the screen.
             if (isFinishing || isDestroyed) return
+            cacheDao.replaceForProfile(
+                currentHypervisorId,
+                HypervisorInventorySnapshotMapper.fromProxmox(currentHypervisorId, vmsWithIPs)
+            )
+            val storedVms = HypervisorInventorySnapshotMapper.toProxmox(
+                cacheDao.getForProfile(currentHypervisorId, HypervisorInventorySnapshotMapper.PROXMOX)
+            )
             adapter.replaceAllWithDiff(
                 items = vms,
-                newItems = vmsWithIPs,
+                newItems = storedVms,
                 areItemsTheSame = { a, b -> a.vmid == b.vmid && a.node == b.node }
             )
             hideProgress()
@@ -331,8 +349,8 @@ class ProxmoxManagerActivity : TabSSHActivity() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Logger.e(TAG, "loadVMs failed", e)
-            showError(getString(R.string.proxmox_could_not_load_vms_fmt, safeDetail(e.message)))
+            val mapped = ThrowableMapper.map(this@ProxmoxManagerActivity, TAG, e, "loadVMs failed")
+            showError(getString(R.string.proxmox_could_not_load_vms_fmt, mapped.message))
         }
     }
 
@@ -361,6 +379,17 @@ class ProxmoxManagerActivity : TabSSHActivity() {
             .show()
     }
 
+    private fun confirmShutdown(vm: ProxmoxApiClient.ProxmoxVM, client: ProxmoxApiClient) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.proxmox_shutdown_title_fmt, safeName(vm.name)))
+            .setMessage(getString(R.string.proxmox_shutdown_message))
+            .setPositiveButton(getString(R.string.proxmox_action_shutdown)) { _, _ ->
+                powerAction(vm, client, "shutdown")
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
+    }
+
     private fun powerAction(vm: ProxmoxApiClient.ProxmoxVM, client: ProxmoxApiClient, action: String) {
         // A second tap while the first request is still in flight used to send the
         // power command twice — a start/stop race on the hypervisor.
@@ -371,6 +400,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
             val progressRes = when (action) {
                 "start" -> R.string.libvirt_power_action_start_progress_fmt
                 "stop" -> R.string.libvirt_power_action_stop_progress_fmt
+                "shutdown" -> R.string.proxmox_shutdown_progress_fmt
                 "reboot" -> R.string.libvirt_power_action_reboot_progress_fmt
                 else -> R.string.libvirt_power_action_reset_progress_fmt
             }
@@ -378,17 +408,18 @@ class ProxmoxManagerActivity : TabSSHActivity() {
             try {
                 val ok = withContext(Dispatchers.IO) {
                     when (action) {
-                        "start"  -> client.startVM(vm.node, vm.vmid, vm.type)
-                        "stop"   -> client.stopVM(vm.node, vm.vmid, vm.type)
+                        "start" -> client.startVM(vm.node, vm.vmid, vm.type)
+                        "stop" -> client.stopVM(vm.node, vm.vmid, vm.type)
+                        "shutdown" -> client.shutdownVM(vm.node, vm.vmid, vm.type)
                         "reboot" -> client.rebootVM(vm.node, vm.vmid, vm.type)
-                        "reset"  -> client.resetVM(vm.node, vm.vmid, vm.type)
-                        else     -> false
+                        "reset" -> client.resetVM(vm.node, vm.vmid, vm.type)
+                        else -> false
                     }
                 }
                 // The awaited API hop can land after the user has left the screen.
                 if (isFinishing || isDestroyed) return@launch
                 if (ok) {
-                    Toast.makeText(this@ProxmoxManagerActivity, getString(R.string.vmware_action_sent_fmt, vmName, io.github.tabssh.ui.utils.PowerActionLabels.label(this@ProxmoxManagerActivity, action)), Toast.LENGTH_SHORT).show()
+                    Snackbar.make(findViewById(android.R.id.content), getString(R.string.vmware_action_sent_fmt, vmName, io.github.tabssh.ui.utils.PowerActionLabels.label(this@ProxmoxManagerActivity, action)), Snackbar.LENGTH_SHORT).show()
                     delay(2000)
                     loadVMs(client)
                 } else {
@@ -398,8 +429,8 @@ class ProxmoxManagerActivity : TabSSHActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Logger.e(TAG, "$action failed for $vmName", e)
-                showError(getString(R.string.proxmox_power_action_error_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@ProxmoxManagerActivity, action), safeDetail(e.message)))
+                val mapped = ThrowableMapper.map(this@ProxmoxManagerActivity, TAG, e, "$action failed for $vmName")
+                showError(getString(R.string.proxmox_power_action_error_fmt, io.github.tabssh.ui.utils.PowerActionLabels.label(this@ProxmoxManagerActivity, action), mapped.message))
             } finally {
                 actionInFlight = false
             }
@@ -437,7 +468,10 @@ class ProxmoxManagerActivity : TabSSHActivity() {
             val listener = object : ConsoleEventListener {
                 override fun onConnected(vmName: String) = Unit
                 override fun onDisconnected(reason: String) {
-                    runOnUiThread { consoleTab?.setConnectionState(ConnectionState.DISCONNECTED) }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        consoleTab?.setConnectionState(ConnectionState.DISCONNECTED)
+                    }
                 }
                 override fun onError(message: String) {
                     // message originates from the hypervisor — sanitize before it
@@ -447,11 +481,15 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                 override fun onStrategyAttempt(strategyName: String) {
                     // One spinner; its text updates as the chain falls through (PLAN 14)
                     runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         showProgress(getString(R.string.xcpng_connecting_strategy_fmt, vmName, HypervisorConsoleManager.strategyLabel(strategyName)))
                     }
                 }
                 override fun onSwitchToGraphical(connection: HypervisorConsoleManager.ConsoleConnection.Graphical) {
-                    runOnUiThread { consoleTab?.markGraphical(connection.rfbClient) }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        consoleTab?.markGraphical(connection.rfbClient)
+                    }
                 }
             }
 
@@ -516,7 +554,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                 if (tab == null) {
                     manager.disconnect()
                     hideProgress()
-                    Toast.makeText(this@ProxmoxManagerActivity, getString(R.string.virt_viewer_max_tabs), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.virt_viewer_max_tabs), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@launch
                 }
                 consoleTab = tab
@@ -535,10 +573,12 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                         tab.termuxBridge = bridge
                         tab.setConnectionState(ConnectionState.CONNECTED)
                     }
+
                     is HypervisorConsoleManager.ConsoleConnection.Graphical -> {
                         tab.markGraphical(connection.rfbClient)
                         tab.setConnectionState(ConnectionState.CONNECTED)
                     }
+
                     is HypervisorConsoleManager.ConsoleConnection.Spice -> {
                         // Construct un-started; ConsoleViewHolder attaches the
                         // SpiceView listener and performs the single start().
@@ -557,13 +597,13 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                 Logger.i(TAG, "Opened console tab for $vmName (vmid=${vm.vmid})")
             } catch (e: CancellationException) {
                 // Cancellation is not a connection failure — swallowing it here
-                // left the progress spinner and an error toast behind when the
+                // left the progress spinner and an error message behind when the
                 // activity scope was cancelled mid-connect.
                 throw e
             } catch (e: Exception) {
-                Logger.e(TAG, "Console connection error for $vmName", e)
+                val mapped = ThrowableMapper.map(this@ProxmoxManagerActivity, TAG, e, "Console connection error for $vmName")
                 hideProgress()
-                showError(getString(R.string.xcpng_console_connect_failed_fmt, vmName, safeDetail(e.message)))
+                showError(getString(R.string.xcpng_console_connect_failed_fmt, vmName, mapped.message))
             } finally {
                 actionInFlight = false
             }
@@ -639,6 +679,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
             val btnSsh: MaterialButton = view.findViewById(R.id.btn_ssh)
             val btnStart: MaterialButton = view.findViewById(R.id.btn_start)
             val btnStop: MaterialButton = view.findViewById(R.id.btn_stop)
+            val btnShutdown: MaterialButton = view.findViewById(R.id.btn_shutdown)
             val btnReboot: MaterialButton = view.findViewById(R.id.btn_reboot)
             val btnReset: MaterialButton = view.findViewById(R.id.btn_reset)
         }
@@ -683,23 +724,28 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                     holder.btnSsh.visibility = View.GONE
                     holder.btnStart.visibility = View.GONE
                     holder.btnStop.visibility = View.VISIBLE
+                    holder.btnShutdown.visibility = View.VISIBLE
                     holder.btnReboot.visibility = View.VISIBLE
                     // PVE has no reset endpoint for LXC containers — hide the button for them
                     holder.btnReset.visibility = if (vm.type == "lxc") View.GONE else View.VISIBLE
                 }
+
                 "stopped" -> {
                     holder.btnConsole.visibility = View.GONE
                     holder.btnSsh.visibility = View.GONE
                     holder.btnStart.visibility = View.VISIBLE
                     holder.btnStop.visibility = View.GONE
+                    holder.btnShutdown.visibility = View.GONE
                     holder.btnReboot.visibility = View.GONE
                     holder.btnReset.visibility = View.GONE
                 }
+
                 else -> {
                     holder.btnConsole.visibility = View.GONE
                     holder.btnSsh.visibility = View.GONE
                     holder.btnStart.visibility = View.VISIBLE
                     holder.btnStop.visibility = View.VISIBLE
+                    holder.btnShutdown.visibility = View.GONE
                     holder.btnReboot.visibility = View.GONE
                     holder.btnReset.visibility = View.GONE
                 }
@@ -707,7 +753,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
 
             // Show rows based on which buttons are active
             holder.rowConnect.visibility = if (holder.btnConsole.visibility == View.VISIBLE || holder.btnSsh.visibility == View.VISIBLE) View.VISIBLE else View.GONE
-            holder.rowMain.visibility = if (holder.btnStart.visibility == View.VISIBLE || holder.btnStop.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+            holder.rowMain.visibility = if (holder.btnStart.visibility == View.VISIBLE || holder.btnStop.visibility == View.VISIBLE || holder.btnShutdown.visibility == View.VISIBLE) View.VISIBLE else View.GONE
             holder.rowSecondary.visibility = if (holder.btnReboot.visibility == View.VISIBLE || holder.btnReset.visibility == View.VISIBLE) View.VISIBLE else View.GONE
 
             // Long-press opens the snapshot management dialog
@@ -719,24 +765,25 @@ class ProxmoxManagerActivity : TabSSHActivity() {
             holder.btnConsole.setOnClickListener { openConsole(vm) }
             holder.btnStart.setOnClickListener { powerAction(vm, client, "start") }
             holder.btnStop.setOnClickListener { confirmStop(vm, client) }
+            holder.btnShutdown.setOnClickListener { confirmShutdown(vm, client) }
             holder.btnReboot.setOnClickListener { powerAction(vm, client, "reboot") }
             holder.btnReset.setOnClickListener { confirmHardReset(vm, client) }
         }
 
         private fun stateColor(state: String): Int = when (state.lowercase()) {
-            "running"    -> androidx.core.content.ContextCompat.getColor(this@ProxmoxManagerActivity, R.color.status_success)
-            "stopped"    -> androidx.core.content.ContextCompat.getColor(this@ProxmoxManagerActivity, R.color.status_error)
-            "paused"     -> androidx.core.content.ContextCompat.getColor(this@ProxmoxManagerActivity, R.color.status_warning)
+            "running" -> androidx.core.content.ContextCompat.getColor(this@ProxmoxManagerActivity, R.color.status_success)
+            "stopped" -> androidx.core.content.ContextCompat.getColor(this@ProxmoxManagerActivity, R.color.status_error)
+            "paused" -> androidx.core.content.ContextCompat.getColor(this@ProxmoxManagerActivity, R.color.status_warning)
             "restarting" -> androidx.core.content.ContextCompat.getColor(this@ProxmoxManagerActivity, R.color.status_warning)
-            else         -> androidx.core.content.ContextCompat.getColor(this@ProxmoxManagerActivity, R.color.status_neutral)
+            else -> androidx.core.content.ContextCompat.getColor(this@ProxmoxManagerActivity, R.color.status_neutral)
         }
 
         private fun stateLabel(state: String): String = when (state.lowercase()) {
-            "running"    -> getString(R.string.vm_state_running)
-            "stopped"    -> getString(R.string.vm_state_stopped)
-            "paused"     -> getString(R.string.vm_state_paused)
+            "running" -> getString(R.string.vm_state_running)
+            "stopped" -> getString(R.string.vm_state_stopped)
+            "paused" -> getString(R.string.vm_state_paused)
             "restarting" -> getString(R.string.vm_state_restarting)
-            else         -> state.replaceFirstChar { it.uppercase() }
+            else -> state.replaceFirstChar { it.uppercase() }
         }
     }
 
@@ -778,6 +825,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                 dialogProgress.visibility = View.GONE
 
                 if (snapshots.isEmpty()) {
+                    emptyStateText.setOnClickListener(null)
                     emptyStateText.visibility = View.VISIBLE
                     snapshotRecycler.visibility = View.GONE
                 } else {
@@ -793,7 +841,8 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                 Logger.e(TAG, "Failed to load snapshots", e)
                 if (isFinishing || isDestroyed) return@launch
                 dialogProgress.visibility = View.GONE
-                emptyStateText.text = getString(R.string.hypervisor_error_loading_snapshots)
+                emptyStateText.setOnClickListener { showSnapshotDialog(vm, client) }
+                emptyStateText.text = getString(R.string.hypervisor_error_loading_snapshots_retry)
                 emptyStateText.visibility = View.VISIBLE
             }
         }
@@ -831,11 +880,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                 // Proxmox rejects anything that is not a config ID; catching it here
                 // gives a usable message instead of a generic "Failed to create snapshot".
                 if (!Regex("^[A-Za-z][A-Za-z0-9_-]*$").matches(name)) {
-                    Toast.makeText(
-                        this@ProxmoxManagerActivity,
-                        getString(R.string.proxmox_snapshot_name_invalid),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.proxmox_snapshot_name_invalid), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 lifecycleScope.launch {
@@ -843,23 +888,19 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                         val success = client.createSnapshot(vm.node, vm.vmid, vm.type, name)
                         if (isFinishing || isDestroyed) return@launch
                         if (success) {
-                            Toast.makeText(this@ProxmoxManagerActivity, getString(R.string.hypervisor_snapshot_created), Toast.LENGTH_SHORT).show()
+                            Snackbar.make(findViewById(android.R.id.content), getString(R.string.hypervisor_snapshot_created), Snackbar.LENGTH_SHORT).show()
                             parentDialog.dismiss()
                             // Refresh
                             showSnapshotDialog(vm, client)
                         } else {
-                            Toast.makeText(this@ProxmoxManagerActivity, getString(R.string.xcpng_error_create_snapshot), Toast.LENGTH_SHORT).show()
+                            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.xcpng_error_create_snapshot), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Logger.e(TAG, "Snapshot creation error", e)
+                        val mapped = ThrowableMapper.map(this@ProxmoxManagerActivity, TAG, e, "Snapshot creation error")
                         if (isFinishing || isDestroyed) return@launch
-                        Toast.makeText(
-                            this@ProxmoxManagerActivity,
-                            getString(R.string.hypervisor_error_prefix_fmt, safeDetail(e.message)),
-                            Toast.LENGTH_LONG
-                        ).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.hypervisor_error_prefix_fmt, mapped.message), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     }
                 }
             }
@@ -882,27 +923,24 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                                 val success = client.rollbackSnapshot(vm.node, vm.vmid, vm.type, snapshot.name)
                                 if (isFinishing || isDestroyed) return@launch
                                 if (success) {
-                                    Toast.makeText(this@ProxmoxManagerActivity, getString(R.string.hypervisor_vm_reverted), Toast.LENGTH_SHORT).show()
+                                    Snackbar.make(findViewById(android.R.id.content), getString(R.string.hypervisor_vm_reverted), Snackbar.LENGTH_SHORT).show()
                                     parentDialog.dismiss()
                                 } else {
-                                    Toast.makeText(this@ProxmoxManagerActivity, getString(R.string.xcpng_error_revert), Toast.LENGTH_SHORT).show()
+                                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.xcpng_error_revert), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                                 }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                Logger.e(TAG, "Revert error", e)
+                                val mapped = ThrowableMapper.map(this@ProxmoxManagerActivity, TAG, e, "Snapshot revert error")
                                 if (isFinishing || isDestroyed) return@launch
-                                Toast.makeText(
-                                    this@ProxmoxManagerActivity,
-                                    getString(R.string.hypervisor_error_prefix_fmt, safeDetail(e.message)),
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.hypervisor_error_prefix_fmt, mapped.message), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                             }
                         }
                     }
                     .setNegativeButton(getString(R.string.cancel), null)
                     .show()
             }
+
             "delete" -> {
                 MaterialAlertDialogBuilder(this)
                     .setTitle(getString(R.string.hypervisor_delete_snapshot_title))
@@ -913,23 +951,19 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                                 val success = client.deleteSnapshot(vm.node, vm.vmid, vm.type, snapshot.name)
                                 if (isFinishing || isDestroyed) return@launch
                                 if (success) {
-                                    Toast.makeText(this@ProxmoxManagerActivity, getString(R.string.hypervisor_snapshot_deleted), Toast.LENGTH_SHORT).show()
+                                    Snackbar.make(findViewById(android.R.id.content), getString(R.string.hypervisor_snapshot_deleted), Snackbar.LENGTH_SHORT).show()
                                     parentDialog.dismiss()
                                     // Refresh
                                     showSnapshotDialog(vm, client)
                                 } else {
-                                    Toast.makeText(this@ProxmoxManagerActivity, getString(R.string.xcpng_error_delete_snapshot), Toast.LENGTH_SHORT).show()
+                                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.xcpng_error_delete_snapshot), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                                 }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                Logger.e(TAG, "Delete error", e)
+                                val mapped = ThrowableMapper.map(this@ProxmoxManagerActivity, TAG, e, "Snapshot delete error")
                                 if (isFinishing || isDestroyed) return@launch
-                                Toast.makeText(
-                                    this@ProxmoxManagerActivity,
-                                    getString(R.string.hypervisor_error_prefix_fmt, safeDetail(e.message)),
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.hypervisor_error_prefix_fmt, mapped.message), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                             }
                         }
                     }

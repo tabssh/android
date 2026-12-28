@@ -5,13 +5,13 @@ import io.github.tabssh.R
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.InputStream
-import java.io.OutputStream
-import java.io.IOException
 
 /**
  * Wave 1.9 — SCP (rcp-style) device → server upload.
@@ -33,6 +33,7 @@ class SCPClient(private val sshConnection: SSHConnection) {
 
     companion object {
         private const val TAG = "SCPClient"
+
         // Per-chunk buffer when streaming.
         private const val BUFFER_SIZE = 64 * 1024
         private const val MAX_DIRECTORY_DEPTH = 128
@@ -187,9 +188,21 @@ class SCPClient(private val sshConnection: SSHConnection) {
             task.complete(TransferResult.Error(e.message ?: uiText(R.string.scp_error_generic)))
             false
         } finally {
-            try { out?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { inStream?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { channel?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                out?.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                inStream?.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                channel?.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 
@@ -314,9 +327,21 @@ class SCPClient(private val sshConnection: SSHConnection) {
             task.complete(TransferResult.Error(e.message ?: uiText(R.string.scp_error_generic)))
             false
         } finally {
-            try { out?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { inStream?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
-            try { channel?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                out?.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                inStream?.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
+            try {
+                channel?.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SCPClient", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
 
@@ -372,7 +397,9 @@ class SCPClient(private val sshConnection: SSHConnection) {
                         visitedDirectories,
                         depth + 1
                     )
-                ) return false
+                ) {
+                    return false
+                }
 
                 out.write("E\n".toByteArray(Charsets.UTF_8))
                 out.flush()
@@ -411,13 +438,12 @@ class SCPClient(private val sshConnection: SSHConnection) {
         return true
     }
 
-    private fun isSafeScpName(name: String): Boolean =
-        name.isNotEmpty() &&
-            name != "." &&
-            name != ".." &&
-            !name.contains('/') &&
-            !name.contains('\\') &&
-            name.none { it.code < 0x20 }
+    private fun isSafeScpName(name: String): Boolean = name.isNotEmpty() &&
+        name != "." &&
+        name != ".." &&
+        !name.contains('/') &&
+        !name.contains('\\') &&
+        name.none { it.code < 0x20 }
 
     /** True only for a strict descendant, including when root is `/`. */
     private fun isStrictDescendant(root: File, candidate: File): Boolean {
@@ -453,6 +479,5 @@ class SCPClient(private val sshConnection: SSHConnection) {
      * Conservative shell-escape of a remote path for use in the scp -t
      * command. Wraps in single quotes and escapes embedded single quotes.
      */
-    private fun shellEscape(s: String): String =
-        "'" + s.replace("'", "'\\''") + "'"
+    private fun shellEscape(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 }

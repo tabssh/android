@@ -80,8 +80,7 @@ data class ConnectableHost(
         private const val CLOUD_ID_PREFIX = "cloud:"
 
         /** Builds a [SOURCE_CLOUD_INSTANCE] row's [id]. */
-        fun cloudInstanceId(cloudAccountId: String, instanceId: String) =
-            "$CLOUD_ID_PREFIX$cloudAccountId:$instanceId"
+        fun cloudInstanceId(cloudAccountId: String, instanceId: String) = "$CLOUD_ID_PREFIX$cloudAccountId:$instanceId"
 
         /**
          * Parses a [cloudInstanceId] back into (cloudAccountId, instanceId), or

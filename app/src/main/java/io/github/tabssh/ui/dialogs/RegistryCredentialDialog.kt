@@ -1,7 +1,6 @@
 package io.github.tabssh.ui.dialogs
 
 import android.view.LayoutInflater
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -9,11 +8,12 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import io.github.tabssh.R
-import io.github.tabssh.ui.utils.secureWindow
-import io.github.tabssh.containers.transport.failureSummary
 import io.github.tabssh.TabSSHApplication
+import io.github.tabssh.containers.transport.failureSummary
 import io.github.tabssh.crypto.storage.RegistryCredentialStore
 import io.github.tabssh.storage.database.entities.RegistryCredential
+import io.github.tabssh.ui.utils.secureWindow
+import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -168,7 +168,9 @@ object RegistryCredentialDialog {
                 }
                 tilHost.error = null
                 verify(
-                    activity, host, AUTH_TYPES[selectedIndex],
+                    activity,
+                    host,
+                    AUTH_TYPES[selectedIndex],
                     editUsername.text?.toString()?.trim().orEmpty(),
                     editSecret.text?.toString()?.takeIf { it.isNotEmpty() },
                     existing?.id
@@ -193,7 +195,11 @@ object RegistryCredentialDialog {
                 }
                 tilHost.error = null
                 save(
-                    activity, app, dialog, existing, host,
+                    activity,
+                    app,
+                    dialog,
+                    existing,
+                    host,
                     editUsername.text?.toString()?.trim().orEmpty(),
                     editSecret.text?.toString().orEmpty(),
                     AUTH_TYPES[selectedIndex]
@@ -201,7 +207,7 @@ object RegistryCredentialDialog {
             }
     }
 
-    /** Check the credential against the registry and report the outcome in a toast. */
+    /** Check the credential against the registry and report the outcome in the activity. */
     private fun verify(
         activity: AppCompatActivity,
         host: String,
@@ -211,21 +217,41 @@ object RegistryCredentialDialog {
         storedId: Long?
     ) {
         val appContext = activity.applicationContext
-        Toast.makeText(activity, R.string.container_registry_verifying, Toast.LENGTH_SHORT).show()
+        val progress = com.google.android.material.snackbar.Snackbar.make(
+            activity.findViewById(android.R.id.content),
+            R.string.container_registry_verifying,
+            com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+        ).also { it.show() }
         activity.lifecycleScope.launch {
             val secret = typedSecret ?: storedId?.let {
                 withContext(Dispatchers.IO) { RegistryCredentialStore.retrieve(appContext, it) }
             }
             val result = io.github.tabssh.containers.registry.RegistryClient().verify(host, authType, username, secret)
+            progress.dismiss()
             if (activity.isFinishing || activity.isDestroyed) return@launch
             val message = when (result) {
                 is io.github.tabssh.containers.transport.ContainerResult.Success ->
                     activity.getString(R.string.container_registry_verify_ok_fmt, host, result.value)
+
                 is io.github.tabssh.containers.transport.ContainerResult.PermissionDenied ->
                     activity.getString(R.string.container_registry_verify_rejected_fmt, host, result.message)
+
                 else -> activity.getString(R.string.container_registry_verify_failed_fmt, host, result.failureSummary())
             }
-            Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+            if (result is io.github.tabssh.containers.transport.ContainerResult.Success) {
+                com.google.android.material.snackbar.Snackbar.make(
+                    activity.findViewById(android.R.id.content),
+                    message,
+                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+                ).show()
+            } else {
+                Logger.w("RegistryCredentialDialog", "Registry verification failed for $host")
+                com.google.android.material.snackbar.Snackbar.make(
+                    activity.findViewById(android.R.id.content),
+                    activity.getString(R.string.container_registry_verify_failed_fmt, host, activity.getString(R.string.error_mapper_generic)),
+                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -248,14 +274,18 @@ object RegistryCredentialDialog {
                 val id = if (existing == null) {
                     dao.insert(
                         RegistryCredential(
-                            registryHost = host, username = username, authType = authType,
+                            registryHost = host,
+                            username = username,
+                            authType = authType,
                             modifiedAt = System.currentTimeMillis()
                         )
                     )
                 } else {
                     dao.update(
                         existing.copy(
-                            registryHost = host, username = username, authType = authType,
+                            registryHost = host,
+                            username = username,
+                            authType = authType,
                             modifiedAt = System.currentTimeMillis()
                         )
                     )
@@ -282,24 +312,33 @@ object RegistryCredentialDialog {
                             dao.update(existing)
                         }
                         if (activity.isFinishing || activity.isDestroyed) return@launch
-                        Toast.makeText(
-                            activity, R.string.container_registry_save_failed, Toast.LENGTH_SHORT
+                        Logger.e("RegistryCredentialDialog", "Registry secret could not be stored")
+                        com.google.android.material.snackbar.Snackbar.make(
+                            activity.findViewById(android.R.id.content),
+                            R.string.container_registry_save_failed,
+                            com.google.android.material.snackbar.Snackbar.LENGTH_LONG
                         ).show()
                         return@launch
                     }
                 }
                 if (activity.isFinishing || activity.isDestroyed) return@launch
                 dialog.dismiss()
-                Toast.makeText(activity, R.string.container_registry_saved, Toast.LENGTH_SHORT)
-                    .show()
+                com.google.android.material.snackbar.Snackbar.make(
+                    activity.findViewById(android.R.id.content),
+                    R.string.container_registry_saved,
+                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                ).show()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Logger.e("RegistryCredentialDialog", "Registry credential save failed", e)
                 if (activity.isFinishing || activity.isDestroyed) return@launch
                 // Never surface the exception text — a Keystore/cipher failure
                 // message can echo the value it was handed.
-                Toast.makeText(
-                    activity, R.string.container_registry_save_failed, Toast.LENGTH_SHORT
+                com.google.android.material.snackbar.Snackbar.make(
+                    activity.findViewById(android.R.id.content),
+                    R.string.container_registry_save_failed,
+                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG
                 ).show()
             }
         }
@@ -314,7 +353,8 @@ object RegistryCredentialDialog {
             .setTitle(credential.registryHost)
             .setMessage(
                 activity.getString(
-                    R.string.container_registry_delete_message, credential.registryHost
+                    R.string.container_registry_delete_message,
+                    credential.registryHost
                 )
             )
             .setPositiveButton(R.string.delete) { _, _ ->
@@ -335,14 +375,18 @@ object RegistryCredentialDialog {
                             io.github.tabssh.sync.tombstone.TombstoneRecorder.record(
                                 appContext,
                                 io.github.tabssh.sync.tombstone.TombstoneRecorder.REGISTRY_CREDENTIAL,
-                                io.github.tabssh.sync.tombstone.TombstoneRecorder.naturalKey(credential))
+                                io.github.tabssh.sync.tombstone.TombstoneRecorder.naturalKey(credential)
+                            )
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        Logger.e("RegistryCredentialDialog", "Registry credential delete failed", e)
                         if (activity.isFinishing || activity.isDestroyed) return@launch
-                        Toast.makeText(
-                            activity, R.string.container_registry_delete_failed, Toast.LENGTH_SHORT
+                        com.google.android.material.snackbar.Snackbar.make(
+                            activity.findViewById(android.R.id.content),
+                            R.string.container_registry_delete_failed,
+                            com.google.android.material.snackbar.Snackbar.LENGTH_LONG
                         ).show()
                     }
                 }

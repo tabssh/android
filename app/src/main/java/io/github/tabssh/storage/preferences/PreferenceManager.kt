@@ -12,7 +12,7 @@ import kotlinx.coroutines.runBlocking
  * Provides type-safe access to SharedPreferences with default values
  */
 class PreferenceManager(private val context: Context) {
-    
+
     private val preferences: SharedPreferences by lazy {
         AndroidPreferenceManager.getDefaultSharedPreferences(context)
     }
@@ -55,9 +55,8 @@ class PreferenceManager(private val context: Context) {
 
     companion object {
         /** The app-wide instance when the context belongs to the app, so hot paths do not rebuild the wrapper. */
-        fun of(context: Context): PreferenceManager =
-            (context.applicationContext as? io.github.tabssh.TabSSHApplication)?.preferencesManager
-                ?: PreferenceManager(context.applicationContext ?: context)
+        fun of(context: Context): PreferenceManager = (context.applicationContext as? io.github.tabssh.TabSSHApplication)?.preferencesManager
+            ?: PreferenceManager(context.applicationContext ?: context)
 
         // Keystore alias + retired plaintext pref key for the Pastebin API key
         private const val ALIAS_PASTEBIN_API_KEY = "pastebin_api_key"
@@ -68,7 +67,7 @@ class PreferenceManager(private val context: Context) {
         private const val KEY_STARTUP_BEHAVIOR = "ui.startup"
         private const val KEY_AUTO_BACKUP = "backup.auto"
         private const val KEY_LANGUAGE = "ui.language"
-        
+
         // Security preferences
         private const val KEY_PASSWORD_STORAGE_LEVEL = "security.password_storage"
         private const val KEY_REQUIRE_BIOMETRIC = "security.biometric"
@@ -76,7 +75,7 @@ class PreferenceManager(private val context: Context) {
         private const val KEY_AUTO_LOCK_TIMEOUT = "security.autolock_timeout"
         private const val KEY_STRICT_HOST_KEY_CHECKING = "security.strict_host_key"
         private const val KEY_CLEAR_CLIPBOARD_TIMEOUT = "security.clipboard_clear"
-        
+
         // Terminal preferences
         private const val KEY_THEME = "terminal.theme"
         private const val KEY_FONT_FAMILY = "terminal.font"
@@ -110,6 +109,7 @@ class PreferenceManager(private val context: Context) {
         private const val KEY_CONFIRM_TAB_CLOSE = "ui.confirm_tab_close"
         private const val KEY_FULLSCREEN_MODE = "ui.fullscreen_mode"
         private const val KEY_KEEP_SCREEN_ON = "ui.keep_screen_on"
+
         // Key MUST match preferences_general.xml's `<ListPreference android:key="ui.theme"/>`
         // — they share `getDefaultSharedPreferences`, so different keys means
         // SettingsActivity's writes and getAppTheme()'s reads land in
@@ -120,6 +120,7 @@ class PreferenceManager(private val context: Context) {
 
         // Notification preferences
         private const val KEY_NOTIFICATIONS_ENABLED = "notif.enabled"
+        private const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "notif.permission_requested"
         private const val KEY_SHOW_CONNECTION_NOTIFICATIONS = "notif.connection"
         private const val KEY_SHOW_ERROR_NOTIFICATIONS = "notif.error"
         private const val KEY_SHOW_FILE_TRANSFER_NOTIFICATIONS = "notif.file_transfer"
@@ -141,7 +142,8 @@ class PreferenceManager(private val context: Context) {
         private const val KEY_AGENT_FORWARDING_DEFAULT = "ssh.agent_forwarding"
         private const val KEY_FILE_OPEN_SIZE_LIMIT_MB = "sftp.open_size_limit_mb"
         private const val KEY_SFTP_LOCAL_SAF_TREE_URI = "sftp.local_tree_uri"
-
+        private const val KEY_SFTP_LEGACY_PERMISSION_REQUESTED = "sftp.legacy_permission_requested"
+        private const val KEY_PAIRING_CAMERA_PERMISSION_REQUESTED = "pairing.camera_permission_requested"
 
         // Accessibility preferences
         private const val KEY_HIGH_CONTRAST = "a11y.high_contrast"
@@ -207,34 +209,36 @@ class PreferenceManager(private val context: Context) {
         // Defaults
         // tmux default — C-Space (dfmgr tmux.conf: `set -g prefix C-Space`)
         const val DEFAULT_PREFIX_TMUX = "C-Space"
+
         // screen default — C-x (dfmgr screen defaultrc: `escape ^Xx`)
         const val DEFAULT_PREFIX_SCREEN = "C-x"
+
         // zellij default — C-Space (dfmgr zellij config.kdl binds Ctrl+Space to enter tmux-mode)
         const val DEFAULT_PREFIX_ZELLIJ = "C-Space"
         const val DEFAULT_PREFIX_HERDR = "C-b"
     }
-    
+
     fun initialize() {
         Logger.d("PreferenceManager", "Initialized with ${preferences.all.size} preferences")
     }
-    
+
     // General preferences
     fun getStartupBehavior(): String = getString(KEY_STARTUP_BEHAVIOR)
     fun setStartupBehavior(value: String) = setString(KEY_STARTUP_BEHAVIOR, value)
-    
+
     fun isAutoBackupEnabled(): Boolean = getBoolean(KEY_AUTO_BACKUP)
     fun setAutoBackupEnabled(enabled: Boolean) = setBoolean(KEY_AUTO_BACKUP, enabled)
-    
+
     fun getLanguage(): String = getString(KEY_LANGUAGE)
     fun setLanguage(language: String) = setString(KEY_LANGUAGE, language)
-    
+
     // Security preferences
     fun getPasswordStorageLevel(): String = getString(KEY_PASSWORD_STORAGE_LEVEL)
     fun setPasswordStorageLevel(level: String) = setString(KEY_PASSWORD_STORAGE_LEVEL, level)
-    
+
     fun isRequireBiometricForSensitive(): Boolean = getBoolean(KEY_REQUIRE_BIOMETRIC)
     fun setRequireBiometricForSensitive(require: Boolean) = setBoolean(KEY_REQUIRE_BIOMETRIC, require)
-    
+
     fun isAutoLockOnBackground(): Boolean = getBoolean(KEY_AUTO_LOCK_ON_BACKGROUND)
     fun setAutoLockOnBackground(enabled: Boolean) = setBoolean(KEY_AUTO_LOCK_ON_BACKGROUND, enabled)
 
@@ -245,7 +249,7 @@ class PreferenceManager(private val context: Context) {
 
     fun isStrictHostKeyChecking(): Boolean = getBoolean(KEY_STRICT_HOST_KEY_CHECKING)
     fun setStrictHostKeyChecking(enabled: Boolean) = setBoolean(KEY_STRICT_HOST_KEY_CHECKING, enabled)
-    
+
     /** Screenshot level: see [io.github.tabssh.ui.utils.ScreenshotPolicy]. */
     fun getScreenshotMode(): String = io.github.tabssh.ui.utils.ScreenshotPolicy.modeFrom(preferences)
 
@@ -257,31 +261,29 @@ class PreferenceManager(private val context: Context) {
     fun setPreventScreenshots(prevent: Boolean) = setScreenshotMode(
         if (prevent) io.github.tabssh.ui.utils.ScreenshotPolicy.MODE_DISABLED else io.github.tabssh.ui.utils.ScreenshotPolicy.MODE_LIMITED
     )
-    
+
     // KEY_CLEAR_CLIPBOARD_TIMEOUT is a ListPreference — it always stores a String.
     // getInt() throws ClassCastException when it finds a String in SharedPreferences.
     fun getClearClipboardTimeout(): Int = getStringAsInt(KEY_CLEAR_CLIPBOARD_TIMEOUT)
     fun setClearClipboardTimeout(seconds: Int) = setString(KEY_CLEAR_CLIPBOARD_TIMEOUT, seconds.toString())
-    
+
     // Terminal preferences
     fun getTheme(): String = getString(KEY_THEME)
     fun setTheme(theme: String) = setString(KEY_THEME, theme)
-    
+
     fun getFontFamily(): String = getString(KEY_FONT_FAMILY)
     fun setFontFamily(fontFamily: String) = setString(KEY_FONT_FAMILY, fontFamily)
-    
+
     // SeekBarPreference stores as Int — getFloat() against an Int slot
     // would crash. Read whatever's there and coerce to Float.
-    fun getFontSize(): Float {
-        return when (val raw = preferences.all[KEY_FONT_SIZE]) {
-            is Int -> raw.toFloat()
-            is Float -> raw
-            is String -> raw.toFloatOrNull() ?: PreferenceRegistry.int(KEY_FONT_SIZE).toFloat()
-            else -> PreferenceRegistry.int(KEY_FONT_SIZE).toFloat()
-        }
+    fun getFontSize(): Float = when (val raw = preferences.all[KEY_FONT_SIZE]) {
+        is Int -> raw.toFloat()
+        is Float -> raw
+        is String -> raw.toFloatOrNull() ?: PreferenceRegistry.int(KEY_FONT_SIZE).toFloat()
+        else -> PreferenceRegistry.int(KEY_FONT_SIZE).toFloat()
     }
     fun setFontSize(size: Float) = preferences.edit().putInt(KEY_FONT_SIZE, size.toInt()).apply()
-    
+
     // The terminal_line_spacing slot is owned by a SeekBarPreference, which
     // persists an Int percent (100–200). getFloat() against that slot threw
     // ClassCastException (broke backup export); a Float multiplier written by
@@ -301,7 +303,7 @@ class PreferenceManager(private val context: Context) {
     fun setLineSpacing(spacing: Float) = preferences.edit()
         .putInt(KEY_LINE_SPACING, (spacing.coerceIn(1.0f, 2.0f) * 100).toInt())
         .apply()
-    
+
     // Default to I-beam
     fun getCursorStyle(): String = getString(KEY_CURSOR_STYLE)
     fun setCursorStyle(style: String) = setString(KEY_CURSOR_STYLE, style)
@@ -313,17 +315,20 @@ class PreferenceManager(private val context: Context) {
     fun getCursorStyleInt(): Int = when (getCursorStyle()) {
         // TERMINAL_CURSOR_STYLE_BLOCK
         "block" -> 0
+
         // TERMINAL_CURSOR_STYLE_UNDERLINE
         "underline" -> 1
+
         // TERMINAL_CURSOR_STYLE_BAR (I-beam)
         "bar" -> 2
+
         // Default to I-beam
         else -> 2
     }
-    
+
     fun isCursorBlinkEnabled(): Boolean = getBoolean(KEY_CURSOR_BLINK)
     fun setCursorBlinkEnabled(enabled: Boolean) = setBoolean(KEY_CURSOR_BLINK, enabled)
-    
+
     fun getScrollbackLines(): Int = getStringAsInt(KEY_SCROLLBACK_LINES)
     fun setScrollbackLines(lines: Int) = setString(KEY_SCROLLBACK_LINES, lines.toString())
 
@@ -437,18 +442,16 @@ class PreferenceManager(private val context: Context) {
     // Notification preferences
     fun areNotificationsEnabled(): Boolean = getBoolean(KEY_NOTIFICATIONS_ENABLED)
     fun setNotificationsEnabled(enabled: Boolean) = setBoolean(KEY_NOTIFICATIONS_ENABLED, enabled)
+    fun wasNotificationPermissionRequested(): Boolean = getBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED)
+    fun setNotificationPermissionRequested(requested: Boolean) = setBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED, requested)
 
-    fun showConnectionNotifications(): Boolean =
-        areNotificationsEnabled() && getBoolean(KEY_SHOW_CONNECTION_NOTIFICATIONS)
+    fun showConnectionNotifications(): Boolean = areNotificationsEnabled() && getBoolean(KEY_SHOW_CONNECTION_NOTIFICATIONS)
 
-    fun showErrorNotifications(): Boolean =
-        areNotificationsEnabled() && getBoolean(KEY_SHOW_ERROR_NOTIFICATIONS)
+    fun showErrorNotifications(): Boolean = areNotificationsEnabled() && getBoolean(KEY_SHOW_ERROR_NOTIFICATIONS)
 
-    fun showFileTransferNotifications(): Boolean =
-        areNotificationsEnabled() && getBoolean(KEY_SHOW_FILE_TRANSFER_NOTIFICATIONS)
+    fun showFileTransferNotifications(): Boolean = areNotificationsEnabled() && getBoolean(KEY_SHOW_FILE_TRANSFER_NOTIFICATIONS)
 
-    fun isNotificationVibrateEnabled(): Boolean =
-        areNotificationsEnabled() && getBoolean(KEY_NOTIFICATION_VIBRATE)
+    fun isNotificationVibrateEnabled(): Boolean = areNotificationsEnabled() && getBoolean(KEY_NOTIFICATION_VIBRATE)
 
     // UI preferences.
     // max_tabs is exposed in Settings as an EditTextPreference with
@@ -460,22 +463,22 @@ class PreferenceManager(private val context: Context) {
     // getConnectTimeout.
     fun getMaxTabs(): Int = getStringAsInt(KEY_MAX_TABS)
     fun setMaxTabs(maxTabs: Int) = setString(KEY_MAX_TABS, maxTabs.toString())
-    
+
     fun isConfirmTabClose(): Boolean = getBoolean(KEY_CONFIRM_TAB_CLOSE)
     fun setConfirmTabClose(confirm: Boolean) = setBoolean(KEY_CONFIRM_TAB_CLOSE, confirm)
-    
+
     fun isFullscreenMode(): Boolean = getBoolean(KEY_FULLSCREEN_MODE)
     fun setFullscreenMode(fullscreen: Boolean) = setBoolean(KEY_FULLSCREEN_MODE, fullscreen)
-    
+
     fun isKeepScreenOn(): Boolean = getBoolean(KEY_KEEP_SCREEN_ON)
     fun setKeepScreenOn(keepOn: Boolean) = setBoolean(KEY_KEEP_SCREEN_ON, keepOn)
-    
+
     fun getAppTheme(): String = getString(KEY_APP_THEME)
     fun setAppTheme(theme: String) = setString(KEY_APP_THEME, theme)
-    
+
     fun isDynamicColors(): Boolean = getBoolean(KEY_DYNAMIC_COLORS)
     fun setDynamicColors(enabled: Boolean) = setBoolean(KEY_DYNAMIC_COLORS, enabled)
-    
+
     // Connection preferences. EditTextPreference stores values as String
     // even when `inputType="number"` — getInt() against a String slot will
     // throw ClassCastException — so we read as String and parse, falling
@@ -492,22 +495,20 @@ class PreferenceManager(private val context: Context) {
     /** Public so callers outside this class can read int prefs that may be
      *  stored as String (EditTextPreference) or Int (SeekBarPreference)
      *  without crashing. */
-    fun getStringAsInt(key: String, default: Int = PreferenceRegistry.int(key)): Int {
-        return try {
-            val raw = preferences.all[key]
-            when (raw) {
-                is Int -> raw
-                is String -> raw.toIntOrNull() ?: default
-                else -> default
-            }
-        } catch (e: Exception) {
-            default
+    fun getStringAsInt(key: String, default: Int = PreferenceRegistry.int(key)): Int = try {
+        val raw = preferences.all[key]
+        when (raw) {
+            is Int -> raw
+            is String -> raw.toIntOrNull() ?: default
+            else -> default
         }
+    } catch (e: Exception) {
+        default
     }
-    
+
     fun isAutoReconnect(): Boolean = getBoolean(KEY_AUTO_RECONNECT)
     fun setAutoReconnect(enabled: Boolean) = setBoolean(KEY_AUTO_RECONNECT, enabled)
-    
+
     fun isCompressionEnabled(): Boolean = getBoolean(KEY_COMPRESSION)
     fun setCompressionEnabled(enabled: Boolean) = setBoolean(KEY_COMPRESSION, enabled)
 
@@ -516,16 +517,14 @@ class PreferenceManager(private val context: Context) {
      * Per-host `ConnectionProfile.serverAliveInterval` takes precedence when non-null.
      * Default 60 s — matches the value previously hardcoded in SSHConnection.
      */
-    fun getServerAliveIntervalMs(): Long =
-        (getStringAsInt(KEY_SERVER_ALIVE_INTERVAL).coerceAtLeast(5)) * 1_000L
+    fun getServerAliveIntervalMs(): Long = (getStringAsInt(KEY_SERVER_ALIVE_INTERVAL).coerceAtLeast(5)) * 1_000L
 
     fun getServerAliveIntervalSec(): Int = getStringAsInt(KEY_SERVER_ALIVE_INTERVAL).coerceAtLeast(5)
     fun setServerAliveIntervalSec(seconds: Int) = setString(KEY_SERVER_ALIVE_INTERVAL, seconds.toString())
 
     // file:// "Open" round trip — size threshold above which RemoteFileOpener
     // prompts before downloading (see FileOpenPolicy.exceedsSizeGate).
-    fun getFileOpenSizeLimitMb(): Int =
-        getStringAsInt(KEY_FILE_OPEN_SIZE_LIMIT_MB)
+    fun getFileOpenSizeLimitMb(): Int = getStringAsInt(KEY_FILE_OPEN_SIZE_LIMIT_MB)
     fun setFileOpenSizeLimitMb(mb: Int) = setString(KEY_FILE_OPEN_SIZE_LIMIT_MB, mb.toString())
 
     // SFTP local browser — persisted Storage Access Framework tree URI, used
@@ -534,13 +533,17 @@ class PreferenceManager(private val context: Context) {
     fun getSftpLocalSafTreeUri(): String? = getString(KEY_SFTP_LOCAL_SAF_TREE_URI).ifEmpty { null }
     fun setSftpLocalSafTreeUri(uri: String) = setString(KEY_SFTP_LOCAL_SAF_TREE_URI, uri)
     fun clearSftpLocalSafTreeUri() = remove(KEY_SFTP_LOCAL_SAF_TREE_URI)
+    fun wasSftpLegacyPermissionRequested(): Boolean = getBoolean(KEY_SFTP_LEGACY_PERMISSION_REQUESTED)
+    fun setSftpLegacyPermissionRequested(requested: Boolean) = setBoolean(KEY_SFTP_LEGACY_PERMISSION_REQUESTED, requested)
+    fun wasPairingCameraPermissionRequested(): Boolean = getBoolean(KEY_PAIRING_CAMERA_PERMISSION_REQUESTED)
+    fun setPairingCameraPermissionRequested(requested: Boolean) = setBoolean(KEY_PAIRING_CAMERA_PERMISSION_REQUESTED, requested)
 
     fun isX11ForwardingDefault(): Boolean = getBoolean(KEY_X11_FORWARDING_DEFAULT)
     fun setX11ForwardingDefault(enabled: Boolean) = setBoolean(KEY_X11_FORWARDING_DEFAULT, enabled)
 
     fun isAgentForwardingDefault(): Boolean = getBoolean(KEY_AGENT_FORWARDING_DEFAULT)
     fun setAgentForwardingDefault(enabled: Boolean) = setBoolean(KEY_AGENT_FORWARDING_DEFAULT, enabled)
-    
+
     // Multiplexer prefix preferences (per-type)
     fun getMultiplexerPrefix(type: String): String {
         val key = when (type) {
@@ -565,7 +568,7 @@ class PreferenceManager(private val context: Context) {
     // Accessibility preferences
     fun isHighContrastMode(): Boolean = getBoolean(KEY_HIGH_CONTRAST)
     fun setHighContrastMode(enabled: Boolean) = setBoolean(KEY_HIGH_CONTRAST, enabled)
-    
+
     fun isLargeTouchTargets(): Boolean = getBoolean(KEY_LARGE_TOUCH_TARGETS)
     fun setLargeTouchTargets(enabled: Boolean) = setBoolean(KEY_LARGE_TOUCH_TARGETS, enabled)
 
@@ -573,9 +576,7 @@ class PreferenceManager(private val context: Context) {
     fun setScreenReaderEnabled(enabled: Boolean) = setBoolean(KEY_SCREEN_READER_ENABLED, enabled)
 
     // Helper methods
-    fun getString(key: String, defaultValue: String = PreferenceRegistry.string(key).orEmpty()): String {
-        return preferences.getString(key, defaultValue) ?: defaultValue
-    }
+    fun getString(key: String, defaultValue: String = PreferenceRegistry.string(key).orEmpty()): String = preferences.getString(key, defaultValue) ?: defaultValue
 
     fun setString(key: String, value: String) {
         preferences.edit().putString(key, value).apply()
@@ -585,17 +586,13 @@ class PreferenceManager(private val context: Context) {
         preferences.edit().remove(key).apply()
     }
 
-    fun getBoolean(key: String, defaultValue: Boolean = PreferenceRegistry.boolean(key)): Boolean {
-        return preferences.getBoolean(key, defaultValue)
-    }
+    fun getBoolean(key: String, defaultValue: Boolean = PreferenceRegistry.boolean(key)): Boolean = preferences.getBoolean(key, defaultValue)
 
     fun setBoolean(key: String, value: Boolean) {
         preferences.edit().putBoolean(key, value).apply()
     }
 
-    fun getInt(key: String, defaultValue: Int = PreferenceRegistry.int(key)): Int {
-        return preferences.getInt(key, defaultValue)
-    }
+    fun getInt(key: String, defaultValue: Int = PreferenceRegistry.int(key)): Int = preferences.getInt(key, defaultValue)
 
     fun setInt(key: String, value: Int) {
         preferences.edit().putInt(key, value).apply()
@@ -634,13 +631,9 @@ class PreferenceManager(private val context: Context) {
         else -> getStringAsInt(key)
     }
 
-    internal fun getLong(key: String, defaultValue: Long = PreferenceRegistry.long(key)): Long {
-        return preferences.getLong(key, defaultValue)
-    }
+    internal fun getLong(key: String, defaultValue: Long = PreferenceRegistry.long(key)): Long = preferences.getLong(key, defaultValue)
 
-    fun getStringSet(key: String, defaultValue: Set<String> = PreferenceRegistry.stringSet(key)): Set<String> {
-        return preferences.getStringSet(key, defaultValue) ?: defaultValue
-    }
+    fun getStringSet(key: String, defaultValue: Set<String> = PreferenceRegistry.stringSet(key)): Set<String> = preferences.getStringSet(key, defaultValue) ?: defaultValue
 
     /**
      * Clear all preferences (factory reset)
@@ -649,7 +642,7 @@ class PreferenceManager(private val context: Context) {
         preferences.edit().clear().apply()
         Logger.i("PreferenceManager", "All preferences cleared")
     }
-    
+
     // Additional missing methods from compilation errors
     fun setAutoBackup(enabled: Boolean) = setBoolean(KEY_AUTO_BACKUP, enabled)
 
@@ -670,7 +663,6 @@ class PreferenceManager(private val context: Context) {
 
     fun getSyncFrequency(): String = getString("sync.frequency")
     fun setSyncFrequency(frequency: String) = setString("sync.frequency", frequency)
-
 
     fun getLastSyncTime(): Long = getLong("sync.last_time")
     fun setLastSyncTime(timestamp: Long) = setLong("sync.last_time", timestamp)
@@ -761,15 +753,11 @@ class PreferenceManager(private val context: Context) {
     fun isSyncOnChangeEnabled(): Boolean = getBoolean("sync.on_change")
     fun setSyncOnChangeEnabled(enabled: Boolean) = setBoolean("sync.on_change", enabled)
 
-    fun isAutoResolveConflictsEnabled(): Boolean = getBoolean("sync.auto_resolve")
-    fun setAutoResolveConflicts(enabled: Boolean) = setBoolean("sync.auto_resolve", enabled)
-
     // Note: SAF sync settings (file URI, password) are stored in SAFSyncManager's own SharedPreferences
     // The settings above are used by SyncWorkScheduler for scheduling decisions
 
     fun getPreferencesLastModified(): Long = getLong("app.last_modified")
-    fun setPreferencesLastModified(timestamp: Long = System.currentTimeMillis()) =
-        setLong("app.last_modified", timestamp)
+    fun setPreferencesLastModified(timestamp: Long = System.currentTimeMillis()) = setLong("app.last_modified", timestamp)
 
     // Issue reporting — paste service
     fun getPasteService(): String = getString("paste.service")
@@ -791,10 +779,9 @@ class PreferenceManager(private val context: Context) {
     // Blank values fall back to the service default.
     private fun pasteUrlKey(serviceId: String): String = "paste.${serviceId}_url"
 
-    fun getPasteUrl(serviceId: String): String =
-        getString(pasteUrlKey(serviceId)).trim().ifBlank {
-            io.github.tabssh.utils.paste.PasteServices.defaultUrl(serviceId)
-        }.trimEnd('/')
+    fun getPasteUrl(serviceId: String): String = getString(pasteUrlKey(serviceId)).trim().ifBlank {
+        io.github.tabssh.utils.paste.PasteServices.defaultUrl(serviceId)
+    }.trimEnd('/')
 
     fun setPasteUrl(serviceId: String, url: String) = setString(pasteUrlKey(serviceId), url)
 
@@ -839,8 +826,7 @@ class PreferenceManager(private val context: Context) {
         return "cairnbin_token_" + digest.take(8).joinToString("") { "%02x".format(it) }
     }
 
-    fun getCairnbinToken(baseUrl: String): String? =
-        runBlocking { securePasswordManager.retrievePassword(cairnbinTokenAlias(baseUrl)) }?.takeIf { it.isNotBlank() }
+    fun getCairnbinToken(baseUrl: String): String? = runBlocking { securePasswordManager.retrievePassword(cairnbinTokenAlias(baseUrl)) }?.takeIf { it.isNotBlank() }
 
     fun setCairnbinToken(baseUrl: String, token: String?) {
         runBlocking {
@@ -857,8 +843,7 @@ class PreferenceManager(private val context: Context) {
     }
 
     // A token issued for one paste (compat delete token) is a secret like the owner token above.
-    fun getPasteDeleteToken(recordId: Long): String? =
-        runBlocking { securePasswordManager.retrievePassword("paste_delete_token_$recordId") }?.takeIf { it.isNotBlank() }
+    fun getPasteDeleteToken(recordId: Long): String? = runBlocking { securePasswordManager.retrievePassword("paste_delete_token_$recordId") }?.takeIf { it.isNotBlank() }
 
     fun setPasteDeleteToken(recordId: Long, token: String?) {
         runBlocking {
@@ -920,8 +905,7 @@ class PreferenceManager(private val context: Context) {
 
     // ListPreference backed by @array/monitoring_cooldown_values (String entries).
     fun getMonitoringAlertCooldownMinutes(): Int = getStringAsInt(KEY_MONITORING_ALERT_COOLDOWN_MINUTES)
-    fun setMonitoringAlertCooldownMinutes(minutes: Int) =
-        setString(KEY_MONITORING_ALERT_COOLDOWN_MINUTES, minutes.toString())
+    fun setMonitoringAlertCooldownMinutes(minutes: Int) = setString(KEY_MONITORING_ALERT_COOLDOWN_MINUTES, minutes.toString())
 
     fun getMonitoringDefaultCpuThreshold(): Int = getInt(KEY_MONITORING_DEFAULT_CPU_THRESHOLD)
     fun setMonitoringDefaultCpuThreshold(percent: Int) = setInt(KEY_MONITORING_DEFAULT_CPU_THRESHOLD, percent)
@@ -933,8 +917,7 @@ class PreferenceManager(private val context: Context) {
     fun setMonitoringDefaultDiskThreshold(percent: Int) = setInt(KEY_MONITORING_DEFAULT_DISK_THRESHOLD, percent)
 
     fun isMonitoringRunInBatterySaverEnabled(): Boolean = getBoolean(KEY_MONITORING_RUN_IN_BATTERY_SAVER)
-    fun setMonitoringRunInBatterySaverEnabled(enabled: Boolean) =
-        setBoolean(KEY_MONITORING_RUN_IN_BATTERY_SAVER, enabled)
+    fun setMonitoringRunInBatterySaverEnabled(enabled: Boolean) = setBoolean(KEY_MONITORING_RUN_IN_BATTERY_SAVER, enabled)
 
     // --- App update notification ---
 
@@ -944,25 +927,19 @@ class PreferenceManager(private val context: Context) {
     // --- Container update checks ---
 
     fun isContainerUpdateCheckEnabled(): Boolean = getBoolean(KEY_CONTAINER_UPDATE_CHECK_ENABLED)
-    fun setContainerUpdateCheckEnabled(enabled: Boolean) =
-        setBoolean(KEY_CONTAINER_UPDATE_CHECK_ENABLED, enabled)
+    fun setContainerUpdateCheckEnabled(enabled: Boolean) = setBoolean(KEY_CONTAINER_UPDATE_CHECK_ENABLED, enabled)
 
     // Global tier of the container update settings (per-host and per-image/stack overrides sit on top).
     // Stored as a string because the settings screen edits it through a ListPreference.
-    fun getContainerUpdateIntervalHours(): Int =
-        getStringAsInt(KEY_CONTAINER_UPDATE_INTERVAL_HOURS).coerceAtLeast(1)
-    fun setContainerUpdateIntervalHours(hours: Int) =
-        setString(KEY_CONTAINER_UPDATE_INTERVAL_HOURS, hours.coerceAtLeast(1).toString())
+    fun getContainerUpdateIntervalHours(): Int = getStringAsInt(KEY_CONTAINER_UPDATE_INTERVAL_HOURS).coerceAtLeast(1)
+    fun setContainerUpdateIntervalHours(hours: Int) = setString(KEY_CONTAINER_UPDATE_INTERVAL_HOURS, hours.coerceAtLeast(1).toString())
     fun isContainerAutoApplyEnabled(): Boolean = getBoolean(KEY_CONTAINER_UPDATE_AUTO_APPLY)
-    fun setContainerAutoApplyEnabled(enabled: Boolean) =
-        setBoolean(KEY_CONTAINER_UPDATE_AUTO_APPLY, enabled)
+    fun setContainerAutoApplyEnabled(enabled: Boolean) = setBoolean(KEY_CONTAINER_UPDATE_AUTO_APPLY, enabled)
 
     // --- Renewal reminders (Domain Tracker / VPS Tracker) ---
 
-    fun isRenewalRemindersEnabled(): Boolean =
-        areNotificationsEnabled() && getBoolean(KEY_RENEWAL_REMINDERS_ENABLED)
-    fun setRenewalRemindersEnabled(enabled: Boolean) =
-        setBoolean(KEY_RENEWAL_REMINDERS_ENABLED, enabled)
+    fun isRenewalRemindersEnabled(): Boolean = areNotificationsEnabled() && getBoolean(KEY_RENEWAL_REMINDERS_ENABLED)
+    fun setRenewalRemindersEnabled(enabled: Boolean) = setBoolean(KEY_RENEWAL_REMINDERS_ENABLED, enabled)
 
     // --- Tasker ---
 
@@ -1031,6 +1008,7 @@ class PreferenceManager(private val context: Context) {
     fun isShowPerformanceOverlay(): Boolean = getBoolean("terminal.performance_overlay")
     fun isSwipeBetweenTabs(): Boolean = getBoolean("ui.swipe_tabs")
     fun getTabSwipeEdgeDp(): Int = getStringAsInt("ui.swipe_edge_dp")
+
     // Older builds stored a boolean (volume_keys_font_size); the first read after the upgrade turns it into the new choice.
     fun getVolumeKeysAction(): String {
         val current = preferences.getString("terminal.volume_keys", null).orEmpty()

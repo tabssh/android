@@ -1,7 +1,5 @@
 package io.github.tabssh.ui.fragments
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
-
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -11,19 +9,18 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.room.withTransaction
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -36,20 +33,21 @@ import io.github.tabssh.cloud.newClient
 import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.databinding.ItemCloudAccountBinding
 import io.github.tabssh.storage.database.entities.CloudAccount
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.ui.activities.CloudAccountManagerActivity
 import io.github.tabssh.ui.dialogs.DialogFields
 import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.tabSSHApp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Fragment equivalent of CloudAccountsActivity — shown as the "Cloud" sub-tab
@@ -66,14 +64,14 @@ class CloudAccountsFragment : Fragment() {
 
         private fun providerIcon(tag: String) = when (tag) {
             "digitalocean" -> "🌊"
-            "hetzner"      -> "🖥️"
-            "linode"       -> "🟠"
-            "vultr"        -> "🦅"
-            "aws"          -> "🟡"
-            "gcp"          -> "🔵"
-            "azure"        -> "🔷"
-            "oci"          -> "🔶"
-            else           -> "☁️"
+            "hetzner" -> "🖥️"
+            "linode" -> "🟠"
+            "vultr" -> "🦅"
+            "aws" -> "🟡"
+            "gcp" -> "🔵"
+            "azure" -> "🔷"
+            "oci" -> "🔶"
+            else -> "☁️"
         }
     }
 
@@ -119,8 +117,7 @@ class CloudAccountsFragment : Fragment() {
         val uri = result.data?.data
         if (uri == null) {
             if (isAdded) {
-                Toast.makeText(requireContext(), R.string.cloud_no_file_selected, Toast.LENGTH_LONG).show()
-                showOciCredentialsDialog()
+                showOciCredentialsDialog(R.string.cloud_no_file_selected)
             }
             return@registerForActivityResult
         }
@@ -142,16 +139,15 @@ class CloudAccountsFragment : Fragment() {
             }
             if (parsed == null) {
                 if (!isAdded) return@launch
-                Toast.makeText(requireContext(), R.string.cloud_config_read_failed, Toast.LENGTH_LONG).show()
-                showOciCredentialsDialog()
+                showOciCredentialsDialog(R.string.cloud_config_read_failed)
                 return@launch
             }
             // Merge parsed fields into state; preserve pem/passphrase/compartment already entered.
             pendingOciState = pendingOciState?.copy(
-                tenancy     = parsed["tenancy"]     ?: pendingOciState?.tenancy.orEmpty(),
-                user        = parsed["user"]        ?: pendingOciState?.user.orEmpty(),
+                tenancy = parsed["tenancy"] ?: pendingOciState?.tenancy.orEmpty(),
+                user = parsed["user"] ?: pendingOciState?.user.orEmpty(),
                 fingerprint = parsed["fingerprint"] ?: pendingOciState?.fingerprint.orEmpty(),
-                region      = parsed["region"]      ?: pendingOciState?.region.orEmpty()
+                region = parsed["region"] ?: pendingOciState?.region.orEmpty()
             )
             if (isAdded) showOciCredentialsDialog()
         }
@@ -172,8 +168,7 @@ class CloudAccountsFragment : Fragment() {
         val uri = result.data?.data
         if (uri == null) {
             if (isAdded) {
-                Toast.makeText(requireContext(), R.string.cloud_no_file_selected, Toast.LENGTH_LONG).show()
-                showOciCredentialsDialog()
+                showOciCredentialsDialog(R.string.cloud_no_file_selected)
             }
             return@registerForActivityResult
         }
@@ -194,8 +189,7 @@ class CloudAccountsFragment : Fragment() {
             }
             if (pem == null) {
                 if (!isAdded) return@launch
-                Toast.makeText(requireContext(), R.string.cloud_key_read_failed, Toast.LENGTH_LONG).show()
-                showOciCredentialsDialog()
+                showOciCredentialsDialog(R.string.cloud_key_read_failed)
                 return@launch
             }
             pendingOciState = pendingOciState?.copy(pem = pem)
@@ -214,15 +208,15 @@ class CloudAccountsFragment : Fragment() {
 
         app = tabSSHApp
 
-        recycler    = view.findViewById(R.id.recycler_accounts)
-        emptyState  = view.findViewById(R.id.layout_empty_state)
+        recycler = view.findViewById(R.id.recycler_accounts)
+        emptyState = view.findViewById(R.id.layout_empty_state)
 
         adapter = CloudAccountAdapter(
-            onRefresh        = { refreshAccount(it) },
-            onDelete         = { confirmDelete(it) },
-            onEdit           = { showEditAccountDialog(it) },
-            onToggleEnabled  = { acct, enabled -> setAccountEnabled(acct, enabled) },
-            onItemClick      = { startActivity(CloudAccountManagerActivity.createIntent(requireContext(), it)) }
+            onRefresh = { refreshAccount(it) },
+            onDelete = { confirmDelete(it) },
+            onEdit = { showEditAccountDialog(it) },
+            onToggleEnabled = { acct, enabled -> setAccountEnabled(acct, enabled) },
+            onItemClick = { startActivity(CloudAccountManagerActivity.createIntent(requireContext(), it)) }
         )
         recycler.layoutManager = LinearLayoutManager(requireContext())
         recycler.adapter = adapter
@@ -240,12 +234,12 @@ class CloudAccountsFragment : Fragment() {
                 app.database.cloudAccountDao().observeAll().collect { accounts ->
                     if (!isAdded) return@collect
                     adapter.submitList(accounts)
-                    recycler.visibility    = if (accounts.isEmpty()) View.GONE  else View.VISIBLE
-                    emptyState.visibility  = if (accounts.isEmpty()) View.VISIBLE else View.GONE
+                    recycler.visibility = if (accounts.isEmpty()) View.GONE else View.VISIBLE
+                    emptyState.visibility = if (accounts.isEmpty()) View.VISIBLE else View.GONE
                     // The empty state carries its own "add account" button —
                     // leaving the FAB up too puts two add buttons on one
                     // screen for the same action.
-                    fabAdd.visibility      = if (accounts.isEmpty()) View.GONE else View.VISIBLE
+                    fabAdd.visibility = if (accounts.isEmpty()) View.GONE else View.VISIBLE
                 }
             }
         }
@@ -254,19 +248,20 @@ class CloudAccountsFragment : Fragment() {
     // ── Adapter ──────────────────────────────────────────────────────────────
 
     private inner class CloudAccountAdapter(
-        private val onRefresh:       (CloudAccount) -> Unit,
-        private val onDelete:        (CloudAccount) -> Unit,
-        private val onEdit:          (CloudAccount) -> Unit,
+        private val onRefresh: (CloudAccount) -> Unit,
+        private val onDelete: (CloudAccount) -> Unit,
+        private val onEdit: (CloudAccount) -> Unit,
         private val onToggleEnabled: (CloudAccount, Boolean) -> Unit,
-        private val onItemClick:     (CloudAccount) -> Unit
+        private val onItemClick: (CloudAccount) -> Unit
     ) : ListAdapter<CloudAccount, CloudAccountAdapter.ViewHolder>(AccountDiff) {
 
-        inner class ViewHolder(val b: ItemCloudAccountBinding) :
-            RecyclerView.ViewHolder(b.root)
+        inner class ViewHolder(val b: ItemCloudAccountBinding) : RecyclerView.ViewHolder(b.root)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
             val b = ItemCloudAccountBinding.inflate(
-                LayoutInflater.from(parent.context), parent, false
+                LayoutInflater.from(parent.context),
+                parent,
+                false
             )
             return ViewHolder(b)
         }
@@ -277,13 +272,12 @@ class CloudAccountsFragment : Fragment() {
             val providerType = CloudProviderType.fromTag(account.provider)
 
             b.textProviderIcon.text = providerIcon(account.provider)
-            b.textAccountName.text  = account.name
+            b.textAccountName.text = account.name
             b.textProviderDetail.text = buildString {
                 append(providerType?.displayName ?: account.provider)
                 if (account.lastCount > 0) {
                     append(" · ")
-                    append(resources.getQuantityString(
-                        R.plurals.cloud_host_count, account.lastCount, account.lastCount))
+                    append(resources.getQuantityString(R.plurals.cloud_host_count, account.lastCount, account.lastCount))
                 }
             }
             b.textLastRefresh.text = if (account.lastRefreshAt > 0) {
@@ -300,10 +294,13 @@ class CloudAccountsFragment : Fragment() {
                 if (isChecked != account.enabled) onToggleEnabled(account, isChecked)
             }
 
-            b.root.setOnClickListener      { onItemClick(account) }
-            b.root.setOnLongClickListener  { onEdit(account); true }
+            b.root.setOnClickListener { onItemClick(account) }
+            b.root.setOnLongClickListener {
+                onEdit(account)
+                true
+            }
             b.btnRefresh.setOnClickListener { onRefresh(account) }
-            b.btnDelete.setOnClickListener  { onDelete(account) }
+            b.btnDelete.setOnClickListener { onDelete(account) }
         }
     }
 
@@ -319,12 +316,12 @@ class CloudAccountsFragment : Fragment() {
         val ctx = requireContext()
         val dialogView = layoutInflater.inflate(R.layout.dialog_add_cloud_account, null, false)
 
-        val tilName      = dialogView.findViewById<TextInputLayout>(R.id.til_account_name)
-        val editName     = dialogView.findViewById<TextInputEditText>(R.id.edit_account_name)
-        val tilToken     = dialogView.findViewById<TextInputLayout>(R.id.til_api_token)
-        val editToken    = dialogView.findViewById<TextInputEditText>(R.id.edit_api_token)
+        val tilName = dialogView.findViewById<TextInputLayout>(R.id.til_account_name)
+        val editName = dialogView.findViewById<TextInputEditText>(R.id.edit_account_name)
+        val tilToken = dialogView.findViewById<TextInputLayout>(R.id.til_api_token)
+        val editToken = dialogView.findViewById<TextInputEditText>(R.id.edit_api_token)
         val spinProvider = dialogView.findViewById<AutoCompleteTextView>(R.id.spinner_provider)
-        val tvTokenHelp  = dialogView.findViewById<TextView>(R.id.tv_token_help)
+        val tvTokenHelp = dialogView.findViewById<TextView>(R.id.tv_token_help)
 
         val labels = CloudProviderType.entries.map { it.displayName }
         spinProvider.setAdapter(ArrayAdapter(ctx, android.R.layout.simple_dropdown_item_1line, labels))
@@ -334,9 +331,9 @@ class CloudAccountsFragment : Fragment() {
         spinProvider.setOnItemClickListener { _, _, position, _ ->
             val pt = CloudProviderType.entries[position]
             val isOci = pt == CloudProviderType.OCI
-            tilToken.visibility  = if (isOci) android.view.View.GONE else android.view.View.VISIBLE
-            tvTokenHelp.text     = if (isOci) getString(R.string.cloud_oci_next_step) else pt.tokenHelp
-            tilToken.helperText  = if (isOci) "" else pt.tokenHelp
+            tilToken.visibility = if (isOci) android.view.View.GONE else android.view.View.VISIBLE
+            tvTokenHelp.text = if (isOci) getString(R.string.cloud_oci_next_step) else pt.tokenHelp
+            tilToken.helperText = if (isOci) "" else pt.tokenHelp
         }
 
         val dialog = MaterialAlertDialogBuilder(ctx)
@@ -355,7 +352,7 @@ class CloudAccountsFragment : Fragment() {
             }
             tilName.error = null
             val selectedLabel = spinProvider.text?.toString().orEmpty()
-            val providerType  = CloudProviderType.entries
+            val providerType = CloudProviderType.entries
                 .firstOrNull { it.displayName == selectedLabel }
                 ?: CloudProviderType.entries.first()
 
@@ -383,45 +380,72 @@ class CloudAccountsFragment : Fragment() {
      * round-trip). Offers buttons to import the .oci/config INI file and the
      * separate PEM key file via SAF pickers.
      */
-    private fun showOciCredentialsDialog() {
+    private fun showOciCredentialsDialog(errorMessage: Int? = null) {
         val state = pendingOciState ?: return
         if (!isAdded) return
         val ctx = requireContext()
-        val dp  = resources.displayMetrics.density
+        val dp = resources.displayMetrics.density
 
         val form = DialogFields.form(ctx)
-        val editTenancy = DialogFields.addText(form,
-            getString(R.string.cloud_oci_tenancy_hint), state.tenancy,
-            getString(R.string.cloud_oci_tenancy_helper), monospace = true)
-        val editUser = DialogFields.addText(form,
-            getString(R.string.cloud_oci_user_hint), state.user,
-            getString(R.string.cloud_oci_user_helper), monospace = true)
-        val editFingerprint = DialogFields.addText(form,
-            getString(R.string.cloud_oci_fingerprint_hint), state.fingerprint,
-            getString(R.string.cloud_oci_fingerprint_helper), monospace = true)
-        val editRegion = DialogFields.addText(form,
-            getString(R.string.cloud_oci_region_hint), state.region,
-            getString(R.string.cloud_oci_region_helper), monospace = true)
-        val editCompartment = DialogFields.addText(form,
-            getString(R.string.cloud_oci_compartment_hint), state.compartment,
-            getString(R.string.cloud_oci_compartment_helper), monospace = true)
-        val editPem = DialogFields.addMultiline(form,
-            getString(R.string.cloud_oci_pem_hint), state.pem, monospace = true)
-        val editPassphrase = DialogFields.addSecret(form,
-            getString(R.string.key_passphrase_hint), state.passphrase,
-            getString(R.string.cloud_oci_passphrase_helper))
+        val editTenancy = DialogFields.addText(
+            form,
+            getString(R.string.cloud_oci_tenancy_hint),
+            state.tenancy,
+            getString(R.string.cloud_oci_tenancy_helper),
+            monospace = true
+        )
+        val editUser = DialogFields.addText(
+            form,
+            getString(R.string.cloud_oci_user_hint),
+            state.user,
+            getString(R.string.cloud_oci_user_helper),
+            monospace = true
+        )
+        val editFingerprint = DialogFields.addText(
+            form,
+            getString(R.string.cloud_oci_fingerprint_hint),
+            state.fingerprint,
+            getString(R.string.cloud_oci_fingerprint_helper),
+            monospace = true
+        )
+        val editRegion = DialogFields.addText(
+            form,
+            getString(R.string.cloud_oci_region_hint),
+            state.region,
+            getString(R.string.cloud_oci_region_helper),
+            monospace = true
+        )
+        val editCompartment = DialogFields.addText(
+            form,
+            getString(R.string.cloud_oci_compartment_hint),
+            state.compartment,
+            getString(R.string.cloud_oci_compartment_helper),
+            monospace = true
+        )
+        val editPem = DialogFields.addMultiline(
+            form,
+            getString(R.string.cloud_oci_pem_hint),
+            state.pem,
+            monospace = true
+        )
+        val editPassphrase = DialogFields.addSecret(
+            form,
+            getString(R.string.key_passphrase_hint),
+            state.passphrase,
+            getString(R.string.cloud_oci_passphrase_helper)
+        )
         val ll = form.column
 
         /** Snapshot the current field values into pendingOciState before leaving the dialog. */
         fun snapshotFields() {
             pendingOciState = pendingOciState?.copy(
-                tenancy     = editTenancy.text?.toString()?.trim().orEmpty(),
-                user        = editUser.text?.toString()?.trim().orEmpty(),
+                tenancy = editTenancy.text?.toString()?.trim().orEmpty(),
+                user = editUser.text?.toString()?.trim().orEmpty(),
                 fingerprint = editFingerprint.text?.toString()?.trim().orEmpty(),
-                region      = editRegion.text?.toString()?.trim().orEmpty(),
+                region = editRegion.text?.toString()?.trim().orEmpty(),
                 compartment = editCompartment.text?.toString()?.trim().orEmpty(),
-                pem         = editPem.text?.toString()?.trim().orEmpty(),
-                passphrase  = editPassphrase.text?.toString().orEmpty()
+                pem = editPem.text?.toString()?.trim().orEmpty(),
+                passphrase = editPassphrase.text?.toString().orEmpty()
             )
         }
 
@@ -452,38 +476,54 @@ class CloudAccountsFragment : Fragment() {
             .setNegativeButton(R.string.cancel, null)
             .create()
         dialog.show()
+        errorMessage?.let { message ->
+            com.google.android.material.snackbar.Snackbar.make(
+                form.root,
+                message,
+                com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+            ).show()
+        }
 
         btnImportConfig.setOnClickListener {
             snapshotFields()
             dialog.dismiss()
-            ociConfigFilePicker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-            })
+            ociConfigFilePicker.launch(
+                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+            )
         }
 
         btnImportKey.setOnClickListener {
             snapshotFields()
             dialog.dismiss()
-            ociKeyFilePicker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-            })
+            ociKeyFilePicker.launch(
+                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+            )
         }
 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val tenancy     = editTenancy.text?.toString()?.trim().orEmpty()
-            val user        = editUser.text?.toString()?.trim().orEmpty()
+            val tenancy = editTenancy.text?.toString()?.trim().orEmpty()
+            val user = editUser.text?.toString()?.trim().orEmpty()
             val fingerprint = editFingerprint.text?.toString()?.trim().orEmpty()
-            val region      = editRegion.text?.toString()?.trim().orEmpty()
+            val region = editRegion.text?.toString()?.trim().orEmpty()
             val compartment = editCompartment.text?.toString()?.trim().orEmpty()
-            val pem         = editPem.text?.toString()?.trim().orEmpty()
-            val passphrase  = editPassphrase.text?.toString().orEmpty()
+            val pem = editPem.text?.toString()?.trim().orEmpty()
+            val passphrase = editPassphrase.text?.toString().orEmpty()
 
-            // Mark every missing required field inline instead of a single toast.
+            // Mark every missing required field inline instead of transient feedback.
             var valid = true
-            listOf(editTenancy to tenancy, editUser to user, editFingerprint to fingerprint,
-                editRegion to region, editPem to pem).forEach { (edit, value) ->
+            listOf(
+                editTenancy to tenancy,
+                editUser to user,
+                editFingerprint to fingerprint,
+                editRegion to region,
+                editPem to pem
+            ).forEach { (edit, value) ->
                 val til = DialogFields.layoutOf(edit)
                 if (value.isBlank()) {
                     til?.error = getString(R.string.cloud_error_field_required)
@@ -495,13 +535,13 @@ class CloudAccountsFragment : Fragment() {
             if (!valid) return@setOnClickListener
 
             val tokenJson = org.json.JSONObject()
-                .put("tenancy",     tenancy)
-                .put("user",        user)
+                .put("tenancy", tenancy)
+                .put("user", user)
                 .put("fingerprint", fingerprint)
-                .put("region",      region)
+                .put("region", region)
                 .put("compartment", compartment)
-                .put("pem",         pem)
-                .put("passphrase",  passphrase)
+                .put("pem", pem)
+                .put("passphrase", passphrase)
                 .toString()
 
             dialog.dismiss()
@@ -526,7 +566,8 @@ class CloudAccountsFragment : Fragment() {
                             existing.copy(name = name, modifiedAt = System.currentTimeMillis())
                         )
                         val stored = app.securePasswordManager.storePassword(
-                            "cloud_token_${existing.id}", tokenJson,
+                            "cloud_token_${existing.id}",
+                            tokenJson,
                             SecurePasswordManager.StorageLevel.ENCRYPTED
                         )
                         if (!stored) {
@@ -538,7 +579,8 @@ class CloudAccountsFragment : Fragment() {
                         val account = CloudAccount(name = name, provider = CloudProviderType.OCI.tag)
                         app.database.cloudAccountDao().upsert(account)
                         val stored = app.securePasswordManager.storePassword(
-                            "cloud_token_${account.id}", tokenJson,
+                            "cloud_token_${account.id}",
+                            tokenJson,
                             SecurePasswordManager.StorageLevel.ENCRYPTED
                         )
                         if (!stored) {
@@ -557,7 +599,7 @@ class CloudAccountsFragment : Fragment() {
                 } else {
                     getString(R.string.cloud_accounts_toast_saved, name)
                 }
-                Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -581,7 +623,8 @@ class CloudAccountsFragment : Fragment() {
                 withContext(Dispatchers.IO) {
                     app.database.cloudAccountDao().upsert(account)
                     val stored = app.securePasswordManager.storePassword(
-                        "cloud_token_${account.id}", token,
+                        "cloud_token_${account.id}",
+                        token,
                         SecurePasswordManager.StorageLevel.ENCRYPTED
                     )
                     if (!stored) {
@@ -594,8 +637,11 @@ class CloudAccountsFragment : Fragment() {
                     }
                 }
                 if (!isAdded) return@launch
-                Toast.makeText(requireContext(),
-                    getString(R.string.cloud_accounts_toast_saved, account.name), Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(
+                    requireView(),
+                    getString(R.string.cloud_accounts_toast_saved, account.name),
+                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                ).show()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -611,13 +657,8 @@ class CloudAccountsFragment : Fragment() {
     }
 
     /**
-     * Fetches the live instance count from the provider and updates the account
-     * row's lastRefreshAt / lastCount metadata. Browsing and connecting to
-     * instances happens exclusively inside CloudAccountManagerActivity (tap the row).
-     */
-    /**
      * Persists the per-account enabled flag. Disabled accounts are skipped by
-     * [refreshAccount] (manual Refresh button no-ops with a hint toast) and
+     * [refreshAccount] (manual Refresh button no-ops with a hint Snackbar) and
      * by any future background refresh worker. The user can still tap the
      * row to open the instance manager — disabled only suppresses automated
      * inventory polling, never blocks explicit navigation.
@@ -630,14 +671,14 @@ class CloudAccountsFragment : Fragment() {
                     app.database.cloudAccountDao().update(account.copy(enabled = enabled))
                 }
                 if (!isAdded) return@launch
-                Toast.makeText(
-                    requireContext(),
+                com.google.android.material.snackbar.Snackbar.make(
+                    requireView(),
                     if (enabled) {
                         getString(R.string.cloud_enabled_toast, account.name)
                     } else {
                         getString(R.string.cloud_disabled_toast, account.name)
                     },
-                    Toast.LENGTH_SHORT
+                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
                 ).show()
             } catch (e: CancellationException) {
                 throw e
@@ -680,7 +721,9 @@ class CloudAccountsFragment : Fragment() {
         val captured = ociClient.getCapturedCertSha256() ?: return
         val existing = try {
             JSONObject(currentToken).optString("tls_pin").takeIf { it.isNotBlank() }
-        } catch (_: Exception) { null }
+        } catch (_: Exception) {
+            null
+        }
         if (captured == existing) return
         try {
             val updatedJson = JSONObject(currentToken).put("tls_pin", captured).toString()
@@ -697,29 +740,43 @@ class CloudAccountsFragment : Fragment() {
         }
     }
 
+    /**
+     * Fetches the live instance count from the provider and updates the account
+     * row's lastRefreshAt / lastCount metadata. Browsing and connecting to
+     * instances happens exclusively inside CloudAccountManagerActivity (tap the row).
+     */
     private fun refreshAccount(account: CloudAccount) {
         if (!isAdded) return
         if (!account.enabled) {
-            Toast.makeText(requireContext(),
-                getString(R.string.cloud_disabled_refresh_hint, account.name), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(
+                requireView(),
+                getString(R.string.cloud_disabled_refresh_hint, account.name),
+                com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+            ).show()
             return
         }
-        Toast.makeText(requireContext(),
-            getString(R.string.cloud_accounts_toast_refreshing, account.name), Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(
+            requireView(),
+            getString(R.string.cloud_accounts_toast_refreshing, account.name),
+            com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+        ).show()
         viewLifecycleOwner.lifecycleScope.launch {
             val token = withContext(Dispatchers.IO) {
                 app.securePasswordManager.retrievePassword("cloud_token_${account.id}")
             }
             if (token.isNullOrBlank()) {
                 if (!isAdded) return@launch
-                Toast.makeText(requireContext(), R.string.cloud_token_missing, Toast.LENGTH_LONG).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.cloud_token_missing, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 return@launch
             }
             val providerType = CloudProviderType.fromTag(account.provider)
             if (providerType == null) {
                 if (!isAdded) return@launch
-                Toast.makeText(requireContext(),
-                    getString(R.string.cloud_manager_toast_unknown_provider, account.provider), Toast.LENGTH_LONG).show()
+                com.google.android.material.snackbar.Snackbar.make(
+                    requireView(),
+                    getString(R.string.cloud_manager_toast_unknown_provider, account.provider),
+                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+                ).show()
                 return@launch
             }
             val providerClient = providerType.newClient()
@@ -757,12 +814,14 @@ class CloudAccountsFragment : Fragment() {
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("CloudAccountsFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("CloudAccountsFragment", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             if (!isAdded) return@launch
-            Toast.makeText(
-                requireContext(),
+            com.google.android.material.snackbar.Snackbar.make(
+                requireView(),
                 resources.getQuantityString(R.plurals.cloud_instance_count, count, account.name, count),
-                Toast.LENGTH_SHORT
+                com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
             ).show()
         }
     }
@@ -814,18 +873,22 @@ class CloudAccountsFragment : Fragment() {
                     app.securePasswordManager.retrievePassword("cloud_token_${account.id}")
                 }
                 val creds = tokenJson?.let {
-                    try { org.json.JSONObject(it) } catch (_: Exception) { null }
+                    try {
+                        org.json.JSONObject(it)
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
                 pendingOciState = PendingOciState(
-                    accountName     = account.name,
+                    accountName = account.name,
                     existingAccount = account,
-                    tenancy         = creds?.optString("tenancy").orEmpty(),
-                    user            = creds?.optString("user").orEmpty(),
-                    fingerprint     = creds?.optString("fingerprint").orEmpty(),
-                    region          = creds?.optString("region").orEmpty(),
-                    compartment     = creds?.optString("compartment").orEmpty(),
-                    pem             = creds?.optString("pem").orEmpty(),
-                    passphrase      = creds?.optString("passphrase").orEmpty()
+                    tenancy = creds?.optString("tenancy").orEmpty(),
+                    user = creds?.optString("user").orEmpty(),
+                    fingerprint = creds?.optString("fingerprint").orEmpty(),
+                    region = creds?.optString("region").orEmpty(),
+                    compartment = creds?.optString("compartment").orEmpty(),
+                    pem = creds?.optString("pem").orEmpty(),
+                    passphrase = creds?.optString("passphrase").orEmpty()
                 )
                 if (isAdded) showOciCredentialsDialog()
             }
@@ -835,18 +898,24 @@ class CloudAccountsFragment : Fragment() {
         val ctx = requireContext()
 
         val form = DialogFields.form(ctx)
-        val editName = DialogFields.addText(form,
-            getString(R.string.cloud_account_name_hint), account.name,
-            getString(R.string.cloud_account_name_helper))
-        val editToken = DialogFields.addSecret(form,
-            getString(R.string.cloud_edit_token_hint), null,
-            getString(R.string.cloud_edit_token_helper))
+        val editName = DialogFields.addText(
+            form,
+            getString(R.string.cloud_account_name_hint),
+            account.name,
+            getString(R.string.cloud_account_name_helper)
+        )
+        val editToken = DialogFields.addSecret(
+            form,
+            getString(R.string.cloud_edit_token_hint),
+            null,
+            getString(R.string.cloud_edit_token_helper)
+        )
 
         MaterialAlertDialogBuilder(ctx)
             .setTitle(getString(R.string.cloud_edit_title, account.name))
             .setView(form.root)
             .setPositiveButton(R.string.save) { _, _ ->
-                val newName  = editName.text?.toString()?.trim().orEmpty().ifBlank { account.name }
+                val newName = editName.text?.toString()?.trim().orEmpty().ifBlank { account.name }
                 val newToken = editToken.text?.toString().orEmpty()
                 viewLifecycleOwner.lifecycleScope.launch {
                     try {
@@ -856,7 +925,8 @@ class CloudAccountsFragment : Fragment() {
                             )
                             if (newToken.isNotBlank()) {
                                 val stored = app.securePasswordManager.storePassword(
-                                    "cloud_token_${account.id}", newToken,
+                                    "cloud_token_${account.id}",
+                                    newToken,
                                     SecurePasswordManager.StorageLevel.ENCRYPTED
                                 )
                                 if (!stored) {
@@ -868,8 +938,11 @@ class CloudAccountsFragment : Fragment() {
                             }
                         }
                         if (!isAdded) return@launch
-                        Toast.makeText(requireContext(),
-                            getString(R.string.cloud_updated, newName), Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(
+                            requireView(),
+                            getString(R.string.cloud_updated, newName),
+                            com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                        ).show()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -906,7 +979,7 @@ class CloudAccountsFragment : Fragment() {
             if (!inProfile) continue
             val eqIdx = trimmed.indexOf('=')
             if (eqIdx < 0) continue
-            val key   = trimmed.substring(0, eqIdx).trim()
+            val key = trimmed.substring(0, eqIdx).trim()
             val value = trimmed.substring(eqIdx + 1).trim()
             // key_file is a filesystem path that cannot be opened on Android without a SAF grant
             if (key == "key_file") continue
@@ -914,5 +987,4 @@ class CloudAccountsFragment : Fragment() {
         }
         return values.ifEmpty { null }
     }
-
 }

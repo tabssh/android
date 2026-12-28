@@ -7,7 +7,6 @@ import android.widget.ArrayAdapter
 import android.widget.ProgressBar
 import android.widget.RadioGroup
 import android.widget.Spinner
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -16,12 +15,12 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
-import io.github.tabssh.crypto.storage.ContainerHostPasswordStore
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.containers.ContainerSessionManager
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.SshExecRunner
 import io.github.tabssh.containers.transport.TransportCapabilityDetector
+import io.github.tabssh.crypto.storage.ContainerHostPasswordStore
 import io.github.tabssh.storage.database.entities.ConnectableHost
 import io.github.tabssh.storage.database.entities.ContainerHost
 import io.github.tabssh.storage.database.entities.Identity
@@ -34,11 +33,11 @@ import io.github.tabssh.ui.utils.ContainerEngineLabels
 import io.github.tabssh.ui.utils.ContainerText
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.showError
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Add/edit one container host. Mirrors the hypervisor editor: optional name,
@@ -70,19 +69,17 @@ class ContainerHostEditActivity : TabSSHActivity() {
          * characters, and no scheme/path separators that would silently change
          * which endpoint the SSH layer dials.
          */
-        internal fun isValidHostAddress(value: String): Boolean =
-            value.isNotEmpty() && value.length <= 255 &&
-                value.none { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F } &&
-                !value.contains('/') && !value.contains('\\') && !value.contains('@')
+        internal fun isValidHostAddress(value: String): Boolean = value.isNotEmpty() && value.length <= 255 &&
+            value.none { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F } &&
+            !value.contains('/') && !value.contains('\\') && !value.contains('@')
 
         /**
          * Remote paths are interpolated into shell commands (shell-quoted, so
          * this is defense in depth) and into stored config: require absolute,
          * single-line, control-character-free values.
          */
-        internal fun isValidRemotePath(value: String): Boolean =
-            value.startsWith("/") && value.length <= 4096 &&
-                value.none { it.code < 0x20 || it.code == 0x7F }
+        internal fun isValidRemotePath(value: String): Boolean = value.startsWith("/") && value.length <= 4096 &&
+            value.none { it.code < 0x20 || it.code == 0x7F }
 
         /**
          * The socket field is an OVERRIDE, not a required value: blank means
@@ -105,9 +102,11 @@ class ContainerHostEditActivity : TabSSHActivity() {
                 // A tcp endpoint without a port has no default worth guessing.
                 value.startsWith(TCP_SCHEME) ->
                     isValidAuthority(value.removePrefix(TCP_SCHEME), requirePort = true)
+
                 // ssh:// falls back to port 22, so the port stays optional.
                 value.startsWith(SSH_SCHEME) ->
                     isValidAuthority(value.removePrefix(SSH_SCHEME), requirePort = false)
+
                 else -> value.startsWith("/")
             }
         }
@@ -215,7 +214,9 @@ class ContainerHostEditActivity : TabSSHActivity() {
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { hasUnsavedChanges = true }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                hasUnsavedChanges = true
+            }
         }
         editName.addTextChangedListener(watcher)
         editCustomHost.addTextChangedListener(watcher)
@@ -242,7 +243,9 @@ class ContainerHostEditActivity : TabSSHActivity() {
             override fun onNothingSelected(p: AdapterView<*>?) = Unit
         }
         spinnerConnection.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { hasUnsavedChanges = true }
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                hasUnsavedChanges = true
+            }
             override fun onNothingSelected(p: AdapterView<*>?) = Unit
         }
         spinnerAuthType.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -259,11 +262,15 @@ class ContainerHostEditActivity : TabSSHActivity() {
             override fun onNothingSelected(p: AdapterView<*>?) = Unit
         }
         spinnerCustomKey.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { hasUnsavedChanges = true }
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                hasUnsavedChanges = true
+            }
             override fun onNothingSelected(p: AdapterView<*>?) = Unit
         }
         spinnerCustomIdentity.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { hasUnsavedChanges = true }
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                hasUnsavedChanges = true
+            }
             override fun onNothingSelected(p: AdapterView<*>?) = Unit
         }
 
@@ -309,8 +316,11 @@ class ContainerHostEditActivity : TabSSHActivity() {
     private fun setupToolbar() {
         setSupportActionBar(toolbar)
         supportActionBar?.setTitle(
-            if (hostId != null) R.string.activity_label_edit_container_host
-            else R.string.container_host_edit_title_add
+            if (hostId != null) {
+                R.string.activity_label_edit_container_host
+            } else {
+                R.string.container_host_edit_title_add
+            }
         )
     }
 
@@ -325,8 +335,7 @@ class ContainerHostEditActivity : TabSSHActivity() {
     private val engineValues = ContainerEngine.entries.toList()
 
     /** The engine the form currently describes. */
-    private fun selectedEngine(): ContainerEngine =
-        engineValues.getOrNull(spinnerEngine.selectedItemPosition) ?: ContainerEngine.DEFAULT
+    private fun selectedEngine(): ContainerEngine = engineValues.getOrNull(spinnerEngine.selectedItemPosition) ?: ContainerEngine.DEFAULT
 
     /**
      * Point the optional socket and CLI fields at the selected engine's own
@@ -353,8 +362,7 @@ class ContainerHostEditActivity : TabSSHActivity() {
         // keeps one listener, so setting it here would be silently overwritten.
     }
 
-    private fun isCustomMode(): Boolean =
-        radioMode.checkedRadioButtonId == R.id.radio_mode_custom
+    private fun isCustomMode(): Boolean = radioMode.checkedRadioButtonId == R.id.radio_mode_custom
 
     /** Clears every field-level Material error before re-validating the form. */
     private fun clearFieldErrors() {
@@ -382,8 +390,10 @@ class ContainerHostEditActivity : TabSSHActivity() {
                     .mapNotNull { it.linkedConnectionId }
                     .toSet()
                 val linkable = app.database.connectableHostDao().getAllList().filter {
-                    (it.sourceType == ConnectableHost.SOURCE_CONNECTION_PROFILE ||
-                        it.sourceType == ConnectableHost.SOURCE_CLOUD_INSTANCE) &&
+                    (
+                        it.sourceType == ConnectableHost.SOURCE_CONNECTION_PROFILE ||
+                            it.sourceType == ConnectableHost.SOURCE_CLOUD_INSTANCE
+                        ) &&
                         it.id !in alreadyLinked
                 }
                 val keyList = app.database.keyDao().getAllKeysList()
@@ -518,13 +528,17 @@ class ContainerHostEditActivity : TabSSHActivity() {
                     showError(getString(R.string.container_host_error_no_keys))
                     return null
                 }
-            } else null
+            } else {
+                null
+            }
             val identity = if (auth == "identity") {
                 identities.getOrNull(spinnerCustomIdentity.selectedItemPosition) ?: run {
                     showError(getString(R.string.container_host_error_no_identities))
                     return null
                 }
-            } else null
+            } else {
+                null
+            }
             base.copy(
                 name = typedName.ifEmpty { hostAddr },
                 linkedConnectionId = null,
@@ -614,7 +628,9 @@ class ContainerHostEditActivity : TabSSHActivity() {
                     }
                     if (host.customAuthType == "password" && password.isNotEmpty()) {
                         ContainerHostPasswordStore.store(
-                            this@ContainerHostEditActivity, savedId, password
+                            this@ContainerHostEditActivity,
+                            savedId,
+                            password
                         )
                     } else if (host.customAuthType != "password") {
                         // Mode or auth switched away from password — drop the
@@ -627,11 +643,7 @@ class ContainerHostEditActivity : TabSSHActivity() {
                     ContainerSessionManager.release(app, savedId)
                 }
                 if (!isAlive()) return@launch
-                Toast.makeText(
-                    this@ContainerHostEditActivity,
-                    getString(R.string.container_host_saved),
-                    Toast.LENGTH_SHORT
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.container_host_saved), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 hasUnsavedChanges = false
                 finish()
             } catch (e: CancellationException) {
@@ -662,7 +674,7 @@ class ContainerHostEditActivity : TabSSHActivity() {
 
         buttonTestTransport.isEnabled = false
         progressTest.visibility = View.VISIBLE
-        Toast.makeText(this, R.string.container_testing_transport, Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.container_testing_transport, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
 
         lifecycleScope.launch {
             val result = try {
@@ -690,6 +702,7 @@ class ContainerHostEditActivity : TabSSHActivity() {
                     .setMessage(getString(R.string.container_transport_ok, result.value.mode))
                     .setPositiveButton(R.string.ok, null)
                     .show()
+
                 else -> ContainerErrorPresenter.present(this@ContainerHostEditActivity, result)
             }
         }
@@ -715,7 +728,9 @@ class ContainerHostEditActivity : TabSSHActivity() {
                 // host (id 0) the temporary alias is cleared right after.
                 if (host.customAuthType == "password" && password.isNotEmpty()) {
                     ContainerHostPasswordStore.store(
-                        this@ContainerHostEditActivity, host.id, password
+                        this@ContainerHostEditActivity,
+                        host.id,
+                        password
                     )
                     storedTemporaryPassword = existingHost == null
                 }

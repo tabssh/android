@@ -1,19 +1,18 @@
 package io.github.tabssh.tracker
 
-import org.junit.Test
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import org.junit.Test
 
 class RenewalDateInputTest {
 
-    private fun utc(year: Int, month: Int, day: Int): Long =
-        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            clear()
-            set(year, month, day)
-        }.timeInMillis
+    private fun utc(year: Int, month: Int, day: Int): Long = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(year, month, day)
+    }.timeInMillis
 
     private fun dateMillis(text: String): Long? {
         val parsed = RenewalDateInput.parse(text) ?: return null

@@ -48,10 +48,8 @@ class ContainerHostAdapter(
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = old.size
             override fun getNewListSize(): Int = newList.size
-            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition].id == newList[newItemPosition].id
-            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                old[oldItemPosition] == newList[newItemPosition]
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition].id == newList[newItemPosition].id
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition] == newList[newItemPosition]
         })
         hosts = newList
         diff.dispatchUpdatesTo(this)
@@ -134,7 +132,10 @@ class ContainerHostAdapter(
             // One announcement for the whole row: TalkBack would otherwise read
             // four disconnected fragments and the decorative engine glyph.
             itemView.contentDescription = context.getString(
-                R.string.container_host_row_desc, host.name, engineName, endpointLabel
+                R.string.container_host_row_desc,
+                host.name,
+                engineName,
+                endpointLabel
             )
 
             if (host.lastConnected > 0) {

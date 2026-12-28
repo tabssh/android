@@ -37,14 +37,15 @@ class EngineCliContext(
          * take a bare socket path, and never reach the network branches — the
          * resolver rejects those overrides for them before this is called.
          */
-        fun endpointEnvValue(engine: ContainerEngine, endpoint: ContainerEndpoint): String =
-            when (endpoint) {
-                is ContainerEndpoint.UnixSocket ->
-                    if (engine.speaksDockerApi) "unix://${endpoint.path}" else endpoint.path
-                is ContainerEndpoint.TcpForward ->
-                    "tcp://${endpoint.remoteHost}:${endpoint.remotePort}"
-                is ContainerEndpoint.NestedSsh -> "ssh://${endpoint.target}"
-            }
+        fun endpointEnvValue(engine: ContainerEngine, endpoint: ContainerEndpoint): String = when (endpoint) {
+            is ContainerEndpoint.UnixSocket ->
+                if (engine.speaksDockerApi) "unix://${endpoint.path}" else endpoint.path
+
+            is ContainerEndpoint.TcpForward ->
+                "tcp://${endpoint.remoteHost}:${endpoint.remotePort}"
+
+            is ContainerEndpoint.NestedSsh -> "ssh://${endpoint.target}"
+        }
 
         /**
          * Full `VAR=value ` prefix for a remote command, or an empty string

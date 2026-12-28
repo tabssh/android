@@ -36,7 +36,7 @@ data class VncServerProfile(
      */
     val needsFburKeepalive: Boolean,
     /** Whether the server is expected to accept the TightPng pseudo-encoding. */
-    val supportsTightPng: Boolean,
+    val supportsTightPng: Boolean
 ) {
     enum class Vendor {
         UNKNOWN,
@@ -49,7 +49,7 @@ data class VncServerProfile(
         X11VNC,
         LIBVIRT,
         VMWARE,
-        XEN,
+        XEN
     }
 
     companion object {
@@ -91,20 +91,20 @@ data class VncServerProfile(
             }
 
             val suppressClientResize = vendor == Vendor.QEMU ||
-                                       vendor == Vendor.PROXMOX_VNCPROXY ||
-                                       vendor == Vendor.VMWARE ||
-                                       vendor == Vendor.XEN
+                vendor == Vendor.PROXMOX_VNCPROXY ||
+                vendor == Vendor.VMWARE ||
+                vendor == Vendor.XEN
             val needsFburKeepalive = vendor == Vendor.QEMU ||
-                                     vendor == Vendor.PROXMOX_VNCPROXY
+                vendor == Vendor.PROXMOX_VNCPROXY
             val supportsTightPng = vendor == Vendor.TIGHT_VNC ||
-                                   vendor == Vendor.ULTRA_VNC
+                vendor == Vendor.ULTRA_VNC
 
             return VncServerProfile(
                 vendor = vendor,
                 desktopName = desktopName,
                 suppressClientResize = suppressClientResize,
                 needsFburKeepalive = needsFburKeepalive,
-                supportsTightPng = supportsTightPng,
+                supportsTightPng = supportsTightPng
             )
         }
     }

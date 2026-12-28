@@ -3,13 +3,13 @@ package io.github.tabssh.cloud
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.uiText
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /** Hostinger VPS inventory and power controls using its public REST API. */
 class HostingerClient : CloudProvider {
@@ -49,34 +49,29 @@ class HostingerClient : CloudProvider {
         }
     }
 
-    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> =
-        withContext(Dispatchers.IO) {
-            HostingerApiParser.parseVirtualMachines(getVirtualMachines(bearerToken)).map { vm ->
-                CloudInstanceState(
-                    id = vm.id,
-                    name = vm.name,
-                    ip = vm.publicIpv4,
-                    privateIp = null,
-                    status = CloudInstanceState.normalizeStatus(vm.rawStatus),
-                    rawStatus = vm.rawStatus,
-                    region = vm.region
-                )
-            }
+    override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> = withContext(Dispatchers.IO) {
+        HostingerApiParser.parseVirtualMachines(getVirtualMachines(bearerToken)).map { vm ->
+            CloudInstanceState(
+                id = vm.id,
+                name = vm.name,
+                ip = vm.publicIpv4,
+                privateIp = null,
+                status = CloudInstanceState.normalizeStatus(vm.rawStatus),
+                rawStatus = vm.rawStatus,
+                region = vm.region
+            )
         }
+    }
 
-    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean =
-        postAction(bearerToken, instanceId, "start")
+    override suspend fun startInstance(bearerToken: String, instanceId: String): Boolean = postAction(bearerToken, instanceId, "start")
 
-    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean =
-        postAction(bearerToken, instanceId, "stop")
+    override suspend fun stopInstance(bearerToken: String, instanceId: String): Boolean = postAction(bearerToken, instanceId, "stop")
 
-    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean =
-        postAction(bearerToken, instanceId, "restart")
+    override suspend fun restartInstance(bearerToken: String, instanceId: String): Boolean = postAction(bearerToken, instanceId, "restart")
 
     // Hostinger's restart action fully stops and starts the VPS, so it is also
     // the closest equivalent to the cloud UI's force-restart action.
-    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean =
-        postAction(bearerToken, instanceId, "restart")
+    override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean = postAction(bearerToken, instanceId, "restart")
 
     private fun getVirtualMachines(token: String): JSONArray {
         val request = Request.Builder()
@@ -92,24 +87,23 @@ class HostingerClient : CloudProvider {
         }
     }
 
-    private suspend fun postAction(token: String, instanceId: String, action: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val id = instanceId.toLongOrNull()
-                ?.takeIf { it > 0 }
-                ?: throw IllegalArgumentException(uiText(R.string.err_cloud_hostinger_id))
-            val request = Request.Builder()
-                .url("$API_BASE_URL/api/vps/v1/virtual-machines/$id/$action")
-                .header("Authorization", "Bearer ${token.trim()}")
-                .header("Accept", "application/json")
-                .post(ByteArray(0).toRequestBody())
-                .build()
-            http.newCall(request).execute().use { response ->
-                if (response.code == 401 || response.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_hostinger_rejected, response.code))
-                }
-                response.isSuccessful
+    private suspend fun postAction(token: String, instanceId: String, action: String): Boolean = withContext(Dispatchers.IO) {
+        val id = instanceId.toLongOrNull()
+            ?.takeIf { it > 0 }
+            ?: throw IllegalArgumentException(uiText(R.string.err_cloud_hostinger_id))
+        val request = Request.Builder()
+            .url("$API_BASE_URL/api/vps/v1/virtual-machines/$id/$action")
+            .header("Authorization", "Bearer ${token.trim()}")
+            .header("Accept", "application/json")
+            .post(ByteArray(0).toRequestBody())
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (response.code == 401 || response.code == 403) {
+                throw CloudAuthException(uiText(R.string.err_cloud_hostinger_rejected, response.code))
             }
+            response.isSuccessful
         }
+    }
 
     private fun throwApiError(code: Int, message: String): Nothing {
         if (code == 401 || code == 403) {

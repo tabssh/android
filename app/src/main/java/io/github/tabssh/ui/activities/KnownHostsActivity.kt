@@ -5,7 +5,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
@@ -13,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import io.github.tabssh.R
 import io.github.tabssh.ssh.connection.EmojiFingerprint
@@ -20,11 +20,11 @@ import io.github.tabssh.storage.database.entities.HostKeyEntry
 import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.ClipboardHelper
 import io.github.tabssh.utils.tabSSHApp
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
 
 /** Every SSH host key this device has accepted: filter, see the details, delete one. */
 class KnownHostsActivity : TabSSHActivity() {
@@ -36,7 +36,9 @@ class KnownHostsActivity : TabSSHActivity() {
     private val queryModel: io.github.tabssh.ui.filters.ListQueryViewModel by viewModels()
     private var filter: String
         get() = queryModel.query
-        set(value) { queryModel.query = value }
+        set(value) {
+            queryModel.query = value
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,7 +104,7 @@ class KnownHostsActivity : TabSSHActivity() {
             )
             .setPositiveButton(R.string.known_hosts_copy_fingerprint) { _, _ ->
                 ClipboardHelper.copy(this, getString(R.string.known_hosts_title), key.fingerprint, sensitive = false)
-                Toast.makeText(this, R.string.known_hosts_fingerprint_copied, Toast.LENGTH_SHORT).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), R.string.known_hosts_fingerprint_copied, Snackbar.LENGTH_SHORT).show()
             }
             .setNegativeButton(R.string.close, null)
             .show()

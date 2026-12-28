@@ -10,7 +10,7 @@ import io.github.tabssh.hypervisor.spice.SpiceConnectionParams
  */
 enum class VirtViewerType {
     SPICE,
-    VNC,
+    VNC
 }
 
 /**
@@ -75,7 +75,7 @@ data class VirtViewerConnection(
     val enableUsbredir: Boolean = false,
     val releaseCursor: String? = null,
     val secureAttention: String? = null,
-    val toggleFullscreen: String? = null,
+    val toggleFullscreen: String? = null
 ) {
     /** True when this descriptor offers a TLS port. */
     val isTls: Boolean get() = tlsPort != 0
@@ -104,7 +104,7 @@ data class VirtViewerConnection(
             caCert = caCert?.toByteArray(Charsets.US_ASCII),
             hostSubject = hostSubject,
             tlsVerify = false,
-            proxy = proxy,
+            proxy = proxy
         )
     }
 
@@ -113,14 +113,13 @@ data class VirtViewerConnection(
      * print the session ticket verbatim, and these objects flow through
      * error paths and log lines on the launch route.
      */
-    override fun toString(): String =
-        "VirtViewerConnection(type=$type, host=$host, port=$port, tlsPort=$tlsPort, " +
-            "password=${if (password.isNullOrEmpty()) "<none>" else "xxxxx"}, " +
-            "username=$username, " +
-            "caCert=${caCert?.let { "${it.length} chars" } ?: "null"}, " +
-            "hostSubject=$hostSubject, proxy=${if (proxy == null) "<none>" else "xxxxx"}, title=$title, " +
-            "deleteThisFile=$deleteThisFile, fullscreen=$fullscreen, " +
-            "enableUsbredir=$enableUsbredir)"
+    override fun toString(): String = "VirtViewerConnection(type=$type, host=$host, port=$port, tlsPort=$tlsPort, " +
+        "password=${if (password.isNullOrEmpty()) "<none>" else "xxxxx"}, " +
+        "username=$username, " +
+        "caCert=${caCert?.let { "${it.length} chars" } ?: "null"}, " +
+        "hostSubject=$hostSubject, proxy=${if (proxy == null) "<none>" else "xxxxx"}, title=$title, " +
+        "deleteThisFile=$deleteThisFile, fullscreen=$fullscreen, " +
+        "enableUsbredir=$enableUsbredir)"
 }
 
 /**

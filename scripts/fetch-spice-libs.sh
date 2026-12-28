@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-##@Version 202608150001-git
+##@Version 202612271159-git
 # scripts/fetch-spice-libs.sh — pull the cross-compiled SPICE native library
 # (libtabssh_native.so) from the latest GitHub release `spice-libs-<version>`
-# and place one per ABI under app/src/main/jniLibs/.
+# and stage one per ABI under `$PROJECT_TMP_DIR/android/build/generated/nativeLibs/`.
 #
-# Android's APK installer copies every app/src/main/jniLibs/<abi>/*.so into
-# the app's nativeLibraryDir on install; SpiceLoader.System.loadLibrary
+# Android's APK installer copies every packaged ABI library into the app's
+# nativeLibraryDir on install; SpiceLoader.System.loadLibrary
 # then finds "tabssh_native" there. When the release is unreachable (no
 # network, or none published yet) the fetch warns but does not fail — the
 # APK simply ships without SPICE and the SpiceLoader gate falls back to VNC
@@ -15,11 +15,16 @@
 
 set -euo pipefail
 
-VERSION="202608150001-git"
+# Required script version metadata is intentionally unused at runtime.
+# shellcheck disable=SC2034
+VERSION="202612271159-git"
 
 REPO="${TABSSH_REPO:-tabssh/android}"
 ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
-JNI_ROOT="$(cd "${0%/*}/.." && pwd)/app/src/main/jniLibs"
+SCRIPT_PATH="$(realpath -- "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="${SCRIPT_PATH%/*}"
+PROJECT_TMP_DIR="${PROJECT_TMP_DIR:-$(bash "$SCRIPT_DIR/project-temp-root.sh")}"
+JNI_ROOT="$PROJECT_TMP_DIR/android/build/generated/nativeLibs"
 
 FORCE=false
 [[ "${1:-}" == "--force" ]] && FORCE=true
@@ -34,7 +39,7 @@ if ! $FORCE; then
         fi
     done
     if $all_present; then
-        echo "✅ SPICE native libs already present in jniLibs/ — skipping fetch (use --force to refresh)"
+        echo "✅ SPICE native libs already present in the project build tree — skipping fetch (use --force to refresh)"
         exit 0
     fi
 fi

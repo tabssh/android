@@ -2,30 +2,30 @@ package io.github.tabssh.ssh.connection
 
 import com.jcraft.jsch.*
 import io.github.tabssh.R
+import io.github.tabssh.containers.transport.SshExecRunner
 import io.github.tabssh.network.NetworkAwareReconnector
-import io.github.tabssh.storage.database.entities.ConnectionProfile
-import io.github.tabssh.storage.database.entities.NetworkRoute
-import io.github.tabssh.storage.database.entities.NetworkRouteType
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.ssh.forwarding.X11NoServerException
 import io.github.tabssh.ssh.forwarding.X11Proxy
+import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.storage.database.entities.NetworkRoute
+import io.github.tabssh.storage.database.entities.NetworkRouteType
 import io.github.tabssh.utils.isFalsey
 import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.UnknownHostException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import java.io.InputStream
-import java.io.OutputStream
-import java.net.UnknownHostException
-import io.github.tabssh.containers.transport.SshExecRunner
 
 /**
  * Represents a single SSH connection with its session and channels
@@ -65,14 +65,22 @@ class SSHConnection(
      */
     var metadataChangedCallback: (() -> Unit)? = null
 
+    @Volatile
+    var warningCallback: ((String) -> Unit)? = null
+
     /**
      * Notify metadata-change listeners. Cheap, idempotent — the service
      * just re-renders the per-host notification using the latest
      * `terminalTitle`.
      */
     fun notifyMetadataChanged() {
-        try { metadataChangedCallback?.invoke() } catch (e: Exception) { Logger.d("SSHConnection", "notifyMetadataChanged failed: ${e.javaClass.simpleName}: ${e.message}") }
+        try {
+            metadataChangedCallback?.invoke()
+        } catch (e: Exception) {
+            Logger.d("SSHConnection", "notifyMetadataChanged failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
     }
+
     // The JSch session and every channel/proxy hung off it are created on the
     // connect coroutine (Dispatchers.IO) and read/torn down from the UI thread,
     // the reconnector, and the disconnect path — all of which are different
@@ -113,16 +121,20 @@ class SSHConnection(
     // should be called before connect()" warning on a second access.
     @Volatile
     private var shellChannelRawIn: InputStream? = null
+
     @Volatile
     private var shellChannelRawOut: OutputStream? = null
+
     // Last observed shell channel exit-status (0 = clean `exit`, -1 = no
     // exit-status message, e.g. abrupt drop). Captured at channel close
     // because `shellChannel` is nulled before the DISCONNECTED state
     // observer reads it — without this snapshot the reconnect-prompt
     // gate always saw -1 and prompted even on a clean `exit`.
     @Volatile private var lastShellExitStatus: Int = -1
+
     /** Set by [markIntentionalClose] to suppress the reconnect dialog. */
     @Volatile private var intentionalClose: Boolean = false
+
     // Issue #163 — track every channel we've opened on this Session so that
     // (a) multiple tabs can each hold their own ChannelShell against one
     // Session (real multiplexing — opening the same profile twice no longer
@@ -135,10 +147,13 @@ class SSHConnection(
     // the user always activates the tab they just opened.
     private val openChannels: MutableSet<Channel> =
         java.util.Collections.synchronizedSet(mutableSetOf())
+
     @Volatile
     private var sftpChannel: ChannelSftp? = null
+
     @Volatile
     private var jumpHostSession: Session? = null
+
     @Volatile
     private var jumpHostLocalPort: Int = 0
 
@@ -153,12 +168,13 @@ class SSHConnection(
     private var resolvedRoute: io.github.tabssh.storage.database.entities.NetworkRoute? = null
 
     /** Minimum connect budget for a built-in Tor route, which has to build a circuit first. */
-    private val TOR_MIN_CONNECT_TIMEOUT_MS = 60_000
+    private val torMinConnectTimeoutMs = 60_000
 
     /** Loopback SOCKS port for a built-in Tor route (0 = not started). */
     @Volatile
     private var resolvedTorPort: Int = 0
     private val torUsageOwner = Any()
+
     // X11 forwarding proxy — non-null only while x11Forwarding is active
     @Volatile
     private var x11Proxy: X11Proxy? = null
@@ -189,6 +205,7 @@ class SSHConnection(
     // background after the activity has bailed.
     @Volatile
     private var hadSuccessfulConnect = false
+
     // wall-clock ms at last successful connect
     @Volatile
     private var sessionStartMs: Long = 0
@@ -207,11 +224,13 @@ class SSHConnection(
 
     // Host key verification
     private val hostKeyVerifier = HostKeyVerifier(context)
+
     // Assigned from the UI thread before connect(), invoked from JSch's
     // verification callback on the connect coroutine — @Volatile so the
     // callback is guaranteed visible and a host-key prompt is never skipped.
     @Volatile
     var hostKeyChangedCallback: ((HostKeyChangedInfo) -> HostKeyAction)? = null
+
     @Volatile
     var newHostKeyCallback: ((NewHostKeyInfo) -> HostKeyAction)? = null
 
@@ -242,6 +261,7 @@ class SSHConnection(
     // and clearCachedCredentials() which can race with the JSch reads.
     @Volatile
     private var cachedPassword: String? = null
+
     // True once a stored key was handed to JSch for this attempt, so a failed login can say the key was the thing refused.
     private var keyOfferedToServer = false
 
@@ -256,7 +276,7 @@ class SSHConnection(
     init {
         Logger.d("SSHConnection", "Created connection for ${profile.getDisplayName()}")
     }
-    
+
     /**
      * Connect to the SSH server.
      *
@@ -493,7 +513,7 @@ class SSHConnection(
                             scope = scope,
                             tag = "SSHConnection/${profile.id.take(8)}",
                             reconnect = { connect() },
-                            enabled = { app.preferencesManager.isAutoReconnect() },
+                            enabled = { app.preferencesManager.isAutoReconnect() }
                         ).also { it.start() }
                     }
                 } else {
@@ -511,7 +531,6 @@ class SSHConnection(
                 }
 
                 Logger.i("SSHConnection", "Connection complete to ${profile.host}")
-                
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // Cooperative cancellation (activity torn down mid-connect) is
                 // not a connection error — rethrow so the job actually cancels
@@ -544,10 +563,14 @@ class SSHConnection(
         effectiveUsername: String,
         resolvedTargetHost: String?
     ): Session {
+        var candidate = firstSession
         try {
             firstSession.connect()
+            currentCoroutineContext().ensureActive()
             return firstSession
         } catch (e: Exception) {
+            disconnectFailedConnect(candidate)
+            if (e is CancellationException) throw e
             if (!isTransientConnectError(e)) throw e
             Logger.w(
                 "SSHConnection",
@@ -558,7 +581,7 @@ class SSHConnection(
         // Brief back-off so any half-open server-side state can settle.
         delay(500)
 
-        val retrySession = if (jumpHostPort != null) {
+        candidate = if (jumpHostPort != null) {
             jsch.getSession(effectiveUsername, "localhost", jumpHostPort).also {
                 it.setHostKeyAlias(targetHostKeyAlias())
             }
@@ -572,15 +595,26 @@ class SSHConnection(
                 )
             }
         }
-        setupHttpSocksProxy(retrySession)
-        configureSession(retrySession)
-        retrySession.timeout = effectiveConnectTimeoutMs()
-        setupUserInfo(retrySession)
-        retrySession.setLogger(authDrop)
-        setupAuthentication(jsch, retrySession)
-        retrySession.connect()
-        Logger.i("SSHConnection", "Silent retry succeeded for ${profile.host}")
-        return retrySession
+        try {
+            setupHttpSocksProxy(candidate)
+            configureSession(candidate)
+            candidate.timeout = effectiveConnectTimeoutMs()
+            setupUserInfo(candidate)
+            candidate.setLogger(authDrop)
+            setupAuthentication(jsch, candidate)
+            candidate.connect()
+            currentCoroutineContext().ensureActive()
+            Logger.i("SSHConnection", "Silent retry succeeded for ${profile.host}")
+            return candidate
+        } catch (e: Exception) {
+            disconnectFailedConnect(candidate)
+            throw e
+        }
+    }
+
+    /** Close a partially connected JSch session before another attempt or exit. */
+    private suspend fun disconnectFailedConnect(candidate: Session) = withContext(NonCancellable) {
+        runTeardownBounded("failed connect session disconnect") { candidate.disconnect() }
     }
 
     /**
@@ -591,15 +625,14 @@ class SSHConnection(
      * must use the same form or the key lands under the bare hostname and the
      * user gets divergent known-hosts rows plus duplicate TOFU prompts (K2).
      */
-    private fun targetHostKeyAlias(): String =
-        if (profile.port != 22) "[${profile.host}]:${profile.port}" else profile.host
+    private fun targetHostKeyAlias(): String = if (profile.port != 22) "[${profile.host}]:${profile.port}" else profile.host
 
     /**
      * Issue #6 — pre-resolve [host] to a single literal address matching
      * the requested [mode] ("ipv4" / "ipv6"). On "auto" or DNS failure
      * the original host is returned verbatim. If no address of the
      * requested family is available we fall back to the other family
-     * and surface a toast so the user knows ipMode was overridden.
+     * and notify the session manager so the UI can explain the override.
      */
     private fun resolveHostForIpMode(host: String, mode: String): String {
         // Auto-detect when the host string is already a literal IP address:
@@ -620,13 +653,18 @@ class SSHConnection(
             ?.hostAddress?.let { return it }
 
         val fallback = all.firstOrNull()?.hostAddress ?: return host
-        val msg = if (want4)
+        val msg = if (want4) {
             context.getString(io.github.tabssh.R.string.ssh_ipv4_fallback_fmt, host)
-        else
+        } else {
             context.getString(io.github.tabssh.R.string.ssh_ipv6_fallback_fmt, host)
+        }
         Logger.w("SSHConnection", msg)
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+        try {
+            warningCallback?.invoke(msg)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w("SSHConnection", "IP-family warning callback failed: ${e.javaClass.simpleName}: ${e.message}")
         }
         return fallback
     }
@@ -682,7 +720,8 @@ class SSHConnection(
             val key = trimmed.substring(0, eq).trim()
             var value = trimmed.substring(eq + 1).trim()
             if ((value.startsWith("\"") && value.endsWith("\"")) ||
-                (value.startsWith("'") && value.endsWith("'"))) {
+                (value.startsWith("'") && value.endsWith("'"))
+            ) {
                 value = value.substring(1, value.length - 1)
             }
             try {
@@ -712,18 +751,18 @@ class SSHConnection(
 
         // Host key verification - use "ask" to trigger our custom verification
         config["StrictHostKeyChecking"] = "ask"
-        
+
         // Compression
         if (profile.compression) {
             config["compression.s2c"] = "zlib,none"
             config["compression.c2s"] = "zlib,none"
         }
-        
+
         // Keep-alive — JSch uses Session.setServerAliveInterval (ms) +
         // setServerAliveCountMax. The OpenSSH-style "ServerAliveInterval"
         // config keys do nothing on JSch. Set on Session below after
         // setConfig so the values stick.
-        
+
         // Preferred algorithms (secure defaults) + Issue #12 fast-path
         // kex/host-key pinning — shared with the jump-host session.
         putPinnedAlgorithms(config)
@@ -771,24 +810,24 @@ class SSHConnection(
         // the leading algorithms, so this is purely a fast-path hint.
         config["kex"] =
             "curve25519-sha256," +
-                "curve25519-sha256@libssh.org," +
-                "ecdh-sha2-nistp256," +
-                "ecdh-sha2-nistp384," +
-                "ecdh-sha2-nistp521," +
-                "diffie-hellman-group14-sha256," +
-                "diffie-hellman-group16-sha512," +
-                "diffie-hellman-group18-sha512"
+            "curve25519-sha256@libssh.org," +
+            "ecdh-sha2-nistp256," +
+            "ecdh-sha2-nistp384," +
+            "ecdh-sha2-nistp521," +
+            "diffie-hellman-group14-sha256," +
+            "diffie-hellman-group16-sha512," +
+            "diffie-hellman-group18-sha512"
         // Issue #12 — same logic for server host keys: lead with ed25519 /
         // ecdsa (constant-time verify, no per-connect work) before rsa-sha2.
         // If we don't pin this, JSch may retry kex after the server rejects
         // its preferred host-key type, adding another full round-trip.
         config["server_host_key"] =
             "ssh-ed25519," +
-                "ecdsa-sha2-nistp256," +
-                "ecdsa-sha2-nistp384," +
-                "ecdsa-sha2-nistp521," +
-                "rsa-sha2-512," +
-                "rsa-sha2-256"
+            "ecdsa-sha2-nistp256," +
+            "ecdsa-sha2-nistp384," +
+            "ecdsa-sha2-nistp521," +
+            "rsa-sha2-512," +
+            "rsa-sha2-256"
     }
 
     /**
@@ -892,7 +931,7 @@ class SSHConnection(
     private fun parseForwardSpec(spec: String): Triple<Int, String, Int>? {
         val parts = spec.trim().split(Regex("\\s+"))
         if (parts.size < 2) return null
-        val left  = parts[0]
+        val left = parts[0]
         val right = parts[1]
 
         // Local side: bare port or [bindAddr:]port (we only care about the port).
@@ -966,10 +1005,10 @@ class SSHConnection(
         // Per-host boolean fields default to false. When false, fall back to the
         // global preference so the user's default applies to all connections that
         // haven't been explicitly overridden in the per-host editor.
-        val effectiveAgentForwarding = profile.agentForwarding
-            || (prefs?.isAgentForwardingDefault() == true)
-        val effectiveX11Forwarding = profile.x11Forwarding
-            || (prefs?.isX11ForwardingDefault() == true)
+        val effectiveAgentForwarding = profile.agentForwarding ||
+            (prefs?.isAgentForwardingDefault() == true)
+        val effectiveX11Forwarding = profile.x11Forwarding ||
+            (prefs?.isX11ForwardingDefault() == true)
 
         if (effectiveAgentForwarding) {
             try {
@@ -1064,7 +1103,11 @@ class SSHConnection(
                 // Same pre-tracking-failure case as openShellChannel — the
                 // channel was allocated on the Session but not yet tracked
                 // in openChannels, so disconnect it directly.
-                try { exec.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    exec.disconnect()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 throw e
             }
         } catch (e: Exception) {
@@ -1096,8 +1139,8 @@ class SSHConnection(
                     message.contains("fingerprint", ignoreCase = true) ||
                     message.contains("RSA key", ignoreCase = true) ||
                     message.contains("ECDSA key", ignoreCase = true) ||
-                    message.contains("ED25519", ignoreCase = true)) {
-
+                    message.contains("ED25519", ignoreCase = true)
+                ) {
                     // Issues #33 / #34: HostKeyRepository.check() already showed
                     // the proper dialog (with the real key type and SHA-256
                     // fingerprint) and captured the user's decision in
@@ -1117,7 +1160,7 @@ class SSHConnection(
                         "Host key prompt suppressed — using check() decision: $decision"
                     )
                     return decision == HostKeyAction.ACCEPT_NEW_KEY ||
-                           decision == HostKeyAction.ACCEPT_ONCE
+                        decision == HostKeyAction.ACCEPT_ONCE
                 }
 
                 // For other prompts, accept if they seem like continuation prompts
@@ -1194,31 +1237,31 @@ class SSHConnection(
             return
         }
         val globalDefault = app.preferencesManager.isPortKnockEnabledDefault()
-        
+
         // Check per-connection override (null = use global default)
         val knockEnabled = profile.portKnockEnabled ?: globalDefault
-        
+
         if (!knockEnabled || profile.portKnockSequence == null) {
             Logger.d("SSHConnection", "Port knocking disabled or no sequence configured")
             return
         }
-        
+
         try {
             val knocker = io.github.tabssh.network.portknock.PortKnocker()
             val sequence = knocker.parseKnockSequence(profile.portKnockSequence)
-            
+
             if (sequence.isEmpty()) {
                 Logger.w("SSHConnection", "Empty knock sequence")
                 return
             }
-            
+
             Logger.i("SSHConnection", "Executing port knock sequence on ${profile.host}")
             val success = knocker.executeKnockSequence(
                 profile.host,
                 sequence,
                 profile.portKnockDelayMs
             )
-            
+
             if (success) {
                 Logger.i("SSHConnection", "Port knock sequence completed successfully")
                 // Small delay to allow firewall to open port
@@ -1226,7 +1269,6 @@ class SSHConnection(
             } else {
                 Logger.w("SSHConnection", "Port knock sequence failed")
             }
-            
         } catch (e: Exception) {
             Logger.e("SSHConnection", "Error executing port knock", e)
             // Don't fail connection on knock failure - proceed anyway
@@ -1265,11 +1307,11 @@ class SSHConnection(
     /**
      * Connect/handshake budget in milliseconds. A connection through built-in Tor has to build a circuit
      * to the destination before the first byte flows, which routinely takes longer than the 15 second
-     * default, so it gets at least [TOR_MIN_CONNECT_TIMEOUT_MS].
+     * default, so it gets at least [torMinConnectTimeoutMs].
      */
     private fun effectiveConnectTimeoutMs(): Int {
         val base = profile.connectTimeout * 1000
-        return if (resolvedRoute?.builtInTor == true) maxOf(base, TOR_MIN_CONNECT_TIMEOUT_MS) else base
+        return if (resolvedRoute?.builtInTor == true) maxOf(base, torMinConnectTimeoutMs) else base
     }
 
     private val effectiveProxyHost: String?
@@ -1317,7 +1359,9 @@ class SSHConnection(
 
         val chosen: NetworkRoute? = when {
             perConn == NetworkRoute.DIRECT -> null
+
             !perConn.isNullOrBlank() -> routeDao?.getById(perConn)
+
             else -> {
                 if (!defaultId.isNullOrBlank() && defaultId != NetworkRoute.DIRECT) {
                     routeDao?.getById(defaultId)
@@ -1407,7 +1451,7 @@ class SSHConnection(
             // than sharing the server{N} pool with the target host.
             Logger.registerJumpHost(jumpHostAddr)
 
-            Logger.i("SSHConnection", "Setting up SSH jump host: $jumpHostAddr:${effectiveProxyPort}")
+            Logger.i("SSHConnection", "Setting up SSH jump host: $jumpHostAddr:$effectiveProxyPort")
 
             val jumpHost = jumpHostAddr
             val jumpPort = effectiveProxyPort ?: 22
@@ -1466,6 +1510,7 @@ class SSHConnection(
                         certificateBytes?.fill(0)
                     }
                 }
+
                 effectiveProxyAuthType.isNullOrBlank() ||
                     effectiveProxyAuthType.equals(AuthType.PASSWORD.name, ignoreCase = true) -> {
                     Logger.d("SSHConnection", "Jump host: Using password authentication")
@@ -1475,8 +1520,9 @@ class SSHConnection(
                         jumpSession.setPassword(password)
                     }
                 }
+
                 else -> {
-                    Logger.w("SSHConnection", "Jump host: Unsupported auth type ${effectiveProxyAuthType}, using password")
+                    Logger.w("SSHConnection", "Jump host: Unsupported auth type $effectiveProxyAuthType, using password")
                     val password = getPasswordForAuthentication()
                     if (password != null) {
                         jumpSession.setPassword(password)
@@ -1512,13 +1558,16 @@ class SSHConnection(
             Logger.i("SSHConnection", "Jump host port forwarding established: localhost:$localPort -> ${profile.host}:${profile.port}")
 
             return@withContext localPort
-
         } catch (e: Exception) {
             Logger.e("SSHConnection", "Failed to setup jump host", e)
             // Disconnect the session whether or not it reached the
             // jumpHostSession assignment — pendingSession is set as soon as it
             // is created, so a failure during connect()/auth no longer leaks it.
-            try { pendingSession?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                pendingSession?.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             jumpHostSession = null
             throw JumpHostException(text(R.string.ssh_err_jump_setup, e.message), e)
         }
@@ -1543,6 +1592,7 @@ class SSHConnection(
                 }
                 session.setProxy(proxy)
             }
+
             "SOCKS4" -> {
                 Logger.i("SSHConnection", "Setting up SOCKS4 proxy: $proxyHost:$proxyPort")
                 val proxy = ProxySOCKS4(proxyHost, proxyPort)
@@ -1551,6 +1601,7 @@ class SSHConnection(
                 }
                 session.setProxy(proxy)
             }
+
             "SOCKS5" -> {
                 Logger.i("SSHConnection", "Setting up SOCKS5 proxy: $proxyHost:$proxyPort")
                 val proxy = ProxySOCKS5(proxyHost, proxyPort)
@@ -1559,6 +1610,7 @@ class SSHConnection(
                 }
                 session.setProxy(proxy)
             }
+
             else -> {
                 // SSH jump host or unknown - ignore (SSH jump host handled separately)
                 Logger.d("SSHConnection", "Proxy type $proxyType not applicable for HTTP/SOCKS setup")
@@ -1588,8 +1640,8 @@ class SSHConnection(
         // per-connection key path so the connection's own key gets added
         // on top (and a second addIdentity for the same name is a no-op).
         val appForAgent = context.applicationContext as? io.github.tabssh.TabSSHApplication
-        val effectiveAgentForwardingForAuth = profile.agentForwarding
-            || (appForAgent?.preferencesManager?.isAgentForwardingDefault() == true)
+        val effectiveAgentForwardingForAuth = profile.agentForwarding ||
+            (appForAgent?.preferencesManager?.isAgentForwardingDefault() == true)
         if (effectiveAgentForwardingForAuth && appForAgent != null) {
             populateAgentIdentities(jsch, appForAgent)
         }
@@ -1602,12 +1654,15 @@ class SSHConnection(
         val effectiveKeyId: String? = linkedIdentity?.keyId ?: profile.keyId
         Logger.d("SSHConnection", "setupAuthentication: effectiveKeyId=$effectiveKeyId")
 
-        // Identity password: try SecurePasswordManager first, fall back to legacy plaintext in DB
-        val identityPassword: String? = if (linkedIdentity != null) {
-            app?.securePasswordManager?.retrievePassword("identity_${linkedIdentity.id}")
-                // legacy plaintext fallback
-                ?: linkedIdentity.password
-        } else null
+        // Identity passwords authenticate only from the Keystore-backed store.
+        // Legacy identity.password values are migrated out of Room at startup.
+        val secureIdentityPassword = linkedIdentity?.let {
+            app?.securePasswordManager?.retrievePassword("identity_${it.id}")
+        }
+        val identityPassword = io.github.tabssh.ssh.auth.IdentityPasswordPolicy.fromSecureStore(
+            identityPresent = linkedIdentity != null,
+            secureStorePassword = secureIdentityPassword
+        )
         val effectivePassword: String? = identityPassword ?: getPasswordForAuthentication()
 
         // ALWAYS cache password first so it's available for fallback if key auth fails
@@ -1727,16 +1782,15 @@ class SSHConnection(
                     return@withContext storedPassword
                 }
             }
-            
+
             Logger.d("SSHConnection", "No stored password found for ${profile.id}")
             null
-            
         } catch (e: Exception) {
             Logger.e("SSHConnection", "Error retrieving password", e)
             null
         }
     }
-    
+
     /**
      * Retrieve JSch-native bytes for a keyId.
      * Delegates to [KeyStorage.getJSchBytesWithFallback] which handles both
@@ -1830,8 +1884,11 @@ class SSHConnection(
             // We branch with two parallel blocks rather than a generic
             // `ChannelSession` variable because that class is package-private
             // in JSch (see field declaration above).
-            val remoteCmd = if (forceShell) null
-                           else profile.remoteCommand?.trim()?.takeIf { it.isNotEmpty() }
+            val remoteCmd = if (forceShell) {
+                null
+            } else {
+                profile.remoteCommand?.trim()?.takeIf { it.isNotEmpty() }
+            }
 
             if (remoteCmd != null) {
                 val exec = currentSession.openChannel("exec") as ChannelExec
@@ -1873,7 +1930,11 @@ class SSHConnection(
                     // Channel was opened (allocated on the Session) but not yet
                     // tracked in openChannels — disconnect it directly so it
                     // doesn't linger attached to the Session.
-                    try { exec.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                    try {
+                        exec.disconnect()
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
                     throw e
                 }
             }
@@ -1892,7 +1953,7 @@ class SSHConnection(
                 // return stale references. Capture the pre-connect refs so callers
                 // read them via getInputStream()/getOutputStream() below without
                 // touching the channel a second time.
-                val shellIn  = shell.inputStream
+                val shellIn = shell.inputStream
                 val shellOut = shell.outputStream
                 shell.connect()
 
@@ -1905,10 +1966,13 @@ class SSHConnection(
             } catch (e: Exception) {
                 // Same pre-tracking-failure case as the exec branch above —
                 // explicitly disconnect to release the Session slot.
-                try { shell.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    shell.disconnect()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 throw e
             }
-
         } catch (e: Exception) {
             Logger.e("SSHConnection", "Failed to open shell channel", e)
             return@withContext null
@@ -1925,7 +1989,9 @@ class SSHConnection(
     private fun resizeActiveChannelPty(cols: Int, rows: Int) {
         when (val ch = shellChannel) {
             is ChannelShell -> ch.setPtySize(cols, rows, 0, 0)
+
             is ChannelExec -> ch.setPtySize(cols, rows, 0, 0)
+
             // null or some other channel kind we don't manage
             else -> {}
         }
@@ -1960,13 +2026,21 @@ class SSHConnection(
             // way to see the value. JSch sets exitStatus when the remote
             // sends SSH_MSG_CHANNEL_REQUEST exit-status, which arrives
             // before close on a clean `exit`.
-            val exit = try { channel.exitStatus } catch (_: Exception) { -1 }
+            val exit = try {
+                channel.exitStatus
+            } catch (_: Exception) {
+                -1
+            }
             if (exit >= 0) lastShellExitStatus = exit
             // channel.disconnect() writes a close packet under the session write
             // lock and blocks on a stalled socket. Callers include the main
             // thread (tab onDisconnected), so run it on the teardown scope.
             teardownScope.launch {
-                try { channel.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    channel.disconnect()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
             }
             // Keep the legacy [shellChannel] pointer pointing at SOMETHING
             // valid if it was the one we just closed — pick any remaining
@@ -2028,7 +2102,7 @@ class SSHConnection(
                 "Health check: reconnector is null for ${profile.host} — session will not auto-reconnect"
             )
     }
-    
+
     /**
      * Execute a command on the remote server and return output
      * @param command The command to execute
@@ -2044,7 +2118,7 @@ class SSHConnection(
         if (!isConnected()) {
             throw IllegalStateException("Not connected to SSH server")
         }
-        
+
         val currentSession = session ?: throw IllegalStateException("Session is null")
 
         // Channel leak fix: previously `channel.disconnect()` was only on the
@@ -2091,15 +2165,18 @@ class SSHConnection(
             }
 
             output.toString()
-
         } catch (e: Exception) {
             Logger.e("SSHConnection", "Failed to execute command: ${Logger.commandForLogging(command)}", e)
             throw e
         } finally {
-            try { channel?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                channel?.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
         }
     }
-    
+
     /**
      * Run [command] with a terminal attached and return everything it printed, stderr included, with
      * its exit status. Color and pagers are off, and since nothing can be typed, a command that stops
@@ -2153,12 +2230,12 @@ class SSHConnection(
             Logger.e("SSHConnection", "Cannot open SFTP channel: session not connected")
             return@withContext null
         }
-        
+
         try {
             if (sftpChannel?.isConnected == true) {
                 return@withContext sftpChannel
             }
-            
+
             val channel = currentSession.openChannel("sftp") as ChannelSftp
             try {
                 channel.connect()
@@ -2166,14 +2243,17 @@ class SSHConnection(
                 // connect() failed — channel was allocated on the Session
                 // but never assigned to sftpChannel, so callers can't reach
                 // it for cleanup. Disconnect directly to release the slot.
-                try { channel.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    channel.disconnect()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 throw e
             }
 
             sftpChannel = channel
             Logger.d("SSHConnection", "SFTP channel opened")
             return@withContext channel
-
         } catch (e: Exception) {
             Logger.e("SSHConnection", "Failed to open SFTP channel", e)
             return@withContext null
@@ -2202,7 +2282,11 @@ class SSHConnection(
             try {
                 channel.connect()
             } catch (e: Exception) {
-                try { channel.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    channel.disconnect()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 throw e
             }
             Logger.d("SSHConnection", "Dedicated SFTP channel opened")
@@ -2227,15 +2311,6 @@ class SSHConnection(
     }
 
     /**
-     * Disconnect from the SSH server.
-     *
-     * Runs on [Dispatchers.IO] via `withContext`: JSch channel teardown,
-     * session close, and jump-host cleanup are all blocking socket I/O.
-     * Making the function `suspend` enforces the dispatcher at the type-system
-     * level — a future Main-thread caller will not compile without wrapping in
-     * a launch or withContext, preventing silent ANR regressions.
-     */
-    /**
      * Run a blocking JSch call off the caller's thread and wait at most
      * [timeoutMs] for it. withTimeout cannot interrupt a blocking call (it only
      * throws after the call returns), so the work runs in its own job and the
@@ -2256,6 +2331,15 @@ class SSHConnection(
         }
     }
 
+    /**
+     * Disconnect from the SSH server.
+     *
+     * Runs on [Dispatchers.IO] via `withContext`: JSch channel teardown,
+     * session close, and jump-host cleanup are all blocking socket I/O.
+     * Making the function `suspend` enforces the dispatcher at the type-system
+     * level — a future Main-thread caller will not compile without wrapping in
+     * a launch or withContext, preventing silent ANR regressions.
+     */
     suspend fun disconnect() = withContext(Dispatchers.IO) {
         Logger.i("SSHConnection", "Disconnecting from ${profile.host}")
         val effectiveUser = loginUser
@@ -2280,14 +2364,24 @@ class SSHConnection(
         // reconnect-dialog gate can still distinguish clean exit (0) from
         // abrupt drop (-1) after this method returns.
         run {
-            val exit = try { shellChannel?.exitStatus ?: -1 } catch (_: Exception) { -1 }
+            val exit = try {
+                shellChannel?.exitStatus ?: -1
+            } catch (_: Exception) {
+                -1
+            }
             if (exit >= 0) lastShellExitStatus = exit
         }
         val channelsToClose = openChannels.toList()
         openChannels.clear()
         if (channelsToClose.isNotEmpty()) {
             runTeardownBounded("channel disconnect") {
-                channelsToClose.forEach { ch -> try { ch.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) } }
+                channelsToClose.forEach { ch ->
+                    try {
+                        ch.disconnect()
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("SSHConnection", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
+                }
             }
         }
         shellChannel = null
@@ -2344,7 +2438,7 @@ class SSHConnection(
 
         notifyListeners { onDisconnected(id) }
     }
-    
+
     private fun handleConnectionError(error: Exception) {
         // Build detailed error information
         val errorInfo = buildDetailedErrorInfo(error)
@@ -2419,7 +2513,7 @@ class SSHConnection(
             .releaseUsage(torUsageOwner)
         resolvedTorPort = 0
     }
-    
+
     /**
      * Build detailed error information with diagnostics and solutions
      */
@@ -2434,9 +2528,6 @@ class SSHConnection(
     private fun text(id: Int, vararg args: Any?): String = context.localized(id, *args)
 
     /**
-     * Get input stream for shell channel
-     */
-    /**
      * Push a new PTY size to the remote shell. Called whenever the local
      * terminal view resizes (rotation, IME show/hide, font-size change).
      * Without this, the remote sees the initial 80×24 forever and lines
@@ -2449,7 +2540,7 @@ class SSHConnection(
             // Issue #37 — dispatch on the concrete channel subtype since the
             // shared parent (ChannelSession) is package-private in JSch.
             resizeActiveChannelPty(cols, rows)
-            Logger.d("SSHConnection", "Pushed PTY size to remote: ${cols}x${rows}")
+            Logger.d("SSHConnection", "Pushed PTY size to remote: ${cols}x$rows")
         } catch (e: Exception) {
             Logger.w("SSHConnection", "setPtySize failed: ${e.message}")
         }
@@ -2532,7 +2623,12 @@ class SSHConnection(
      */
     fun getShellExitStatus(): Int {
         if (intentionalClose) return 0
-        val live = try { shellChannel?.exitStatus ?: -1 } catch (e: Exception) { Logger.d("SSHConnection", "getShellExitStatus failed: ${e.javaClass.simpleName}: ${e.message}"); -1 }
+        val live = try {
+            shellChannel?.exitStatus ?: -1
+        } catch (e: Exception) {
+            Logger.d("SSHConnection", "getShellExitStatus failed: ${e.javaClass.simpleName}: ${e.message}")
+            -1
+        }
         return if (live >= 0) live else lastShellExitStatus
     }
 
@@ -2546,12 +2642,12 @@ class SSHConnection(
         intentionalClose = true
         lastShellExitStatus = 0
     }
-    
+
     /**
      * Check if connection is active
      */
     fun isConnected(): Boolean = session?.isConnected == true && _connectionState.value.isConnected()
-    
+
     /**
      * Get connection statistics
      */
@@ -2564,21 +2660,21 @@ class SSHConnection(
             isConnected = isConnected()
         )
     }
-    
+
     /**
      * Add connection listener
      */
     fun addConnectionListener(listener: ConnectionListener) {
         listeners.add(listener)
     }
-    
+
     /**
      * Remove connection listener
      */
     fun removeConnectionListener(listener: ConnectionListener) {
         listeners.remove(listener)
     }
-    
+
     private inline fun notifyListeners(action: ConnectionListener.() -> Unit) {
         listeners.forEach { it.action() }
     }
@@ -2639,5 +2735,4 @@ interface ConnectionListener {
 }
 
 /** A command printed nothing for [idleMs]; [partialOutput] is what it had produced by then. */
-class CommandIdleTimeoutException(val partialOutput: String, val idleMs: Long) :
-    Exception("No output for ${idleMs / 1000}s")
+class CommandIdleTimeoutException(val partialOutput: String, val idleMs: Long) : Exception("No output for ${idleMs / 1000}s")

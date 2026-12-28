@@ -1,20 +1,20 @@
 package io.github.tabssh.terminal.recording
 
-import io.github.tabssh.network.readBoundedText
 import android.content.Context
 import androidx.core.content.edit
 import io.github.tabssh.network.SharedHttpClient
+import io.github.tabssh.network.readBoundedText
 import io.github.tabssh.utils.VideoRecordingStorage
 import io.github.tabssh.utils.logging.Logger
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
-import java.io.File
-import java.io.IOException
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /**
  * Uploads a finished `.cast` file (from [AsciinemaCastWriter]) to an

@@ -4,12 +4,12 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalOutput
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 /**
  * Regression test for long-URL soft-wrap detection in [TerminalView.detectUrlAtPosition].
@@ -89,7 +89,9 @@ class TerminalViewUrlWrapDetectionTest {
         gridTopMethod.isAccessible = true
         val y = (gridTopMethod.invoke(view) as Float) + row * cellHeight + 1f
         val method = TerminalView::class.java.getDeclaredMethod(
-            "detectUrlAtPosition", Float::class.java, Float::class.java
+            "detectUrlAtPosition",
+            Float::class.java,
+            Float::class.java
         )
         method.isAccessible = true
         return method.invoke(view, x, y) as String?

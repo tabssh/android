@@ -9,18 +9,18 @@ import android.util.AttributeSet
 import android.view.*
 import android.view.inputmethod.*
 import android.widget.OverScroller
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.annotation.RequiresApi
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import io.github.tabssh.R
-import io.github.tabssh.terminal.emulator.TerminalEmulator
-import io.github.tabssh.terminal.emulator.TerminalBuffer
-import io.github.tabssh.terminal.emulator.TerminalListener
-import io.github.tabssh.terminal.renderer.TerminalRenderer
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.terminal.TermuxBridgeListener
+import io.github.tabssh.terminal.emulator.TerminalBuffer
+import io.github.tabssh.terminal.emulator.TerminalEmulator
+import io.github.tabssh.terminal.emulator.TerminalListener
+import io.github.tabssh.terminal.renderer.TerminalRenderer
 import io.github.tabssh.themes.definitions.Theme
 import io.github.tabssh.ui.dialogs.PastePreviewDialog
 import io.github.tabssh.utils.logging.Logger
@@ -64,7 +64,8 @@ class TerminalView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : View(context, attrs, defStyleAttr), View.OnTouchListener {
+) : View(context, attrs, defStyleAttr),
+    View.OnTouchListener {
 
     // Terminal configuration
     private var terminalRows = 24
@@ -86,6 +87,7 @@ class TerminalView @JvmOverloads constructor(
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val backgroundPaint = Paint()
     private val cursorPaint = Paint()
+
     // URL underline paint — drawn as a thin rect below hyperlink text spans.
     // Color defaults to a link-blue that reads well on both dark and light
     // backgrounds; applyTheme() updates it to the theme's primary color when
@@ -121,6 +123,7 @@ class TerminalView @JvmOverloads constructor(
 
     // Touch and input handling
     private val gestureDetector: GestureDetector
+
     // GestureDetector schedules a long-press timer on every ACTION_DOWN,
     // including the second tap of a double-tap. If that second tap is held
     // past the long-press timeout before lifting, onLongPress fires for the
@@ -131,10 +134,12 @@ class TerminalView @JvmOverloads constructor(
     // event) so onLongPress can recognize and suppress that spurious firing.
     private var lastDoubleTapDownTime = -1L
     private val scroller: OverScroller
+
     // Float scroll position for sub-row precision. Using a float here lets
     // the canvas translate by the fractional row offset so rows glide smoothly
     // instead of snapping one full row at a time.
     private var scrollYf = 0f
+
     // Integer scroll position used by callers that need whole-pixel values
     // (row coordinate conversions, Termux renderer, search highlights).
     // Named scrollYInt to avoid shadowing View.getScrollY().
@@ -151,8 +156,10 @@ class TerminalView @JvmOverloads constructor(
      * Set by the host activity from the `terminal_reverse_scroll` preference.
      */
     var reverseScrollDirection: Boolean = false
+
     /** Accumulated scroll pixels for mouse-wheel forwarding (sub-cell precision). */
     private var mouseScrollAccum = 0f
+
     /**
      * Accumulated scroll pixels for arrow-key forwarding (sub-cell precision).
      * Used when the alternate screen buffer is active without mouse tracking —
@@ -179,29 +186,45 @@ class TerminalView @JvmOverloads constructor(
     private val defaultColors = IntArray(16) {
         when (it) {
             0 -> Color.BLACK
+
             1 -> Color.RED
+
             2 -> Color.GREEN
+
             3 -> Color.YELLOW
+
             4 -> Color.BLUE
+
             5 -> Color.MAGENTA
+
             6 -> Color.CYAN
+
             7 -> Color.WHITE
+
             // Bright Black
             8 -> Color.GRAY
+
             // Bright Red
             9 -> Color.RED
+
             // Bright Green
             10 -> Color.GREEN
+
             // Bright Yellow
             11 -> Color.YELLOW
+
             // Bright Blue
             12 -> Color.BLUE
+
             // Bright Magenta
             13 -> Color.MAGENTA
+
             // Bright Cyan
             14 -> Color.CYAN
+
             // Bright White
             15 -> Color.WHITE
+
             else -> Color.WHITE
         }
     }
@@ -231,7 +254,7 @@ class TerminalView @JvmOverloads constructor(
             "|" +
             // www. bare prefix (scheme is prepended by the caller)
             "www\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z]{2,})+(?:/[^\\s<>\"')\\]\\[\\\\]*)?" +
-        ")",
+            ")",
         RegexOption.IGNORE_CASE
     )
 
@@ -245,12 +268,13 @@ class TerminalView @JvmOverloads constructor(
     // because invalidate(left,top,right,bottom) is deprecated and ignored
     // on modern Android (composer always invalidates the whole view).
     private var dirtyRows = java.util.BitSet(256)
+
     // Force full redraw on first draw or after resize
     private var fullRedrawNeeded = true
 
     // Context menu callback for long press on text
     var onContextMenuRequested: ((x: Float, y: Float) -> Unit)? = null
-    
+
     // Issue #168 — edge-swipe callback. Fires when a single-finger fling
     // starts within edgeSwipeDp of the left or right edge AND the
     // dominant axis is horizontal AND the swipe heads back into the
@@ -260,6 +284,7 @@ class TerminalView @JvmOverloads constructor(
     //   -1 = previous tab (swipe right from left edge),
     //   +1 = next tab     (swipe left  from right edge).
     var onEdgeSwipe: ((direction: Int) -> Unit)? = null
+
     // Edge-strip width in dp for the fling above. Set by the host from the
     // tab_swipe_edge_dp preference (single-TerminalView mode); 0 = fling
     // from anywhere on the terminal, direction taken from the fling sign.
@@ -285,29 +310,38 @@ class TerminalView @JvmOverloads constructor(
     // so the edge-swipe tab fling still fires.
     // ─────────────────────────────────────────────────────────────────
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
     // Track paint — same color family as the thumb, much fainter.
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
     // Pointer went down on the thumb but direction is still undecided.
     private var thumbDragCandidate = false
+
     // The thumb owns the pointer — scrubbing scrollYf until ACTION_UP/CANCEL.
     private var thumbDragging = false
     private var thumbDownX = 0f
     private var thumbDownY = 0f
     private var thumbLastDragY = 0f
+
     /** Minimum thumb length — 48dp keeps it grabbable on deep scrollback. */
     private val thumbMinLenPx by lazy { 48f * resources.displayMetrics.density }
+
     /** Idle thumb width (4dp); widens while dragging for grab feedback. */
     private val thumbWidthPx by lazy { 4f * resources.displayMetrics.density }
+
     /** Thumb width while dragging (8dp). */
     private val thumbDragWidthPx by lazy { 8f * resources.displayMetrics.density }
+
     /** Gap between the thumb and the right view edge (4dp). */
     private val thumbEdgeMarginPx by lazy { 4f * resources.displayMetrics.density }
+
     /**
      * Edge grab strip width (24dp) — generous horizontal slop. Shared by the
      * right-edge scrollbar thumb and the left-edge wheel zone so both edges
      * present the same-size touch target.
      */
     private val thumbTouchStripPx by lazy { 24f * resources.displayMetrics.density }
+
     /**
      * Horizontal gutter reserved for the scrollbar when sizing the grid:
      * track width (4dp) + its edge margin (4dp) + the same 4dp again as a
@@ -319,8 +353,10 @@ class TerminalView @JvmOverloads constructor(
     private val scrollbarReservePx by lazy {
         (thumbWidthPx + thumbEdgeMarginPx * 2).toInt()
     }
+
     /** Extra vertical grab slop above/below the thumb (12dp). */
     private val thumbTouchPadPx by lazy { 12f * resources.displayMetrics.density }
+
     /** Movement threshold for the vertical-vs-horizontal drag decision. */
     private val thumbClaimSlopPx by lazy {
         android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
@@ -344,11 +380,13 @@ class TerminalView @JvmOverloads constructor(
     private var wheelZoneDownY = 0f
     private var wheelZoneLastDragY = 0f
     private var wheelZoneAccum = 0f
+
     // True once at least one notch fired during the drag — the swipe
     // fallback on ACTION_UP only fires when the drag never reached a full
     // notch of travel on its own (a quick short flick), so a sustained
     // drag that already produced notches doesn't get a bonus extra one.
     private var wheelZoneNotchFired = false
+
     /** Lines scrolled per notch — wired from PreferenceManager.getWheelLinesPerNotch(). */
     var wheelLinesPerNotch: Int = 3
 
@@ -371,17 +409,20 @@ class TerminalView @JvmOverloads constructor(
     // with the content so they stay on the text they were placed on.
     // ─────────────────────────────────────────────────────────────────
     private var selectionActive = false
+
     /**
      * Rectangular selection, chosen with the selection bar's Block button: the columns between the two handles on
      * every row between them. Off by default; a normal selection reads like running text, limited to its pane.
      */
     private var blockSelection = false
+
     /**
      * Columns that are a pane border (a vertical-line glyph on at least half the screen rows), read when the
      * selection starts. A normal selection stays inside the border-to-border pane it starts in, so a selection
      * in vim, neovim, tmux or herdr never takes in the pane beside it. Empty on a plain terminal.
      */
     private var paneSeparators: List<Int> = emptyList()
+
     /** Where the finger that is dragging a selection handle last was, for [selectionAutoScroll]. */
     private var selectionTouchX = 0f
     private var selectionTouchY = 0f
@@ -432,8 +473,10 @@ class TerminalView @JvmOverloads constructor(
     private var selectionAnchorRow = 0
     private var selectionFocusCol = 0
     private var selectionFocusRow = 0
+
     /** -1 = none, 0 = anchor handle being dragged, 1 = focus handle. */
     private var selectionDragHandle = -1
+
     /**
      * Factory for the selection-handle drag loupe, overridable by tests to
      * substitute a fake [SelectionMagnifier]. Returns null below API 28 —
@@ -461,20 +504,24 @@ class TerminalView @JvmOverloads constructor(
         style = Paint.Style.FILL
         isAntiAlias = true
     }
+
     /** Hit radius for handle drag detection, in pixels. ~40dp — large enough for comfortable drag. */
     private val handleHitRadiusPx by lazy { 40f * resources.displayMetrics.density }
+
     /** Visual radius for the handle bubble, in pixels. ~14dp — clearly visible without obscuring text. */
     private val handleDrawRadiusPx by lazy { 14f * resources.displayMetrics.density }
 
     // ── Find-in-scrollback search highlights ────────────────────────────────
     private var searchMatches: List<SearchMatch> = emptyList()
     private var searchCurrentMatchIndex: Int = -1
+
     /** Translucent amber for non-active matches. */
     private val searchHighlightPaint = Paint().apply {
         color = 0x66_FFD740.toInt()
         style = Paint.Style.FILL
         isAntiAlias = false
     }
+
     /** Opaque orange for the active match (scrolled-to hit). */
     private val searchCurrentMatchPaint = Paint().apply {
         color = 0xCC_FF6D00.toInt()
@@ -520,8 +567,8 @@ class TerminalView @JvmOverloads constructor(
     fun scrollByPage(direction: Int) {
         if (cellHeight <= 0f || terminalRows <= 0) return
         val pagePx = (terminalRows * cellHeight).toInt()
-        val from   = scrollYInt
-        val to     = (from + direction * pagePx).coerceIn(0, maxScrollYPx())
+        val from = scrollYInt
+        val to = (from + direction * pagePx).coerceIn(0, maxScrollYPx())
         scroller.startScroll(0, from, 0, to - from, 200)
         postInvalidateOnAnimation()
     }
@@ -549,6 +596,7 @@ class TerminalView @JvmOverloads constructor(
      * doesn't leave the view stuck in a non-scroll state.
      */
     private var selectionArmed = false
+
     // Pending runnable that defers entering selection mode until we confirm
     // the touch is single-finger (not the first finger of a multi-finger gesture).
     private var selectionArmRunnable: Runnable? = null
@@ -624,7 +672,8 @@ class TerminalView @JvmOverloads constructor(
         // is just so a TerminalView shown before that read still draws with
         // a decent typeface instead of the previous Typeface.MONOSPACE.
         textPaint.typeface = io.github.tabssh.utils.FontManager.getTypeface(
-            context, "hack_nerd"
+            context,
+            "hack_nerd"
         )
         textPaint.textSize = 14f * resources.displayMetrics.density
         textPaint.color = Color.WHITE
@@ -670,7 +719,7 @@ class TerminalView @JvmOverloads constructor(
         calculateCellDimensions()
         requestLayout()
 
-        Logger.d("TerminalView", "Terminal initialized: ${rows}x${cols}")
+        Logger.d("TerminalView", "Terminal initialized: ${rows}x$cols")
     }
 
     /**
@@ -695,7 +744,7 @@ class TerminalView @JvmOverloads constructor(
         calculateCellDimensions()
         invalidate()
 
-        Logger.d("TerminalView", "Attached terminal emulator: ${terminalRows}x${terminalCols}")
+        Logger.d("TerminalView", "Attached terminal emulator: ${terminalRows}x$terminalCols")
     }
 
     // Store current bridge listener for removal
@@ -795,7 +844,8 @@ class TerminalView @JvmOverloads constructor(
                 // `terminal_bell_vibrate` (default true, gated on `terminal_bell`) was saved and
                 // synced but never read, so the switch did nothing.
                 if (prefs.isBellNotificationEnabled() &&
-                    prefs.isBellVibrate()) {
+                    prefs.isBellVibrate()
+                ) {
                     try {
                         @Suppress("DEPRECATION")
                         val vibrator = context.getSystemService(android.content.Context.VIBRATOR_SERVICE)
@@ -900,7 +950,7 @@ class TerminalView @JvmOverloads constructor(
 
         invalidate()
 
-        Logger.i("TerminalView", "Attached Termux bridge: ${terminalRows}x${terminalCols}, listener added, connected=${bridge.isConnected.value}")
+        Logger.i("TerminalView", "Attached Termux bridge: ${terminalRows}x$terminalCols, listener added, connected=${bridge.isConnected.value}")
     }
 
     /**
@@ -1107,8 +1157,8 @@ class TerminalView @JvmOverloads constructor(
     // would arrive as a literal letter. We therefore lift the modifier
     // state into TerminalView so onKeyDown() and the InputConnection paths
     // can both consume it.
-    private var pendingCtrl  = false
-    private var pendingAlt   = false
+    private var pendingCtrl = false
+    private var pendingAlt = false
     private var pendingShift = false
 
     // PREFIX visual latch — PRE is a shortcut for physically pressing the
@@ -1131,7 +1181,9 @@ class TerminalView @JvmOverloads constructor(
     var onPrefixConsumed: (() -> Unit)? = null
 
     /** Arm/clear the PREFIX visual-disarm latch (bytes already sent by the caller). */
-    fun setPendingPrefix(bytes: ByteArray?) { pendingPrefixArmed = bytes != null }
+    fun setPendingPrefix(bytes: ByteArray?) {
+        pendingPrefixArmed = bytes != null
+    }
 
     /**
      * Clear every per-tab transient latch (PREFIX armed state + its consumed
@@ -1176,19 +1228,19 @@ class TerminalView @JvmOverloads constructor(
 
     /** Set/clear the pending one-shot modifier (CTL, ALT, or SFT from the bar). */
     fun setPendingModifier(modifier: String?) {
-        pendingCtrl  = modifier == "CTL"
-        pendingAlt   = modifier == "ALT"
+        pendingCtrl = modifier == "CTL"
+        pendingAlt = modifier == "ALT"
         pendingShift = modifier == "SFT"
     }
 
-    fun isPendingCtrl(): Boolean  = pendingCtrl
-    fun isPendingAlt(): Boolean   = pendingAlt
+    fun isPendingCtrl(): Boolean = pendingCtrl
+    fun isPendingAlt(): Boolean = pendingAlt
     fun isPendingShift(): Boolean = pendingShift
 
     private fun consumePendingModifier() {
         if (pendingCtrl || pendingAlt || pendingShift) {
-            pendingCtrl  = false
-            pendingAlt   = false
+            pendingCtrl = false
+            pendingAlt = false
             pendingShift = false
             onModifierConsumed?.invoke()
         }
@@ -1199,39 +1251,40 @@ class TerminalView @JvmOverloads constructor(
      * the InputConnection commitText path where we don't have a full KeyEvent.
      * Returns true if a modifier was applied (and therefore consumed).
      */
-    fun sendCharWithPendingModifier(c: Char): Boolean {
-        return when {
-            pendingCtrl -> {
-                val upper = c.uppercaseChar()
-                val ctrlChar: Char = when {
-                    upper in 'A'..'Z' -> (upper.code - 'A'.code + 1).toChar()
-                    c == ' ' || c == '@' -> '\u0000'
-                    c == '[' -> '\u001B'
-                    c == '\\' -> '\u001C'
-                    c == ']' -> '\u001D'
-                    c == '^' -> '\u001E'
-                    c == '_' -> '\u001F'
-                    c == '?' -> '\u007F'
-                    else -> c
-                }
-                sendText(ctrlChar.toString())
-                consumePendingModifier()
-                true
+    fun sendCharWithPendingModifier(c: Char): Boolean = when {
+        pendingCtrl -> {
+            val upper = c.uppercaseChar()
+            val ctrlChar: Char = when {
+                upper in 'A'..'Z' -> (upper.code - 'A'.code + 1).toChar()
+                c == ' ' || c == '@' -> '\u0000'
+                c == '[' -> '\u001B'
+                c == '\\' -> '\u001C'
+                c == ']' -> '\u001D'
+                c == '^' -> '\u001E'
+                c == '_' -> '\u001F'
+                c == '?' -> '\u007F'
+                else -> c
             }
-            pendingAlt -> {
-                sendKeySequence("\u001b$c")
-                consumePendingModifier()
-                true
-            }
-            pendingShift -> {
-                // For printable chars from the bar (symbols, digits) shift just
-                // uppercases; IME handles capitalisation for letter keys directly.
-                sendText(c.uppercaseChar().toString())
-                consumePendingModifier()
-                true
-            }
-            else -> false
+            sendText(ctrlChar.toString())
+            consumePendingModifier()
+            true
         }
+
+        pendingAlt -> {
+            sendKeySequence("\u001b$c")
+            consumePendingModifier()
+            true
+        }
+
+        pendingShift -> {
+            // For printable chars from the bar (symbols, digits) shift just
+            // uppercases; IME handles capitalisation for letter keys directly.
+            sendText(c.uppercaseChar().toString())
+            consumePendingModifier()
+            true
+        }
+
+        else -> false
     }
 
     /**
@@ -1266,15 +1319,13 @@ class TerminalView @JvmOverloads constructor(
         updateGridSize()
 
         invalidate()
-        Logger.d("TerminalView", "Font size changed to ${clampedSize}sp (${terminalCols}x${terminalRows})")
+        Logger.d("TerminalView", "Font size changed to ${clampedSize}sp (${terminalCols}x$terminalRows)")
     }
 
     /**
      * Get current font size in SP units
      */
-    fun getFontSize(): Int {
-        return (textPaint.textSize / resources.displayMetrics.density).toInt()
-    }
+    fun getFontSize(): Int = (textPaint.textSize / resources.displayMetrics.density).toInt()
 
     /**
      * Set terminal font typeface
@@ -1537,7 +1588,7 @@ class TerminalView @JvmOverloads constructor(
         invalidate()
         Logger.d(
             "TerminalView",
-            "Terminal resized: ${terminalRows}x${terminalCols} " +
+            "Terminal resized: ${terminalRows}x$terminalCols " +
                 "(visualRows=$visualRows scrollYf=$scrollYf gridTop=$gridTop)"
         )
     }
@@ -1604,8 +1655,15 @@ class TerminalView @JvmOverloads constructor(
         // Fall back to old emulator rendering
         terminalRenderer?.let { renderer ->
             terminalBuffer?.let { buffer ->
-                renderer.render(canvas, buffer, paddingLeft.toFloat(), gridTop,
-                    cellWidth, cellHeight, scrollYInt)
+                renderer.render(
+                    canvas,
+                    buffer,
+                    paddingLeft.toFloat(),
+                    gridTop,
+                    cellWidth,
+                    cellHeight,
+                    scrollYInt
+                )
                 // URL underline pass — drawn after text so underlines are on top of glyphs.
                 val rows = buffer.getRows()
                 val cols = buffer.getCols()
@@ -1766,7 +1824,11 @@ class TerminalView @JvmOverloads constructor(
                 System.arraycopy(terminalRow.mText, 0, rowChars, 0, charsUsed)
                 if (rowStyles.size < cols) rowStyles = LongArray(cols)
                 for (styleCol in 0 until cols) {
-                    rowStyles[styleCol] = try { terminalRow.getStyle(styleCol) } catch (_: Exception) { 0L }
+                    rowStyles[styleCol] = try {
+                        terminalRow.getStyle(styleCol)
+                    } catch (_: Exception) {
+                        0L
+                    }
                 }
                 true
             }
@@ -1784,10 +1846,15 @@ class TerminalView @JvmOverloads constructor(
                 // INVERSE (SGR 7) swaps fg/bg: the cell's background becomes
                 // the foreground colour, and it must be drawn even when the
                 // cell uses the default colours.
-                val inverse = (com.termux.terminal.TextStyle.decodeEffect(style) and
-                    com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_INVERSE) != 0
-                val bg = if (inverse) com.termux.terminal.TextStyle.decodeForeColor(style)
-                         else com.termux.terminal.TextStyle.decodeBackColor(style)
+                val inverse = (
+                    com.termux.terminal.TextStyle.decodeEffect(style) and
+                        com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_INVERSE
+                    ) != 0
+                val bg = if (inverse) {
+                    com.termux.terminal.TextStyle.decodeForeColor(style)
+                } else {
+                    com.termux.terminal.TextStyle.decodeBackColor(style)
+                }
                 if (inverse || bg != com.termux.terminal.TextStyle.COLOR_INDEX_BACKGROUND) {
                     val bx = startX + bgCol * cellWidth
                     backgroundPaint.color = termuxColorToAndroid(bg)
@@ -1797,8 +1864,11 @@ class TerminalView @JvmOverloads constructor(
                 // reused across rows and anything past charsUsed is stale text
                 // from a previous, longer row.
                 val ch = if (bgCharIdx < charsUsed) lineChars[bgCharIdx] else ' '
-                val cp = if (Character.isHighSurrogate(ch) && bgCharIdx + 1 < charsUsed)
-                    Character.toCodePoint(ch, lineChars[bgCharIdx + 1]) else ch.code
+                val cp = if (Character.isHighSurrogate(ch) && bgCharIdx + 1 < charsUsed) {
+                    Character.toCodePoint(ch, lineChars[bgCharIdx + 1])
+                } else {
+                    ch.code
+                }
                 val cw = com.termux.terminal.WcWidth.width(cp)
                 // Zero-width chars (combining marks, VS16, ZWJ) share their
                 // base glyph's cell — advancing the column for them shifted
@@ -1819,7 +1889,7 @@ class TerminalView @JvmOverloads constructor(
             // Spaces and NUL cells break the run but are not drawn themselves.
             runBuf.setLength(0)
             var runStartCol = 0
-            var runStyle   = 0L
+            var runStyle = 0L
 
             fun flushRun() {
                 if (runBuf.isEmpty()) return
@@ -1840,14 +1910,14 @@ class TerminalView @JvmOverloads constructor(
                 val codePoint: Int
                 val charsConsumed: Int
                 if (Character.isHighSurrogate(char) && charIndex + 1 < charsUsed) {
-                    codePoint   = Character.toCodePoint(char, lineChars[charIndex + 1])
+                    codePoint = Character.toCodePoint(char, lineChars[charIndex + 1])
                     charsConsumed = 2
                 } else {
-                    codePoint   = char.code
+                    codePoint = char.code
                     charsConsumed = 1
                 }
 
-                val style     = rowStyles[col]
+                val style = rowStyles[col]
                 val charWidth = com.termux.terminal.WcWidth.width(codePoint)
                 val isVisible = codePoint != 0 && codePoint != ' '.code
 
@@ -1895,7 +1965,10 @@ class TerminalView @JvmOverloads constructor(
                         runStyle = 0L
                     } else {
                         // Normal single-cell char: append to run.
-                        if (runBuf.isEmpty()) { runStartCol = col; runStyle = style }
+                        if (runBuf.isEmpty()) {
+                            runStartCol = col
+                            runStyle = style
+                        }
                         val count = Character.toChars(codePoint, charBuf, 0)
                         runBuf.append(charBuf, 0, count)
                     }
@@ -1908,7 +1981,7 @@ class TerminalView @JvmOverloads constructor(
 
                 // Zero-width chars share their base glyph's cell — never
                 // advance the column for them.
-                col      += if (charWidth > 0) charWidth else 0
+                col += if (charWidth > 0) charWidth else 0
                 charIndex += charsConsumed
             }
             flushRun()
@@ -1949,7 +2022,9 @@ class TerminalView @JvmOverloads constructor(
             } else {
                 val rowText = try {
                     buffer.getSelectedText(0, externalRow, cols, externalRow) ?: ""
-                } catch (_: Exception) { "" }
+                } catch (_: Exception) {
+                    ""
+                }
                 for (urlRange in findUrlRanges(rowText, urlPattern)) {
                     val ux = startX + urlRange.first * cellWidth
                     val uw = (urlRange.last - urlRange.first + 1) * cellWidth
@@ -1989,16 +2064,19 @@ class TerminalView @JvmOverloads constructor(
                     cursorPaint.alpha = 128
                     canvas.drawRect(cursorX, cursorY, cursorX + cellWidth, cursorY + cellHeight, cursorPaint)
                 }
+
                 // Underline cursor - thin line at bottom
                 1 -> {
                     val underlineHeight = maxOf(2f, cellHeight * 0.15f)
                     canvas.drawRect(cursorX, cursorY + cellHeight - underlineHeight, cursorX + cellWidth, cursorY + cellHeight, cursorPaint)
                 }
+
                 // Bar/I-beam cursor - thin vertical line
                 2 -> {
                     val barWidth = maxOf(2f, cellWidth * 0.15f)
                     canvas.drawRect(cursorX, cursorY, cursorX + barWidth, cursorY + cellHeight, cursorPaint)
                 }
+
                 // Default to bar
                 else -> {
                     val barWidth = maxOf(2f, cellWidth * 0.15f)
@@ -2021,6 +2099,7 @@ class TerminalView @JvmOverloads constructor(
      * `defaultColors[negative]` → ArrayIndexOutOfBoundsException. Android's
      * Color int is ARGB, so the encoded value is a valid Color as-is.
      */
+
     /**
      * Configure [textPaint] colour + effects for a cell/run style and report
      * whether the glyphs should be drawn at all.
@@ -2039,8 +2118,11 @@ class TerminalView @JvmOverloads constructor(
         val eff = com.termux.terminal.TextStyle.decodeEffect(style)
         if ((eff and com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_INVISIBLE) != 0) return false
         val inverse = (eff and com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_INVERSE) != 0
-        val colorIdx = if (inverse) com.termux.terminal.TextStyle.decodeBackColor(style)
-                       else com.termux.terminal.TextStyle.decodeForeColor(style)
+        val colorIdx = if (inverse) {
+            com.termux.terminal.TextStyle.decodeBackColor(style)
+        } else {
+            com.termux.terminal.TextStyle.decodeForeColor(style)
+        }
         var color = termuxColorToAndroid(colorIdx)
         if ((eff and com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_DIM) != 0) {
             color = Color.rgb(
@@ -2049,68 +2131,72 @@ class TerminalView @JvmOverloads constructor(
                 Color.blue(color) * 2 / 3
             )
         }
-        textPaint.color            = color
-        textPaint.isFakeBoldText   = (eff and com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_BOLD) != 0
-        textPaint.textSkewX        = if ((eff and com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_ITALIC) != 0) -0.25f else 0f
-        textPaint.isUnderlineText  = (eff and com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE) != 0
+        textPaint.color = color
+        textPaint.isFakeBoldText = (eff and com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_BOLD) != 0
+        textPaint.textSkewX = if ((eff and com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_ITALIC) != 0) -0.25f else 0f
+        textPaint.isUnderlineText = (eff and com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE) != 0
         textPaint.isStrikeThruText = (eff and com.termux.terminal.TextStyle.CHARACTER_ATTRIBUTE_STRIKETHROUGH) != 0
         return true
     }
 
     /** Undo the per-run effects set by [configureGlyphPaint]. */
     private fun resetGlyphPaint() {
-        textPaint.isFakeBoldText   = false
-        textPaint.textSkewX        = 0f
-        textPaint.isUnderlineText  = false
+        textPaint.isFakeBoldText = false
+        textPaint.textSkewX = 0f
+        textPaint.isUnderlineText = false
         textPaint.isStrikeThruText = false
     }
 
-    private fun termuxColorToAndroid(colorIndex: Int): Int {
-        return when {
-            // Theme-driven defaults. `currentTheme` is set by `applyTheme()`;
-            // when null (no theme loaded yet) fall back to white-on-black so
-            // the first frame renders sanely. Previously these were hardcoded
-            // Color.WHITE / Color.BLACK / Color.WHITE which made the 23 built-in
-            // themes look identical for COLOR_INDEX_FOREGROUND/BACKGROUND/CURSOR
-            // cells (i.e. nearly every cell in a typical session).
-            colorIndex == com.termux.terminal.TextStyle.COLOR_INDEX_FOREGROUND ->
-                currentTheme?.foreground ?: Color.WHITE
-            colorIndex == com.termux.terminal.TextStyle.COLOR_INDEX_BACKGROUND ->
-                currentTheme?.background ?: Color.BLACK
-            colorIndex == com.termux.terminal.TextStyle.COLOR_INDEX_CURSOR ->
-                currentTheme?.cursor ?: Color.WHITE
-            // True-color (alpha byte set to 0xFF). Cover both signed and the
-            // unsigned interpretation defensively.
-            (colorIndex and 0xFF000000.toInt()) == 0xFF000000.toInt() -> colorIndex
-            colorIndex < 16 ->
-                // ANSI 0-15. Theme.ansiColors is the per-theme palette; fall
-                // back to the hardcoded defaults if the theme's palette has
-                // fewer entries than expected (defensive against custom theme
-                // JSON with a short array).
-                currentTheme?.ansiColors?.getOrNull(colorIndex) ?: defaultColors[colorIndex]
-            colorIndex < 256 -> {
-                // 256-color palette
-                if (colorIndex < 232) {
-                    // Color cube (6x6x6): indices 16-231. xterm's channel
-                    // levels are 0,95,135,175,215,255 (0 → 0, else v*40+55) —
-                    // NOT evenly spaced v*51, which rendered every cube colour
-                    // darker and off-hue vs. every other terminal emulator.
-                    val idx = colorIndex - 16
-                    val rl = idx / 36
-                    val gl = (idx / 6) % 6
-                    val bl = idx % 6
-                    val r = if (rl == 0) 0 else rl * 40 + 55
-                    val g = if (gl == 0) 0 else gl * 40 + 55
-                    val b = if (bl == 0) 0 else bl * 40 + 55
-                    Color.rgb(r, g, b)
-                } else {
-                    // Grayscale: indices 232-255
-                    val gray = (colorIndex - 232) * 10 + 8
-                    Color.rgb(gray, gray, gray)
-                }
+    private fun termuxColorToAndroid(colorIndex: Int): Int = when {
+        // Theme-driven defaults. `currentTheme` is set by `applyTheme()`;
+        // when null (no theme loaded yet) fall back to white-on-black so
+        // the first frame renders sanely. Previously these were hardcoded
+        // Color.WHITE / Color.BLACK / Color.WHITE which made the 23 built-in
+        // themes look identical for COLOR_INDEX_FOREGROUND/BACKGROUND/CURSOR
+        // cells (i.e. nearly every cell in a typical session).
+        colorIndex == com.termux.terminal.TextStyle.COLOR_INDEX_FOREGROUND ->
+            currentTheme?.foreground ?: Color.WHITE
+
+        colorIndex == com.termux.terminal.TextStyle.COLOR_INDEX_BACKGROUND ->
+            currentTheme?.background ?: Color.BLACK
+
+        colorIndex == com.termux.terminal.TextStyle.COLOR_INDEX_CURSOR ->
+            currentTheme?.cursor ?: Color.WHITE
+
+        // True-color (alpha byte set to 0xFF). Cover both signed and the
+        // unsigned interpretation defensively.
+        (colorIndex and 0xFF000000.toInt()) == 0xFF000000.toInt() -> colorIndex
+
+        colorIndex < 16 ->
+            // ANSI 0-15. Theme.ansiColors is the per-theme palette; fall
+            // back to the hardcoded defaults if the theme's palette has
+            // fewer entries than expected (defensive against custom theme
+            // JSON with a short array).
+            currentTheme?.ansiColors?.getOrNull(colorIndex) ?: defaultColors[colorIndex]
+
+        colorIndex < 256 -> {
+            // 256-color palette
+            if (colorIndex < 232) {
+                // Color cube (6x6x6): indices 16-231. xterm's channel
+                // levels are 0,95,135,175,215,255 (0 → 0, else v*40+55) —
+                // NOT evenly spaced v*51, which rendered every cube colour
+                // darker and off-hue vs. every other terminal emulator.
+                val idx = colorIndex - 16
+                val rl = idx / 36
+                val gl = (idx / 6) % 6
+                val bl = idx % 6
+                val r = if (rl == 0) 0 else rl * 40 + 55
+                val g = if (gl == 0) 0 else gl * 40 + 55
+                val b = if (bl == 0) 0 else bl * 40 + 55
+                Color.rgb(r, g, b)
+            } else {
+                // Grayscale: indices 232-255
+                val gray = (colorIndex - 232) * 10 + 8
+                Color.rgb(gray, gray, gray)
             }
-            else -> Color.WHITE
         }
+
+        else -> Color.WHITE
     }
 
     /**
@@ -2124,7 +2210,7 @@ class TerminalView @JvmOverloads constructor(
         // A single mixed-pixel division ((y - paddingTop + scrollYInt) / cellHeight)
         // truncates differently and does not match the render path.
         val scrollRows = if (cellHeight > 0f) (scrollYInt / cellHeight).toInt() else 0
-        val screenRow  = if (cellHeight > 0f) ((y - gridTop) / cellHeight).toInt() else 0
+        val screenRow = if (cellHeight > 0f) ((y - gridTop) / cellHeight).toInt() else 0
         // Text lives at the EXTERNAL row (screenRow - scrollRows), matching
         // renderTermuxBuffer's `externalRow = row - scrollRows`; negative rows
         // index the scrollback transcript. The RETURNED row stays VISUAL —
@@ -2260,7 +2346,11 @@ class TerminalView @JvmOverloads constructor(
     private fun isRowSoftWrapped(r: Int, pane: IntRange = 0 until terminalCols, subPane: Boolean = false): Boolean {
         terminalBuffer?.let { if (it.isRowWrapped(r)) return true }
         termuxBuffer?.let { buf ->
-            val flagged = try { buf.getLineWrap(r) } catch (_: Exception) { false }
+            val flagged = try {
+                buf.getLineWrap(r)
+            } catch (_: Exception) {
+                false
+            }
             if (flagged) return true
         }
         if (!subPane) return getRowText(r).trimEnd().length >= terminalCols
@@ -2321,7 +2411,7 @@ class TerminalView @JvmOverloads constructor(
      */
     private fun detectUrlAtPosition(x: Float, y: Float): String? {
         val scrollRows = if (cellHeight > 0f) (scrollYInt / cellHeight).toInt() else 0
-        val screenRow  = if (cellHeight > 0f) ((y - gridTop) / cellHeight).toInt() else 0
+        val screenRow = if (cellHeight > 0f) ((y - gridTop) / cellHeight).toInt() else 0
         // Visual→external mapping is (screenRow - scrollRows), matching
         // renderTermuxBuffer's `externalRow = row - scrollRows`. Negative rows
         // index the Termux scrollback transcript, bounded by its size.
@@ -2388,7 +2478,7 @@ class TerminalView @JvmOverloads constructor(
         // near the start) — this is why only long, multi-row-wrapped URLs failed
         // to be detected while short single-row URLs worked fine.
         val winStart = segStart
-        val winEnd   = segEnd
+        val winEnd = segEnd
         if (winStart == row && winEnd == row) return null
 
         val combined = buildWrappedWindowText(winStart, winEnd, pane, subPane) ?: return null
@@ -2427,7 +2517,8 @@ class TerminalView @JvmOverloads constructor(
         // multi-finger gestures — the second finger fires ACTION_POINTER_DOWN afterward.
         if (selectionArmed && event.actionMasked == MotionEvent.ACTION_DOWN) {
             selectionArmed = false
-            val ex = event.x; val ey = event.y
+            val ex = event.x
+            val ey = event.y
             val r = Runnable {
                 selectionArmRunnable = null
                 enterSelectionMode(ex, ey)
@@ -2441,7 +2532,10 @@ class TerminalView @JvmOverloads constructor(
         // Second finger arrived — cancel the pending selection entry so the
         // multi-finger gesture gets a clean slate.
         if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
-            selectionArmRunnable?.let { removeCallbacks(it); selectionArmRunnable = null }
+            selectionArmRunnable?.let {
+                removeCallbacks(it)
+                selectionArmRunnable = null
+            }
         }
 
         // While the SEL-arm runnable is still pending, we're in a
@@ -2458,7 +2552,10 @@ class TerminalView @JvmOverloads constructor(
         if (selectionArmRunnable != null) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    selectionArmRunnable?.let { removeCallbacks(it); selectionArmRunnable = null }
+                    selectionArmRunnable?.let {
+                        removeCallbacks(it)
+                        selectionArmRunnable = null
+                    }
                 }
             }
             return true
@@ -2579,8 +2676,7 @@ class TerminalView @JvmOverloads constructor(
         tpDragging = false
     }
 
-    private fun twoFingerDistance(event: MotionEvent): Float =
-        Math.hypot((event.getX(0) - event.getX(1)).toDouble(), (event.getY(0) - event.getY(1)).toDouble()).toFloat()
+    private fun twoFingerDistance(event: MotionEvent): Float = Math.hypot((event.getX(0) - event.getX(1)).toDouble(), (event.getY(0) - event.getY(1)).toDouble()).toFloat()
 
     private fun abortTrackpadGesture() {
         cancelTrackpadLongPress()
@@ -2600,7 +2696,10 @@ class TerminalView @JvmOverloads constructor(
                 tpDragCol = col
                 tpDragRow = row
                 sendTrackpadEvent(
-                    com.termux.terminal.TerminalEmulator.MOUSE_LEFT_BUTTON_MOVED, col, row, true
+                    com.termux.terminal.TerminalEmulator.MOUSE_LEFT_BUTTON_MOVED,
+                    col,
+                    row,
+                    true
                 )
             }
         }
@@ -2681,6 +2780,7 @@ class TerminalView @JvmOverloads constructor(
                 postDelayed(fire, android.view.ViewConfiguration.getLongPressTimeout().toLong())
                 return true
             }
+
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (!tpActive) return false
                 cancelTrackpadLongPress()
@@ -2698,6 +2798,7 @@ class TerminalView @JvmOverloads constructor(
                 }
                 return true
             }
+
             MotionEvent.ACTION_MOVE -> {
                 if (!tpActive) return false
                 if (tpLongPressFired) return true
@@ -2751,9 +2852,10 @@ class TerminalView @JvmOverloads constructor(
                 moveTrackpadPointer(dx, dy)
                 return true
             }
+
             MotionEvent.ACTION_POINTER_UP -> {
                 if (!tpActive) return false
-                        if (tpMultiTouch && event.pointerCount == 2 && !tpMultiScrolled &&
+                if (tpMultiTouch && event.pointerCount == 2 && !tpMultiScrolled &&
                     event.eventTime - tpMultiStartTime <= android.view.ViewConfiguration.getLongPressTimeout()
                 ) {
                     tpMultiScrolled = true
@@ -2761,10 +2863,11 @@ class TerminalView @JvmOverloads constructor(
                 }
                 return true
             }
+
             MotionEvent.ACTION_UP -> {
                 if (!tpActive) return false
                 cancelTrackpadLongPress()
-                        if (tpDragging) {
+                if (tpDragging) {
                     endTrackpadDrag()
                     tpLastTapUpTime = 0L
                 } else if (!tpMoved && !tpLongPressFired && !tpMultiTouch) {
@@ -2789,6 +2892,7 @@ class TerminalView @JvmOverloads constructor(
                 tpMultiTouch = false
                 return true
             }
+
             MotionEvent.ACTION_CANCEL -> {
                 if (!tpActive) return false
                 abortTrackpadGesture()
@@ -2805,6 +2909,7 @@ class TerminalView @JvmOverloads constructor(
                 requestFocus()
                 return true
             }
+
             MotionEvent.ACTION_UP -> {
                 // Route taps through performClick so accessibility services
                 // can announce the click. Real input handling happens via
@@ -2892,18 +2997,22 @@ class TerminalView @JvmOverloads constructor(
                 sendText("\r")
                 return true
             }
+
             KeyEvent.KEYCODE_DEL -> {
                 sendText("\u007F")
                 return true
             }
+
             KeyEvent.KEYCODE_FORWARD_DEL -> {
                 sendKeySequence("\u001b[3~")
                 return true
             }
+
             KeyEvent.KEYCODE_TAB -> {
                 sendText("\t")
                 return true
             }
+
             KeyEvent.KEYCODE_ESCAPE -> {
                 sendText("\u001b")
                 return true
@@ -2928,6 +3037,7 @@ class TerminalView @JvmOverloads constructor(
                 sendKeySequence(if (appMode) ss3ArrowSeq('A', isShift, isAlt, isCtrl) else arrowSeq('A', isShift, isAlt, isCtrl))
                 return true
             }
+
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val appMode = isApplicationCursorKeysMode()
                 Logger.d(
@@ -2938,11 +3048,13 @@ class TerminalView @JvmOverloads constructor(
                 sendKeySequence(if (appMode) ss3ArrowSeq('B', isShift, isAlt, isCtrl) else arrowSeq('B', isShift, isAlt, isCtrl))
                 return true
             }
+
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 val appMode = isApplicationCursorKeysMode()
                 sendKeySequence(if (appMode) ss3ArrowSeq('C', isShift, isAlt, isCtrl) else arrowSeq('C', isShift, isAlt, isCtrl))
                 return true
             }
+
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 val appMode = isApplicationCursorKeysMode()
                 sendKeySequence(if (appMode) ss3ArrowSeq('D', isShift, isAlt, isCtrl) else arrowSeq('D', isShift, isAlt, isCtrl))
@@ -2967,13 +3079,26 @@ class TerminalView @JvmOverloads constructor(
                 sendKeySequence(homeEndSeq('H', 1, isShift, isAlt, isCtrl))
                 return true
             }
+
             KeyEvent.KEYCODE_MOVE_END -> {
                 sendKeySequence(homeEndSeq('F', 4, isShift, isAlt, isCtrl))
                 return true
             }
-            KeyEvent.KEYCODE_PAGE_UP -> { sendKeySequence(tildeSeq(5, isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_PAGE_DOWN -> { sendKeySequence(tildeSeq(6, isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_INSERT -> { sendKeySequence(tildeSeq(2, isShift, isAlt, isCtrl)); return true }
+
+            KeyEvent.KEYCODE_PAGE_UP -> {
+                sendKeySequence(tildeSeq(5, isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_PAGE_DOWN -> {
+                sendKeySequence(tildeSeq(6, isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_INSERT -> {
+                sendKeySequence(tildeSeq(2, isShift, isAlt, isCtrl))
+                return true
+            }
 
             // Function keys F1-F12 - xterm modifier propagation, matching the
             // custom keyboard bar. Plain F1-F4 use SS3 (\eOP..\eOS); with any
@@ -2981,18 +3106,65 @@ class TerminalView @JvmOverloads constructor(
             // F5-F12 use the \e[N~ family whose modifier form is \e[N;<mod>~
             // (exactly tildeSeq). mod = 1 + (1=Shift, 2=Alt, 4=Ctrl). This lets
             // tmux/vim read Shift+F-key, Ctrl+F-key etc. from hardware keyboards.
-            KeyEvent.KEYCODE_F1 -> { sendKeySequence(ss3FkeySeq('P', isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F2 -> { sendKeySequence(ss3FkeySeq('Q', isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F3 -> { sendKeySequence(ss3FkeySeq('R', isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F4 -> { sendKeySequence(ss3FkeySeq('S', isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F5 -> { sendKeySequence(tildeSeq(15, isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F6 -> { sendKeySequence(tildeSeq(17, isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F7 -> { sendKeySequence(tildeSeq(18, isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F8 -> { sendKeySequence(tildeSeq(19, isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F9 -> { sendKeySequence(tildeSeq(20, isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F10 -> { sendKeySequence(tildeSeq(21, isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F11 -> { sendKeySequence(tildeSeq(23, isShift, isAlt, isCtrl)); return true }
-            KeyEvent.KEYCODE_F12 -> { sendKeySequence(tildeSeq(24, isShift, isAlt, isCtrl)); return true }
+            KeyEvent.KEYCODE_F1 -> {
+                sendKeySequence(ss3FkeySeq('P', isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F2 -> {
+                sendKeySequence(ss3FkeySeq('Q', isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F3 -> {
+                sendKeySequence(ss3FkeySeq('R', isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F4 -> {
+                sendKeySequence(ss3FkeySeq('S', isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F5 -> {
+                sendKeySequence(tildeSeq(15, isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F6 -> {
+                sendKeySequence(tildeSeq(17, isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F7 -> {
+                sendKeySequence(tildeSeq(18, isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F8 -> {
+                sendKeySequence(tildeSeq(19, isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F9 -> {
+                sendKeySequence(tildeSeq(20, isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F10 -> {
+                sendKeySequence(tildeSeq(21, isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F11 -> {
+                sendKeySequence(tildeSeq(23, isShift, isAlt, isCtrl))
+                return true
+            }
+
+            KeyEvent.KEYCODE_F12 -> {
+                sendKeySequence(tildeSeq(24, isShift, isAlt, isCtrl))
+                return true
+            }
         }
 
         // Handle text input
@@ -3002,7 +3174,8 @@ class TerminalView @JvmOverloads constructor(
             // codepoint, route through the helper so CTL/ALT applies.
             val chars = Character.toChars(unicodeChar)
             if ((pendingCtrl || pendingAlt) && chars.size == 1 &&
-                sendCharWithPendingModifier(chars[0])) {
+                sendCharWithPendingModifier(chars[0])
+            ) {
                 return true
             }
             sendText(String(chars))
@@ -3020,8 +3193,7 @@ class TerminalView @JvmOverloads constructor(
      * receivers; with any modifier we use the parameterised form
      * (\e[1;<mod>A or \e[N;<mod>~).
      */
-    private fun modifierCode(shift: Boolean, alt: Boolean, ctrl: Boolean): Int =
-        1 + (if (shift) 1 else 0) + (if (alt) 2 else 0) + (if (ctrl) 4 else 0)
+    private fun modifierCode(shift: Boolean, alt: Boolean, ctrl: Boolean): Int = 1 + (if (shift) 1 else 0) + (if (alt) 2 else 0) + (if (ctrl) 4 else 0)
 
     private fun arrowSeq(letter: Char, shift: Boolean, alt: Boolean, ctrl: Boolean): String {
         val mod = modifierCode(shift, alt, ctrl)
@@ -3044,8 +3216,7 @@ class TerminalView @JvmOverloads constructor(
      * (DECCKM, \033[?1h) is active — i.e. the remote app has asked the terminal
      * to send SS3 sequences for arrow keys. False when no bridge or no emulator.
      */
-    fun isApplicationCursorKeysMode(): Boolean =
-        termuxBridge?.getEmulator()?.isCursorKeysApplicationMode() == true
+    fun isApplicationCursorKeysMode(): Boolean = termuxBridge?.getEmulator()?.isCursorKeysApplicationMode() == true
 
     /**
      * Home/End sequence. Plain normal mode uses the VT220 tilde form
@@ -3080,44 +3251,72 @@ class TerminalView @JvmOverloads constructor(
     /**
      * Ctrl+A = 0x01, Ctrl+B = 0x02, ..., Ctrl+Z = 0x1A
      */
-    private fun getCtrlCode(keyCode: Int): String? {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_A -> "\u0001"
-            KeyEvent.KEYCODE_B -> "\u0002"
-            KeyEvent.KEYCODE_C -> "\u0003"
-            KeyEvent.KEYCODE_D -> "\u0004"
-            KeyEvent.KEYCODE_E -> "\u0005"
-            KeyEvent.KEYCODE_F -> "\u0006"
-            KeyEvent.KEYCODE_G -> "\u0007"
-            KeyEvent.KEYCODE_H -> "\u0008"
-            KeyEvent.KEYCODE_I -> "\u0009"
-            KeyEvent.KEYCODE_J -> "\u000A"
-            KeyEvent.KEYCODE_K -> "\u000B"
-            KeyEvent.KEYCODE_L -> "\u000C"
-            KeyEvent.KEYCODE_M -> "\u000D"
-            KeyEvent.KEYCODE_N -> "\u000E"
-            KeyEvent.KEYCODE_O -> "\u000F"
-            KeyEvent.KEYCODE_P -> "\u0010"
-            KeyEvent.KEYCODE_Q -> "\u0011"
-            KeyEvent.KEYCODE_R -> "\u0012"
-            KeyEvent.KEYCODE_S -> "\u0013"
-            KeyEvent.KEYCODE_T -> "\u0014"
-            KeyEvent.KEYCODE_U -> "\u0015"
-            KeyEvent.KEYCODE_V -> "\u0016"
-            KeyEvent.KEYCODE_W -> "\u0017"
-            KeyEvent.KEYCODE_X -> "\u0018"
-            KeyEvent.KEYCODE_Y -> "\u0019"
-            KeyEvent.KEYCODE_Z -> "\u001A"
-            // Ctrl+Space = NUL
-            KeyEvent.KEYCODE_SPACE -> "\u0000"
-            // Ctrl+[ = ESC
-            KeyEvent.KEYCODE_LEFT_BRACKET -> "\u001B"
-            // Ctrl+\
-            KeyEvent.KEYCODE_BACKSLASH -> "\u001C"
-            // Ctrl+]
-            KeyEvent.KEYCODE_RIGHT_BRACKET -> "\u001D"
-            else -> null
-        }
+    private fun getCtrlCode(keyCode: Int): String? = when (keyCode) {
+        KeyEvent.KEYCODE_A -> "\u0001"
+
+        KeyEvent.KEYCODE_B -> "\u0002"
+
+        KeyEvent.KEYCODE_C -> "\u0003"
+
+        KeyEvent.KEYCODE_D -> "\u0004"
+
+        KeyEvent.KEYCODE_E -> "\u0005"
+
+        KeyEvent.KEYCODE_F -> "\u0006"
+
+        KeyEvent.KEYCODE_G -> "\u0007"
+
+        KeyEvent.KEYCODE_H -> "\u0008"
+
+        KeyEvent.KEYCODE_I -> "\u0009"
+
+        KeyEvent.KEYCODE_J -> "\u000A"
+
+        KeyEvent.KEYCODE_K -> "\u000B"
+
+        KeyEvent.KEYCODE_L -> "\u000C"
+
+        KeyEvent.KEYCODE_M -> "\u000D"
+
+        KeyEvent.KEYCODE_N -> "\u000E"
+
+        KeyEvent.KEYCODE_O -> "\u000F"
+
+        KeyEvent.KEYCODE_P -> "\u0010"
+
+        KeyEvent.KEYCODE_Q -> "\u0011"
+
+        KeyEvent.KEYCODE_R -> "\u0012"
+
+        KeyEvent.KEYCODE_S -> "\u0013"
+
+        KeyEvent.KEYCODE_T -> "\u0014"
+
+        KeyEvent.KEYCODE_U -> "\u0015"
+
+        KeyEvent.KEYCODE_V -> "\u0016"
+
+        KeyEvent.KEYCODE_W -> "\u0017"
+
+        KeyEvent.KEYCODE_X -> "\u0018"
+
+        KeyEvent.KEYCODE_Y -> "\u0019"
+
+        KeyEvent.KEYCODE_Z -> "\u001A"
+
+        // Ctrl+Space = NUL
+        KeyEvent.KEYCODE_SPACE -> "\u0000"
+
+        // Ctrl+[ = ESC
+        KeyEvent.KEYCODE_LEFT_BRACKET -> "\u001B"
+
+        // Ctrl+\
+        KeyEvent.KEYCODE_BACKSLASH -> "\u001C"
+
+        // Ctrl+]
+        KeyEvent.KEYCODE_RIGHT_BRACKET -> "\u001D"
+
+        else -> null
     }
 
     override fun onCreateInputConnection(editorInfo: EditorInfo): InputConnection {
@@ -3130,8 +3329,8 @@ class TerminalView @JvmOverloads constructor(
         // ignored — that's Issue #49 (Android IME ENTER does nothing
         // while custom-bar ENT works).
         editorInfo.imeOptions = EditorInfo.IME_ACTION_DONE or
-                                EditorInfo.IME_FLAG_NO_FULLSCREEN or
-                                EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            EditorInfo.IME_FLAG_NO_EXTRACT_UI
 
         // Reuse the existing InputConnection when possible so an in-flight
         // composition survives a focus/config-triggered recreate; only build
@@ -3147,26 +3346,29 @@ class TerminalView @JvmOverloads constructor(
     override fun onCheckIsTextEditor(): Boolean = true
 
     private fun setupAccessibility() {
-        ViewCompat.setAccessibilityDelegate(this, object : androidx.core.view.AccessibilityDelegateCompat() {
-            override fun onInitializeAccessibilityNodeInfo(
-                host: View,
-                info: AccessibilityNodeInfoCompat
-            ) {
-                super.onInitializeAccessibilityNodeInfo(host, info)
-                info.className = "Terminal"
-                info.contentDescription = context.getString(R.string.accessibility_terminal)
+        ViewCompat.setAccessibilityDelegate(
+            this,
+            object : androidx.core.view.AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(
+                    host: View,
+                    info: AccessibilityNodeInfoCompat
+                ) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = "Terminal"
+                    info.contentDescription = context.getString(R.string.accessibility_terminal)
 
-                // Prefer the live Termux screen when a remote session is
-                // attached — `terminalBuffer` only holds content on the
-                // legacy in-memory emulator path and is null for SSH tabs,
-                // which would otherwise leave TalkBack with an empty node.
-                val text = termuxBridge?.getScreenContent()?.takeIf { it.isNotEmpty() }
-                    ?: terminalBuffer?.getVisibleText()
-                if (!text.isNullOrEmpty()) {
-                    info.text = text
+                    // Prefer the live Termux screen when a remote session is
+                    // attached — `terminalBuffer` only holds content on the
+                    // legacy in-memory emulator path and is null for SSH tabs,
+                    // which would otherwise leave TalkBack with an empty node.
+                    val text = termuxBridge?.getScreenContent()?.takeIf { it.isNotEmpty() }
+                        ?: terminalBuffer?.getVisibleText()
+                    if (!text.isNullOrEmpty()) {
+                        info.text = text
+                    }
                 }
             }
-        })
+        )
     }
 
     /**
@@ -3208,10 +3410,11 @@ class TerminalView @JvmOverloads constructor(
                     mouseScrollAccum -= ticks * cellH
                     val col = ((e2.x / (if (cellWidth > 0f) cellWidth else cellH)) + 1).toInt().coerceIn(1, terminalCols)
                     val row = ((e2.y / cellH) + 1).toInt().coerceIn(1, terminalRows)
-                    val button = if (ticks > 0)
+                    val button = if (ticks > 0) {
                         com.termux.terminal.TerminalEmulator.MOUSE_WHEELUP_BUTTON
-                    else
+                    } else {
                         com.termux.terminal.TerminalEmulator.MOUSE_WHEELDOWN_BUTTON
+                    }
                     // Trackpad feel: one wheel-click per line of finger travel,
                     // no extra gearing — the remote's scrollback advances at
                     // the same rate your finger moves, not amplified like
@@ -3635,7 +3838,7 @@ class TerminalView @JvmOverloads constructor(
         Logger.d(
             "TerminalView",
             "$context: pane detection ${if (active) "on" else "off"}, screen ${terminalCols}x$terminalRows, " +
-                "borders ${paneSeparators}, repeated glyph columns $repeated"
+                "borders $paneSeparators, repeated glyph columns $repeated"
         )
     }
 
@@ -3643,13 +3846,14 @@ class TerminalView @JvmOverloads constructor(
     internal var paneDetectionOverride: Boolean? = null
 
     // Panes only exist in a full-screen program (alternate screen: vim, neovim, tmux, herdr); a table in a plain shell is not one.
-    private fun paneDetectionActive(): Boolean =
-        paneDetectionOverride ?: (termuxBridge?.getEmulator()?.isAlternateBufferActive() == true)
+    private fun paneDetectionActive(): Boolean = paneDetectionOverride ?: (termuxBridge?.getEmulator()?.isAlternateBufferActive() == true)
 
     /** Pane border columns of the screen as drawn now, or none outside a full-screen program. [scrollRows] maps visual to buffer rows. */
-    private fun screenPaneSeparators(scrollRows: Int): List<Int> =
-        if (!paneDetectionActive()) emptyList()
-        else paneSeparatorColumns((0 until terminalRows).map { getRowText(it - scrollRows) })
+    private fun screenPaneSeparators(scrollRows: Int): List<Int> = if (!paneDetectionActive()) {
+        emptyList()
+    } else {
+        paneSeparatorColumns((0 until terminalRows).map { getRowText(it - scrollRows) })
+    }
 
     /** The columns [row] contributes to the selection, or null when it contributes none. */
     private fun selectionColumns(row: Int, range: SelectionRange): IntRange? {
@@ -3743,7 +3947,9 @@ class TerminalView @JvmOverloads constructor(
                 val out = StringBuilder()
                 for (row in startRow..endRow) {
                     val cols = selectionColumns(row, range)
-                    val line = if (cols == null) "" else {
+                    val line = if (cols == null) {
+                        ""
+                    } else {
                         (buffer.getSelectedText(cols.first, row - scrollRows, cols.last, row - scrollRows, true, false) ?: "").trimEnd()
                     }
                     out.append(line)
@@ -3775,7 +3981,11 @@ class TerminalView @JvmOverloads constructor(
         line: String,
         pane: IntRange
     ): String {
-        val genuine = try { buffer.getLineWrap(extRow) } catch (e: Exception) { false }
+        val genuine = try {
+            buffer.getLineWrap(extRow)
+        } catch (e: Exception) {
+            false
+        }
         if (genuine) return ""
         if (!isRowSoftWrapped(extRow, pane, subPane = true)) return "\n"
         return if (line.substringAfterLast(' ').length >= HARD_SPLIT_TOKEN_MIN) "" else " "
@@ -3828,7 +4038,11 @@ class TerminalView @JvmOverloads constructor(
                 }
             )
             if (isLastRow) continue
-            val genuineWrap = try { buffer.getLineWrap(row) } catch (e: Exception) { false }
+            val genuineWrap = try {
+                buffer.getLineWrap(row)
+            } catch (e: Exception) {
+                false
+            }
             when {
                 genuineWrap -> Unit
                 tokenCutAtEdge(buffer, row, cols) -> Unit
@@ -3866,7 +4080,11 @@ class TerminalView @JvmOverloads constructor(
      * isRowSoftWrapped() uses, kept in sync with it deliberately.
      */
     private fun rowFillsWidth(buffer: com.termux.terminal.TerminalBuffer, row: Int, cols: Int): Boolean {
-        val full = try { buffer.getSelectedText(0, row, cols, row) ?: "" } catch (e: Exception) { "" }
+        val full = try {
+            buffer.getSelectedText(0, row, cols, row) ?: ""
+        } catch (e: Exception) {
+            ""
+        }
         return full.trimEnd().length >= cols
     }
 
@@ -3888,8 +4106,10 @@ class TerminalView @JvmOverloads constructor(
     }
 
     private data class SelectionRange(
-        val startRow: Int, val startCol: Int,
-        val endRow: Int, val endCol: Int
+        val startRow: Int,
+        val startCol: Int,
+        val endRow: Int,
+        val endCol: Int
     )
 
     /**
@@ -3900,15 +4120,17 @@ class TerminalView @JvmOverloads constructor(
         if (!selectionActive) return -1
         val anchorPx = cellCenterPx(selectionAnchorCol, selectionAnchorRow + 1)
         val focusPx = cellCenterPx(selectionFocusCol, selectionFocusRow + 1)
-        val dxA = x - anchorPx.first; val dyA = y - anchorPx.second
-        val dxF = x - focusPx.first;  val dyF = y - focusPx.second
+        val dxA = x - anchorPx.first
+        val dyA = y - anchorPx.second
+        val dxF = x - focusPx.first
+        val dyF = y - focusPx.second
         val da = dxA * dxA + dyA * dyA
         val df = dxF * dxF + dyF * dyF
         val r2 = handleHitRadiusPx * handleHitRadiusPx
         return when {
             da <= r2 && da <= df -> 0
-            df <= r2             -> 1
-            else                 -> -1
+            df <= r2 -> 1
+            else -> -1
         }
     }
 
@@ -3977,12 +4199,17 @@ class TerminalView @JvmOverloads constructor(
         for ((idx, match) in searchMatches.withIndex()) {
             val visualRow = match.externalRow + scrollRows
             if (visualRow < 0 || visualRow >= terminalRows) continue
-            val left  = startX + match.colStart * cellWidth
+            val left = startX + match.colStart * cellWidth
             val right = startX + match.colEnd.coerceAtMost(terminalCols) * cellWidth
-            val top   = startY + visualRow * cellHeight
+            val top = startY + visualRow * cellHeight
             val bottom = top + cellHeight
-            canvas.drawRect(left, top, right, bottom,
-                if (idx == searchCurrentMatchIndex) searchCurrentMatchPaint else searchHighlightPaint)
+            canvas.drawRect(
+                left,
+                top,
+                right,
+                bottom,
+                if (idx == searchCurrentMatchIndex) searchCurrentMatchPaint else searchHighlightPaint
+            )
         }
     }
 
@@ -4022,14 +4249,16 @@ class TerminalView @JvmOverloads constructor(
                 // must long-press again. Chrome-style: only exit on a tap
                 // that is clearly away from both handles.
                 val anchorPx = cellCenterPx(selectionAnchorCol, selectionAnchorRow + 1)
-                val focusPx  = cellCenterPx(selectionFocusCol,  selectionFocusRow  + 1)
+                val focusPx = cellCenterPx(selectionFocusCol, selectionFocusRow + 1)
                 // Generous proximity threshold: 2× the visual radius so the
                 // whole handle area is forgiving.
                 val snapRadius2 = (handleHitRadiusPx * 2f).let { it * it }
-                val dxA = event.x - anchorPx.first;  val dyA = event.y - anchorPx.second
-                val dxF = event.x - focusPx.first;   val dyF = event.y - focusPx.second
+                val dxA = event.x - anchorPx.first
+                val dyA = event.y - anchorPx.second
+                val dxF = event.x - focusPx.first
+                val dyF = event.y - focusPx.second
                 val nearAnchor = dxA * dxA + dyA * dyA <= snapRadius2
-                val nearFocus  = dxF * dxF + dyF * dyF <= snapRadius2
+                val nearFocus = dxF * dxF + dyF * dyF <= snapRadius2
                 if (nearFocus || nearAnchor) {
                     // Snap to the closest handle so the subsequent drag
                     // works even though the precise hit-test missed.
@@ -4050,10 +4279,10 @@ class TerminalView @JvmOverloads constructor(
                 val (sr, sc, er, ec) = normalisedSelection()
                 val insideRow = row in sr..er
                 val insideCol = when {
-                    sr == er         -> col in sc..ec
-                    row == sr        -> col >= sc
-                    row == er        -> col <= ec
-                    else             -> insideRow
+                    sr == er -> col in sc..ec
+                    row == sr -> col >= sc
+                    row == er -> col <= ec
+                    else -> insideRow
                 }
                 if (!(insideRow && insideCol)) {
                     exitSelectionMode()
@@ -4068,6 +4297,7 @@ class TerminalView @JvmOverloads constructor(
                 onSelectionBoundsChanged?.invoke()
                 return true
             }
+
             MotionEvent.ACTION_MOVE -> {
                 if (selectionDragHandle < 0) return false
                 val (col, row) = pixelToCell(event.x, event.y)
@@ -4085,6 +4315,7 @@ class TerminalView @JvmOverloads constructor(
                 invalidate()
                 return true
             }
+
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val wasDragging = selectionDragHandle >= 0
                 removeCallbacks(selectionAutoScroll)
@@ -4150,7 +4381,10 @@ class TerminalView @JvmOverloads constructor(
             val copyOnSelect = io.github.tabssh.storage.preferences.PreferenceManager.of(context).isCopyOnSelect()
             if (copyOnSelect) {
                 io.github.tabssh.utils.ClipboardHelper.copy(
-                    context, label = "Selected Text", text = word, sensitive = false
+                    context,
+                    label = "Selected Text",
+                    text = word,
+                    sensitive = false
                 )
             }
             Logger.d("TerminalView", "Double-tap selected word: xxxxx (${word.length} chars, copied=$copyOnSelect)")
@@ -4201,9 +4435,7 @@ class TerminalView @JvmOverloads constructor(
      * through to the swipe path, which converts it into wheel/arrow
      * forwarding — a desktop scrollbar never synthesizes keys.
      */
-    private fun isThumbInteractive(): Boolean {
-        return !selectionActive
-    }
+    private fun isThumbInteractive(): Boolean = !selectionActive
 
     /** Draw the persistent scrollbar — called last in onDraw so it sits on top. */
     private fun drawScrollThumb(canvas: Canvas) {
@@ -4222,7 +4454,13 @@ class TerminalView @JvmOverloads constructor(
         trackPaint.alpha = (255f * 0.12f).toInt()
         val trackRadius = thumbWidthPx / 2f
         canvas.drawRoundRect(
-            right - thumbWidthPx, 0f, right, trackH, trackRadius, trackRadius, trackPaint
+            right - thumbWidthPx,
+            0f,
+            right,
+            trackH,
+            trackRadius,
+            trackRadius,
+            trackPaint
         )
         // Thumb: maps the scrollback position; fills the whole track when
         // there is nothing to scroll back through (konsole disabled look).
@@ -4277,8 +4515,13 @@ class TerminalView @JvmOverloads constructor(
                         top = ScrollbarThumbGeometry.thumbTopPx(trackH, maxScroll, scrollYf, len)
                     }
                     if (ScrollbarThumbGeometry.isInThumbTouchTarget(
-                            event.x, event.y, width.toFloat(), thumbTouchStripPx,
-                            top, len, thumbTouchPadPx
+                            event.x,
+                            event.y,
+                            width.toFloat(),
+                            thumbTouchStripPx,
+                            top,
+                            len,
+                            thumbTouchPadPx
                         )
                     ) {
                         thumbDragCandidate = true
@@ -4289,6 +4532,7 @@ class TerminalView @JvmOverloads constructor(
                 }
                 return false
             }
+
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // A second finger before the claim → the thumb drag is not started.
                 if (!thumbDragging) thumbDragCandidate = false
@@ -4296,6 +4540,7 @@ class TerminalView @JvmOverloads constructor(
                 // keeps the pointer until the gesture ends.
                 return thumbDragging
             }
+
             MotionEvent.ACTION_MOVE -> {
                 if (thumbDragging) {
                     val dy = event.y - thumbLastDragY
@@ -4342,17 +4587,20 @@ class TerminalView @JvmOverloads constructor(
                             invalidate()
                             return true
                         }
+
                         ScrollbarThumbGeometry.DragClaim.PASS -> {
                             // Predominantly horizontal — release the pointer
                             // so the Issue #168 edge-swipe tab fling (and any
                             // other gesture) proceeds exactly as before.
                             thumbDragCandidate = false
                         }
+
                         ScrollbarThumbGeometry.DragClaim.UNDECIDED -> {}
                     }
                 }
                 return false
             }
+
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 thumbDragCandidate = false
                 if (thumbDragging) {
@@ -4393,10 +4641,11 @@ class TerminalView @JvmOverloads constructor(
             val col = ((atX / (if (cellWidth > 0f) cellWidth else cellH)) + 1)
                 .toInt().coerceIn(1, terminalCols)
             val row = ((atY / cellH) + 1).toInt().coerceIn(1, terminalRows)
-            val button = if (rawNotches > 0)
+            val button = if (rawNotches > 0) {
                 com.termux.terminal.TerminalEmulator.MOUSE_WHEELUP_BUTTON
-            else
+            } else {
                 com.termux.terminal.TerminalEmulator.MOUSE_WHEELDOWN_BUTTON
+            }
             repeat(lines) { termuxEmulator.sendMouseEvent(button, col, row, true) }
             Logger.d("TerminalView.Scroll", "scrollByNotches: BRANCH=mouseWheel lines=$lines")
             return
@@ -4448,10 +4697,12 @@ class TerminalView @JvmOverloads constructor(
                 }
                 return false
             }
+
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (!wheelZoneDragging) wheelZoneDragCandidate = false
                 return wheelZoneDragging
             }
+
             MotionEvent.ACTION_MOVE -> {
                 if (wheelZoneDragging) {
                     val dy = event.y - wheelZoneLastDragY
@@ -4482,21 +4733,30 @@ class TerminalView @JvmOverloads constructor(
                             wheelZoneLastDragY = event.y
                             return true
                         }
+
                         ScrollbarThumbGeometry.DragClaim.PASS -> {
                             wheelZoneDragCandidate = false
                         }
+
                         ScrollbarThumbGeometry.DragClaim.UNDECIDED -> {}
                     }
                 }
                 return false
             }
+
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 wheelZoneDragCandidate = false
                 if (wheelZoneDragging) {
                     wheelZoneDragging = false
                     if (!wheelZoneNotchFired) {
                         val totalDy = event.y - wheelZoneDownY
-                        val rawNotches = if (totalDy < 0) 1 else if (totalDy > 0) -1 else 0
+                        val rawNotches = if (totalDy < 0) {
+                            1
+                        } else if (totalDy > 0) {
+                            -1
+                        } else {
+                            0
+                        }
                         scrollByNotches(rawNotches, event.x, event.y)
                     }
                     wheelZoneAccum = 0f
@@ -4512,6 +4772,7 @@ class TerminalView @JvmOverloads constructor(
      * Maximum scrollY in pixels — backed by the Termux transcript (SSH path)
      * or the custom TerminalBuffer scrollback (standalone path).
      */
+
     /** Test seam: a fixed scrollback height in pixels instead of reading the emulator's transcript. */
     internal var maxScrollPxOverride: Int? = null
 
@@ -4605,6 +4866,7 @@ class TerminalView @JvmOverloads constructor(
 
         /** A second touch-down within this window of a tap becomes a held-button drag. */
         private const val TAP_DRAG_WINDOW_MS = 300L
+
         // Vertical-line glyphs that draw a pane border in vim, neovim, tmux, herdr and similar programs.
         private const val PANE_BORDER_CHARS = "|\u00a6\u2502\u2503\u2506\u2507\u250a\u250b\u254e\u254f\u2551\u258f\u2595\u258e\u258c\u2590"
 
@@ -4677,7 +4939,13 @@ class TerminalView @JvmOverloads constructor(
          * that holds the start. With no [separators] that pane is the whole width.
          */
         internal fun selectionSpan(
-            row: Int, startRow: Int, startCol: Int, endRow: Int, endCol: Int, cols: Int, separators: List<Int>
+            row: Int,
+            startRow: Int,
+            startCol: Int,
+            endRow: Int,
+            endCol: Int,
+            cols: Int,
+            separators: List<Int>
         ): IntRange? {
             val paneLeft = (separators.lastOrNull { it < startCol }?.plus(1)) ?: 0
             val paneRight = (separators.firstOrNull { it > startCol }?.minus(1)) ?: (cols - 1)
@@ -4687,12 +4955,10 @@ class TerminalView @JvmOverloads constructor(
         }
 
         /** The inclusive column span of a rectangular selection, whichever handle is further left. */
-        internal fun blockColumns(anchorCol: Int, focusCol: Int): Pair<Int, Int> =
-            minOf(anchorCol, focusCol) to maxOf(anchorCol, focusCol)
+        internal fun blockColumns(anchorCol: Int, focusCol: Int): Pair<Int, Int> = minOf(anchorCol, focusCol) to maxOf(anchorCol, focusCol)
 
         // Raw URL in [text] whose range contains [offset], or null when none does
-        internal fun urlCoveringOffset(text: String, offset: Int, pattern: Regex): String? =
-            findUrlRanges(text, pattern).firstOrNull { offset in it }?.let { text.substring(it) }
+        internal fun urlCoveringOffset(text: String, offset: Int, pattern: Regex): String? = findUrlRanges(text, pattern).firstOrNull { offset in it }?.let { text.substring(it) }
 
         // Characters a bare URL body may not contain (same set the base pattern excludes)
         private fun isUrlStop(c: Char): Boolean = c.isWhitespace() || c in "<>\"')[]\\"
@@ -4704,8 +4970,7 @@ class TerminalView @JvmOverloads constructor(
         }
 
         // A quote closes a quoted URL when whatever follows could not continue the URL
-        private fun closesQuotedUrl(text: String, next: Int): Boolean =
-            next >= text.length || text[next].isWhitespace() || text[next] in ",;)]}>."
+        private fun closesQuotedUrl(text: String, next: Int): Boolean = next >= text.length || text[next].isWhitespace() || text[next] in ",;)]}>."
 
         // Extends a base match: a quoted URL runs to its closing quote (so inner ' and ) stay in),
         // and a ")" that closes a "(" inside the URL is kept (Wikipedia-style links).
@@ -4774,6 +5039,7 @@ class TerminalView @JvmOverloads constructor(
         }
 
         private const val CURSOR_BLINK_INTERVAL_MS = 500L
+
         // Keyboard open/close animation fires two onSizeChanged events ~30 ms
         // apart. Debounce longer than the animation gap so only the settled
         // final size is forwarded to the SSH server via SIGWINCH.
@@ -4856,9 +5122,8 @@ private class TerminalInputConnection(private val terminalView: TerminalView) : 
         repeat(remaining) { terminalView.sendText("\u007F") }
     }
 
-    private fun isWithinDeleteSuppressionWindow(): Boolean =
-        suppressNextDeleteUntilMs > 0L &&
-            android.os.SystemClock.uptimeMillis() < suppressNextDeleteUntilMs
+    private fun isWithinDeleteSuppressionWindow(): Boolean = suppressNextDeleteUntilMs > 0L &&
+        android.os.SystemClock.uptimeMillis() < suppressNextDeleteUntilMs
 
     /**
      * Arm the delete-suppression mitigation window right after text is
@@ -4963,7 +5228,8 @@ private class TerminalInputConnection(private val terminalView: TerminalView) : 
             // apply the modifier so chords like CTL+c work via IME (Issue #37).
             if (converted.length == 1 &&
                 (terminalView.isPendingCtrl() || terminalView.isPendingAlt()) &&
-                terminalView.sendCharWithPendingModifier(converted[0])) {
+                terminalView.sendCharWithPendingModifier(converted[0])
+            ) {
                 return true
             }
             terminalView.sendText(converted)
@@ -5034,5 +5300,4 @@ private class TerminalInputConnection(private val terminalView: TerminalView) : 
         // Terminal doesn't support rich content input
         return false
     }
-
 }

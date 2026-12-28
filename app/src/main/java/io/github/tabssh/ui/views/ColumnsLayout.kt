@@ -16,7 +16,9 @@ import kotlin.math.max
  * [LinearLayout] (margins and a horizontal layout_gravity are honoured; weights are not).
  */
 class ColumnsLayout @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
 ) : ViewGroup(context, attrs, defStyleAttr) {
 
     private val columns: Int
@@ -36,8 +38,7 @@ class ColumnsLayout @JvmOverloads constructor(
 
     override fun generateLayoutParams(attrs: AttributeSet?): LayoutParams = LinearLayout.LayoutParams(context, attrs)
 
-    override fun generateDefaultLayoutParams(): LayoutParams =
-        LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    override fun generateDefaultLayoutParams(): LayoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
 
     override fun generateLayoutParams(p: LayoutParams): LayoutParams = LinearLayout.LayoutParams(p)
 

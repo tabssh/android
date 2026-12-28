@@ -16,8 +16,7 @@ object TrackpadPointerStyle {
     const val ENHANCED_SCALE = 1.5f
 
     /** Fill of the pointer: black or white, whichever contrasts more with [background]; always above 4.5:1. */
-    fun fillColor(background: Int): Int =
-        if (contrast(WHITE, background) >= contrast(BLACK, background)) WHITE else BLACK
+    fun fillColor(background: Int): Int = if (contrast(WHITE, background) >= contrast(BLACK, background)) WHITE else BLACK
 
     /** WCAG 2.1 contrast ratio of two colours, 1.0 to 21.0. */
     fun contrast(a: Int, b: Int): Double {

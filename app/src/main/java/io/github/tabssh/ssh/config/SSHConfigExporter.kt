@@ -2,8 +2,8 @@ package io.github.tabssh.ssh.config
 
 import io.github.tabssh.storage.database.entities.ConnectionGroup
 import io.github.tabssh.storage.database.entities.ConnectionProfile
-import org.json.JSONObject
 import io.github.tabssh.utils.logging.Logger
+import org.json.JSONObject
 
 /**
  * Wave 6.1 — Export `ConnectionProfile` rows to OpenSSH `~/.ssh/config`
@@ -83,7 +83,9 @@ object SSHConfigExporter {
                     when {
                         // bare name
                         eq < 0 -> sb.append("    SendEnv $t\n")
+
                         eq == t.length - 1 -> sb.append("    SendEnv ${t.substring(0, eq)}\n")
+
                         // NAME=value
                         else -> sb.append("    SetEnv $t\n")
                     }
@@ -120,8 +122,7 @@ object SSHConfigExporter {
      * extra OpenSSH directives (`ProxyCommand`, `IdentityFile`, …) into the
      * exported config. Every control character is stripped, not just newlines.
      */
-    internal fun oneLine(value: String): String =
-        value.filter { it.code >= 32 && it.code != 127 }.trim()
+    internal fun oneLine(value: String): String = value.filter { it.code >= 32 && it.code != 127 }.trim()
 
     private fun decodeAdvanced(json: String?): JSONObject = try {
         if (json.isNullOrBlank()) JSONObject() else JSONObject(json)

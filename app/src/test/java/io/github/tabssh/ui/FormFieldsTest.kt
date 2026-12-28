@@ -1,9 +1,9 @@
 package io.github.tabssh.ui
 
-import org.junit.Test
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * AI.md PART 7, "Forms, fields and filters": the input type, IME action and autofill hint follow the kind of field.
@@ -16,8 +16,7 @@ class FormFieldsTest {
 
     private data class Field(val file: String, val id: String, val inputType: String, val hints: String, val ime: String)
 
-    private fun projectFile(path: String): File =
-        listOf(File(path), File("../$path")).firstOrNull { it.exists() } ?: error("$path not found")
+    private fun projectFile(path: String): File = listOf(File(path), File("../$path")).firstOrNull { it.exists() } ?: error("$path not found")
 
     private val fields: List<Field> by lazy {
         projectFile("app/src/main/res").listFiles { f -> f.isDirectory && f.name.startsWith("layout") }!!.flatMap { dir ->
@@ -28,8 +27,10 @@ class FormFieldsTest {
                     .filter { it.tagName.substringAfterLast('.') in fieldTags }
                     .map {
                         Field(
-                            file.name, it.getAttributeNS(androidNs, "id").substringAfterLast('/'),
-                            it.getAttributeNS(androidNs, "inputType"), it.getAttributeNS(androidNs, "autofillHints"),
+                            file.name,
+                            it.getAttributeNS(androidNs, "id").substringAfterLast('/'),
+                            it.getAttributeNS(androidNs, "inputType"),
+                            it.getAttributeNS(androidNs, "autofillHints"),
                             it.getAttributeNS(androidNs, "imeOptions")
                         )
                     }

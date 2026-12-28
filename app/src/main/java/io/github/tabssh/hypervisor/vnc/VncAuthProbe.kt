@@ -2,13 +2,13 @@ package io.github.tabssh.hypervisor.vnc
 
 import io.github.tabssh.hypervisor.console.rfb.RfbConstants
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Answers one question before a `vnc://` link is opened: will this server

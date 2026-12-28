@@ -1,22 +1,21 @@
 package io.github.tabssh.containers.registry
 
-import org.json.JSONObject
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import android.app.Application
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.json.JSONObject
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class UpdateApplierComposeDetectionTest {
 
-    private fun inspect(labels: String) =
-        JSONObject("""{"Config":{"Image":"nginx","Labels":$labels}}""")
+    private fun inspect(labels: String) = JSONObject("""{"Config":{"Image":"nginx","Labels":$labels}}""")
 
     @Test
     fun `compose container exposes its working directory`() {

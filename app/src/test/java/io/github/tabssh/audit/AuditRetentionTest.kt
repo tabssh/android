@@ -6,6 +6,8 @@ import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.AuditLogEntry
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.preferences.PreferenceManager
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -14,8 +16,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -39,8 +39,14 @@ class AuditRetentionTest {
     fun tearDown() = db.close()
 
     private fun entry(size: Long = 0, output: String? = null) = AuditLogEntry(
-        connectionId = profile.id, sessionId = "session", eventType = AuditLogEntry.EVENT_OUTPUT,
-        user = "user", host = "host", port = 22, sizeBytes = size, output = output
+        connectionId = profile.id,
+        sessionId = "session",
+        eventType = AuditLogEntry.EVENT_OUTPUT,
+        user = "user",
+        host = "host",
+        port = 22,
+        sizeBytes = size,
+        output = output
     )
 
     @Test

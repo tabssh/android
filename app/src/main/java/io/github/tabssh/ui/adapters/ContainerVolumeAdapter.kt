@@ -8,6 +8,5 @@ class ContainerVolumeAdapter : ContainerSimpleRowAdapter<ContainerVolumeSummary>
 
     override fun keyOf(item: ContainerVolumeSummary): String = item.name
 
-    override fun linesOf(item: ContainerVolumeSummary, context: Context): Triple<String, String, String> =
-        Triple(item.name, item.driver, item.mountpoint)
+    override fun linesOf(item: ContainerVolumeSummary, context: Context): Triple<String, String, String> = Triple(item.name, item.driver, item.mountpoint)
 }

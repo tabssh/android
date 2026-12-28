@@ -12,12 +12,10 @@ import kotlinx.coroutines.CancellationException
  * coroutine scope via [CancellationException] — is never reported as a
  * user-facing "job failed" error.
  */
-inline fun <T> catchExceptCancellation(onError: (Exception) -> T, block: () -> T): T {
-    return try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        onError(e)
-    }
+inline fun <T> catchExceptCancellation(onError: (Exception) -> T, block: () -> T): T = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    onError(e)
 }

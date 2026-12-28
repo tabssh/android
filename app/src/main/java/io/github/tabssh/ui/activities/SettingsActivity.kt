@@ -2,7 +2,7 @@ package io.github.tabssh.ui.activities
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -16,11 +16,12 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.storage.preferences.bindPreferencesToWrapper
 import io.github.tabssh.ui.utils.AppUpdatePrompt
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.showErrorSnackbar
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 class SettingsActivity :
     TabSSHActivity(),
@@ -158,9 +159,53 @@ class RecordingSettingsFragment : PreferenceFragmentCompat() {
 }
 
 class GeneralSettingsFragment : PreferenceFragmentCompat() {
+    private var notificationSettingsReturnPending = false
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
+                .setNotificationsEnabled(true)
+            findPreference<SwitchPreferenceCompat>("notif.enabled")?.isChecked = true
+            findPreference<SwitchPreferenceCompat>("notif.enabled")?.summary =
+                getString(R.string.prefs_notifications_enabled_summary)
+        } else {
+            io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
+                .setNotificationsEnabled(false)
+            findPreference<SwitchPreferenceCompat>("notif.enabled")?.isChecked = false
+            findPreference<SwitchPreferenceCompat>("notif.enabled")?.summary =
+                getString(R.string.prefs_notifications_permission_needed)
+            showErrorSnackbar(message = getString(R.string.settings_notifications_permission_denied))
+        }
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_general, rootKey)
+
+        findPreference<SwitchPreferenceCompat>("notif.enabled")?.apply {
+            isPersistent = false
+            val preferences = io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
+            isChecked = preferences.areNotificationsEnabled() && hasNotificationPermission()
+            summary = if (hasNotificationPermission()) {
+                getString(R.string.prefs_notifications_enabled_summary)
+            } else {
+                getString(R.string.prefs_notifications_permission_needed)
+            }
+            setOnPreferenceChangeListener { _, newValue ->
+                if (newValue != true) {
+                    preferences.setNotificationsEnabled(false)
+                    return@setOnPreferenceChangeListener true
+                }
+                if (hasNotificationPermission()) {
+                    preferences.setNotificationsEnabled(true)
+                    return@setOnPreferenceChangeListener true
+                }
+                requestNotificationPermissionInContext()
+                false
+            }
+        }
 
         // The F-Droid flavor gets its updates from the F-Droid client, so the switch is not offered there
         findPreference<Preference>("update.check_enabled")?.apply {
@@ -206,11 +251,78 @@ class GeneralSettingsFragment : PreferenceFragmentCompat() {
             val raw = (newValue as? String).orEmpty().trim()
             val n = raw.toIntOrNull()
             if (n == null || n < 1 || n > 200) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_max_tabs_range), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_max_tabs_range), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@setOnPreferenceChangeListener false
             }
             true
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (notificationSettingsReturnPending) {
+            notificationSettingsReturnPending = false
+            val granted = hasNotificationPermission()
+            io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
+                .setNotificationsEnabled(granted)
+            findPreference<SwitchPreferenceCompat>("notif.enabled")?.isChecked = granted
+            findPreference<SwitchPreferenceCompat>("notif.enabled")?.summary = getString(
+                if (granted) {
+                    R.string.prefs_notifications_enabled_summary
+                } else {
+                    R.string.prefs_notifications_permission_needed
+                }
+            )
+        }
+    }
+
+    private fun hasNotificationPermission(): Boolean = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+        requireContext().checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun requestNotificationPermissionInContext() {
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        val context = requireContext()
+        val preferences = io.github.tabssh.storage.preferences.PreferenceManager.of(context)
+        when (
+            io.github.tabssh.utils.PermissionRequestPolicy.action(
+                shouldShowRequestPermissionRationale(permission),
+                preferences.wasNotificationPermissionRequested()
+            )
+        ) {
+            io.github.tabssh.utils.PermissionRequestAction.SHOW_RATIONALE -> {
+                MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.settings_notifications_permission_title)
+                    .setMessage(R.string.settings_notifications_permission_rationale)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.settings_notifications_permission_continue) { _, _ ->
+                        launchNotificationPermission(permission, preferences)
+                    }
+                    .show()
+            }
+
+            io.github.tabssh.utils.PermissionRequestAction.OPEN_SETTINGS -> {
+                MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.settings_notifications_permission_title)
+                    .setMessage(R.string.settings_notifications_permission_settings)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.prefs_open_system_notification_settings_title) { _, _ ->
+                        notificationSettingsReturnPending = true
+                        openSystemNotificationSettings()
+                    }
+                    .show()
+            }
+
+            io.github.tabssh.utils.PermissionRequestAction.REQUEST -> launchNotificationPermission(permission, preferences)
+        }
+    }
+
+    private fun launchNotificationPermission(
+        permission: String,
+        preferences: io.github.tabssh.storage.preferences.PreferenceManager
+    ) {
+        preferences.setNotificationPermissionRequested(true)
+        notificationPermissionLauncher.launch(permission)
     }
 
     private fun openSystemNotificationSettings() {
@@ -221,6 +333,7 @@ class GeneralSettingsFragment : PreferenceFragmentCompat() {
                         action = android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
                         putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, requireContext().packageName)
                     }
+
                     else -> {
                         action = "android.settings.APP_NOTIFICATION_SETTINGS"
                         putExtra("app_package", requireContext().packageName)
@@ -237,7 +350,7 @@ class GeneralSettingsFragment : PreferenceFragmentCompat() {
                 }
                 startActivity(intent)
             } catch (e2: Exception) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_notification_settings_unavailable), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_notification_settings_unavailable), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             }
         }
     }
@@ -249,7 +362,8 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
     override fun onResume() {
         super.onResume()
         io.github.tabssh.ui.utils.ScreenshotPolicy.apply(
-            requireActivity().window, io.github.tabssh.ui.utils.ScreenshotPolicy.MODE_LIMITED,
+            requireActivity().window,
+            io.github.tabssh.ui.utils.ScreenshotPolicy.MODE_LIMITED,
             io.github.tabssh.ui.utils.ScreenshotPolicy.Screen.APP_SECURITY
         )
     }
@@ -258,7 +372,9 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
         super.onPause()
         val mode = (requireActivity().application as TabSSHApplication).preferencesManager.getScreenshotMode()
         io.github.tabssh.ui.utils.ScreenshotPolicy.apply(
-            requireActivity().window, mode, io.github.tabssh.ui.utils.ScreenshotPolicy.Screen.NORMAL
+            requireActivity().window,
+            mode,
+            io.github.tabssh.ui.utils.ScreenshotPolicy.Screen.NORMAL
         )
     }
 
@@ -298,7 +414,7 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
             } else {
                 R.string.settings_toast_security_lock_disabled
             }
-            android.widget.Toast.makeText(requireContext(), getString(message), android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), getString(message), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             true
         }
 
@@ -310,28 +426,32 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
                 val biometricManager = androidx.biometric.BiometricManager.from(requireContext())
                 when (biometricManager.canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG)) {
                     androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS -> {
-                        android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_biometric_enabled), android.widget.Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_biometric_enabled), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         true
                     }
+
                     androidx.biometric.BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> {
-                        android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_biometric_no_hardware), android.widget.Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_biometric_no_hardware), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         false
                     }
+
                     androidx.biometric.BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> {
-                        android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_biometric_hw_unavailable), android.widget.Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_biometric_hw_unavailable), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         false
                     }
+
                     androidx.biometric.BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
-                        android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_biometric_none_enrolled), android.widget.Toast.LENGTH_LONG).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_biometric_none_enrolled), com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                         false
                     }
+
                     else -> {
-                        android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_biometric_unavailable), android.widget.Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_biometric_unavailable), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         false
                     }
                 }
             } else {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_biometric_disabled), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_biometric_disabled), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 true
             }
         }
@@ -345,7 +465,7 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
                 minutes,
                 minutes
             )
-            android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             true
         }
 
@@ -372,7 +492,7 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
                     if (enabled && which == 1) {
                         app.preferencesManager.setAppLockEnabled(false)
                         app.preferencesManager.clearAppLockPinHash()
-                        android.widget.Toast.makeText(ctx, getString(R.string.settings_toast_pin_lock_disabled), android.widget.Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_pin_lock_disabled), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     } else {
                         startActivity(io.github.tabssh.ui.activities.PinLockActivity.setupIntent(ctx))
                     }
@@ -388,30 +508,30 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
             val app = requireActivity().application as? TabSSHApplication
             if (app == null) {
                 Logger.e("Settings", "Failed to get TabSSHApplication instance")
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_app_unavailable), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_app_unavailable), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return
             }
-            
+
             // Clear host keys from database
             lifecycleScope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         app.database.hostKeyDao().deleteAllHostKeys()
                     }
-                    android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_known_hosts_cleared), android.widget.Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_known_hosts_cleared), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     Logger.i("Settings", "Cleared all known hosts")
                 } catch (e: Exception) {
                     Logger.e("Settings", "Database error while clearing known hosts", e)
                     val message = getString(
                         R.string.settings_toast_known_hosts_clear_error_detail,
-                        e.message.orEmpty()
+                        getString(R.string.error_mapper_generic)
                     )
-                    android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+                    showErrorSnackbar(message = message)
                 }
             }
         } catch (e: Exception) {
             Logger.e("Settings", "Failed to clear known hosts", e)
-            android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_known_hosts_clear_error), android.widget.Toast.LENGTH_SHORT).show()
+            showErrorSnackbar(message = getString(R.string.settings_toast_known_hosts_clear_error))
         }
     }
 }
@@ -443,7 +563,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("terminal.theme")?.setOnPreferenceChangeListener { _, newValue ->
             val themeName = newValue as String
             val message = getString(R.string.settings_toast_terminal_theme_changed, themeName)
-            android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             Logger.i("Settings", "Terminal theme changed to: $themeName")
             true
         }
@@ -458,7 +578,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("terminal.font")?.setOnPreferenceChangeListener { _, newValue ->
             val fontName = newValue as String
             val message = getString(R.string.settings_toast_terminal_font_changed, fontName)
-            android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             Logger.i("Settings", "Terminal font changed to: $fontName")
             true
         }
@@ -467,7 +587,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("terminal.font_size")?.setOnPreferenceChangeListener { _, newValue ->
             val size = newValue as Int
             val message = getString(R.string.settings_toast_font_size, size)
-            android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             Logger.i("Settings", "Terminal font size changed to: $size")
             true
         }
@@ -476,7 +596,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("terminal.cursor_style")?.setOnPreferenceChangeListener { _, newValue ->
             val style = newValue as String
             val message = getString(R.string.settings_toast_cursor_style, style)
-            android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             Logger.i("Settings", "Cursor style changed to: $style")
             true
         }
@@ -490,6 +610,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                         R.string.settings_summary_scrollback_unlimited,
                         io.github.tabssh.utils.Format.count(SCROLLBACK_MAX_LINES)
                     )
+
                     else -> resources.getQuantityString(
                         R.plurals.settings_summary_scrollback_lines,
                         lines,
@@ -505,7 +626,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                 val numLines = lines.toInt()
                 // -1 = unlimited, minimum 250 lines
                 if (numLines != SCROLLBACK_UNLIMITED && numLines < SCROLLBACK_MIN_LINES) {
-                    android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_scrollback_min), android.widget.Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_scrollback_min), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@setOnPreferenceChangeListener false
                 }
                 if (numLines > SCROLLBACK_MAX_LINES && numLines != SCROLLBACK_UNLIMITED) {
@@ -513,7 +634,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                         R.string.settings_toast_scrollback_max,
                         io.github.tabssh.utils.Format.count(SCROLLBACK_MAX_LINES)
                     )
-                    android.widget.Toast.makeText(requireContext(), limit, android.widget.Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), limit, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@setOnPreferenceChangeListener false
                 }
                 val message = if (numLines == SCROLLBACK_UNLIMITED) {
@@ -525,11 +646,11 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                         io.github.tabssh.utils.Format.count(numLines)
                     )
                 }
-                android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 Logger.i("Settings", "Scrollback buffer changed to: $numLines")
                 true
             } catch (e: NumberFormatException) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_invalid_number), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_invalid_number), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 false
             }
         }
@@ -572,7 +693,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                     app.preferencesManager.setKeyboardLayoutVersion(
                         io.github.tabssh.ui.keyboard.MultiRowKeyboardView.CURRENT_DEFAULT_LAYOUT_VERSION
                     )
-                    Toast.makeText(requireContext(), getString(R.string.settings_toast_keyboard_layout_reset), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_keyboard_layout_reset), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     Logger.i("Settings", "Keyboard layout reset to default")
                 }
                 .setNegativeButton(io.github.tabssh.R.string.cancel, null)
@@ -629,7 +750,8 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                 key == "mux.prefix_tmux" ||
                 key == "mux.prefix_screen" ||
                 key == "mux.prefix_zellij" ||
-                key == "mux.prefix_herdr") {
+                key == "mux.prefix_herdr"
+            ) {
                 multiplexerTypePref?.let { p ->
                     val sp = p.summaryProvider
                     p.summaryProvider = null
@@ -664,7 +786,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                     }
                 if (json.isNullOrBlank()) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        Toast.makeText(requireContext(), getString(R.string.settings_toast_theme_file_empty), Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_theme_file_empty), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     }
                     return@launch
                 }
@@ -672,27 +794,26 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     when (result) {
                         is io.github.tabssh.themes.definitions.ImportThemeResult.Success ->
-                            Toast.makeText(
-                                requireContext(),
-                                getString(R.string.settings_toast_theme_imported, result.theme.name),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_theme_imported, result.theme.name), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+
                         is io.github.tabssh.themes.definitions.ImportThemeResult.Error ->
-                            Toast.makeText(
-                                requireContext(),
-                                getString(R.string.import_qr_import_failed_fmt, result.message),
-                                Toast.LENGTH_LONG
-                            ).show()
+                            showErrorSnackbar(
+                                message = getString(
+                                    R.string.import_qr_import_failed_fmt,
+                                    getString(R.string.error_mapper_generic)
+                                )
+                            )
                     }
                 }
             } catch (e: Exception) {
                 Logger.e("Settings", "Theme import failed", e)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    Toast.makeText(
-                        requireContext(),
-                        getString(R.string.import_qr_import_failed_fmt, e.message.orEmpty()),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    showErrorSnackbar(
+                        message = getString(
+                            R.string.import_qr_import_failed_fmt,
+                            getString(R.string.error_mapper_generic)
+                        )
+                    )
                 }
             }
         }
@@ -706,7 +827,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                 val json = app.themeManager.exportTheme(themeId)
                 if (json == null) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        Toast.makeText(requireContext(), getString(R.string.settings_toast_theme_not_found), Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_theme_not_found), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     }
                     return@launch
                 }
@@ -714,16 +835,17 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
                     it.write(json)
                 }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    Toast.makeText(requireContext(), getString(R.string.settings_toast_theme_exported), Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_theme_exported), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 Logger.e("Settings", "Theme export failed", e)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    Toast.makeText(
-                        requireContext(),
-                        getString(R.string.identity_export_failed_fmt, e.message.orEmpty()),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    showErrorSnackbar(
+                        message = getString(
+                            R.string.identity_export_failed_fmt,
+                            getString(R.string.error_mapper_generic)
+                        )
+                    )
                 }
             }
         }
@@ -754,11 +876,11 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("ssh.default_username")?.setOnPreferenceChangeListener { _, newValue ->
             val username = newValue as String
             if (username.isBlank()) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_username_empty), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_username_empty), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@setOnPreferenceChangeListener false
             }
             val message = getString(R.string.settings_toast_default_username, username)
-            android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             Logger.i("Settings", "Default username changed to: $username")
             true
         }
@@ -769,15 +891,15 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
             try {
                 val portNum = port.toInt()
                 if (portNum < 1 || portNum > 65535) {
-                    android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_port_range), android.widget.Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_port_range), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@setOnPreferenceChangeListener false
                 }
                 val message = getString(R.string.settings_toast_default_port, portNum)
-                android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 Logger.i("Settings", "Default port changed to: $portNum")
                 true
             } catch (e: NumberFormatException) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.conn_edit_port_invalid), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.conn_edit_port_invalid), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 false
             }
         }
@@ -789,7 +911,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
             val raw = (newValue as? String).orEmpty().trim()
             val seconds = raw.toIntOrNull()
             if (seconds == null || seconds < 1 || seconds > 600) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_connect_timeout_range), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_connect_timeout_range), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@setOnPreferenceChangeListener false
             }
             val message = resources.getQuantityString(
@@ -797,7 +919,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
                 seconds,
                 seconds
             )
-            android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), message, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             Logger.i("Settings", "Connection timeout changed to: $seconds")
             true
         }
@@ -808,7 +930,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
             val raw = (newValue as? String).orEmpty().trim()
             val seconds = raw.toIntOrNull()
             if (seconds == null || seconds < 0 || seconds > 3600) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_keepalive_range), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_keepalive_range), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@setOnPreferenceChangeListener false
             }
             Logger.i("Settings", "Server alive interval changed to: $seconds")
@@ -822,7 +944,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
             val raw = (newValue as? String).orEmpty().trim()
             val mb = raw.toIntOrNull()
             if (mb == null || mb < 1 || mb > 2000) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_file_size_limit_range), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_file_size_limit_range), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@setOnPreferenceChangeListener false
             }
             true
@@ -861,7 +983,7 @@ class AuditSettingsFragment : PreferenceFragmentCompat() {
             val raw = (newValue as? String).orEmpty().trim()
             val n = raw.toIntOrNull()
             if (n == null || n < 1 || n > 10_000) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_audit_max_size_range), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_audit_max_size_range), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@setOnPreferenceChangeListener false
             }
             true
@@ -873,7 +995,7 @@ class AuditSettingsFragment : PreferenceFragmentCompat() {
             val raw = (newValue as? String).orEmpty().trim()
             val n = raw.toIntOrNull()
             if (n == null || n < 1 || n > 3650) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_audit_retention_range), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_audit_retention_range), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@setOnPreferenceChangeListener false
             }
             true
@@ -884,13 +1006,13 @@ class AuditSettingsFragment : PreferenceFragmentCompat() {
             startActivity(Intent(requireContext(), AuditLogViewerActivity::class.java))
             true
         }
-        
+
         // Export logs button
         findPreference<Preference>("audit_log_export")?.setOnPreferenceClickListener {
             exportAuditLogs()
             true
         }
-        
+
         // Clear logs button
         findPreference<Preference>("audit_log_clear")?.setOnPreferenceClickListener {
             MaterialAlertDialogBuilder(requireContext())
@@ -901,17 +1023,17 @@ class AuditSettingsFragment : PreferenceFragmentCompat() {
                         withContext(Dispatchers.IO) {
                             app.auditLogManager.deleteAllLogs()
                         }
-                        android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_audit_logs_cleared), android.widget.Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_audit_logs_cleared), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     }
                 }
                 .setNegativeButton(io.github.tabssh.R.string.cancel, null)
                 .show()
             true
         }
-        
+
         Logger.d("AuditSettingsFragment", "Settings view created")
     }
-    
+
     private fun exportAuditLogs() {
         lifecycleScope.launch {
             try {
@@ -927,40 +1049,43 @@ class AuditSettingsFragment : PreferenceFragmentCompat() {
 
                 // RFC 4180: double embedded quotes and quote any field holding
                 // a comma, quote, or line break — commands/output routinely do.
-                fun csvField(value: String): String {
-                    return if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
-                        "\"" + value.replace("\"", "\"\"") + "\""
-                    } else value
+                fun csvField(value: String): String = if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
+                    "\"" + value.replace("\"", "\"\"") + "\""
+                } else {
+                    value
                 }
                 val file = java.io.File(requireContext().getExternalFilesDir(null), filename)
                 withContext(Dispatchers.IO) {
-                    file.writeText(buildString {
-                        append("Timestamp,Connection,Session,EventType,Command,Output\n")
-                        logs.forEach { log ->
-                            append("${log.timestamp},${csvField(log.connectionId)},${csvField(log.sessionId)},")
-                            append("${csvField(log.eventType)},${csvField(log.command ?: "")},")
-                            append("${csvField(log.output ?: "")}\n")
+                    file.writeText(
+                        buildString {
+                            append("Timestamp,Connection,Session,EventType,Command,Output\n")
+                            logs.forEach { log ->
+                                append("${log.timestamp},${csvField(log.connectionId)},${csvField(log.sessionId)},")
+                                append("${csvField(log.eventType)},${csvField(log.command ?: "")},")
+                                append("${csvField(log.output ?: "")}\n")
+                            }
                         }
-                    })
+                    )
                 }
-                
-                android.widget.Toast.makeText(
-                    requireContext(),
+
+                com.google.android.material.snackbar.Snackbar.make(
+                    requireView(),
                     resources.getQuantityString(
                         R.plurals.settings_toast_audit_logs_exported,
                         logs.size,
                         io.github.tabssh.utils.Format.count(logs.size),
                         filename
                     ),
-                    android.widget.Toast.LENGTH_LONG
+                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG
                 ).show()
-
             } catch (e: Exception) {
-                android.widget.Toast.makeText(
-                    requireContext(),
-                    getString(R.string.settings_toast_export_failed, e.message.orEmpty()),
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
+                Logger.e("Settings", "Settings export failed", e)
+                showErrorSnackbar(
+                    message = getString(
+                        R.string.settings_toast_export_failed,
+                        getString(R.string.error_mapper_generic)
+                    )
+                )
             }
         }
     }
@@ -970,13 +1095,13 @@ class TaskerSettingsFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_tasker, rootKey)
-        
+
         // Actions help
         findPreference<Preference>("tasker_actions_help")?.setOnPreferenceClickListener {
             showActionsHelp()
             true
         }
-        
+
         // Events help
         findPreference<Preference>("tasker_events_help")?.setOnPreferenceClickListener {
             showEventsHelp()
@@ -989,12 +1114,12 @@ class TaskerSettingsFragment : PreferenceFragmentCompat() {
             val raw = (newValue as? String).orEmpty().trim()
             val n = raw.toLongOrNull()
             if (n == null || n < 100 || n > 3_600_000) {
-                android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_tasker_timeout_range), android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_tasker_timeout_range), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 return@setOnPreferenceChangeListener false
             }
             true
         }
-        
+
         // Load connection list for allowed connections
         val app = tabSSHApp
         lifecycleScope.launch {
@@ -1011,7 +1136,7 @@ class TaskerSettingsFragment : PreferenceFragmentCompat() {
                 }
         }
     }
-    
+
     private fun showActionsHelp() {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.settings_dialog_tasker_actions_title)
@@ -1034,11 +1159,6 @@ class TaskerSettingsFragment : PreferenceFragmentCompat() {
  */
 class LoggingSettingsFragment : PreferenceFragmentCompat() {
 
-    /**
-     * The fallback server must run Cairnbin (it provides the compatibility layers the fallback relies
-     * on), so a typed URL is checked before it is saved. Blank turns the fallback off; never saving
-     * it keeps the built-in default shown in the summary.
-     */
     /**
      * Shows only the server settings that apply to the chosen paste service (the Pastebin API key
      * sits with the Pastebin server), so the screen is not a wall of twelve URLs.
@@ -1115,32 +1235,40 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (base().isEmpty()) return@setOnClickListener
                 prefs.setCairnbinToken(base(), tokenEdit.text.toString().trim())
-                android.widget.Toast.makeText(ctx, R.string.paste_token_saved, android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.paste_token_saved, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 dialog.dismiss()
             }
             dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
                 if (base().isNotEmpty()) prefs.setCairnbinToken(base(), null)
-                android.widget.Toast.makeText(ctx, R.string.paste_token_removed, android.widget.Toast.LENGTH_SHORT).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.paste_token_removed, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 dialog.dismiss()
             }
             dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 val t = tokenEdit.text.toString()
                 if (t.isNotEmpty()) {
                     io.github.tabssh.utils.ClipboardHelper.copy(ctx, "token", t, sensitive = true)
-                    android.widget.Toast.makeText(ctx, R.string.paste_token_copied, android.widget.Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.paste_token_copied, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
             }
         }
         dialog.show()
     }
 
+    /**
+     * The fallback server must run Cairnbin (it provides the compatibility layers the fallback relies
+     * on), so a typed URL is checked before it is saved. Blank turns the fallback off; never saving
+     * it keeps the built-in default shown in the summary.
+     */
     private fun setupPasteFallbackPreference() {
         val pref = findPreference<androidx.preference.EditTextPreference>("paste.fallback_url") ?: return
         val prefs = (requireActivity().application as io.github.tabssh.TabSSHApplication).preferencesManager
         pref.setSummaryProvider {
             val url = prefs.getPasteFallbackUrl()
-            if (url == null) getString(R.string.prefs_paste_fallback_off)
-            else getString(R.string.prefs_paste_fallback_summary_fmt, url)
+            if (url == null) {
+                getString(R.string.prefs_paste_fallback_off)
+            } else {
+                getString(R.string.prefs_paste_fallback_summary_fmt, url)
+            }
         }
         pref.setOnBindEditTextListener { editText ->
             editText.setText(prefs.getPasteFallbackUrl().orEmpty())
@@ -1149,13 +1277,13 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
         pref.setOnPreferenceChangeListener { _, newValue ->
             val url = (newValue as? String).orEmpty().trim().trimEnd('/')
             if (url.isEmpty()) return@setOnPreferenceChangeListener true
-            android.widget.Toast.makeText(requireContext(), R.string.prefs_paste_fallback_checking, android.widget.Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.prefs_paste_fallback_checking, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             viewLifecycleOwner.lifecycleScope.launch {
                 val ok = io.github.tabssh.utils.paste.PasteDetector.isCairnbin(url)
                 if (ok) {
                     pref.text = url
                 } else {
-                    android.widget.Toast.makeText(requireContext(), R.string.prefs_paste_fallback_not_cairnbin, android.widget.Toast.LENGTH_LONG).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.prefs_paste_fallback_not_cairnbin, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 }
             }
             // Saved only after the server proves to be Cairnbin.
@@ -1286,8 +1414,8 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
             testCrashPref?.setOnPreferenceClickListener {
                 throw RuntimeException(
                     "Test crash — verify crash dialog\n" +
-                    "Sensitive data that must be redacted: host=192.168.1.10 " +
-                    "user=admin password=hunter2 token=abc123secret"
+                        "Sensitive data that must be redacted: host=192.168.1.10 " +
+                        "user=admin password=hunter2 token=abc123secret"
                 )
                 @Suppress("UNREACHABLE_CODE")
                 true
@@ -1306,8 +1434,10 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
                 val logContent = withContext(Dispatchers.IO) {
                     when (logType) {
                         "debug" -> io.github.tabssh.utils.logging.Logger.getDebugLogs()
+
                         "app" -> io.github.tabssh.utils.logging.Logger.getRecentLogs()
                             .joinToString("\n") { "${it.timestamp} [${it.level}] ${it.tag}: ${it.message}" }
+
                         else -> getString(R.string.settings_log_none_available)
                     }
                 }
@@ -1335,7 +1465,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
                     .setPositiveButton(R.string.close, null)
                     .setNeutralButton(R.string.copy_button) { _, _ ->
                         io.github.tabssh.utils.ClipboardHelper.copy(requireContext(), title, displayContent, sensitive = false)
-                        android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_log_copied), android.widget.Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_log_copied), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     }
                     .setNegativeButton(R.string.settings_action_report_issue) { _, _ ->
                         io.github.tabssh.ui.dialogs.ReportIssueDialog
@@ -1343,10 +1473,9 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
                             .show(parentFragmentManager, "report_issue")
                     }
                     .show()
-
             } catch (e: Exception) {
-                val message = getString(R.string.settings_toast_log_load_error, e.message.orEmpty())
-                android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_LONG).show()
+                Logger.e("Settings", "Settings log load failed", e)
+                showErrorSnackbar(message = getString(R.string.settings_toast_log_load_error, getString(R.string.error_mapper_generic)))
             }
         }
     }
@@ -1361,7 +1490,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
                 }
 
                 if (hostLogs.isEmpty()) {
-                    android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_no_host_logs), android.widget.Toast.LENGTH_SHORT).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_no_host_logs), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     return@launch
                 }
 
@@ -1374,10 +1503,9 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
                     }
                     .setNegativeButton(io.github.tabssh.R.string.cancel, null)
                     .show()
-
             } catch (e: Exception) {
-                val message = getString(R.string.settings_toast_host_logs_load_error, e.message.orEmpty())
-                android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_LONG).show()
+                Logger.e("Settings", "Host logs load failed", e)
+                showErrorSnackbar(message = getString(R.string.settings_toast_host_logs_load_error, getString(R.string.error_mapper_generic)))
             }
         }
     }
@@ -1414,17 +1542,16 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
                         // see Logger.logHostEvent) — mark sensitive so the clipboard
                         // auto-clear timeout applies.
                         io.github.tabssh.utils.ClipboardHelper.copy(requireContext(), logFile.name, displayContent, sensitive = true)
-                        android.widget.Toast.makeText(requireContext(), getString(R.string.settings_toast_log_copied), android.widget.Toast.LENGTH_SHORT).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_log_copied), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     }
                     .show()
-
             } catch (e: Exception) {
-                val message = getString(R.string.settings_toast_log_read_error, e.message.orEmpty())
-                android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_LONG).show()
+                Logger.e("Settings", "Settings log read failed", e)
+                showErrorSnackbar(message = getString(R.string.settings_toast_log_read_error, getString(R.string.error_mapper_generic)))
             }
         }
     }
-    
+
     private fun exportLogs() {
         lifecycleScope.launch {
             try {
@@ -1438,53 +1565,52 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
                     val exportFilename = "tabssh_logs_$timestamp.txt"
 
                     val file = java.io.File(requireContext().getExternalFilesDir(null), exportFilename)
-                    file.writeText(buildString {
-                        append("TabSSH Application Logs\n")
-                        append("Exported: $timestamp\n")
-                        append("=".repeat(80) + "\n\n")
+                    file.writeText(
+                        buildString {
+                            append("TabSSH Application Logs\n")
+                            append("Exported: $timestamp\n")
+                            append("=".repeat(80) + "\n\n")
 
-                        logs.forEach { log ->
-                            append("${log.timestamp} [${log.level}] ${log.tag}: ${log.message}\n")
+                            logs.forEach { log ->
+                                append("${log.timestamp} [${log.level}] ${log.tag}: ${log.message}\n")
+                            }
                         }
-                    })
+                    )
 
                     exportFilename to logs.size
                 }
 
                 if (!isAdded) return@launch
-                android.widget.Toast.makeText(
-                    requireContext(),
+                com.google.android.material.snackbar.Snackbar.make(
+                    requireView(),
                     resources.getQuantityString(
                         R.plurals.settings_toast_log_entries_exported,
                         logCount,
                         io.github.tabssh.utils.Format.count(logCount),
                         filename
                     ),
-                    android.widget.Toast.LENGTH_LONG
+                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG
                 ).show()
-
             } catch (e: Exception) {
                 if (!isAdded) return@launch
-                android.widget.Toast.makeText(
-                    requireContext(),
-                    getString(R.string.settings_toast_export_failed, e.message.orEmpty()),
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
+                Logger.e("Settings", "Settings export failed", e)
+                showErrorSnackbar(
+                    message = getString(
+                        R.string.settings_toast_export_failed,
+                        getString(R.string.error_mapper_generic)
+                    )
+                )
             }
         }
     }
-    
+
     private fun clearLogs() {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.settings_dialog_clear_logs_title)
             .setMessage(R.string.settings_dialog_clear_logs_message)
             .setPositiveButton(R.string.action_clear) { _, _ ->
                 io.github.tabssh.utils.logging.Logger.clearLogs()
-                android.widget.Toast.makeText(
-                    requireContext(),
-                    getString(R.string.settings_toast_all_logs_cleared),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_all_logs_cleared), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             }
             .setNegativeButton(io.github.tabssh.R.string.cancel, null)
             .show()
@@ -1515,13 +1641,13 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
         // rather than a bare value or a literal "%s".
         findPreference<androidx.preference.ListPreference>("mon.alert_cooldown_minutes")
             ?.summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { pref ->
-                val entry = pref.entry
-                if (entry.isNullOrEmpty()) {
-                    getString(R.string.settings_summary_not_set)
-                } else {
-                    getString(R.string.settings_summary_alert_cooldown, entry)
-                }
+            val entry = pref.entry
+            if (entry.isNullOrEmpty()) {
+                getString(R.string.settings_summary_not_set)
+            } else {
+                getString(R.string.settings_summary_alert_cooldown, entry)
             }
+        }
 
         // Master toggle — schedule or cancel the background worker.
         findPreference<androidx.preference.SwitchPreferenceCompat>("mon.enabled")
@@ -1563,11 +1689,7 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
             ?.setOnPreferenceClickListener {
                 val ctx = requireContext()
                 if (io.github.tabssh.background.BatteryOptimizationHelper.isExempt(ctx)) {
-                    android.widget.Toast.makeText(
-                        ctx,
-                        getString(R.string.settings_toast_battery_already_exempt),
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_battery_already_exempt), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 } else {
                     io.github.tabssh.background.BatteryOptimizationHelper
                         .requestExemptionIfNeeded(ctx)
@@ -1602,18 +1724,10 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
                     try {
                         startActivity(intent)
                     } catch (e: android.content.ActivityNotFoundException) {
-                        android.widget.Toast.makeText(
-                            requireContext(),
-                            getString(R.string.settings_toast_notification_channel_unavailable),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_notification_channel_unavailable), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     }
                 } else {
-                    android.widget.Toast.makeText(
-                        requireContext(),
-                        getString(R.string.settings_toast_notification_channels_unsupported),
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_notification_channels_unsupported), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 }
                 true
             }
@@ -1657,7 +1771,11 @@ class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat(
                 try {
                     prefs.getInt(key, 0)
                 } catch (_: ClassCastException) {
-                    val strVal = try { prefs.getString(key, "0") ?: "0" } catch (_: Exception) { "0" }
+                    val strVal = try {
+                        prefs.getString(key, "0") ?: "0"
+                    } catch (_: Exception) {
+                        "0"
+                    }
                     val intVal = strVal.toIntOrNull() ?: 0
                     edit.remove(key)
                     if (intVal > 0) edit.putInt(key, intVal)

@@ -13,7 +13,7 @@ import java.util.*
  * Parses terminal escape sequences and applies them to the terminal buffer
  */
 class ANSIParser(private val buffer: TerminalBuffer) {
-    
+
     // Parser state
     private var parserState = ParserState.NORMAL
     private val escapeSequence = StringBuilder()
@@ -24,7 +24,6 @@ class ANSIParser(private val buffer: TerminalBuffer) {
     // Set while an ESC has been seen inside an OSC/DCS string: the next character
     // decides whether it was the ST terminator (ESC backslash) or literal payload.
     private var stringEscapePending = false
-
 
     companion object {
         private const val ESC = '\u001B'
@@ -41,7 +40,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
         private const val OSC = ']'
         private const val DCS = 'P'
         private const val ST = '\\'
-        
+
         // Control characters
         private const val BEL = '\u0007'
         private const val TAB = '\t'
@@ -51,24 +50,30 @@ class ANSIParser(private val buffer: TerminalBuffer) {
         private const val FF = '\u000C'
         private const val VT = '\u000B'
     }
-    
+
     private enum class ParserState {
         // Normal text processing
         NORMAL,
+
         // ESC received, waiting for next char
         ESCAPE,
+
         // CSI sequence started
         CSI_ENTRY,
+
         // Reading CSI parameters
         CSI_PARAM,
+
         // Reading intermediate chars
         CSI_INTERMEDIATE,
+
         // Operating System Command string
         OSC_STRING,
+
         // Device Control String payload, consumed until ST but not interpreted
         DCS_STRING
     }
-    
+
     /**
      * Stateful UTF-8 decoder. A socket read can end in the middle of a
      * multi-byte sequence; `String(data, UTF_8)` would turn every split
@@ -101,7 +106,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
             processText(outBuf.toString())
         }
     }
-    
+
     /**
      * Process text character by character
      */
@@ -110,7 +115,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
             processChar(ch)
         }
     }
-    
+
     private fun processChar(ch: Char) {
         when (parserState) {
             ParserState.NORMAL -> processNormalChar(ch)
@@ -122,7 +127,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
             ParserState.DCS_STRING -> processDCSString(ch)
         }
     }
-    
+
     private fun processNormalChar(ch: Char) {
         when (ch) {
             ESC -> {
@@ -130,14 +135,20 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 escapeSequence.clear()
                 escapeSequence.append(ch)
             }
+
             BEL -> {
                 // Bell - could trigger notification or vibration
                 Logger.d("ANSIParser", "Bell character received")
             }
+
             TAB -> buffer.writeChar('\t')
+
             LF, VT, FF -> buffer.writeChar('\n')
+
             CR -> buffer.writeChar('\r')
+
             BS -> buffer.writeChar('\b')
+
             else -> {
                 // Printable characters only: DEL (0x7F) and the C1 control block
                 // (0x80..0x9F) are control codes, not glyphs, and must never be
@@ -152,7 +163,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
             }
         }
     }
-    
+
     private fun processEscapeChar(ch: Char) {
         if (appendToEscapeSequence(ch)) return
 
@@ -163,11 +174,13 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 currentParam.clear()
                 intermediateChars.clear()
             }
+
             OSC -> {
                 parserState = ParserState.OSC_STRING
                 currentParam.clear()
                 stringEscapePending = false
             }
+
             DCS -> {
                 parserState = ParserState.DCS_STRING
                 parameters.clear()
@@ -175,15 +188,18 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 intermediateChars.clear()
                 stringEscapePending = false
             }
+
             // Two-character escape sequences
             '7' -> {
                 buffer.saveCursor()
                 resetParser()
             }
+
             '8' -> {
                 buffer.restoreCursor()
                 resetParser()
             }
+
             'c' -> {
                 // Reset terminal
                 buffer.clearScreen()
@@ -191,6 +207,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 buffer.resetCharacterAttributes()
                 resetParser()
             }
+
             // IND/NEL/RI honor the DECSTBM scrolling region: at the region's
             // bottom (top for RI) margin the region scrolls; comparing against
             // the screen edges instead scrolled rows a region must protect.
@@ -204,6 +221,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 }
                 resetParser()
             }
+
             'E' -> {
                 // Next line (CR + IND) — scrolls at the bottom margin like IND
                 val row = buffer.getCursorRow()
@@ -217,6 +235,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 }
                 resetParser()
             }
+
             'M' -> {
                 // Reverse index (move cursor up, scroll region if at top margin)
                 val row = buffer.getCursorRow()
@@ -227,13 +246,14 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 }
                 resetParser()
             }
+
             else -> {
                 Logger.d("ANSIParser", "Unhandled escape sequence: ESC$ch")
                 resetParser()
             }
         }
     }
-    
+
     private fun processCSIEntry(ch: Char) {
         if (appendToEscapeSequence(ch)) return
 
@@ -242,6 +262,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 appendParamDigit(ch)
                 parserState = ParserState.CSI_PARAM
             }
+
             // ':' is the colon sub-parameter separator (ITU T.416 SGR forms
             // like 38:5:n and 38:2:r:g:b) — treated exactly like ';' so
             // colon-form colors dispatch instead of aborting the sequence.
@@ -249,6 +270,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 addParameter()
                 parserState = ParserState.CSI_PARAM
             }
+
             ch in '<'..'?' -> {
                 // DEC private-mode marker (< = > ?) — e.g. ESC[?1049h. Record it
                 // and keep parsing parameters so private modes (alternate screen,
@@ -256,21 +278,24 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 intermediateChars.append(ch)
                 parserState = ParserState.CSI_PARAM
             }
+
             ch in ' '..'/' -> {
                 intermediateChars.append(ch)
                 parserState = ParserState.CSI_INTERMEDIATE
             }
+
             ch in '@'..'~' -> {
                 executeCSISequence(ch)
                 resetParser()
             }
+
             else -> {
                 Logger.w("ANSIParser", "Invalid CSI character: $ch")
                 resetParser()
             }
         }
     }
-    
+
     private fun processCSIParam(ch: Char) {
         if (appendToEscapeSequence(ch)) return
 
@@ -278,10 +303,12 @@ class ANSIParser(private val buffer: TerminalBuffer) {
             ch in '0'..'9' -> {
                 appendParamDigit(ch)
             }
+
             // Colon sub-parameter separator — same rationale as in CSI_ENTRY.
             ch == ';' || ch == ':' -> {
                 addParameter()
             }
+
             ch in ' '..'/' -> {
                 // Add current parameter if exists
                 if (currentParam.isNotEmpty()) {
@@ -290,6 +317,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 intermediateChars.append(ch)
                 parserState = ParserState.CSI_INTERMEDIATE
             }
+
             ch in '@'..'~' -> {
                 // Add current parameter if exists
                 if (currentParam.isNotEmpty()) {
@@ -298,13 +326,14 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 executeCSISequence(ch)
                 resetParser()
             }
+
             else -> {
                 Logger.w("ANSIParser", "Invalid CSI parameter character: $ch")
                 resetParser()
             }
         }
     }
-    
+
     private fun processCSIIntermediate(ch: Char) {
         if (appendToEscapeSequence(ch)) return
 
@@ -312,20 +341,22 @@ class ANSIParser(private val buffer: TerminalBuffer) {
             ch in ' '..'/' -> {
                 intermediateChars.append(ch)
             }
+
             ch in '@'..'~' -> {
                 executeCSISequence(ch)
                 resetParser()
             }
+
             else -> {
                 Logger.w("ANSIParser", "Invalid CSI intermediate character: $ch")
                 resetParser()
             }
         }
     }
-    
+
     private fun executeCSISequence(finalChar: Char) {
         Logger.d("ANSIParser", "Executing CSI sequence: ${escapeSequence}$finalChar with params: $parameters")
-        
+
         when (finalChar) {
             // Insert Characters (ICH): shift the rest of the line right by n,
             // fill the gap at the cursor with blanks; cursor does not move.
@@ -343,6 +374,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                     }
                 }
             }
+
             // moveCursor takes (deltaX, deltaY) — X is the column. These four
             // passed the count on the opposite axis, so Up/Down moved sideways
             // and Left/Right moved vertically in every full-screen program.
@@ -351,48 +383,57 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 val n = parameters.getOrElse(0) { 1 }.coerceAtLeast(1)
                 buffer.moveCursor(0, -n)
             }
+
             // Cursor Down
             'B' -> {
                 val n = parameters.getOrElse(0) { 1 }.coerceAtLeast(1)
                 buffer.moveCursor(0, n)
             }
+
             // Cursor Forward
             'C' -> {
                 val n = parameters.getOrElse(0) { 1 }.coerceAtLeast(1)
                 buffer.moveCursor(n, 0)
             }
+
             // Cursor Back
             'D' -> {
                 val n = parameters.getOrElse(0) { 1 }.coerceAtLeast(1)
                 buffer.moveCursor(-n, 0)
             }
+
             // Cursor Next Line
             'E' -> {
                 val n = parameters.getOrElse(0) { 1 }.coerceAtLeast(1)
                 buffer.setCursorPosition(0, buffer.getCursorRow() + n)
             }
+
             // Cursor Previous Line
             'F' -> {
                 val n = parameters.getOrElse(0) { 1 }.coerceAtLeast(1)
                 buffer.setCursorPosition(0, buffer.getCursorRow() - n)
             }
+
             // Cursor Horizontal Absolute
             'G' -> {
                 val col = parameters.getOrElse(0) { 1 } - 1
                 buffer.setCursorPosition(col, buffer.getCursorRow())
             }
+
             // Line Position Absolute (VPA): absolute row, column unchanged;
             // origin-mode aware via setCursorPositionAbsolute like CUP.
             'd' -> {
                 val row = (parameters.getOrElse(0) { 1 } - 1).coerceAtLeast(0)
                 buffer.setCursorPositionAbsolute(buffer.getCursorCol(), row)
             }
+
             // Cursor Position
             'H', 'f' -> {
                 val row = (parameters.getOrElse(0) { 1 } - 1).coerceAtLeast(0)
                 val col = (parameters.getOrElse(1) { 1 } - 1).coerceAtLeast(0)
                 buffer.setCursorPositionAbsolute(col, row)
             }
+
             // Erase Display
             'J' -> {
                 when (parameters.getOrElse(0) { 0 }) {
@@ -401,6 +442,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                     2, 3 -> buffer.clearScreen()
                 }
             }
+
             // Erase Line
             'K' -> {
                 when (parameters.getOrElse(0) { 0 }) {
@@ -412,6 +454,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                             buffer.getLine(row)?.set(c, TerminalChar.empty())
                         }
                     }
+
                     1 -> {
                         // Clear from start of line to cursor
                         val row = buffer.getCursorRow()
@@ -420,9 +463,11 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                             buffer.getLine(row)?.set(c, TerminalChar.empty())
                         }
                     }
+
                     2 -> buffer.clearLine()
                 }
             }
+
             // IL/DL shift lines from the cursor row down, leaving everything above
             // the cursor untouched. Routing them through scrollDown()/scrollUp()
             // scrolled the whole screen and pulled stale scrollback rows back in.
@@ -435,6 +480,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                     buffer.insertLine(buffer.getCursorRow())
                 }
             }
+
             // Delete Lines
             'M' -> {
                 val n = parameters.getOrElse(0) { 1 }.coerceIn(1, buffer.getRows())
@@ -442,6 +488,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                     buffer.deleteLine(buffer.getCursorRow())
                 }
             }
+
             // Delete Characters
             'P' -> {
                 // n is clamped to the line width: an unclamped count produced a
@@ -457,16 +504,19 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                     }
                 }
             }
+
             // Scroll Up
             'S' -> {
                 val n = parameters.getOrElse(0) { 1 }.coerceIn(1, buffer.getRows())
                 buffer.scrollUp(n)
             }
+
             // Scroll Down
             'T' -> {
                 val n = parameters.getOrElse(0) { 1 }.coerceIn(1, buffer.getRows())
                 buffer.scrollDown(n)
             }
+
             // Erase Characters (ECH): blank n cells at the cursor in place —
             // unlike DCH nothing shifts and the cursor does not move.
             'X' -> {
@@ -480,92 +530,121 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                     }
                 }
             }
+
             // Select Graphic Rendition (SGR)
             'm' -> {
                 handleSGRSequence()
             }
+
             // Set Scrolling Region
             'r' -> {
                 val top = (parameters.getOrElse(0) { 1 } - 1).coerceAtLeast(0)
                 val bottom = (parameters.getOrElse(1) { buffer.getRows() } - 1).coerceAtMost(buffer.getRows() - 1)
                 buffer.setScrollRegion(top, bottom)
             }
+
             // Save Cursor Position
             's' -> {
                 buffer.saveCursor()
             }
+
             // Restore Cursor Position
             'u' -> {
                 buffer.restoreCursor()
             }
+
             // Set Mode
             'h' -> {
                 handleSetMode(true)
             }
+
             // Reset Mode
             'l' -> {
                 handleSetMode(false)
             }
+
             else -> {
                 Logger.d("ANSIParser", "Unhandled CSI sequence: ${escapeSequence}$finalChar")
             }
         }
     }
-    
+
     private fun handleSGRSequence() {
         if (parameters.isEmpty()) {
             // Default to reset
             parameters.add(0)
         }
-        
+
         var i = 0
         while (i < parameters.size) {
             when (val param = parameters[i]) {
                 0 -> buffer.resetCharacterAttributes()
+
                 1 -> buffer.setCharacterAttributes(bold = true)
+
                 // Dim (treat as non-bold)
                 2 -> buffer.setCharacterAttributes(bold = false)
+
                 // Italic (not widely supported)
                 3 -> buffer.setCharacterAttributes()
+
                 4 -> buffer.setCharacterAttributes(underline = true)
+
                 5, 6 -> buffer.setCharacterAttributes(blink = true)
+
                 7 -> buffer.setCharacterAttributes(reverse = true)
+
                 8 -> { /* Conceal/hidden text - not supported */ }
+
                 9 -> { /* Strikethrough - not supported */ }
+
                 // Normal intensity
                 22 -> buffer.setCharacterAttributes(bold = false)
+
                 23 -> { /* Not italic */ }
+
                 24 -> buffer.setCharacterAttributes(underline = false)
+
                 25 -> buffer.setCharacterAttributes(blink = false)
+
                 27 -> buffer.setCharacterAttributes(reverse = false)
+
                 // Foreground colors
                 in 30..37 -> {
                     buffer.setCharacterAttributes(fgColor = param - 30)
                 }
+
                 // Extended foreground color
                 38 -> {
                     i = handleExtendedColor(i, true)
                 }
+
                 // Default foreground
                 39 -> buffer.setCharacterAttributes(fgColor = 7)
+
                 // Background colors
                 in 40..47 -> {
                     buffer.setCharacterAttributes(bgColor = param - 40)
                 }
+
                 // Extended background color
                 48 -> {
                     i = handleExtendedColor(i, false)
                 }
+
                 // Default background
                 49 -> buffer.setCharacterAttributes(bgColor = 0)
+
                 // Bright foreground colors
                 in 90..97 -> {
                     buffer.setCharacterAttributes(fgColor = param - 90 + 8)
                 }
+
                 // Bright background colors
                 in 100..107 -> {
                     buffer.setCharacterAttributes(bgColor = param - 100 + 8)
                 }
+
                 else -> {
                     Logger.d("ANSIParser", "Unhandled SGR parameter: $param")
                 }
@@ -573,7 +652,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
             i++
         }
     }
-    
+
     private fun handleExtendedColor(index: Int, isForeground: Boolean): Int {
         // Handle 256-color and RGB color sequences
         if (index + 1 < parameters.size) {
@@ -588,6 +667,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                         // previous crude quadrant/threshold guesses.
                         val color16 = when {
                             colorIndex < 16 -> colorIndex
+
                             colorIndex < 232 -> {
                                 // 216-color cube: 6x6x6, xterm step values.
                                 val adjusted = colorIndex - 16
@@ -596,6 +676,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                                 val b = cubeStep(adjusted % 6)
                                 nearestAnsi16(r, g, b)
                             }
+
                             // Grayscale ramp: 24 steps from near-black to near-white.
                             else -> {
                                 val gray = 8 + (colorIndex - 232) * 10
@@ -611,6 +692,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                         return index + 2
                     }
                 }
+
                 // RGB mode
                 2 -> {
                     if (index + 4 < parameters.size) {
@@ -713,10 +795,15 @@ class ANSIParser(private val buffer: TerminalBuffer) {
             if (decPrivate) {
                 when (param) {
                     6 -> buffer.setOriginMode(set)
+
                     7 -> buffer.setWrapMode(set)
+
                     25 -> buffer.setCursorVisible(set)
+
                     1049 -> buffer.useAlternateScreen(set)
+
                     2004 -> buffer.setBracketedPasteMode(set)
+
                     else -> {
                         Logger.d("ANSIParser", "Unhandled DEC private mode: $param")
                     }
@@ -724,6 +811,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
             } else {
                 when (param) {
                     4 -> buffer.setInsertMode(set)
+
                     else -> {
                         Logger.d("ANSIParser", "Unhandled ANSI mode: $param")
                     }
@@ -731,7 +819,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
             }
         }
     }
-    
+
     /**
      * Accumulate an OSC payload until it is terminated by BEL or ST (ESC backslash).
      *
@@ -756,15 +844,17 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 executeOSCCommand(currentParam.toString())
                 resetParser()
             }
+
             ESC -> {
                 stringEscapePending = true
             }
+
             else -> {
                 appendToStringPayload(ch)
             }
         }
     }
-    
+
     private fun executeOSCCommand(command: String) {
         // OSC commands typically start with a number followed by semicolon
         val parts = command.split(';', limit = 2)
@@ -780,9 +870,11 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                 0, 2 -> {
                     buffer.setTitle(sanitizeTitle(data))
                 }
+
                 1 -> {
                     // Icon name is not surfaced anywhere in the UI; accepted and ignored.
                 }
+
                 8 -> {
                     // OSC 8 hyperlink: data = "params;URI"
                     // An empty URI closes the current link; non-empty opens one.
@@ -790,13 +882,14 @@ class ANSIParser(private val buffer: TerminalBuffer) {
                     val uri = if (semiIdx >= 0) data.substring(semiIdx + 1) else data
                     buffer.setCurrentLinkUrl(sanitizeLinkUrl(uri))
                 }
+
                 else -> {
                     Logger.d("ANSIParser", "Unhandled OSC command $commandNum")
                 }
             }
         }
     }
-    
+
     /**
      * Consume a Device Control String. The payload is not interpreted, but it is
      * length-counted so an unterminated DCS cannot make the parser swallow the
@@ -874,8 +967,7 @@ class ANSIParser(private val buffer: TerminalBuffer) {
      * length. The title is shown in the tab strip, so newlines or a multi-kilobyte
      * string would let a remote host wreck or spoof the local UI.
      */
-    private fun sanitizeTitle(title: String): String =
-        title.filter { it.code >= 0x20 && it.code != 0x7F }.take(MAX_TITLE_LENGTH)
+    private fun sanitizeTitle(title: String): String = title.filter { it.code >= 0x20 && it.code != 0x7F }.take(MAX_TITLE_LENGTH)
 
     /**
      * Validate a server-supplied OSC 8 hyperlink target.

@@ -4,11 +4,11 @@ import android.app.Application
 import android.view.inputmethod.EditorInfo
 import androidx.test.core.app.ApplicationProvider
 import java.io.ByteArrayOutputStream
+import kotlin.test.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
 
 /**
  * Regression test for Issue: page up/down (and other bar/hardware-key

@@ -7,10 +7,10 @@ import io.github.tabssh.hypervisor.console.rfb.RfbClient
 import io.github.tabssh.storage.database.entities.VncHost
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.Socket
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Establishes a direct TCP connection to a [VncHost] and constructs an
@@ -74,7 +74,11 @@ object VncDirectConnector {
             // Socket was allocated, the caller never receives it and cannot
             // close it. Close here to prevent file-descriptor leaks on every
             // failed VNC connect attempt.
-            try { socket.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("VncDirectConnector", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                socket.close()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("VncDirectConnector", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             throw e
         }
     }

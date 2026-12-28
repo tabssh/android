@@ -1,12 +1,12 @@
 package io.github.tabssh.ssh.connection
 
-import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.ssh.auth.AuthType
-import org.junit.Before
-import org.junit.Test
+import io.github.tabssh.storage.database.entities.ConnectionProfile
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Before
+import org.junit.Test
 
 /**
  * Unit tests for SSH connection value types (profile, state, auth, stats).
@@ -26,7 +26,7 @@ class SSHConnectionTest {
             authType = AuthType.PASSWORD.name
         )
     }
-    
+
     @Test
     fun `test connection profile creation`() {
         assertEquals("test-connection", connectionProfile.id)
@@ -36,58 +36,58 @@ class SSHConnectionTest {
         assertEquals("testuser", connectionProfile.username)
         assertEquals(AuthType.PASSWORD, connectionProfile.getAuthTypeEnum())
     }
-    
+
     @Test
     fun `test connection profile display name`() {
         assertEquals("Test Server", connectionProfile.getDisplayName())
-        
+
         val profileWithoutName = connectionProfile.copy(name = "")
         assertEquals("testuser@test.example.com:22", profileWithoutName.getDisplayName())
     }
-    
+
     @Test
     fun `test auth type enum conversion`() {
         val passwordProfile = connectionProfile.copy(authType = "PASSWORD")
         assertEquals(AuthType.PASSWORD, passwordProfile.getAuthTypeEnum())
-        
+
         val keyProfile = connectionProfile.copy(authType = "PUBLIC_KEY")
         assertEquals(AuthType.PUBLIC_KEY, keyProfile.getAuthTypeEnum())
-        
+
         val invalidProfile = connectionProfile.copy(authType = "INVALID")
         // Default fallback
         assertEquals(AuthType.PASSWORD, invalidProfile.getAuthTypeEnum())
     }
-    
+
     @Test
     fun `test connection state transitions`() {
         assertEquals("Disconnected", ConnectionState.DISCONNECTED.displayName)
         assertEquals("Connecting...", ConnectionState.CONNECTING.displayName)
         assertEquals("Connected", ConnectionState.CONNECTED.displayName)
         assertEquals("Error", ConnectionState.ERROR.displayName)
-        
+
         assertFalse(ConnectionState.DISCONNECTED.isActive())
         assertTrue(ConnectionState.CONNECTING.isActive())
         assertTrue(ConnectionState.CONNECTED.isActive())
         assertFalse(ConnectionState.ERROR.isActive())
-        
+
         assertTrue(ConnectionState.CONNECTED.isConnected())
         assertFalse(ConnectionState.CONNECTING.isConnected())
-        
+
         assertTrue(ConnectionState.DISCONNECTED.canReconnect())
         assertTrue(ConnectionState.ERROR.canReconnect())
         assertFalse(ConnectionState.CONNECTED.canReconnect())
     }
-    
+
     @Test
     fun `test auth type requirements`() {
         assertTrue(AuthType.requiresKey(AuthType.PUBLIC_KEY))
         assertFalse(AuthType.requiresKey(AuthType.PASSWORD))
-        
+
         assertTrue(AuthType.requiresPassword(AuthType.PASSWORD))
         assertTrue(AuthType.requiresPassword(AuthType.KEYBOARD_INTERACTIVE))
         assertFalse(AuthType.requiresPassword(AuthType.PUBLIC_KEY))
     }
-    
+
     @Test
     fun `test auth type from string`() {
         assertEquals(AuthType.PASSWORD, AuthType.fromString("PASSWORD"))
@@ -97,7 +97,7 @@ class SSHConnectionTest {
         assertEquals(AuthType.PASSWORD, AuthType.fromString(null))
         assertEquals(AuthType.PASSWORD, AuthType.fromString("INVALID")) // Default
     }
-    
+
     @Test
     fun `test connection statistics`() {
         // Test connection stats tracking
@@ -107,7 +107,7 @@ class SSHConnectionTest {
             bytesTransferred = 1024,
             isConnected = true
         )
-        
+
         assertEquals("OpenSSH_8.0", stats.serverVersion)
         assertEquals(1024, stats.bytesTransferred)
         assertTrue(stats.isConnected)

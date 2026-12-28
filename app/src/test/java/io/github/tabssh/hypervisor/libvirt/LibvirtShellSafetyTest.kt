@@ -1,6 +1,7 @@
 package io.github.tabssh.hypervisor.libvirt
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,5 +61,19 @@ class LibvirtShellSafetyTest {
     @Test
     fun `sanitizeVirshText maps empty input to empty output`() {
         assertEquals("", LibvirtApiClient.sanitizeVirshText(""))
+    }
+
+    @Test
+    fun `isVirshError detects diagnostics without matching domain names`() {
+        assertTrue(LibvirtApiClient.isVirshError("error: connection failed"))
+        assertFalse(LibvirtApiClient.isVirshError("running  failed-boot"))
+    }
+
+    @Test
+    fun `vnc display numbers map only to valid TCP ports`() {
+        assertEquals(5900, LibvirtApiClient.vncPortForDisplayNumber(0))
+        assertEquals(65535, LibvirtApiClient.vncPortForDisplayNumber(59635))
+        assertEquals(null, LibvirtApiClient.vncPortForDisplayNumber(-1))
+        assertEquals(null, LibvirtApiClient.vncPortForDisplayNumber(59636))
     }
 }

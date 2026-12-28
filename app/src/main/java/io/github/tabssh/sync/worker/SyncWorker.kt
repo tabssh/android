@@ -75,12 +75,14 @@ class SyncWorker(
                     Logger.e(TAG, "Aborting sync, remote unreadable: ${remote.message}")
                     return@withLock Result.retry()
                 }
+
                 // Nothing on the remote yet — safe to seed it from local state.
                 is SyncDownload.Empty -> Logger.d(TAG, "Remote sync file is empty, seeding from local state")
+
                 is SyncDownload.Data -> {
                     // §9.6 three-way merge. Headless: no dialog can be shown, so
-                    // resolveConflicts is null — SyncMergeCoordinator auto-resolves
-                    // when enabled, otherwise keeps local and flags the divergence.
+                    // resolveConflicts is null — SyncMergeCoordinator preserves
+                    // all conflicts for explicit foreground resolution.
                     val outcome = SyncMergeCoordinator(applicationContext)
                         .merge(remote.payload, syncManager.getEncryptionPassword(), resolveConflicts = null)
                     deferred = outcome.deferredConflicts

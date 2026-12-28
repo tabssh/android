@@ -14,8 +14,7 @@ import org.junit.Test
  */
 class PaneWindowIdentityTest {
 
-    private fun window(hostId: String, gridPosition: Int) =
-        PaneWindow(hostId = hostId, sshTab = null, gridPosition = gridPosition)
+    private fun window(hostId: String, gridPosition: Int) = PaneWindow(hostId = hostId, sshTab = null, gridPosition = gridPosition)
 
     @Test
     fun `same host in two windows gets distinct ids`() {

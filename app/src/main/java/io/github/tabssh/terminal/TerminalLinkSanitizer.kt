@@ -27,7 +27,14 @@ object TerminalLinkSanitizer {
      * dropped rather than passed to an intent.
      */
     val ALLOWED_SCHEMES = setOf(
-        "http", "https", "ftp", "ftps", "ssh", "sftp", "telnet", "mailto"
+        "http",
+        "https",
+        "ftp",
+        "ftps",
+        "ssh",
+        "sftp",
+        "telnet",
+        "mailto"
     )
 
     /**

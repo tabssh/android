@@ -86,7 +86,8 @@ object ConsoleErrorClassifier {
         val msg = candidate.message.orEmpty()
         return when {
             candidate is SocketTimeoutException -> ConsoleErrorInfo(
-                protocol, ConsoleErrorType.TIMEOUT,
+                protocol,
+                ConsoleErrorType.TIMEOUT,
                 context.getString(R.string.console_error_timeout_fmt, protocol),
                 technicalDetails,
                 listOf(
@@ -96,14 +97,16 @@ object ConsoleErrorClassifier {
             )
 
             candidate is UnknownHostException -> ConsoleErrorInfo(
-                protocol, ConsoleErrorType.HOST_UNREACHABLE,
+                protocol,
+                ConsoleErrorType.HOST_UNREACHABLE,
                 context.getString(R.string.console_error_unknown_host_fmt, protocol),
                 technicalDetails,
                 listOf(context.getString(R.string.console_error_solution_check_hostname))
             )
 
             candidate is ConnectException || msg.contains("connection refused", ignoreCase = true) -> ConsoleErrorInfo(
-                protocol, ConsoleErrorType.CONNECTION_REFUSED,
+                protocol,
+                ConsoleErrorType.CONNECTION_REFUSED,
                 context.getString(R.string.console_error_connection_refused_fmt, protocol),
                 technicalDetails,
                 listOf(
@@ -113,7 +116,8 @@ object ConsoleErrorClassifier {
             )
 
             candidate is SSLException || candidate is ConsoleTlsException || msg.contains("ssl", ignoreCase = true) || msg.contains("certificate", ignoreCase = true) -> ConsoleErrorInfo(
-                protocol, ConsoleErrorType.TLS_ERROR,
+                protocol,
+                ConsoleErrorType.TLS_ERROR,
                 context.getString(R.string.console_error_tls_fmt, protocol),
                 technicalDetails,
                 listOf(context.getString(R.string.console_error_solution_tls))
@@ -122,7 +126,8 @@ object ConsoleErrorClassifier {
             candidate is ConsoleAuthException || msg.contains("auth", ignoreCase = true) ||
                 msg.contains("unauthorized", ignoreCase = true) ||
                 msg.contains("401", ignoreCase = false) || msg.contains("403", ignoreCase = false) -> ConsoleErrorInfo(
-                protocol, ConsoleErrorType.AUTH_FAILED,
+                protocol,
+                ConsoleErrorType.AUTH_FAILED,
                 context.getString(R.string.console_error_auth_failed_fmt, protocol),
                 technicalDetails,
                 listOf(context.getString(R.string.console_error_solution_check_credentials))
@@ -131,7 +136,8 @@ object ConsoleErrorClassifier {
             candidate is ConsoleProtocolException || msg.contains("handshake", ignoreCase = true) ||
                 msg.contains("protocol", ignoreCase = true) ||
                 (candidate is IOException && msg.contains("unexpected", ignoreCase = true)) -> ConsoleErrorInfo(
-                protocol, ConsoleErrorType.PROTOCOL_ERROR,
+                protocol,
+                ConsoleErrorType.PROTOCOL_ERROR,
                 context.getString(R.string.console_error_protocol_fmt, protocol),
                 technicalDetails,
                 listOf(context.getString(R.string.console_error_solution_protocol))

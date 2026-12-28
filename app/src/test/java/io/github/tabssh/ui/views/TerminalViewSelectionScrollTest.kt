@@ -4,11 +4,11 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalOutput
+import kotlin.test.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
 
 /**
  * A selection can reach text that is not on the screen: holding a handle at the top or bottom edge scrolls the
@@ -69,8 +69,7 @@ class TerminalViewSelectionScrollTest {
         field.set(view, value)
     }
 
-    private fun getField(view: TerminalView, name: String): Any? =
-        TerminalView::class.java.getDeclaredField(name).apply { isAccessible = true }.get(view)
+    private fun getField(view: TerminalView, name: String): Any? = TerminalView::class.java.getDeclaredField(name).apply { isAccessible = true }.get(view)
 
     private fun measuredView(rows: Int, cols: Int): TerminalView {
         val view = TerminalView(ApplicationProvider.getApplicationContext<Application>())
@@ -80,8 +79,7 @@ class TerminalViewSelectionScrollTest {
         return view
     }
 
-    private fun gridTopOf(view: TerminalView): Float =
-        TerminalView::class.java.getDeclaredMethod("getGridTop").apply { isAccessible = true }.invoke(view) as Float
+    private fun gridTopOf(view: TerminalView): Float = TerminalView::class.java.getDeclaredMethod("getGridTop").apply { isAccessible = true }.invoke(view) as Float
 
     @Test
     fun `holding the focus handle at the top edge scrolls and keeps both handles on their text`() {

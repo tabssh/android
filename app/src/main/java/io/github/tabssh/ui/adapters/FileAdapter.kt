@@ -33,7 +33,7 @@ fun RemoteFileInfo.typeLabel(context: Context): String = context.getString(
  * Adapter for displaying files in SFTP browser
  * Supports both local files and remote files
  */
-class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
+class FileAdapter : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
 
     // Local files
     private var localFiles: List<LocalFileSource> = emptyList()
@@ -49,21 +49,17 @@ class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
 
     private var isRemote = false
     private val dateFormat = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-    
+
     /**
      * Get selected local files
      */
-    fun getSelectedFiles(): List<LocalFileSource> {
-        return if (isRemote) emptyList() else selectedLocalFiles.toList()
-    }
-    
+    fun getSelectedFiles(): List<LocalFileSource> = if (isRemote) emptyList() else selectedLocalFiles.toList()
+
     /**
      * Get selected remote files
      */
-    fun getSelectedRemoteFiles(): List<RemoteFileInfo> {
-        return if (isRemote) selectedRemoteFiles.toList() else emptyList()
-    }
-    
+    fun getSelectedRemoteFiles(): List<RemoteFileInfo> = if (isRemote) selectedRemoteFiles.toList() else emptyList()
+
     companion object {
         /**
          * Remove selected entries whose key is absent from [presentKeys].
@@ -98,7 +94,7 @@ class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
         selectedRemoteFiles.clear()
         notifyItemRangeChanged(0, itemCount)
     }
-    
+
     /**
      * Select every visible file in the current mode (local or remote).
      * Directories are excluded — only file rows are added to the selection
@@ -134,7 +130,7 @@ class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
         val idx = localFiles.indexOfFirst { it.id == file.id }
         if (idx >= 0) notifyItemChanged(idx)
     }
-    
+
     /**
      * Toggle remote file selection
      */
@@ -187,8 +183,7 @@ class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
             val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
                 override fun getOldListSize(): Int = old.size
                 override fun getNewListSize(): Int = files.size
-                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    old[oldItemPosition].id == files[newItemPosition].id
+                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition].id == files[newItemPosition].id
                 override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
                     val a = old[oldItemPosition]
                     val b = files[newItemPosition]
@@ -233,20 +228,18 @@ class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
             val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
                 override fun getOldListSize(): Int = old.size
                 override fun getNewListSize(): Int = files.size
-                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    old[oldItemPosition].name == files[newItemPosition].name
-                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    old[oldItemPosition] == files[newItemPosition]
+                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition].name == files[newItemPosition].name
+                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition] == files[newItemPosition]
             })
             diff.dispatchUpdatesTo(this)
         }
     }
-    
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): FileViewHolder {
         val binding = ItemFileBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return FileViewHolder(binding)
     }
-    
+
     override fun onBindViewHolder(holder: FileViewHolder, position: Int) {
         if (isRemote) {
             if (position < remoteFiles.size) {
@@ -258,13 +251,13 @@ class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
             }
         }
     }
-    
+
     override fun getItemCount(): Int = if (isRemote) remoteFiles.size else localFiles.size
-    
+
     inner class FileViewHolder(
         private val binding: ItemFileBinding
     ) : RecyclerView.ViewHolder(binding.root) {
-        
+
         fun bindLocalFile(file: LocalFileSource) {
             binding.apply {
                 // Keyed on id, matching pruneSelection — the set may hold the
@@ -289,17 +282,17 @@ class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
                 }
                 textFileDate.text = dateFormat.format(Date(file.lastModified))
                 textFilePermissions.text = getLocalFilePermissions(file)
-                
+
                 // Click listeners
                 root.setOnClickListener {
                     onFileClick?.invoke(file)
                 }
-                
+
                 root.setOnLongClickListener {
                     onFileLongClick?.invoke(file)
                     true
                 }
-                
+
                 // Accessibility
                 root.contentDescription = buildString {
                     val kind = root.context.getString(
@@ -318,17 +311,17 @@ class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
                 }
             }
         }
-        
+
         fun bindRemoteFile(file: RemoteFileInfo) {
             binding.apply {
                 // Keyed on name, matching pruneSelection — a row whose size or
                 // mtime changed must still render as selected.
                 val isSelected = selectedRemoteFiles.any { it.name == file.name }
-                
+
                 // Visual selection indicator
                 root.alpha = if (isSelected) 0.7f else 1.0f
                 root.setBackgroundColor(if (isSelected) androidx.core.content.ContextCompat.getColor(root.context, io.github.tabssh.R.color.selection_tint) else android.graphics.Color.TRANSPARENT)
-                
+
                 iconFile.setImageResource(getRemoteFileIcon(file))
                 textFileName.text = file.name
                 textFileSize.text = if (file.isDirectory) {
@@ -338,17 +331,17 @@ class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
                 }
                 textFileDate.text = dateFormat.format(Date(file.modifiedTime))
                 textFilePermissions.text = file.permissions
-                
+
                 // Click listeners
                 root.setOnClickListener {
                     onRemoteFileClick?.invoke(file)
                 }
-                
+
                 root.setOnLongClickListener {
                     onRemoteFileLongClick?.invoke(file)
                     true
                 }
-                
+
                 // Accessibility
                 root.contentDescription = buildString {
                     append(
@@ -365,39 +358,33 @@ class FileAdapter() : RecyclerView.Adapter<FileAdapter.FileViewHolder>() {
                 }
             }
         }
-        
-        private fun getLocalFileIcon(file: LocalFileSource): Int {
-            return when {
-                file.isDirectory -> R.drawable.ic_folder
-                file.name.endsWith(".txt") || file.name.endsWith(".log") -> R.drawable.ic_file_text
-                file.name.endsWith(".jpg") || file.name.endsWith(".png") -> R.drawable.ic_file_image
-                file.name.endsWith(".zip") || file.name.endsWith(".tar.gz") -> R.drawable.ic_file_archive
-                file.canExecute -> R.drawable.ic_file_executable
-                else -> R.drawable.ic_file_generic
-            }
+
+        private fun getLocalFileIcon(file: LocalFileSource): Int = when {
+            file.isDirectory -> R.drawable.ic_folder
+            file.name.endsWith(".txt") || file.name.endsWith(".log") -> R.drawable.ic_file_text
+            file.name.endsWith(".jpg") || file.name.endsWith(".png") -> R.drawable.ic_file_image
+            file.name.endsWith(".zip") || file.name.endsWith(".tar.gz") -> R.drawable.ic_file_archive
+            file.canExecute -> R.drawable.ic_file_executable
+            else -> R.drawable.ic_file_generic
         }
-        
-        private fun getRemoteFileIcon(file: RemoteFileInfo): Int {
-            return when {
-                file.isDirectory -> R.drawable.ic_folder
-                file.isSymlink -> R.drawable.ic_file_link
-                file.name.endsWith(".txt") || file.name.endsWith(".log") -> R.drawable.ic_file_text
-                file.name.endsWith(".jpg") || file.name.endsWith(".png") -> R.drawable.ic_file_image
-                file.name.endsWith(".zip") || file.name.endsWith(".tar.gz") -> R.drawable.ic_file_archive
-                file.permissions.startsWith("-rwx") -> R.drawable.ic_file_executable
-                else -> R.drawable.ic_file_generic
-            }
+
+        private fun getRemoteFileIcon(file: RemoteFileInfo): Int = when {
+            file.isDirectory -> R.drawable.ic_folder
+            file.isSymlink -> R.drawable.ic_file_link
+            file.name.endsWith(".txt") || file.name.endsWith(".log") -> R.drawable.ic_file_text
+            file.name.endsWith(".jpg") || file.name.endsWith(".png") -> R.drawable.ic_file_image
+            file.name.endsWith(".zip") || file.name.endsWith(".tar.gz") -> R.drawable.ic_file_archive
+            file.permissions.startsWith("-rwx") -> R.drawable.ic_file_executable
+            else -> R.drawable.ic_file_generic
         }
-        
-        private fun getLocalFilePermissions(file: LocalFileSource): String {
-            return buildString {
-                append(if (file.isDirectory) "d" else "-")
-                append(if (file.canRead) "r" else "-")
-                append(if (file.canWrite) "w" else "-")
-                append(if (file.canExecute) "x" else "-")
-                // Other permissions not available for local files
-                append("------")
-            }
+
+        private fun getLocalFilePermissions(file: LocalFileSource): String = buildString {
+            append(if (file.isDirectory) "d" else "-")
+            append(if (file.canRead) "r" else "-")
+            append(if (file.canWrite) "w" else "-")
+            append(if (file.canExecute) "x" else "-")
+            // Other permissions not available for local files
+            append("------")
         }
     }
 }

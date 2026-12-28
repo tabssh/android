@@ -7,7 +7,6 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -24,6 +23,8 @@ import io.github.tabssh.ui.dialogs.ContainerActionSheet
 import io.github.tabssh.ui.dialogs.ContainerErrorPresenter
 import io.github.tabssh.ui.utils.ContainerExecLauncher
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.showErrorSnackbar
 import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -120,6 +121,7 @@ class StackDetailActivity : TabSSHActivity() {
                     session = result.value
                     loadContainers()
                 }
+
                 else -> {
                     progressBar.visibility = View.GONE
                     ContainerErrorPresenter.present(this@StackDetailActivity, result)
@@ -194,6 +196,7 @@ class StackDetailActivity : TabSSHActivity() {
                     runAction(container, ContainerAction.STOP)
                 }
             }
+
             "paused" -> {
                 actions += ContainerActionSheet.Action(R.drawable.ic_play, getString(R.string.container_action_unpause)) {
                     runAction(container, ContainerAction.UNPAUSE)
@@ -202,6 +205,7 @@ class StackDetailActivity : TabSSHActivity() {
                     openContainerDetail(container, ContainerDetailActivity.TAB_LOGS)
                 }
             }
+
             else -> {
                 actions += ContainerActionSheet.Action(R.drawable.ic_play, getString(R.string.container_action_start)) {
                     runAction(container, ContainerAction.START)
@@ -223,11 +227,15 @@ class StackDetailActivity : TabSSHActivity() {
         actionInFlight = true
         val name = container.names.firstOrNull()?.removePrefix("/") ?: container.id.take(12)
         progressBar.visibility = View.VISIBLE
-        Toast.makeText(this, R.string.container_terminal_probing, Toast.LENGTH_SHORT).show()
+        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.container_terminal_probing, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
         lifecycleScope.launch {
             try {
                 val intent = ContainerExecLauncher.buildExecIntent(
-                    this@StackDetailActivity, current, hostId, container.id, name
+                    this@StackDetailActivity,
+                    current,
+                    hostId,
+                    container.id,
+                    name
                 )
                 if (!isAlive) return@launch
                 startActivity(intent)
@@ -235,11 +243,13 @@ class StackDetailActivity : TabSSHActivity() {
                 throw e
             } catch (e: Exception) {
                 if (!isAlive) return@launch
-                Toast.makeText(
+                val mapped = ThrowableMapper.map(
                     this@StackDetailActivity,
-                    getString(R.string.container_error_detail_fmt, ContainerText.display(e.message)),
-                    Toast.LENGTH_SHORT
-                ).show()
+                    "StackDetailActivity",
+                    e,
+                    "Stack container action failed"
+                )
+                showErrorSnackbar(message = getString(R.string.container_error_detail_fmt, mapped.message))
             } finally {
                 actionInFlight = false
                 if (isAlive) progressBar.visibility = View.GONE
@@ -258,11 +268,10 @@ class StackDetailActivity : TabSSHActivity() {
                 if (!isAlive) return@launch
                 when (result) {
                     is ContainerResult.Success -> {
-                        Toast.makeText(
-                            this@StackDetailActivity, R.string.container_action_success, Toast.LENGTH_SHORT
-                        ).show()
+                        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), R.string.container_action_success, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                         loadContainers()
                     }
+
                     else -> ContainerErrorPresenter.present(this@StackDetailActivity, result)
                 }
             } finally {
@@ -293,17 +302,17 @@ class StackDetailActivity : TabSSHActivity() {
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_refresh -> {
-                loadContainers()
-                true
-            }
-            R.id.action_edit -> {
-                openEditor()
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_refresh -> {
+            loadContainers()
+            true
         }
+
+        R.id.action_edit -> {
+            openEditor()
+            true
+        }
+
+        else -> super.onOptionsItemSelected(item)
     }
 }

@@ -3,12 +3,12 @@ package io.github.tabssh.sync.data
 import android.content.Context
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.preferences.PreferenceManager
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito
 import org.mockito.MockitoAnnotations
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * Tests for SyncDataApplier's private secret-alias-to-toggle gating (F5):
@@ -35,7 +35,8 @@ class SyncDataApplierSecretGatingTest {
 
     private fun isSecretAliasEnabled(alias: String): Boolean {
         val method = SyncDataApplier::class.java.getDeclaredMethod(
-            "isSecretAliasEnabled", String::class.java
+            "isSecretAliasEnabled",
+            String::class.java
         )
         method.isAccessible = true
         return method.invoke(applier, alias) as Boolean

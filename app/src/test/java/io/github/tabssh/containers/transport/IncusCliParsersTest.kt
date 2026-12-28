@@ -1,10 +1,10 @@
 package io.github.tabssh.containers.transport
 
 import io.github.tabssh.containers.ContainerEngine
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Bare `--format json` and `query` fixtures for the `incus` / `lxc` CLI — the

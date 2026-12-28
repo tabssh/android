@@ -8,17 +8,18 @@ import android.widget.ArrayAdapter
 import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.HypervisorPasswordStore
+import io.github.tabssh.hypervisor.HypervisorInventorySnapshotMapper
 import io.github.tabssh.hypervisor.oci.OciApiClient
 import io.github.tabssh.hypervisor.oci.OciInstance
 import io.github.tabssh.hypervisor.oci.OciInstanceAction
@@ -30,13 +31,14 @@ import io.github.tabssh.storage.database.entities.HypervisorProfile
 import io.github.tabssh.storage.database.entities.StoredKey
 import io.github.tabssh.ui.utils.ContainerText
 import io.github.tabssh.ui.utils.PowerActionLabels
+import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.replaceAllWithDiff
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Displays the list of OCI Compute instances for a single tenancy. Launched by
@@ -111,7 +113,11 @@ class OciManagerActivity : TabSSHActivity() {
     override fun onDestroy() {
         // Cancel any in-flight HTTP calls so OkHttp does not retain Activity
         // references through callbacks past onDestroy.
-        try { currentClient?.cancelAll() } catch (e: Exception) { Logger.w(TAG, "cancelAll: ${e.message}") }
+        try {
+            currentClient?.cancelAll()
+        } catch (e: Exception) {
+            Logger.w(TAG, "cancelAll: ${e.message}")
+        }
         super.onDestroy()
     }
 
@@ -135,18 +141,23 @@ class OciManagerActivity : TabSSHActivity() {
                 val accountId = profile.accountId
                 val account = if (accountId != null) {
                     withContext(Dispatchers.IO) {
-                        try { app.database.hypervisorAccountDao().getById(accountId) }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) {
-                            Logger.w(TAG, "account load failed: ${e.message}"); null
+                        try {
+                            app.database.hypervisorAccountDao().getById(accountId)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Logger.w(TAG, "account load failed: ${e.message}")
+                            null
                         }
                     }
-                } else null
+                } else {
+                    null
+                }
 
-                val tenancy     = account?.ociTenancyOcid  ?: profile.ociTenancyOcid
-                val user        = account?.ociUserOcid      ?: profile.ociUserOcid
-                val region      = account?.ociRegion        ?: profile.ociRegion
-                val fingerprint = account?.ociFingerprint   ?: profile.ociFingerprint
+                val tenancy = account?.ociTenancyOcid ?: profile.ociTenancyOcid
+                val user = account?.ociUserOcid ?: profile.ociUserOcid
+                val region = account?.ociRegion ?: profile.ociRegion
+                val fingerprint = account?.ociFingerprint ?: profile.ociFingerprint
 
                 // OCI API keys are account-scoped only. A profile with no
                 // account link has no key to authenticate with — the user
@@ -228,11 +239,9 @@ class OciManagerActivity : TabSSHActivity() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Logger.e(TAG, "Connect failed", e)
-                // e.message can carry an OCI-supplied error body — sanitize it
-                // before it reaches the status line.
+                val mapped = ThrowableMapper.map(this@OciManagerActivity, TAG, e, "Connect failed")
                 showError(
-                    getString(R.string.oci_connect_failed_fmt, profile.name, ContainerText.display(e.message))
+                    getString(R.string.oci_connect_failed_fmt, profile.name, mapped.message)
                 )
             }
         }
@@ -240,7 +249,7 @@ class OciManagerActivity : TabSSHActivity() {
 
     private fun refreshInstances() {
         val client = currentClient ?: run {
-            Toast.makeText(this, getString(R.string.hypervisor_not_connected_wait), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.hypervisor_not_connected_wait), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         if (refreshing) return
@@ -264,6 +273,15 @@ class OciManagerActivity : TabSSHActivity() {
     private suspend fun loadInstances(client: OciApiClient, compartment: String) {
         showProgress(getString(R.string.oci_loading_instances))
         try {
+            val cacheDao = app.database.hypervisorInventorySnapshotDao()
+            val cached = cacheDao.getForProfile(currentHypervisorId, HypervisorInventorySnapshotMapper.OCI)
+            if (cached.isNotEmpty()) {
+                adapter.replaceAllWithDiff(
+                    items = instances,
+                    newItems = HypervisorInventorySnapshotMapper.toOci(cached),
+                    areItemsTheSame = { a, b -> a.id == b.id }
+                )
+            }
             val raw = client.listInstances(compartment)
             // Walk VNICs for IPs on running instances (one extra HTTP call per instance).
             val withIps = raw.map { inst ->
@@ -277,12 +295,21 @@ class OciManagerActivity : TabSSHActivity() {
                         null to null
                     }
                     inst.copy(publicIp = pub, privateIp = priv)
-                } else inst
+                } else {
+                    inst
+                }
             }
             if (!isAlive) return
+            cacheDao.replaceForProfile(
+                currentHypervisorId,
+                HypervisorInventorySnapshotMapper.fromOci(currentHypervisorId, withIps)
+            )
+            val storedInstances = HypervisorInventorySnapshotMapper.toOci(
+                cacheDao.getForProfile(currentHypervisorId, HypervisorInventorySnapshotMapper.OCI)
+            )
             adapter.replaceAllWithDiff(
                 items = instances,
-                newItems = withIps,
+                newItems = storedInstances,
                 areItemsTheSame = { a, b -> a.id == b.id }
             )
             hideProgress()
@@ -297,8 +324,8 @@ class OciManagerActivity : TabSSHActivity() {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Logger.e(TAG, "loadInstances failed", e)
-            showError(getString(R.string.oci_error_load_instances_fmt, ContainerText.display(e.message)))
+            val mapped = ThrowableMapper.map(this@OciManagerActivity, TAG, e, "Instance refresh failed")
+            showError(getString(R.string.oci_error_load_instances_fmt, mapped.message))
         }
     }
 
@@ -348,7 +375,7 @@ class OciManagerActivity : TabSSHActivity() {
         if (actionInFlight) return
         actionInFlight = true
         // displayName is tenancy-supplied and is echoed into the status line
-        // and a toast — sanitize before it reaches either.
+        // and a Snackbar — sanitize before it reaches either.
         val name = ContainerText.display(inst.displayName)
         lifecycleScope.launch {
             showProgress(getString(R.string.oci_action_progress_fmt, PowerActionLabels.label(this@OciManagerActivity, action.wireValue), name))
@@ -360,10 +387,10 @@ class OciManagerActivity : TabSSHActivity() {
                     // action call — same reasoning as loadInstances(): without
                     // it, an unpinned/rotated cert re-prompts TOFU next time.
                     persistCapturedPins(client)
-                    Toast.makeText(
-                        this@OciManagerActivity,
+                    Snackbar.make(
+                        findViewById(android.R.id.content),
                         getString(R.string.oci_action_sent_fmt, PowerActionLabels.label(this@OciManagerActivity, action.wireValue), name),
-                        Toast.LENGTH_SHORT
+                        Snackbar.LENGTH_SHORT
                     ).show()
                     delay(2000)
                     val profile = currentProfile ?: return@launch
@@ -377,8 +404,8 @@ class OciManagerActivity : TabSSHActivity() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Logger.e(TAG, "Action ${action.wireValue} failed", e)
-                showError(getString(R.string.oci_error_action_failed_fmt, ContainerText.display(e.message)))
+                val mapped = ThrowableMapper.map(this@OciManagerActivity, TAG, e, "Action ${action.wireValue} failed")
+                showError(getString(R.string.oci_error_action_failed_fmt, mapped.message))
             } finally {
                 actionInFlight = false
             }
@@ -394,14 +421,14 @@ class OciManagerActivity : TabSSHActivity() {
     private fun handleSshConnect(inst: OciInstance) {
         val publicIp = inst.publicIp?.trim()
         if (publicIp.isNullOrBlank()) {
-            Toast.makeText(this, getString(R.string.oci_error_no_public_ip), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.oci_error_no_public_ip), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         // The address comes back from the VNIC API and becomes the host of a
         // saved connection profile — reject anything that is not a bare
         // host literal before it reaches the SSH layer.
         if (!isValidHostLiteral(publicIp)) {
-            Toast.makeText(this, getString(R.string.oci_error_unusable_address), Toast.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.oci_error_unusable_address), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
             return
         }
         lifecycleScope.launch {
@@ -503,14 +530,18 @@ class OciManagerActivity : TabSSHActivity() {
                 val authType = authOptions[authSpinner.selectedItemPosition]
                 val keyId = if (authType == AuthType.PUBLIC_KEY && storedKeys.isNotEmpty()) {
                     storedKeys[keySpinner.selectedItemPosition].keyId
-                } else null
+                } else {
+                    null
+                }
 
-                val profile = (existing ?: ConnectionProfile(
-                    name = "OCI: $instanceName",
-                    host = publicIp,
-                    username = username,
-                    ociInstanceId = inst.id
-                )).copy(
+                val profile = (
+                    existing ?: ConnectionProfile(
+                        name = "OCI: $instanceName",
+                        host = publicIp,
+                        username = username,
+                        ociInstanceId = inst.id
+                    )
+                    ).copy(
                     name = "OCI: $instanceName",
                     host = publicIp,
                     port = port,
@@ -524,7 +555,10 @@ class OciManagerActivity : TabSSHActivity() {
                 lifecycleScope.launch {
                     val cloudGroupId = withContext(Dispatchers.IO) {
                         SystemGroupHelper.getOrCreateSystemGroupId(
-                            app.database, "cloud", "Cloud Instances", "cloud"
+                            app.database,
+                            "cloud",
+                            "Cloud Instances",
+                            "cloud"
                         )
                     }
                     withContext(Dispatchers.IO) {
@@ -652,12 +686,14 @@ class OciManagerActivity : TabSSHActivity() {
                     holder.btnStop.visibility = View.VISIBLE
                     holder.btnReboot.visibility = View.VISIBLE
                 }
+
                 "STOPPED" -> {
                     holder.btnSsh.visibility = View.GONE
                     holder.btnStart.visibility = View.VISIBLE
                     holder.btnStop.visibility = View.GONE
                     holder.btnReboot.visibility = View.GONE
                 }
+
                 else -> {
                     // Transitional state — operation in progress; hide all
                     holder.btnSsh.visibility = View.GONE
@@ -678,20 +714,20 @@ class OciManagerActivity : TabSSHActivity() {
         }
 
         private fun stateColor(state: String): Int = when (state.uppercase()) {
-            "RUNNING"              -> androidx.core.content.ContextCompat.getColor(this@OciManagerActivity, R.color.status_success)
-            "STOPPED"              -> androidx.core.content.ContextCompat.getColor(this@OciManagerActivity, R.color.status_error)
+            "RUNNING" -> androidx.core.content.ContextCompat.getColor(this@OciManagerActivity, R.color.status_success)
+            "STOPPED" -> androidx.core.content.ContextCompat.getColor(this@OciManagerActivity, R.color.status_error)
             "STARTING", "REBOOTING" -> androidx.core.content.ContextCompat.getColor(this@OciManagerActivity, R.color.status_warning)
-            "STOPPING"             -> androidx.core.content.ContextCompat.getColor(this@OciManagerActivity, R.color.status_warning)
-            else                   -> androidx.core.content.ContextCompat.getColor(this@OciManagerActivity, R.color.status_neutral)
+            "STOPPING" -> androidx.core.content.ContextCompat.getColor(this@OciManagerActivity, R.color.status_warning)
+            else -> androidx.core.content.ContextCompat.getColor(this@OciManagerActivity, R.color.status_neutral)
         }
 
         private fun stateLabel(state: String): String = when (state.uppercase()) {
-            "RUNNING"   -> getString(R.string.vm_state_running)
-            "STOPPED"   -> getString(R.string.vm_state_stopped)
-            "STARTING"  -> getString(R.string.vm_state_restarting)
-            "STOPPING"  -> getString(R.string.vm_state_stopping)
+            "RUNNING" -> getString(R.string.vm_state_running)
+            "STOPPED" -> getString(R.string.vm_state_stopped)
+            "STARTING" -> getString(R.string.vm_state_restarting)
+            "STOPPING" -> getString(R.string.vm_state_stopping)
             "REBOOTING" -> getString(R.string.vm_state_restarting)
-            else        -> state.split("_").joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+            else -> state.split("_").joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
         }
     }
 }

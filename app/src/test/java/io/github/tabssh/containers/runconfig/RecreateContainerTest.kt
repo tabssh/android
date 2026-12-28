@@ -1,12 +1,12 @@
 package io.github.tabssh.containers.runconfig
 
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Covers the pure recreate planner: API-tier create-body derivation (old
@@ -50,10 +50,13 @@ class RecreateContainerTest {
             val bKeys = b.keys().asSequence().toSet()
             aKeys == bKeys && aKeys.all { jsonSimilar(a.get(it), b.get(it)) }
         }
+
         a is JSONArray && b is JSONArray ->
             a.length() == b.length() &&
                 (0 until a.length()).all { jsonSimilar(a.get(it), b.get(it)) }
+
         a is Number && b is Number -> a.toDouble() == b.toDouble()
+
         else -> a == b
     }
 

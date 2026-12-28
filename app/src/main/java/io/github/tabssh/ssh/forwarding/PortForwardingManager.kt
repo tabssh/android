@@ -3,29 +3,29 @@ package io.github.tabssh.ssh.forwarding
 import com.jcraft.jsch.Session
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.utils.logging.Logger
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Manages SSH port forwarding (Local, Remote, Dynamic/SOCKS)
  * Provides tunneling capabilities for secure access to remote services
  */
 class PortForwardingManager(private val sshConnection: SSHConnection) {
-    
+
     private val forwardingScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    
+
     // Active tunnels mapped by tunnel ID
     private val activeTunnels = ConcurrentHashMap<String, Tunnel>()
-    
+
     // CopyOnWriteArrayList: UI thread registers/unregisters; tunnel state
     // notifications fire from IO coroutines (forward setup/teardown).
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<PortForwardingListener>()
-    
+
     init {
         Logger.d("PortForwardingManager", "Created port forwarding manager for connection ${sshConnection.id}")
     }
-    
+
     /**
      * Create a local port forward (SSH -L option)
      * Routes traffic from local port to remote host:port through SSH connection
@@ -36,7 +36,6 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
         remotePort: Int,
         autoStart: Boolean = true
     ): Tunnel = withContext(Dispatchers.IO) {
-        
         val tunnelId = generateTunnelId()
         val tunnel = Tunnel(
             id = tunnelId,
@@ -48,21 +47,21 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
             autoStart = autoStart,
             manager = this@PortForwardingManager
         )
-        
+
         activeTunnels[tunnelId] = tunnel
-        
+
         if (autoStart) {
             startTunnel(tunnelId)
         }
-        
+
         Logger.i("PortForwardingManager", "Created local forward: localhost:$localPort -> $remoteHost:$remotePort")
         notifyListeners { onTunnelCreated(tunnel) }
-        
+
         return@withContext tunnel
     }
-    
+
     /**
-     * Create a remote port forward (SSH -R option)  
+     * Create a remote port forward (SSH -R option)
      * Routes traffic from remote port back to local host:port
      */
     suspend fun createRemoteForward(
@@ -71,7 +70,6 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
         localPort: Int,
         autoStart: Boolean = true
     ): Tunnel = withContext(Dispatchers.IO) {
-        
         val tunnelId = generateTunnelId()
         val tunnel = Tunnel(
             id = tunnelId,
@@ -87,19 +85,19 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
             autoStart = autoStart,
             manager = this@PortForwardingManager
         )
-        
+
         activeTunnels[tunnelId] = tunnel
-        
+
         if (autoStart) {
             startTunnel(tunnelId)
         }
-        
+
         Logger.i("PortForwardingManager", "Created remote forward: remote:$remotePort -> $localHost:$localPort")
         notifyListeners { onTunnelCreated(tunnel) }
-        
+
         return@withContext tunnel
     }
-    
+
     /**
      * Create a dynamic port forward (SSH -D option)
      * Creates a SOCKS proxy on the local port
@@ -108,7 +106,6 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
         localPort: Int,
         autoStart: Boolean = true
     ): Tunnel = withContext(Dispatchers.IO) {
-        
         val tunnelId = generateTunnelId()
         val tunnel = Tunnel(
             id = tunnelId,
@@ -122,35 +119,35 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
             autoStart = autoStart,
             manager = this@PortForwardingManager
         )
-        
+
         activeTunnels[tunnelId] = tunnel
-        
+
         if (autoStart) {
             startTunnel(tunnelId)
         }
-        
+
         Logger.i("PortForwardingManager", "Created dynamic forward (SOCKS): localhost:$localPort")
         notifyListeners { onTunnelCreated(tunnel) }
-        
+
         return@withContext tunnel
     }
-    
+
     /**
      * Start a tunnel by ID
      */
     suspend fun startTunnel(tunnelId: String): Boolean = withContext(Dispatchers.IO) {
         val tunnel = activeTunnels[tunnelId] ?: return@withContext false
-        
+
         if (tunnel.state == TunnelState.ACTIVE) {
             Logger.d("PortForwardingManager", "Tunnel already active: $tunnelId")
             return@withContext true
         }
-        
+
         return@withContext try {
             tunnel.updateState(TunnelState.CONNECTING)
-            
+
             val session = getSSHSession() ?: throw Exception("SSH session not available")
-            
+
             val result = when (tunnel.type) {
                 TunnelType.LOCAL_FORWARD -> {
                     // Explicitly bind to 127.0.0.1 — JSch's bind_address default
@@ -168,6 +165,7 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
                     tunnel.actualLocalPort = assignedPort
                     assignedPort > 0
                 }
+
                 TunnelType.REMOTE_FORWARD -> {
                     // bind_address on the remote side defaults to "localhost"
                     // unless the server's sshd_config GatewayPorts is enabled
@@ -182,6 +180,7 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
                     )
                     true
                 }
+
                 TunnelType.DYNAMIC_FORWARD -> {
                     // SOCKS proxy — bind to 127.0.0.1, never wildcard.
                     // setPortForwardingL(String) treats the arg as
@@ -191,7 +190,7 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
                     true
                 }
             }
-            
+
             if (result) {
                 tunnel.updateState(TunnelState.ACTIVE)
                 tunnel.startTime = System.currentTimeMillis()
@@ -213,12 +212,11 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
             } else {
                 tunnel.updateState(TunnelState.ERROR)
                 tunnel.lastError = "Failed to establish port forward"
-                
+
                 Logger.e("PortForwardingManager", "Failed to start tunnel: $tunnelId")
                 notifyListeners { onTunnelError(tunnel, "Failed to start tunnel") }
                 false
             }
-            
         } catch (e: CancellationException) {
             // Scope teardown, not a tunnel failure — never mark ERROR or the
             // coroutine machinery loses the cancellation.
@@ -232,33 +230,35 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
             false
         }
     }
-    
+
     /**
      * Stop a tunnel by ID
      */
     suspend fun stopTunnel(tunnelId: String): Boolean = withContext(Dispatchers.IO) {
         val tunnel = activeTunnels[tunnelId] ?: return@withContext false
-        
+
         if (tunnel.state != TunnelState.ACTIVE) {
             Logger.d("PortForwardingManager", "Tunnel not active: $tunnelId")
             return@withContext true
         }
-        
+
         return@withContext try {
             val session = getSSHSession() ?: throw Exception("SSH session not available")
-            
+
             when (tunnel.type) {
                 TunnelType.LOCAL_FORWARD -> {
                     session.delPortForwardingL(tunnel.actualLocalPort ?: tunnel.localPort)
                 }
+
                 TunnelType.REMOTE_FORWARD -> {
                     session.delPortForwardingR(tunnel.remotePort)
                 }
+
                 TunnelType.DYNAMIC_FORWARD -> {
                     session.delPortForwardingL(tunnel.actualLocalPort ?: tunnel.localPort)
                 }
             }
-            
+
             tunnel.updateState(TunnelState.STOPPED)
             tunnel.stopTime = System.currentTimeMillis()
 
@@ -276,7 +276,6 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
                 Logger.w("PortForwardingManager", "Audit log (portForwardClose) failed: ${e.message}")
             }
             true
-            
         } catch (e: CancellationException) {
             // Scope teardown, not a tunnel failure.
             throw e
@@ -289,52 +288,52 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
             false
         }
     }
-    
+
     /**
      * Remove a tunnel
      */
     suspend fun removeTunnel(tunnelId: String): Boolean {
         val tunnel = activeTunnels[tunnelId] ?: return false
-        
+
         // Stop the tunnel if active
         if (tunnel.state == TunnelState.ACTIVE) {
             stopTunnel(tunnelId)
         }
-        
+
         activeTunnels.remove(tunnelId)
-        
+
         Logger.i("PortForwardingManager", "Removed tunnel: $tunnelId")
         notifyListeners { onTunnelRemoved(tunnel) }
-        
+
         return true
     }
-    
+
     /**
      * Get all active tunnels
      */
     fun getActiveTunnels(): List<Tunnel> = activeTunnels.values.toList()
-    
+
     /**
      * Get tunnel by ID
      */
     fun getTunnel(tunnelId: String): Tunnel? = activeTunnels[tunnelId]
-    
+
     /**
      * Stop all tunnels
      */
     suspend fun stopAllTunnels() {
         Logger.d("PortForwardingManager", "Stopping all tunnels (${activeTunnels.size} active)")
-        
+
         activeTunnels.values.forEach { tunnel ->
             if (tunnel.state == TunnelState.ACTIVE) {
                 stopTunnel(tunnel.id)
             }
         }
-        
+
         Logger.i("PortForwardingManager", "All tunnels stopped")
         notifyListeners { onAllTunnelsStopped() }
     }
-    
+
     /**
      * Check if a local port is available
      */
@@ -350,7 +349,7 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
             false
         }
     }
-    
+
     /**
      * Get next available port starting from a given port
      */
@@ -363,25 +362,25 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
         // No available ports found
         return@withContext -1
     }
-    
+
     private fun getSSHSession(): Session? = sshConnection.jschSession()
-    
+
     private fun generateTunnelId(): String = java.util.UUID.randomUUID().toString()
-    
+
     // Listener management
-    
+
     fun addListener(listener: PortForwardingListener) {
         listeners.add(listener)
     }
-    
+
     fun removeListener(listener: PortForwardingListener) {
         listeners.remove(listener)
     }
-    
+
     private inline fun notifyListeners(action: PortForwardingListener.() -> Unit) {
         listeners.forEach { it.action() }
     }
-    
+
     /**
      * Cleanup all tunnels and resources
      */
@@ -395,10 +394,16 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
         // to the Session until Session disconnect). Issue the JSch unforward
         // calls directly here — non-suspending — then cancel the scope.
         try {
-            val session = try { getSSHSession() } catch (_: Exception) { null }
+            val session = try {
+                getSSHSession()
+            } catch (_: Exception) {
+                null
+            }
             val app = try {
                 sshConnection.context.applicationContext as? io.github.tabssh.TabSSHApplication
-            } catch (_: Exception) { null }
+            } catch (_: Exception) {
+                null
+            }
             activeTunnels.values.forEach { tunnel ->
                 if (tunnel.state == TunnelState.ACTIVE && session != null) {
                     try {
@@ -406,6 +411,7 @@ class PortForwardingManager(private val sshConnection: SSHConnection) {
                             TunnelType.LOCAL_FORWARD,
                             TunnelType.DYNAMIC_FORWARD ->
                                 session.delPortForwardingL(tunnel.actualLocalPort ?: tunnel.localPort)
+
                             TunnelType.REMOTE_FORWARD ->
                                 session.delPortForwardingR(tunnel.remotePort)
                         }
@@ -457,7 +463,7 @@ class Tunnel(
 ) {
     private val _state = MutableStateFlow(TunnelState.STOPPED)
     val state: TunnelState get() = _state.value
-    
+
     // Actual port assigned (may differ if port 0 was requested)
     var actualLocalPort: Int? = null
     var startTime: Long = 0
@@ -466,7 +472,7 @@ class Tunnel(
     var activeConnections: Int = 0
     var lastActivity: Long = 0
     var lastError: String? = null
-    
+
     /**
      * Update tunnel state
      */
@@ -474,52 +480,46 @@ class Tunnel(
         _state.value = newState
         Logger.d("Tunnel", "Tunnel $id state changed to $newState")
     }
-    
+
     /**
      * Get human-readable description
      */
-    fun getDescription(): String {
-        return when (type) {
-            TunnelType.LOCAL_FORWARD -> "Local: $localHost:$localPort → $remoteHost:$remotePort"
-            TunnelType.REMOTE_FORWARD -> "Remote: $remoteHost:$remotePort → $localHost:$localPort"
-            TunnelType.DYNAMIC_FORWARD -> "SOCKS: $localHost:$localPort"
-        }
+    fun getDescription(): String = when (type) {
+        TunnelType.LOCAL_FORWARD -> "Local: $localHost:$localPort → $remoteHost:$remotePort"
+        TunnelType.REMOTE_FORWARD -> "Remote: $remoteHost:$remotePort → $localHost:$localPort"
+        TunnelType.DYNAMIC_FORWARD -> "SOCKS: $localHost:$localPort"
     }
-    
+
     /**
      * Get short description for UI
      */
-    fun getShortDescription(): String {
-        return when (type) {
-            TunnelType.LOCAL_FORWARD -> "$localPort → $remoteHost:$remotePort"
-            TunnelType.REMOTE_FORWARD -> "Remote:$remotePort → $localPort"
-            TunnelType.DYNAMIC_FORWARD -> "SOCKS:$localPort"
-        }
+    fun getShortDescription(): String = when (type) {
+        TunnelType.LOCAL_FORWARD -> "$localPort → $remoteHost:$remotePort"
+        TunnelType.REMOTE_FORWARD -> "Remote:$remotePort → $localPort"
+        TunnelType.DYNAMIC_FORWARD -> "SOCKS:$localPort"
     }
-    
+
     /**
      * Get tunnel uptime in milliseconds
      */
-    fun getUptime(): Long {
-        return if (startTime > 0 && state == TunnelState.ACTIVE) {
-            System.currentTimeMillis() - startTime
-        } else if (stopTime > 0 && startTime > 0) {
-            stopTime - startTime
-        } else {
-            0
-        }
+    fun getUptime(): Long = if (startTime > 0 && state == TunnelState.ACTIVE) {
+        System.currentTimeMillis() - startTime
+    } else if (stopTime > 0 && startTime > 0) {
+        stopTime - startTime
+    } else {
+        0
     }
-    
+
     /**
      * Check if tunnel is active
      */
     fun isActive(): Boolean = state == TunnelState.ACTIVE
-    
+
     /**
      * Check if tunnel can be started
      */
     fun canStart(): Boolean = state == TunnelState.STOPPED || state == TunnelState.ERROR
-    
+
     /**
      * Check if tunnel can be stopped
      */
@@ -535,7 +535,7 @@ enum class TunnelType(val displayName: String, val description: String) {
         "Forward local port to remote host through SSH tunnel"
     ),
     REMOTE_FORWARD(
-        "Remote Forward", 
+        "Remote Forward",
         "Forward remote port back to local host"
     ),
     DYNAMIC_FORWARD(

@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class TimingSocketFactory(
     private val ipMode: String,
-    totalTimeoutMs: Int,
+    totalTimeoutMs: Int
 ) : SocketFactory {
 
     private val budgetMs: Int =
@@ -81,8 +81,11 @@ class TimingSocketFactory(
             if (remaining <= 0) break
             val isLast = idx == ordered.lastIndex
             val attemptMs =
-                if (isLast) remaining
-                else minOf(remaining, maxOf(MIN_ATTEMPT_MS, budgetMs / ordered.size))
+                if (isLast) {
+                    remaining
+                } else {
+                    minOf(remaining, maxOf(MIN_ATTEMPT_MS, budgetMs / ordered.size))
+                }
             val family = if (addr is Inet4Address) "IPv4" else "IPv6"
             val tConn = System.currentTimeMillis()
             val socket = Socket()
@@ -138,8 +141,10 @@ class TimingSocketFactory(
         val workedOverIpv4 = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
         const val TAG = "TimingSocketFactory"
+
         // Matches the historical profile.connectTimeout default.
         const val DEFAULT_BUDGET_MS = 30_000
+
         // Floor per non-final attempt so many resolved addresses can't
         // shrink slices below a workable TCP handshake window.
         const val MIN_ATTEMPT_MS = 4_000
@@ -152,11 +157,13 @@ class TimingSocketFactory(
         // reclaims idle threads instead of accumulating a fixed set of
         // permanently blocked ones. Daemon so a stuck lookup can't keep the
         // process alive.
-        val dnsExecutor = Executors.newCachedThreadPool(ThreadFactory { runnable ->
-            Thread(runnable, "dns-resolve-${dnsThreadCount.incrementAndGet()}").apply {
-                isDaemon = true
+        val dnsExecutor = Executors.newCachedThreadPool(
+            ThreadFactory { runnable ->
+                Thread(runnable, "dns-resolve-${dnsThreadCount.incrementAndGet()}").apply {
+                    isDaemon = true
+                }
             }
-        })
+        )
     }
 }
 

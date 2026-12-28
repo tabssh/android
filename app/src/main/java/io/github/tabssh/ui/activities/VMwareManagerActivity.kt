@@ -7,32 +7,33 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.HypervisorPasswordStore
+import io.github.tabssh.hypervisor.HypervisorInventorySnapshotMapper
 import io.github.tabssh.hypervisor.vmware.VMwareApiClient
 import io.github.tabssh.storage.database.SystemGroupHelper
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.HypervisorProfile
 import io.github.tabssh.ui.dialogs.DialogFields
+import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.replaceAllWithDiff
-import io.github.tabssh.utils.ThrowableMapper
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Displays the list of VMs on a single VMware ESXi/vCenter host. Launched by
@@ -43,6 +44,9 @@ import io.github.tabssh.utils.tabSSHApp
  * on Android; SSH to the guest is the practical alternative.
  */
 class VMwareManagerActivity : TabSSHActivity() {
+    private fun showFeedback(message: String, duration: Int = Snackbar.LENGTH_SHORT) {
+        Snackbar.make(findViewById(android.R.id.content), message, duration).show()
+    }
 
     companion object {
         private const val TAG = "VMwareManager"
@@ -51,7 +55,7 @@ class VMwareManagerActivity : TabSSHActivity() {
         /** Upper bound on a server-supplied name rendered in a row, dialog or log line. */
         private const val MAX_NAME_LENGTH = 128
 
-        /** Upper bound on an error detail surfaced in a dialog or toast. */
+        /** Upper bound on an error detail surfaced in a dialog or Snackbar. */
         private const val MAX_DETAIL_LENGTH = 300
 
         /**
@@ -138,8 +142,11 @@ class VMwareManagerActivity : TabSSHActivity() {
     private val oauthLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
             val token = result.data?.getStringExtra(VMwareOAuthActivity.EXTRA_ACCESS_TOKEN)
-            if (!token.isNullOrBlank()) connectAndRefresh(currentHypervisorId, token)
-            else showError(getString(R.string.vmware_error_auth_failed))
+            if (!token.isNullOrBlank()) {
+                connectAndRefresh(currentHypervisorId, token)
+            } else {
+                showError(getString(R.string.vmware_error_auth_failed))
+            }
         } else {
             showError(getString(R.string.vmware_error_auth_failed))
         }
@@ -294,7 +301,7 @@ class VMwareManagerActivity : TabSSHActivity() {
 
     private fun refreshVMs() {
         val client = currentClient ?: run {
-            Toast.makeText(this, getString(R.string.hypervisor_not_connected_wait), Toast.LENGTH_SHORT).show()
+            showFeedback(getString(R.string.hypervisor_not_connected_wait))
             return
         }
         if (actionInFlight) return
@@ -311,12 +318,28 @@ class VMwareManagerActivity : TabSSHActivity() {
     private suspend fun loadVMs(client: VMwareApiClient) {
         showProgress(getString(R.string.vmware_loading_vms))
         try {
+            val cacheDao = app.database.hypervisorInventorySnapshotDao()
+            val cached = cacheDao.getForProfile(currentHypervisorId, HypervisorInventorySnapshotMapper.VMWARE)
+            if (cached.isNotEmpty()) {
+                adapter.replaceAllWithDiff(
+                    items = vms,
+                    newItems = HypervisorInventorySnapshotMapper.toVmware(cached),
+                    areItemsTheSame = { a, b -> a.vm == b.vm }
+                )
+            }
             val vmList = client.getAllVMs()
             // The awaited API hop can land after the user has left the screen.
             if (isFinishing || isDestroyed) return
+            cacheDao.replaceForProfile(
+                currentHypervisorId,
+                HypervisorInventorySnapshotMapper.fromVmware(currentHypervisorId, vmList)
+            )
+            val storedVms = HypervisorInventorySnapshotMapper.toVmware(
+                cacheDao.getForProfile(currentHypervisorId, HypervisorInventorySnapshotMapper.VMWARE)
+            )
             adapter.replaceAllWithDiff(
                 items = vms,
-                newItems = vmList,
+                newItems = storedVms,
                 areItemsTheSame = { a, b -> a.vm == b.vm }
             )
             hideProgress()
@@ -367,29 +390,40 @@ class VMwareManagerActivity : TabSSHActivity() {
         lifecycleScope.launch {
             // Human-readable progress label per action verb
             val progressLabel = when (action) {
-                "start"    -> getString(R.string.vmware_action_starting)
-                "stop"     -> getString(R.string.vm_state_stopping)
+                "start" -> getString(R.string.vmware_action_starting)
+                "stop" -> getString(R.string.vm_state_stopping)
                 "shutdown" -> getString(R.string.vmware_action_shutting_down)
-                "reboot"   -> getString(R.string.vm_state_restarting)
-                "reset"    -> getString(R.string.vmware_action_resetting)
-                else       -> action.replaceFirstChar { it.uppercase() }
+                "reboot" -> getString(R.string.vm_state_restarting)
+                "reset" -> getString(R.string.vmware_action_resetting)
+                else -> action.replaceFirstChar { it.uppercase() }
             }
             showProgress("$progressLabel $vmName…")
             try {
                 val ok = withContext(Dispatchers.IO) {
                     when (action) {
-                        "start"    -> client.startVM(vm.vm)
-                        "stop"     -> client.stopVM(vm.vm)
-                        "shutdown" -> { client.shutdownVM(vm.vm); true }
-                        "reboot"   -> { client.rebootGuest(vm.vm); true }
-                        "reset"    -> client.resetVM(vm.vm)
-                        else       -> false
+                        "start" -> client.startVM(vm.vm)
+
+                        "stop" -> client.stopVM(vm.vm)
+
+                        "shutdown" -> {
+                            client.shutdownVM(vm.vm)
+                            true
+                        }
+
+                        "reboot" -> {
+                            client.rebootGuest(vm.vm)
+                            true
+                        }
+
+                        "reset" -> client.resetVM(vm.vm)
+
+                        else -> false
                     }
                 }
                 // The awaited API hop can land after the user has left the screen.
                 if (isFinishing || isDestroyed) return@launch
                 if (ok) {
-                    Toast.makeText(this@VMwareManagerActivity, getString(R.string.vmware_action_sent_fmt, vmName, io.github.tabssh.ui.utils.PowerActionLabels.label(this@VMwareManagerActivity, action)), Toast.LENGTH_SHORT).show()
+                    showFeedback(getString(R.string.vmware_action_sent_fmt, vmName, io.github.tabssh.ui.utils.PowerActionLabels.label(this@VMwareManagerActivity, action)))
                     delay(2000)
                     loadVMs(client)
                 } else {
@@ -409,14 +443,14 @@ class VMwareManagerActivity : TabSSHActivity() {
 
     private fun openSshConsole(vm: VMwareApiClient.VMwareVM) {
         val ip = vm.ipAddress ?: run {
-            Toast.makeText(this, getString(R.string.vmware_ip_not_available), Toast.LENGTH_SHORT).show()
+            showFeedback(getString(R.string.vmware_ip_not_available))
             return
         }
         // The address is reported by VMware Tools running inside the guest, so on
         // a compromised VM it is attacker-controlled — and it is written straight
         // into a saved connection's host field.
         if (!isValidGuestAddress(ip)) {
-            Toast.makeText(this, getString(R.string.vmware_ip_unusable), Toast.LENGTH_LONG).show()
+            showFeedback(getString(R.string.vmware_ip_unusable), Snackbar.LENGTH_LONG)
             return
         }
         if (actionInFlight) return
@@ -427,14 +461,17 @@ class VMwareManagerActivity : TabSSHActivity() {
                 val connectionName = "VMware: $vmName"
                 val vmHostsGroupId = withContext(Dispatchers.IO) {
                     SystemGroupHelper.getOrCreateSystemGroupId(
-                        app.database, "vm_hosts", getString(R.string.vmware_group_name_vm_hosts), "vm"
+                        app.database,
+                        "vm_hosts",
+                        getString(R.string.vmware_group_name_vm_hosts),
+                        "vm"
                     )
                 }
                 // Deterministic per-VM profile id (server row id + managed
                 // object id), so renaming the profile in Hosts never breaks
                 // the mapping — getByName remains only as a one-time legacy
                 // fallback for rows created before the deterministic id.
-                val profileId = "vmware-vm:${currentHypervisorId}:${vm.vm}"
+                val profileId = "vmware-vm:$currentHypervisorId:${vm.vm}"
                 val existing = withContext(Dispatchers.IO) {
                     app.database.connectionDao().getConnectionById(profileId)
                         ?: app.database.connectionDao().getByName(connectionName)
@@ -498,7 +535,7 @@ class VMwareManagerActivity : TabSSHActivity() {
      */
     private fun openVncConsole(vm: VMwareApiClient.VMwareVM) {
         val client = currentClient ?: run {
-            Toast.makeText(this, getString(R.string.hypervisor_not_connected_wait), Toast.LENGTH_SHORT).show()
+            showFeedback(getString(R.string.hypervisor_not_connected_wait))
             return
         }
         // Without this latch a double tap opened two sockets to the ESXi host and
@@ -521,7 +558,11 @@ class VMwareManagerActivity : TabSSHActivity() {
                         s.connect(java.net.InetSocketAddress(consoleInfo.host, consoleInfo.port), 15_000)
                     } catch (e: Throwable) {
                         // Close the fd on connect failure so we never leak the socket
-                        try { s.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("VMwareManagerActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                        try {
+                            s.close()
+                        } catch (swallowed: Exception) {
+                            io.github.tabssh.utils.logging.Logger.d("VMwareManagerActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                        }
                         throw e
                     }
                     socket = s
@@ -538,18 +579,24 @@ class VMwareManagerActivity : TabSSHActivity() {
                 // Ephemeral hypervisor consoles never auto-relaunch on resize rejection
                 rfbClient.canRequestResize = false
                 if (isFinishing || isDestroyed) {
-                    try { rfbClient.stop() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("VMwareManagerActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                    try {
+                        rfbClient.stop()
+                    } catch (swallowed: Exception) {
+                        io.github.tabssh.utils.logging.Logger.d("VMwareManagerActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                    }
                     socket = null
                     return@launch
                 }
                 val tab = app.tabManager.createVncTab(vncHost = null, ephemeralDisplayName = vmName)
                 hideProgress()
                 if (tab == null) {
-                    try { rfbClient.stop() } catch (e: Exception) {
+                    try {
+                        rfbClient.stop()
+                    } catch (e: Exception) {
                         Logger.d(TAG, "rfbClient.stop() suppressed after max-tabs reject: ${e.javaClass.simpleName}")
                     }
                     socket = null
-                    Toast.makeText(this@VMwareManagerActivity, getString(R.string.virt_viewer_max_tabs), Toast.LENGTH_SHORT).show()
+                    showFeedback(getString(R.string.virt_viewer_max_tabs))
                     return@launch
                 }
                 tab.rfbClient = rfbClient
@@ -568,7 +615,11 @@ class VMwareManagerActivity : TabSSHActivity() {
                 val mapped = ThrowableMapper.map(this@VMwareManagerActivity, TAG, e, "Failed to open VNC console for $vmName")
                 showError(getString(R.string.vmware_open_vnc_failed_fmt, vmName, mapped.message))
             } finally {
-                try { socket?.close() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("VMwareManagerActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+                try {
+                    socket?.close()
+                } catch (swallowed: Exception) {
+                    io.github.tabssh.utils.logging.Logger.d("VMwareManagerActivity", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+                }
                 actionInFlight = false
             }
         }
@@ -688,6 +739,7 @@ class VMwareManagerActivity : TabSSHActivity() {
                     holder.btnReboot.visibility = if (client.supportsSoapPasswordLogin) View.VISIBLE else View.GONE
                     holder.btnReset.visibility = View.VISIBLE
                 }
+
                 "POWERED_OFF" -> {
                     holder.btnConsole.visibility = View.GONE
                     holder.btnSsh.visibility = View.GONE
@@ -696,6 +748,7 @@ class VMwareManagerActivity : TabSSHActivity() {
                     holder.btnReboot.visibility = View.GONE
                     holder.btnReset.visibility = View.GONE
                 }
+
                 else -> {
                     holder.btnConsole.visibility = View.GONE
                     holder.btnSsh.visibility = View.GONE
@@ -725,17 +778,17 @@ class VMwareManagerActivity : TabSSHActivity() {
         }
 
         private fun stateColor(state: String): Int = when (state.uppercase()) {
-            "POWERED_ON"  -> androidx.core.content.ContextCompat.getColor(this@VMwareManagerActivity, R.color.status_success)
+            "POWERED_ON" -> androidx.core.content.ContextCompat.getColor(this@VMwareManagerActivity, R.color.status_success)
             "POWERED_OFF" -> androidx.core.content.ContextCompat.getColor(this@VMwareManagerActivity, R.color.status_error)
-            "SUSPENDED"   -> androidx.core.content.ContextCompat.getColor(this@VMwareManagerActivity, R.color.status_warning)
-            else          -> androidx.core.content.ContextCompat.getColor(this@VMwareManagerActivity, R.color.status_neutral)
+            "SUSPENDED" -> androidx.core.content.ContextCompat.getColor(this@VMwareManagerActivity, R.color.status_warning)
+            else -> androidx.core.content.ContextCompat.getColor(this@VMwareManagerActivity, R.color.status_neutral)
         }
 
         private fun stateLabel(state: String): String = when (state.uppercase()) {
-            "POWERED_ON"  -> getString(R.string.vm_state_running)
+            "POWERED_ON" -> getString(R.string.vm_state_running)
             "POWERED_OFF" -> getString(R.string.vm_state_stopped)
-            "SUSPENDED"   -> getString(R.string.vm_state_paused)
-            else          -> safeName(state).split("_").joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+            "SUSPENDED" -> getString(R.string.vm_state_paused)
+            else -> safeName(state).split("_").joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
         }
     }
 
@@ -778,6 +831,7 @@ class VMwareManagerActivity : TabSSHActivity() {
                 dialogProgressBar.visibility = View.GONE
 
                 if (snapshots.isEmpty()) {
+                    emptyStateText.setOnClickListener(null)
                     emptyStateText.visibility = View.VISIBLE
                     snapshotRecyclerView.visibility = View.GONE
                 } else {
@@ -793,7 +847,8 @@ class VMwareManagerActivity : TabSSHActivity() {
                 Logger.e(TAG, "Failed to load snapshots", e)
                 if (isFinishing || isDestroyed) return@launch
                 dialogProgressBar.visibility = View.GONE
-                emptyStateText.text = getString(R.string.hypervisor_error_loading_snapshots)
+                emptyStateText.text = getString(R.string.hypervisor_error_loading_snapshots_retry)
+                emptyStateText.setOnClickListener { showSnapshotDialog(vm) }
                 emptyStateText.visibility = View.VISIBLE
             }
         }
@@ -842,7 +897,7 @@ class VMwareManagerActivity : TabSSHActivity() {
                         val success = currentClient?.createSnapshot(vm.vm, name) ?: false
                         if (isFinishing || isDestroyed) return@launch
                         if (success) {
-                            Toast.makeText(this@VMwareManagerActivity, getString(R.string.hypervisor_snapshot_created), Toast.LENGTH_SHORT).show()
+                            showFeedback(getString(R.string.hypervisor_snapshot_created))
                             parentDialog.dismiss()
                             // Reopen to show the refreshed snapshot list
                             showSnapshotDialog(vm)
@@ -876,7 +931,7 @@ class VMwareManagerActivity : TabSSHActivity() {
                                 val success = currentClient?.revertSnapshot(snapshot.snapshot) ?: false
                                 if (isFinishing || isDestroyed) return@launch
                                 if (success) {
-                                    Toast.makeText(this@VMwareManagerActivity, getString(R.string.hypervisor_vm_reverted), Toast.LENGTH_SHORT).show()
+                                    showFeedback(getString(R.string.hypervisor_vm_reverted))
                                     parentDialog.dismiss()
                                 } else {
                                     showError(getString(R.string.xcpng_error_revert))
@@ -892,6 +947,7 @@ class VMwareManagerActivity : TabSSHActivity() {
                     .setNegativeButton(getString(R.string.cancel), null)
                     .show()
             }
+
             "delete" -> {
                 MaterialAlertDialogBuilder(this)
                     .setTitle(getString(R.string.hypervisor_delete_snapshot_title))
@@ -902,7 +958,7 @@ class VMwareManagerActivity : TabSSHActivity() {
                                 val success = currentClient?.deleteSnapshot(snapshot.snapshot) ?: false
                                 if (isFinishing || isDestroyed) return@launch
                                 if (success) {
-                                    Toast.makeText(this@VMwareManagerActivity, getString(R.string.hypervisor_snapshot_deleted), Toast.LENGTH_SHORT).show()
+                                    showFeedback(getString(R.string.hypervisor_snapshot_deleted))
                                     parentDialog.dismiss()
                                     // Reopen to show the refreshed snapshot list
                                     showSnapshotDialog(vm)

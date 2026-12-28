@@ -6,24 +6,24 @@ import android.content.Context
 import android.content.res.AssetManager
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.io.FileInputStream
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
-import java.io.File
-import java.io.FileInputStream
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.junit.Assert.assertTrue
 
 /**
  * Room migration tests for TabSSHDatabase.
  *
  * Coverage: focused row-preservation checks for older migrations plus the full
- * v3 → v33 chain, including Room-generated auto migrations.
+ * v3 → v37 chain, including Room-generated auto migrations.
  *
  * Each single-step test verifies that the migration SQL runs without
  * error and that Room's schema validator agrees the resulting DB
@@ -68,7 +68,9 @@ class MigrationTest {
     fun migrate3To4_columnAdded() {
         helper.createDatabase(testDbName, 3).close()
         val db = helper.runMigrationsAndValidate(
-            testDbName, 4, true,
+            testDbName,
+            4,
+            true,
             TabSSHDatabase.MIGRATION_3_4
         )
         db.use {
@@ -90,7 +92,9 @@ class MigrationTest {
     fun migrate4To5_syncTablesCreated() {
         helper.createDatabase(testDbName, 4).close()
         val db = helper.runMigrationsAndValidate(
-            testDbName, 5, true,
+            testDbName,
+            5,
+            true,
             TabSSHDatabase.MIGRATION_4_5
         )
         db.use {
@@ -141,7 +145,9 @@ class MigrationTest {
             )
         }
         val db = helper.runMigrationsAndValidate(
-            testDbName, 6, true,
+            testDbName,
+            6,
+            true,
             TabSSHDatabase.MIGRATION_5_6
         )
         db.use {
@@ -172,13 +178,18 @@ class MigrationTest {
     fun migrate8To9_dockerTablesCreated() {
         helper.createDatabase(testDbName, 8).close()
         val db = helper.runMigrationsAndValidate(
-            testDbName, 9, true,
+            testDbName,
+            9,
+            true,
             TabSSHDatabase.MIGRATION_8_9
         )
         db.use {
             val expected = listOf(
-                "docker_hosts", "compose_stacks", "single_container_configs",
-                "container_auto_update_policies", "registry_credentials"
+                "docker_hosts",
+                "compose_stacks",
+                "single_container_configs",
+                "container_auto_update_policies",
+                "registry_credentials"
             )
             val tables = mutableListOf<String>()
             val c = it.query(
@@ -209,7 +220,9 @@ class MigrationTest {
             close()
         }
         val db = helper.runMigrationsAndValidate(
-            testDbName, 10, true,
+            testDbName,
+            10,
+            true,
             TabSSHDatabase.MIGRATION_9_10
         )
         db.use {
@@ -228,14 +241,14 @@ class MigrationTest {
     }
 
     // -------------------------------------------------------------------------
-    // Full chain v3 → v33 — includes every manual and Room-generated migration.
+    // Full chain v3 → v37 — includes every manual and Room-generated migration.
     // -------------------------------------------------------------------------
 
     @Test
     fun migrateChain3ToCurrent() {
         helper.createDatabase(testDbName, 3).close()
         helper.runMigrationsAndValidate(
-            testDbName, 33, true,
+            testDbName, 37, true,
             TabSSHDatabase.MIGRATION_3_4,
             TabSSHDatabase.MIGRATION_4_5,
             TabSSHDatabase.MIGRATION_5_6,
@@ -263,7 +276,37 @@ class MigrationTest {
             TabSSHDatabase.MIGRATION_27_28,
             TabSSHDatabase.MIGRATION_28_29,
             TabSSHDatabase.MIGRATION_29_30,
-            TabSSHDatabase.MIGRATION_30_31
+            TabSSHDatabase.MIGRATION_30_31,
+            TabSSHDatabase.MIGRATION_34_35,
+            TabSSHDatabase.MIGRATION_35_36,
+            TabSSHDatabase.MIGRATION_36_37
         ).close()
+    }
+
+    @Test
+    fun migrate35To37_preservesCloudAndAddsHypervisorInventoryCaches() {
+        helper.createDatabase(testDbName, 35).close()
+        helper.runMigrationsAndValidate(
+            testDbName,
+            37,
+            true,
+            TabSSHDatabase.MIGRATION_35_36,
+            TabSSHDatabase.MIGRATION_36_37
+        ).use { db ->
+            val cloudCursor = db.query("PRAGMA table_info(cloud_instance_snapshots)")
+            val cloudColumns = mutableSetOf<String>()
+            cloudCursor.use { while (it.moveToNext()) cloudColumns.add(it.getString(1)) }
+            assertTrue(cloudColumns.containsAll(setOf("account_id", "instance_id", "status", "metadata_json", "updated_at", "position")))
+            val inventoryCursor = db.query("PRAGMA table_info(hypervisor_inventory_snapshots)")
+            val inventoryColumns = mutableSetOf<String>()
+            inventoryCursor.use { while (it.moveToNext()) inventoryColumns.add(it.getString(1)) }
+            assertTrue(inventoryColumns.containsAll(setOf("profile_id", "provider", "resource_id", "position", "payload_json", "updated_at")))
+            val foreignKeys = db.query("PRAGMA foreign_key_list(hypervisor_inventory_snapshots)")
+            foreignKeys.use {
+                assertTrue(it.moveToFirst())
+                assertTrue(it.getString(it.getColumnIndexOrThrow("table")) == "hypervisors")
+                assertTrue(it.getString(it.getColumnIndexOrThrow("on_delete")) == "CASCADE")
+            }
+        }
     }
 }

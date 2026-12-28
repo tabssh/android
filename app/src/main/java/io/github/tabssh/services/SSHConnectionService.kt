@@ -1,7 +1,5 @@
 package io.github.tabssh.services
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -16,25 +14,31 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
-import io.github.tabssh.ssh.connection.SessionManagerListener
 import io.github.tabssh.ssh.connection.ConnectionState
+import io.github.tabssh.ssh.connection.SessionManagerListener
 import io.github.tabssh.ui.activities.MainActivity
 import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.*
 import io.github.tabssh.utils.tabSSHApp
+import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Background service to maintain SSH connections
  */
 class SSHConnectionService : Service() {
-    
+
     private val serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private lateinit var app: TabSSHApplication
 
     @Volatile private var activeConnections = 0
+
+    @Volatile private var connectingConnections = false
+
     @Volatile private var serviceDestroyed = false
     private var sessionListener: SessionManagerListener? = null
+    private var idleStopJob: Job? = null
 
     // PARTIAL_WAKE_LOCK strategy — screen-aware to save battery:
     //
@@ -125,6 +129,8 @@ class SSHConnectionService : Service() {
     private var monitoringJob: Job? = null
 
     companion object {
+        private const val IDLE_STOP_GRACE_MS = 31_000L
+
         // Placeholder notification ID — used only for the transient "Starting SSH
         // session…" notification before the first per-tab notification is live.
         // Matches NotificationHelper.NOTIFICATION_ID_SERVICE (1001) so the service
@@ -156,8 +162,8 @@ class SSHConnectionService : Service() {
         private const val KEY_LAST_DB_MAINTENANCE = "last_db_maintenance_ms"
 
         const val ACTION_START_SERVICE = "io.github.tabssh.START_SERVICE"
-        const val ACTION_STOP_SERVICE  = "io.github.tabssh.STOP_SERVICE"
-        
+        const val ACTION_STOP_SERVICE = "io.github.tabssh.STOP_SERVICE"
+
         fun startService(context: Context) {
             val intent = Intent(context, SSHConnectionService::class.java).apply {
                 action = ACTION_START_SERVICE
@@ -168,8 +174,10 @@ class SSHConnectionService : Service() {
                 // instead of crashing or silently killing the caller's connect path.
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
                     startForegroundServiceGuarded(context, intent)
+
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
                     context.startForegroundService(intent)
+
                 else ->
                     context.startService(intent)
             }
@@ -194,7 +202,7 @@ class SSHConnectionService : Service() {
                 io.github.tabssh.utils.NotificationHelper.postFgsBlockedNotification(context)
             }
         }
-        
+
         fun stopService(context: Context) {
             val intent = Intent(context, SSHConnectionService::class.java).apply {
                 action = ACTION_STOP_SERVICE
@@ -202,7 +210,7 @@ class SSHConnectionService : Service() {
             context.startService(intent)
         }
     }
-    
+
     // Receiver for ACTION_SCREEN_OFF / ACTION_SCREEN_ON. These two intents
     // are not deliverable via a manifest receiver — they MUST be registered
     // at runtime on a running Context, which makes the service the right home.
@@ -210,7 +218,7 @@ class SSHConnectionService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> onScreenOff()
-                Intent.ACTION_SCREEN_ON  -> onScreenOn()
+                Intent.ACTION_SCREEN_ON -> onScreenOn()
             }
         }
     }
@@ -247,20 +255,21 @@ class SSHConnectionService : Service() {
         setupTabManagerListener()
         setupGraphicalTabWatcher()
     }
-    
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Logger.d("SSHConnectionService", "onStartCommand: ${intent?.action}")
-        
+
         when (intent?.action) {
             ACTION_START_SERVICE -> {
                 startForegroundService()
             }
+
             ACTION_STOP_SERVICE -> {
                 stopSelf()
                 return START_NOT_STICKY
             }
         }
-        
+
         // NOT_STICKY: if the system kills this service (OOM, force-stop, etc.)
         // there is nothing to restore — all SSH sessions are dead. The app
         // restarts the service itself via startService() on the next connect.
@@ -269,9 +278,14 @@ class SSHConnectionService : Service() {
         // session…" placeholder on every process restart.
         return START_NOT_STICKY
     }
-    
+
     override fun onBind(intent: Intent?): IBinder? = null
-    
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Logger.w(TAG, "Foreground-service time limit reached (startId=$startId, type=$fgsType); stopping")
+        stopSelf()
+    }
+
     @Synchronized
     override fun onDestroy() {
         serviceDestroyed = true
@@ -284,7 +298,11 @@ class SSHConnectionService : Service() {
         // after a graceful service stop.
         sweepPerTabNotifications(cancelAll = true)
 
-        try { unregisterReceiver(screenReceiver) } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("SSHConnectionService", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (swallowed: Exception) {
+            io.github.tabssh.utils.logging.Logger.d("SSHConnectionService", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+        }
         backgroundWakeCycleJob?.cancel()
         backgroundWakeCycleJob = null
 
@@ -305,7 +323,7 @@ class SSHConnectionService : Service() {
         graphicalStateObservers.values.forEach { it.cancel() }
         graphicalStateObservers.clear()
     }
-    
+
     @Synchronized
     private fun startForegroundService() {
         if (serviceDestroyed) return
@@ -326,14 +344,20 @@ class SSHConnectionService : Service() {
         val activeTab = try {
             app.tabManager.getAllTabs().firstOrNull {
                 it.connectionState.value == ConnectionState.CONNECTED ||
-                it.connectionState.value == ConnectionState.CONNECTING
+                    it.connectionState.value == ConnectionState.CONNECTING
             }
-        } catch (e: Exception) { Logger.d("SSHConnectionService", "startForegroundService failed: ${e.javaClass.simpleName}: ${e.message}"); null }
+        } catch (e: Exception) {
+            Logger.d("SSHConnectionService", "startForegroundService failed: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
 
         if (activeTab != null) {
             val notif = io.github.tabssh.utils.NotificationHelper.buildTabStatusNotification(
-                this, activeTab.profile, activeTab.tabId,
-                activeTab.connectionState.value, tabTitleOf(activeTab)
+                this,
+                activeTab.profile,
+                activeTab.tabId,
+                activeTab.connectionState.value,
+                tabTitleOf(activeTab)
             )
             val id = io.github.tabssh.utils.NotificationHelper.perTabNotificationId(activeTab.tabId)
             startForeground(id, notif)
@@ -374,7 +398,16 @@ class SSHConnectionService : Service() {
     private fun buildPlaceholderNotification(): Notification {
         val tapTarget = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
-            this, 0, tapTarget,
+            this,
+            0,
+            tapTarget,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = Intent(this, io.github.tabssh.ui.activities.ConfirmSshServiceStopActivity::class.java)
+        val stopPendingIntent = PendingIntent.getActivity(
+            this,
+            NOTIFICATION_ID,
+            stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, io.github.tabssh.utils.NotificationHelper.CHANNEL_SERVICE)
@@ -382,6 +415,7 @@ class SSHConnectionService : Service() {
             .setContentText(localized(R.string.notif_starting_session))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
+            .addAction(0, localized(R.string.notif_action_stop_background_service), stopPendingIntent)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -400,8 +434,7 @@ class SSHConnectionService : Service() {
      * profile display name (so the notification's content line doesn't
      * repeat the title line).
      */
-    private fun tabTitleOf(tab: io.github.tabssh.ui.tabs.SSHTab): String? =
-        tab.getDisplayTitle().takeIf { it.isNotBlank() && it != tab.profile.getDisplayName() }
+    private fun tabTitleOf(tab: io.github.tabssh.ui.tabs.SSHTab): String? = tab.getDisplayTitle().takeIf { it.isNotBlank() && it != tab.profile.getDisplayName() }
 
     /**
      * Exit-status-based clean/error classification for a tab's disconnect
@@ -428,12 +461,17 @@ class SSHConnectionService : Service() {
     private fun swapAnchorAwayFrom(closingTabId: String) {
         if (fgAnchorTabId != closingTabId) return
         val nextLive = app.tabManager.getAllTabs()
-            .firstOrNull { it.tabId != closingTabId &&
-                           it.connectionState.value == ConnectionState.CONNECTED }
+            .firstOrNull {
+                it.tabId != closingTabId &&
+                    it.connectionState.value == ConnectionState.CONNECTED
+            }
         if (nextLive != null) {
             val nextNotif = io.github.tabssh.utils.NotificationHelper.buildTabStatusNotification(
-                this, nextLive.profile, nextLive.tabId,
-                nextLive.connectionState.value, tabTitleOf(nextLive)
+                this,
+                nextLive.profile,
+                nextLive.tabId,
+                nextLive.connectionState.value,
+                tabTitleOf(nextLive)
             )
             val nextId = io.github.tabssh.utils.NotificationHelper.perTabNotificationId(nextLive.tabId)
             startForeground(nextId, nextNotif)
@@ -457,26 +495,39 @@ class SSHConnectionService : Service() {
         app.tabManager.getAllTabsSealed().filter { entry ->
             when (entry) {
                 is io.github.tabssh.ui.tabs.Tab.Ssh -> false
+
                 is io.github.tabssh.ui.tabs.Tab.Vnc ->
                     entry.vncTab.connectionState.value == ConnectionState.CONNECTED
+
                 is io.github.tabssh.ui.tabs.Tab.Console ->
                     entry.consoleTab.connectionState.value == ConnectionState.CONNECTED
+
                 is io.github.tabssh.ui.tabs.Tab.Panes -> false
             }
         }
-    } catch (e: Exception) { Logger.d("SSHConnectionService", "graphicalLiveTabs failed: ${e.javaClass.simpleName}: ${e.message}"); emptyList() }
+    } catch (e: Exception) {
+        Logger.d("SSHConnectionService", "graphicalLiveTabs failed: ${e.javaClass.simpleName}: ${e.message}")
+        emptyList()
+    }
 
     /** Display title + protocol label + current state for a graphical tab. */
     private fun graphicalTabInfo(
         tab: io.github.tabssh.ui.tabs.Tab
     ): Triple<String, String, ConnectionState>? = when (tab) {
         is io.github.tabssh.ui.tabs.Tab.Ssh -> null
+
         is io.github.tabssh.ui.tabs.Tab.Vnc -> Triple(
-            tab.vncTab.getDisplayTitle(), "vnc", tab.vncTab.connectionState.value
+            tab.vncTab.getDisplayTitle(),
+            "vnc",
+            tab.vncTab.connectionState.value
         )
+
         is io.github.tabssh.ui.tabs.Tab.Console -> Triple(
-            tab.consoleTab.getDisplayTitle(), "console", tab.consoleTab.connectionState.value
+            tab.consoleTab.getDisplayTitle(),
+            "console",
+            tab.consoleTab.connectionState.value
         )
+
         is io.github.tabssh.ui.tabs.Tab.Panes -> null
     }
 
@@ -484,7 +535,11 @@ class SSHConnectionService : Service() {
     private fun anchorOnGraphicalTab(tab: io.github.tabssh.ui.tabs.Tab) {
         val (title, protocol, state) = graphicalTabInfo(tab) ?: return
         val notif = io.github.tabssh.utils.NotificationHelper.buildGraphicalTabStatusNotification(
-            this, tab.tabId, title, protocol, state
+            this,
+            tab.tabId,
+            title,
+            protocol,
+            state
         )
         val id = io.github.tabssh.utils.NotificationHelper.perTabNotificationId(tab.tabId)
         startForeground(id, notif)
@@ -507,11 +562,19 @@ class SSHConnectionService : Service() {
         disconnectingState: Boolean = false
     ) {
         val state = tab.connectionState.value
-        val effectiveState = if (disconnectingState)
-            ConnectionState.DISCONNECTED else state
+        val effectiveState = if (disconnectingState) {
+            ConnectionState.DISCONNECTED
+        } else {
+            state
+        }
 
         val notif = io.github.tabssh.utils.NotificationHelper.buildTabStatusNotification(
-            this, tab.profile, tab.tabId, effectiveState, tabTitleOf(tab), tabCleanExit(tab)
+            this,
+            tab.profile,
+            tab.tabId,
+            effectiveState,
+            tabTitleOf(tab),
+            tabCleanExit(tab)
         )
         val nid = io.github.tabssh.utils.NotificationHelper.perTabNotificationId(tab.tabId)
 
@@ -567,7 +630,11 @@ class SSHConnectionService : Service() {
         val effectiveState = if (disconnectingState) ConnectionState.DISCONNECTED else liveState
 
         val notif = io.github.tabssh.utils.NotificationHelper.buildGraphicalTabStatusNotification(
-            this, tab.tabId, title, protocol, effectiveState
+            this,
+            tab.tabId,
+            title,
+            protocol,
+            effectiveState
         )
         val nid = io.github.tabssh.utils.NotificationHelper.perTabNotificationId(tab.tabId)
 
@@ -613,7 +680,8 @@ class SSHConnectionService : Service() {
                     graphicalStateObservers.remove(id)?.cancel()
                     swapAnchorAwayFrom(id)
                     io.github.tabssh.utils.NotificationHelper.cancelTabNotification(
-                        this@SSHConnectionService, id
+                        this@SSHConnectionService,
+                        id
                     )
                     disconnectedGraphicalTabs.remove(id)
                     updateConnectionCount()
@@ -637,14 +705,17 @@ class SSHConnectionService : Service() {
                                     renderGraphicalTabNotification(entry, disconnectingState = false)
                                     updateConnectionCount()
                                 }
+
                                 ConnectionState.DISCONNECTED -> {
                                     if (hasBeenConnected &&
-                                        disconnectedGraphicalTabs.add(entry.tabId)) {
+                                        disconnectedGraphicalTabs.add(entry.tabId)
+                                    ) {
                                         renderGraphicalTabNotification(entry, disconnectingState = true)
                                         updateConnectionCount()
                                         maybeScheduleStopIfIdle()
                                     }
                                 }
+
                                 else -> {}
                             }
                         }
@@ -661,10 +732,11 @@ class SSHConnectionService : Service() {
      * rows get their timeout window before the service dies.
      */
     private fun maybeScheduleStopIfIdle() {
-        if (activeConnections > 0) return
-        serviceScope.launch {
-            delay(31_000)
-            if (activeConnections == 0) stopSelf()
+        if (activeConnections > 0 || connectingConnections) return
+        idleStopJob?.cancel()
+        idleStopJob = serviceScope.launch {
+            delay(IDLE_STOP_GRACE_MS)
+            if (activeConnections == 0 && !connectingConnections) stopSelf()
         }
     }
 
@@ -735,15 +807,7 @@ class SSHConnectionService : Service() {
 
             override fun onAllConnectionsClosed() {
                 updateConnectionCount()
-                if (activeConnections == 0) {
-                    serviceScope.launch {
-                        // Give the per-tab disconnect notifications their
-                        // 30s auto-clear window before tearing the service
-                        // down (which would otherwise nuke them).
-                        delay(31_000)
-                        if (activeConnections == 0) stopSelf()
-                    }
-                }
+                maybeScheduleStopIfIdle()
             }
         }
         sessionListener = listener
@@ -768,10 +832,12 @@ class SSHConnectionService : Service() {
                             disconnectedTabs.remove(tab.tabId)
                             renderTabNotification(tab, disconnectingState = false)
                         }
+
                         ConnectionState.CONNECTING,
                         ConnectionState.ERROR -> {
                             renderTabNotification(tab, disconnectingState = false)
                         }
+
                         ConnectionState.DISCONNECTED -> {
                             // De-dup: both an explicit disconnect and the
                             // state-flow cascade can land here; render the
@@ -781,6 +847,7 @@ class SSHConnectionService : Service() {
                                 updateConnectionCount()
                             }
                         }
+
                         else -> {}
                     }
                 }
@@ -796,14 +863,16 @@ class SSHConnectionService : Service() {
                 serviceScope.launch(Dispatchers.Main) {
                     swapAnchorAwayFrom(tab.tabId)
                     io.github.tabssh.utils.NotificationHelper.cancelTabNotification(
-                        this@SSHConnectionService, tab.tabId
+                        this@SSHConnectionService,
+                        tab.tabId
                     )
                     disconnectedTabs.remove(tab.tabId)
                     val connectedCount = app.tabManager.getAllTabs()
                         .count { it.connectionState.value == ConnectionState.CONNECTED } +
                         graphicalLiveTabs().size
                     io.github.tabssh.utils.NotificationHelper.postSshGroupSummary(
-                        this@SSHConnectionService, connectedCount
+                        this@SSHConnectionService,
+                        connectedCount
                     )
                 }
             }
@@ -829,6 +898,11 @@ class SSHConnectionService : Service() {
         // A tab that is still connecting keeps the locks the service just took for it
         val connecting = app.tabManager.getAllTabs()
             .any { it.connectionState.value == io.github.tabssh.ssh.connection.ConnectionState.CONNECTING }
+        connectingConnections = connecting
+        if (activeConnections > 0 || connecting) {
+            idleStopJob?.cancel()
+            idleStopJob = null
+        }
         if (activeConnections == 0 && connecting) return
 
         if (activeConnections == 0) {
@@ -911,7 +985,10 @@ class SSHConnectionService : Service() {
         if (backgroundWakeCycleJob?.isActive == true) return
         val keepaliveMs = try {
             app.preferencesManager.getServerAliveIntervalMs()
-        } catch (e: Exception) { Logger.d("SSHConnectionService", "ensureBackgroundWakeCycleRunning failed: ${e.javaClass.simpleName}: ${e.message}"); 60_000L }
+        } catch (e: Exception) {
+            Logger.d("SSHConnectionService", "ensureBackgroundWakeCycleRunning failed: ${e.javaClass.simpleName}: ${e.message}")
+            60_000L
+        }
         // Sleep between wake windows. Floor at 30 s; keepalive interval minus
         // the window so the total cycle equals roughly the keepalive interval.
         val sleepMs = maxOf(keepaliveMs - BACKGROUND_WAKE_WINDOW_MS, 30_000L)
@@ -962,7 +1039,6 @@ class SSHConnectionService : Service() {
                 // since the background wake cycle handles keepalives
                 // independently. Screen on → 30 s for snappy health checks.
                 delay(if (isScreenOn) MONITORING_INTERVAL_FOREGROUND_MS else MONITORING_INTERVAL_BACKGROUND_MS)
-
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // Normal coroutine cancellation — propagate so the loop exits cleanly.
                 throw e
@@ -1053,9 +1129,16 @@ class SSHConnectionService : Service() {
         // Sealed list: graphical (VNC/console) tabs share the per-tab id
         // range, so an SSH-only live set would sweep their notifications
         // away on every heartbeat.
-        val tabs = try { app.tabManager.getAllTabsSealed() } catch (e: Exception) { Logger.d("SSHConnectionService", "sweepPerTabNotifications failed: ${e.javaClass.simpleName}: ${e.message}"); emptyList() }
+        val tabs = try {
+            app.tabManager.getAllTabsSealed()
+        } catch (e: Exception) {
+            Logger.d("SSHConnectionService", "sweepPerTabNotifications failed: ${e.javaClass.simpleName}: ${e.message}")
+            emptyList()
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val liveIds: Set<Int> = if (cancelAll) emptySet() else {
+            val liveIds: Set<Int> = if (cancelAll) {
+                emptySet()
+            } else {
                 tabs.map { io.github.tabssh.utils.NotificationHelper.perTabNotificationId(it.tabId) }
                     .toSet()
             }

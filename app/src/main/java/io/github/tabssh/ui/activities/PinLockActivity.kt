@@ -11,20 +11,20 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.setPadding
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.pairing.PairingDecryptor
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
+import java.security.MessageDigest
+import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
-import java.security.SecureRandom
-import io.github.tabssh.utils.tabSSHApp
 
 /**
  * Wave 3.2 — PIN code app lock.
@@ -51,17 +51,21 @@ import io.github.tabssh.utils.tabSSHApp
  * persisted, escalating lockout window (30s doubling, capped) enforced
  * across relaunches. No PIN history / strength meter.
  */
-class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSecureScreen {
+class PinLockActivity :
+    AppCompatActivity(),
+    io.github.tabssh.ui.utils.AlwaysSecureScreen {
 
     companion object {
         private const val TAG = "PinLockActivity"
         const val EXTRA_MODE = "mode"
         const val MODE_SET = "set"
         const val MODE_VERIFY = "verify"
+
         // Failed-attempt counter is persisted so a brute-force attacker can't
         // simply rotate the activity (rotate device / kill task) to reset it.
         private const val PREF_PIN_FAIL_COUNT = "app_lock_pin_fail_count"
         private const val MAX_ATTEMPTS = 5
+
         // Escalating brute-force lockout: every MAX_ATTEMPTS consecutive fails
         // arms a lockout window (30s, doubling per window, capped at 32min).
         // The until-timestamp persists in the same prefs as the fail counter so
@@ -83,11 +87,9 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
             return diff == 0
         }
 
-        fun verifyIntent(context: Context): Intent =
-            Intent(context, PinLockActivity::class.java).putExtra(EXTRA_MODE, MODE_VERIFY)
+        fun verifyIntent(context: Context): Intent = Intent(context, PinLockActivity::class.java).putExtra(EXTRA_MODE, MODE_VERIFY)
 
-        fun setupIntent(context: Context): Intent =
-            Intent(context, PinLockActivity::class.java).putExtra(EXTRA_MODE, MODE_SET)
+        fun setupIntent(context: Context): Intent = Intent(context, PinLockActivity::class.java).putExtra(EXTRA_MODE, MODE_SET)
 
         // Storage format for the app-lock PIN hash. "v2:" is salted Argon2id
         // ("v2:<saltB64>:<hashB64>"); a bare 64-char SHA-256 hex string is the
@@ -96,8 +98,7 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
         private const val PIN_SALT_BYTES = 16
         private const val B64_FLAGS = android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
 
-        private fun newSalt(): ByteArray =
-            ByteArray(PIN_SALT_BYTES).also { SecureRandom().nextBytes(it) }
+        private fun newSalt(): ByteArray = ByteArray(PIN_SALT_BYTES).also { SecureRandom().nextBytes(it) }
 
         // Salted, memory-hard Argon2id hash of [pin]. Reuses the pairing
         // subsystem's tuned Argon2id (64 MiB, t=3) — intentionally ~1s, so it
@@ -111,9 +112,8 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
 
         // Legacy unsalted single-round SHA-256 hex — verify-only, for migrating
         // PINs set before the Argon2id scheme landed.
-        private fun legacyHashPin(pin: String): String =
-            MessageDigest.getInstance("SHA-256").digest(pin.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
+        private fun legacyHashPin(pin: String): String = MessageDigest.getInstance("SHA-256").digest(pin.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
     }
 
     private lateinit var app: TabSSHApplication
@@ -122,6 +122,7 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
     private var firstPin: String? = null
     private var attempts = 0
     private var mode: String = MODE_VERIFY
+
     // Guards against re-entrant submits while an Argon2id derivation (~1s) is
     // running on a background thread.
     private var busy = false
@@ -134,26 +135,31 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_VERIFY
         // Restore the persisted failed-attempt count so a relaunch can't reset
         // the brute-force budget. MODE_SET starts fresh.
-        attempts = if (mode == MODE_VERIFY)
+        attempts = if (mode == MODE_VERIFY) {
             app.preferencesManager.getInt(PREF_PIN_FAIL_COUNT, 0)
-        else 0
+        } else {
+            0
+        }
 
         // Modern back-press: in MODE_VERIFY we eat the back press
         // (don't let the user dismiss the gate); otherwise let the
         // dispatcher fall through to the default Activity finish.
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (mode == MODE_VERIFY) return
-                isEnabled = false
-                onBackPressedDispatcher.onBackPressed()
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (mode == MODE_VERIFY) return
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
             }
-        })
+        )
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(24))
-            layoutParams = ViewGroup.LayoutParams(MATCH, MATCH)
+            layoutParams = ViewGroup.LayoutParams(match, match)
         }
 
         val title = TextView(this).apply {
@@ -190,14 +196,14 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
             }
         }
         val inputField = com.google.android.material.textfield.TextInputLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(match, ViewGroup.LayoutParams.WRAP_CONTENT)
             addView(pinInput)
         }
         root.addView(inputField)
 
         val submit = com.google.android.material.button.MaterialButton(this).apply {
             text = if (mode == MODE_SET) getString(R.string.restore_mode_continue) else getString(R.string.pin_lock_unlock)
-            layoutParams = LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            layoutParams = LinearLayout.LayoutParams(match, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(16)
             }
         }
@@ -206,10 +212,12 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
 
         if (mode == MODE_SET) {
             val cancel = com.google.android.material.button.MaterialButton(
-                this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+                this,
+                null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle
             ).apply {
                 text = getString(R.string.cancel)
-                layoutParams = LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                layoutParams = LinearLayout.LayoutParams(match, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = dp(8)
                 }
             }
@@ -344,7 +352,7 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
             app.preferencesManager.setInt(PREF_PIN_FAIL_COUNT, 0)
             app.preferencesManager.setString(PREF_PIN_LOCKOUT_UNTIL, "0")
             setBusy(false)
-            Toast.makeText(this@PinLockActivity, getString(R.string.pin_lock_toast_pin_set), Toast.LENGTH_SHORT).show()
+            Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.pin_lock_toast_pin_set), Snackbar.LENGTH_SHORT).show()
             Logger.i(TAG, "PIN configured")
             app.markAppUnlocked()
             setResult(Activity.RESULT_OK)
@@ -405,7 +413,7 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
                     (System.currentTimeMillis() + duration).toString()
                 )
                 status.text = getString(R.string.pin_lock_status_too_many_attempts)
-                Toast.makeText(this@PinLockActivity, getString(R.string.pin_lock_toast_too_many_attempts_closing), Toast.LENGTH_LONG).show()
+                Snackbar.make(findViewById<android.view.View>(android.R.id.content), getString(R.string.pin_lock_toast_too_many_attempts_closing), Snackbar.LENGTH_LONG).show()
                 finishAffinity()
                 return@launch
             }
@@ -437,8 +445,7 @@ class PinLockActivity : AppCompatActivity(), io.github.tabssh.ui.utils.AlwaysSec
         return false
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val match = ViewGroup.LayoutParams.MATCH_PARENT
 }

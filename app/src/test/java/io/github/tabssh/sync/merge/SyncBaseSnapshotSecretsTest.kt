@@ -1,10 +1,10 @@
 package io.github.tabssh.sync.merge
 
-import kotlinx.serialization.json.Json
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import org.junit.Test
 
 /** The base snapshot's secret hashes: stable, never the plaintext, and absent in snapshots saved before they existed. */
 class SyncBaseSnapshotSecretsTest {

@@ -90,6 +90,7 @@ class PasteTracker(
                         .build()
                     outcomeOf(client.newCall(request).execute().use { it.code })
                 }
+
                 PasteRecord.DELETE_TOKEN -> {
                     val token = deleteTokens.get(record.id) ?: return@withContext PasteDeleteOutcome.TokenRejected
                     val url = "${record.serverUrl}/api/remove".toHttpUrl().newBuilder()
@@ -98,6 +99,7 @@ class PasteTracker(
                         .build()
                     outcomeOf(client.newCall(Request.Builder().url(url).delete().build()).execute().use { it.code })
                 }
+
                 else -> PasteDeleteOutcome.Unsupported
             }
         } catch (e: kotlinx.coroutines.CancellationException) {

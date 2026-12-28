@@ -1,11 +1,9 @@
 package io.github.tabssh.ui.fragments
 
-import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -17,13 +15,14 @@ import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.storage.database.entities.VncIdentity
+import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.ui.adapters.VncIdentityAdapter
 import io.github.tabssh.ui.fragments.AuthConstants.PASSWORD_MASK
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.tabSSHApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.tabSSHApp
 
 /** Auth tab — VNC sub-tab: credentials for direct VNC and VeNCrypt connections. */
 class AuthVncFragment : Fragment() {
@@ -74,10 +73,10 @@ class AuthVncFragment : Fragment() {
         val ctx = requireContext()
         val dialogView = LayoutInflater.from(ctx).inflate(R.layout.dialog_edit_vnc_identity, null)
 
-        val nameInput     = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.edit_name)
+        val nameInput = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.edit_name)
         val usernameInput = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.edit_username)
         val passwordInput = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.edit_password)
-        val descInput     = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.edit_description)
+        val descInput = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.edit_description)
 
         existing?.let { id ->
             nameInput.setText(id.name)
@@ -88,7 +87,9 @@ class AuthVncFragment : Fragment() {
             lifecycleScope.launch(Dispatchers.IO) {
                 val hasPw = try {
                     app.securePasswordManager.retrievePassword("vnc_identity_${existing.id}")?.isNotBlank() == true
-                } catch (_: Exception) { false }
+                } catch (_: Exception) {
+                    false
+                }
                 withContext(Dispatchers.Main) {
                     if (hasPw) {
                         passwordInput.setText(PASSWORD_MASK)
@@ -98,50 +99,59 @@ class AuthVncFragment : Fragment() {
             }
         }
 
-        MaterialAlertDialogBuilder(ctx)
+        val dialog = MaterialAlertDialogBuilder(ctx)
             .setTitle(if (existing == null) getString(R.string.identity_vnc_add_title) else getString(R.string.identity_vnc_edit_title))
             .setView(dialogView)
-            .setPositiveButton(getString(R.string.save)) { _, _ ->
-                val name = nameInput.text.toString().trim()
-                if (name.isBlank()) {
-                    Toast.makeText(ctx, getString(R.string.xcpng_name_required), Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
+            .setPositiveButton(getString(R.string.save), null)
+            .setNegativeButton(getString(R.string.cancel), null)
+            .create()
+        dialog.show()
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = nameInput.text.toString().trim()
+            if (name.isBlank()) {
+                com.google.android.material.snackbar.Snackbar.make(dialogView, R.string.xcpng_name_required, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val now = System.currentTimeMillis()
+            val id = existing?.id ?: java.util.UUID.randomUUID().toString()
+            val identity = VncIdentity(
+                id = id,
+                name = name,
+                username = usernameInput.text.toString().trim().takeIf { it.isNotBlank() },
+                description = descInput.text.toString().trim().takeIf { it.isNotBlank() },
+                createdAt = existing?.createdAt ?: now,
+                modifiedAt = now
+            )
+            val password = passwordInput.text.toString()
+            dialog.dismiss()
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) { app.database.vncIdentityDao().insert(identity) }
+                val shouldSavePassword = when {
+                    password == PASSWORD_MASK -> false
+                    existing == null -> password.isNotBlank()
+                    password.isNotBlank() -> true
+                    else -> false
                 }
-                val now = System.currentTimeMillis()
-                val id  = existing?.id ?: java.util.UUID.randomUUID().toString()
-                val identity = VncIdentity(
-                    id          = id,
-                    name        = name,
-                    username    = usernameInput.text.toString().trim().takeIf { it.isNotBlank() },
-                    description = descInput.text.toString().trim().takeIf { it.isNotBlank() },
-                    createdAt   = existing?.createdAt ?: now,
-                    modifiedAt  = now
-                )
-                val password = passwordInput.text.toString()
-                lifecycleScope.launch {
-                    withContext(Dispatchers.IO) { app.database.vncIdentityDao().insert(identity) }
-                    val shouldSavePassword = when {
-                        password == PASSWORD_MASK -> false
-                        existing == null          -> password.isNotBlank()
-                        password.isNotBlank()     -> true
-                        else                      -> false
+                if (shouldSavePassword) {
+                    try {
+                        app.securePasswordManager.storePassword(
+                            "vnc_identity_$id",
+                            password,
+                            SecurePasswordManager.StorageLevel.ENCRYPTED
+                        )
+                    } catch (e: Exception) {
+                        Logger.w(TAG, "Failed to store VNC identity password: ${e.message}")
                     }
-                    if (shouldSavePassword) {
-                        try {
-                            app.securePasswordManager.storePassword(
-                                "vnc_identity_$id",
-                                password,
-                                SecurePasswordManager.StorageLevel.ENCRYPTED
-                            )
-                        } catch (e: Exception) {
-                            Logger.w(TAG, "Failed to store VNC identity password: ${e.message}")
-                        }
-                    }
-                    Toast.makeText(ctx, getString(R.string.remote_editor_saved), Toast.LENGTH_SHORT).show()
+                }
+                if (isAdded) {
+                    com.google.android.material.snackbar.Snackbar.make(
+                        requireView(),
+                        R.string.remote_editor_saved,
+                        com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                    ).show()
                 }
             }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .show()
+        }
     }
 
     private fun confirmDeleteVncIdentity(identity: VncIdentity) {

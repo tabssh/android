@@ -31,6 +31,7 @@ object DockerCliParsers {
                     ContainerTransportMessages.socketPermission(engine),
                     detail = "$context: ${stderr.trim().ifEmpty { stdout.trim() }}"
                 )
+
             text.contains("no such object") ||
                 text.contains("no such container") ||
                 text.contains("no such image") ||
@@ -42,6 +43,7 @@ object DockerCliParsers {
                     context,
                     detail = stderr.trim().ifEmpty { stdout.trim() }
                 )
+
             text.contains("command not found") ||
                 // Generic ": not found" covers every engine's binary name
                 // ("incus: not found", "lxc: not found") the way the
@@ -52,6 +54,7 @@ object DockerCliParsers {
                     ContainerTransportMessages.cliMissing(engine),
                     detail = stderr.trim().ifEmpty { stdout.trim() }
                 )
+
             text.contains("cannot connect to the docker daemon") ||
                 text.contains("cannot connect to the podman socket") ||
                 text.contains("failed to connect to local incus") ||
@@ -60,6 +63,7 @@ object DockerCliParsers {
                     context,
                     detail = stderr.trim().ifEmpty { stdout.trim() }
                 )
+
             else ->
                 ContainerResult.Error(
                     context,
@@ -73,19 +77,18 @@ object DockerCliParsers {
      * Blank and unparsable lines are skipped — `docker` occasionally mixes
      * warnings into stdout on some distros.
      */
-    fun <T> parseNdjson(output: String, parseLine: (JSONObject) -> T?): List<T> =
-        output.lineSequence()
-            .map { it.trim() }
-            .filter { it.startsWith("{") }
-            .mapNotNull { line ->
-                try {
-                    parseLine(JSONObject(line))
-                } catch (e: Exception) {
-                    Logger.w("DockerCliParsers", "parseNdjson: skipped unparsable line (${line.length} chars): ${e.message}")
-                    null
-                }
+    fun <T> parseNdjson(output: String, parseLine: (JSONObject) -> T?): List<T> = output.lineSequence()
+        .map { it.trim() }
+        .filter { it.startsWith("{") }
+        .mapNotNull { line ->
+            try {
+                parseLine(JSONObject(line))
+            } catch (e: Exception) {
+                Logger.w("DockerCliParsers", "parseNdjson: skipped unparsable line (${line.length} chars): ${e.message}")
+                null
             }
-            .toList()
+        }
+        .toList()
 
     /**
      * One `ps --format '{{json .}}'` line. Docker templates over a struct
@@ -94,23 +97,24 @@ object DockerCliParsers {
      * Names as a JSON array, Labels as a JSON map and Ports as an array of
      * port mappings — both shapes are accepted here.
      */
-    fun parseContainerLine(obj: JSONObject): ContainerSummary =
-        ContainerSummary(
-            id = obj.optString("ID").ifEmpty { obj.optString("Id") },
-            names = parseNameField(obj.opt("Names")),
-            image = obj.optString("Image"),
-            state = obj.optString("State"),
-            status = obj.optString("Status"),
-            created = obj.optString("CreatedAt"),
-            ports = parsePortsField(obj.opt("Ports")),
-            labels = parseLabelsField(obj.opt("Labels"))
-        )
+    fun parseContainerLine(obj: JSONObject): ContainerSummary = ContainerSummary(
+        id = obj.optString("ID").ifEmpty { obj.optString("Id") },
+        names = parseNameField(obj.opt("Names")),
+        image = obj.optString("Image"),
+        state = obj.optString("State"),
+        status = obj.optString("Status"),
+        created = obj.optString("CreatedAt"),
+        ports = parsePortsField(obj.opt("Ports")),
+        labels = parseLabelsField(obj.opt("Labels"))
+    )
 
     /** Names field — Docker comma string or Podman JSON array. */
     fun parseNameField(value: Any?): List<String> = when (value) {
         is org.json.JSONArray ->
             (0 until value.length()).map { value.optString(it).trim() }.filter { it.isNotEmpty() }
+
         is String -> value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
         else -> emptyList()
     }
 
@@ -135,11 +139,16 @@ object DockerCliParsers {
                     val proto = mapping.optString("protocol").ifEmpty { "tcp" }
                     val containerPort = mapping.optInt("container_port")
                     val hostPort = mapping.optInt("host_port")
-                    if (hostPort > 0) "$hostIp:$hostPort->$containerPort/$proto"
-                    else "$containerPort/$proto"
+                    if (hostPort > 0) {
+                        "$hostIp:$hostPort->$containerPort/$proto"
+                    } else {
+                        "$containerPort/$proto"
+                    }
                 }
                 .joinToString(", ")
+
         is String -> value
+
         else -> ""
     }
 
@@ -148,14 +157,13 @@ object DockerCliParsers {
      * list. Values may themselves contain `=` (a compose working dir does), so
      * only the first separator splits; entries without one are dropped.
      */
-    fun parseLabelList(raw: String): Map<String, String> =
-        raw.split(",")
-            .mapNotNull { entry ->
-                val trimmed = entry.trim()
-                val split = trimmed.indexOf('=')
-                if (split <= 0) null else trimmed.substring(0, split) to trimmed.substring(split + 1)
-            }
-            .toMap()
+    fun parseLabelList(raw: String): Map<String, String> = raw.split(",")
+        .mapNotNull { entry ->
+            val trimmed = entry.trim()
+            val split = trimmed.indexOf('=')
+            if (split <= 0) null else trimmed.substring(0, split) to trimmed.substring(split + 1)
+        }
+        .toMap()
 
     /**
      * One `images --format '{{json .}}'` line. Docker emits "Repository",
@@ -190,25 +198,23 @@ object DockerCliParsers {
     }
 
     /** One `docker volume ls --format '{{json .}}'` line. */
-    fun parseVolumeLine(obj: JSONObject): ContainerVolumeSummary =
-        ContainerVolumeSummary(
-            name = obj.optString("Name"),
-            driver = obj.optString("Driver"),
-            mountpoint = obj.optString("Mountpoint")
-        )
+    fun parseVolumeLine(obj: JSONObject): ContainerVolumeSummary = ContainerVolumeSummary(
+        name = obj.optString("Name"),
+        driver = obj.optString("Driver"),
+        mountpoint = obj.optString("Mountpoint")
+    )
 
     /**
      * One `network ls --format '{{json .}}'` line. Docker capitalizes the
      * keys; Podman marshals containers/common types.Network with lowercase
      * "id"/"name"/"driver" tags and has no scope concept.
      */
-    fun parseNetworkLine(obj: JSONObject): ContainerNetworkSummary =
-        ContainerNetworkSummary(
-            id = obj.optString("ID").ifEmpty { obj.optString("id") },
-            name = obj.optString("Name").ifEmpty { obj.optString("name") },
-            driver = obj.optString("Driver").ifEmpty { obj.optString("driver") },
-            scope = obj.optString("Scope")
-        )
+    fun parseNetworkLine(obj: JSONObject): ContainerNetworkSummary = ContainerNetworkSummary(
+        id = obj.optString("ID").ifEmpty { obj.optString("id") },
+        name = obj.optString("Name").ifEmpty { obj.optString("name") },
+        driver = obj.optString("Driver").ifEmpty { obj.optString("driver") },
+        scope = obj.optString("Scope")
+    )
 
     /**
      * One `stats --no-stream --format '{{json .}}'` line. Docker emits
@@ -269,17 +275,22 @@ object DockerCliParsers {
      * the Docker-compat "TotalCount"/"Size"/"Reclaimable" keys plus exact
      * "RawSize"/"RawReclaimable" byte counts, which win when present.
      */
-    fun parseSystemDfLine(obj: JSONObject): DiskUsageRow =
-        DiskUsageRow(
-            type = obj.optString("Type"),
-            totalCount = obj.optString("TotalCount").toIntOrNull()
-                ?: obj.optString("Total").toIntOrNull() ?: 0,
-            active = obj.optString("Active").toIntOrNull() ?: 0,
-            sizeBytes = if (obj.has("RawSize")) obj.optLong("RawSize")
-            else parseSizeToBytes(obj.optString("Size")),
-            reclaimableBytes = if (obj.has("RawReclaimable")) obj.optLong("RawReclaimable")
-            else parseSizeToBytes(obj.optString("Reclaimable").substringBefore("(").trim())
-        )
+    fun parseSystemDfLine(obj: JSONObject): DiskUsageRow = DiskUsageRow(
+        type = obj.optString("Type"),
+        totalCount = obj.optString("TotalCount").toIntOrNull()
+            ?: obj.optString("Total").toIntOrNull() ?: 0,
+        active = obj.optString("Active").toIntOrNull() ?: 0,
+        sizeBytes = if (obj.has("RawSize")) {
+            obj.optLong("RawSize")
+        } else {
+            parseSizeToBytes(obj.optString("Size"))
+        },
+        reclaimableBytes = if (obj.has("RawReclaimable")) {
+            obj.optLong("RawReclaimable")
+        } else {
+            parseSizeToBytes(obj.optString("Reclaimable").substringBefore("(").trim())
+        }
+    )
 
     /**
      * `version --format '{{json .}}'`. Docker always reports a Server block;
@@ -381,8 +392,7 @@ object DockerCliParsers {
     }
 
     /** Parse "12.34%" → 12.34; unparsable input yields 0.0. */
-    fun parsePercent(raw: String): Double =
-        raw.trim().removeSuffix("%").toDoubleOrNull() ?: 0.0
+    fun parsePercent(raw: String): Double = raw.trim().removeSuffix("%").toDoubleOrNull() ?: 0.0
 
     /** Split "10MiB / 1GiB" into its two sides (empty string when absent). */
     private fun splitPair(raw: String): Pair<String, String> {

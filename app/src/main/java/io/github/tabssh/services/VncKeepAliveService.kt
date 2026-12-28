@@ -75,10 +75,9 @@ class VncKeepAliveService : Service() {
     companion object {
         private const val TAG = "VncKeepAliveService"
 
-        // How often the idle sweep runs while the service is alive. Well under
-        // the 10-minute idle timeout so a suspended session never lingers much
-        // past its deadline.
-        private const val IDLE_SWEEP_INTERVAL_MS = 60_000L
+        // Keep the service-stop delay after an idle session expires within the
+        // foreground-service grace period.
+        internal const val IDLE_SWEEP_INTERVAL_MS = 30_000L
 
         // Distinct from NOTIFICATION_ID_SERVICE (1001, SSH FG anchor) and
         // NOTIFICATION_ID_NO_NETWORK (1002). Reserved low-range id for the
@@ -148,6 +147,11 @@ class VncKeepAliveService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Logger.w(TAG, "Foreground-service time limit reached (startId=$startId, type=$fgsType); stopping")
+        stopSelf()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         Logger.d(TAG, "Service destroyed")
@@ -169,20 +173,26 @@ class VncKeepAliveService : Service() {
     private fun buildNotification(): Notification {
         val tapTarget = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
-            this, 0, tapTarget,
+            this,
+            0,
+            tapTarget,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val count = VncBackgroundSessionStore.count
-        val text = if (count == 1) {
-            "Holding 1 VNC session open in the background"
-        } else {
-            "Holding $count VNC sessions open in the background"
-        }
+        val text = resources.getQuantityString(R.plurals.vnc_keep_alive_notification, count, count)
+        val stopIntent = Intent(this, io.github.tabssh.ui.activities.ConfirmVncKeepAliveStopActivity::class.java)
+        val stopPendingIntent = PendingIntent.getActivity(
+            this,
+            NOTIFICATION_ID,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, NotificationHelper.CHANNEL_SERVICE)
             .setContentTitle(localized(R.string.app_name))
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
+            .addAction(0, localized(R.string.vnc_keep_alive_stop_action), stopPendingIntent)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)

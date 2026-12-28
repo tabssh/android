@@ -10,15 +10,16 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
-import androidx.room.withTransaction
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerSessionManager
 import io.github.tabssh.containers.transport.ComposeLsEntry
 import io.github.tabssh.containers.transport.ContainerResult
+import io.github.tabssh.containers.transport.failureSummary
 import io.github.tabssh.storage.database.entities.ComposeStack
 import io.github.tabssh.ui.activities.ComposeEditorActivity
 import io.github.tabssh.ui.activities.StackDetailActivity
@@ -28,13 +29,12 @@ import io.github.tabssh.ui.adapters.StackListItem
 import io.github.tabssh.ui.dialogs.ContainerActionSheet
 import io.github.tabssh.ui.dialogs.ContainerErrorPresenter
 import io.github.tabssh.ui.dialogs.ContainerInspectDialog
+import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.tabssh.utils.logging.Logger
-import io.github.tabssh.containers.transport.failureSummary
 
 /**
  * Compose stacks destination: Room-backed stack list, merged with projects
@@ -63,9 +63,7 @@ class ContainerStacksFragment : ContainerPageFragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_container_list, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_container_list, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         recyclerView = view.findViewById(R.id.recycler_list)
@@ -156,7 +154,9 @@ class ContainerStacksFragment : ContainerPageFragment() {
                 dao.updateLastKnownStatus(
                     stack.id,
                     res.getQuantityString(
-                        R.plurals.container_stack_running_services, services, services
+                        R.plurals.container_stack_running_services,
+                        services,
+                        services
                     ),
                     System.currentTimeMillis()
                 )
@@ -172,14 +172,18 @@ class ContainerStacksFragment : ContainerPageFragment() {
         intent.putExtra(ComposeEditorActivity.EXTRA_HOST_ID, manager.hostId)
         when (item) {
             is StackListItem.Tracked -> intent.putExtra(
-                ComposeEditorActivity.EXTRA_STACK_ID, item.stack.id
+                ComposeEditorActivity.EXTRA_STACK_ID,
+                item.stack.id
             )
+
             is StackListItem.External -> {
                 intent.putExtra(
-                    ComposeEditorActivity.EXTRA_EXTERNAL_CONFIG_FILE, item.entry.primaryConfigFile
+                    ComposeEditorActivity.EXTRA_EXTERNAL_CONFIG_FILE,
+                    item.entry.primaryConfigFile
                 )
                 intent.putExtra(ComposeEditorActivity.EXTRA_EXTERNAL_NAME, item.entry.name)
             }
+
             null -> {}
         }
         startActivity(intent)
@@ -196,6 +200,7 @@ class ContainerStacksFragment : ContainerPageFragment() {
                 intent.putExtra(StackDetailActivity.EXTRA_STACK_ID, item.stack.id)
                 intent.putExtra(StackDetailActivity.EXTRA_STACK_DIR, item.stack.remotePath)
             }
+
             is StackListItem.External -> {
                 intent.putExtra(StackDetailActivity.EXTRA_CONFIG_FILE, item.entry.primaryConfigFile)
                 intent.putExtra(StackDetailActivity.EXTRA_EXTERNAL_NAME, item.entry.name)
@@ -222,7 +227,8 @@ class ContainerStacksFragment : ContainerPageFragment() {
         actions += ContainerActionSheet.Action(R.drawable.ic_info, getString(R.string.container_stack_services)) {
             runComposeAction(item, "composePs") {
                 composeAction(
-                    current, item,
+                    current,
+                    item,
                     { t, d -> t.composePs(d) },
                     { t, n, f -> t.composePsByProject(n, f) }
                 )
@@ -231,7 +237,8 @@ class ContainerStacksFragment : ContainerPageFragment() {
         actions += ContainerActionSheet.Action(R.drawable.ic_arrow_up, getString(R.string.container_stack_action_up)) {
             runComposeAction(item, "composeUp") {
                 composeAction(
-                    current, item,
+                    current,
+                    item,
                     { t, d -> t.composeUp(d) },
                     { t, n, f -> t.composeUpByProject(n, f) }
                 )
@@ -240,7 +247,8 @@ class ContainerStacksFragment : ContainerPageFragment() {
         actions += ContainerActionSheet.Action(R.drawable.ic_refresh, getString(R.string.container_stack_action_restart)) {
             runComposeAction(item, "composeRestart") {
                 composeAction(
-                    current, item,
+                    current,
+                    item,
                     { t, d -> t.composeRestart(d) },
                     { t, n, f -> t.composeRestartByProject(n, f) }
                 )
@@ -249,7 +257,8 @@ class ContainerStacksFragment : ContainerPageFragment() {
         actions += ContainerActionSheet.Action(R.drawable.ic_download, getString(R.string.container_pull_action)) {
             runComposeAction(item, "composePull") {
                 composeAction(
-                    current, item,
+                    current,
+                    item,
                     { t, d -> t.composePull(d) },
                     { t, n, f -> t.composePullByProject(n, f) }
                 )
@@ -258,14 +267,17 @@ class ContainerStacksFragment : ContainerPageFragment() {
         actions += ContainerActionSheet.Action(R.drawable.ic_arrow_down, getString(R.string.container_stack_action_down)) {
             runComposeAction(item, "composeDown") {
                 composeAction(
-                    current, item,
+                    current,
+                    item,
                     { t, d -> t.composeDown(d) },
                     { t, n, f -> t.composeDownByProject(n, f) }
                 )
             }
         }
         actions += ContainerActionSheet.Action(
-            R.drawable.ic_clear, getString(R.string.delete), destructive = true
+            R.drawable.ic_clear,
+            getString(R.string.delete),
+            destructive = true
         ) {
             confirmDelete(item)
         }
@@ -295,8 +307,11 @@ class ContainerStacksFragment : ContainerPageFragment() {
         ) -> ContainerResult<String>
     ): ContainerResult<String> = when (item) {
         is StackListItem.Tracked -> trackedCall(session.transport, item.stack.remotePath)
+
         is StackListItem.External -> externalCall(
-            session.transport, item.entry.name, item.entry.primaryConfigFile
+            session.transport,
+            item.entry.name,
+            item.entry.primaryConfigFile
         )
     }
 
@@ -340,6 +355,7 @@ class ContainerStacksFragment : ContainerPageFragment() {
                             discoverExternalStacks(it)
                         }
                     }
+
                     else -> ContainerErrorPresenter.present(requireContext(), result)
                 }
             } finally {
@@ -357,6 +373,7 @@ class ContainerStacksFragment : ContainerPageFragment() {
         when (item) {
             is StackListItem.Tracked ->
                 intent.putExtra(StackLogsActivity.EXTRA_STACK_DIR, item.stack.remotePath)
+
             is StackListItem.External -> {
                 intent.putExtra(StackLogsActivity.EXTRA_CONFIG_FILE, item.entry.primaryConfigFile)
                 intent.putExtra(StackLogsActivity.EXTRA_EXTERNAL_NAME, item.entry.name)
@@ -385,11 +402,15 @@ class ContainerStacksFragment : ContainerPageFragment() {
             val transport = current.transport
             val result = when (item) {
                 is StackListItem.Tracked -> transport.composeDelete(item.stack.remotePath)
+
                 is StackListItem.External -> {
                     val dir = item.entry.primaryConfigFile.substringBefore(',').trim().substringBeforeLast('/', "")
                     val down = transport.composeDownByProject(item.entry.name, item.entry.primaryConfigFile)
-                    if (dir.isEmpty() || down !is ContainerResult.Success) down
-                    else transport.composeDelete(dir, runDown = false)
+                    if (dir.isEmpty() || down !is ContainerResult.Success) {
+                        down
+                    } else {
+                        transport.composeDelete(dir, runDown = false)
+                    }
                 }
             }
             if (result is ContainerResult.Success && item is StackListItem.Tracked) {

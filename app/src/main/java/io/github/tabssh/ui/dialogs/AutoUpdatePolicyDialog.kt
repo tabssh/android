@@ -7,7 +7,6 @@ import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -74,8 +73,11 @@ object AutoUpdatePolicyDialog {
                 prefs.isContainerUpdateCheckEnabled(),
                 prefs.isContainerAutoApplyEnabled(),
                 prefs.getContainerUpdateIntervalHours().toLong(),
-                host.updateEnabledOverride, host.updateAutoApply, host.updateCheckIntervalHours,
-                stackRow?.enabledOverride, stackRow?.autoApplyOverride
+                host.updateEnabledOverride,
+                host.updateAutoApply,
+                host.updateCheckIntervalHours,
+                stackRow?.enabledOverride,
+                stackRow?.autoApplyOverride
             )
 
             // DAO reads have suspended by this point — showing a dialog on
@@ -107,7 +109,9 @@ object AutoUpdatePolicyDialog {
             val labels = mutableListOf(context.getString(R.string.container_policy_none))
             credentials.forEach { labels.add(it.registryHost) }
             spinnerCredential.adapter = ArrayAdapter(
-                context, android.R.layout.simple_spinner_dropdown_item, labels
+                context,
+                android.R.layout.simple_spinner_dropdown_item,
+                labels
             )
             val selectedIndex = credentials.indexOfFirst { it.id == existing?.registryCredentialId }
             if (selectedIndex >= 0) spinnerCredential.setSelection(selectedIndex + 1)
@@ -158,9 +162,13 @@ object AutoUpdatePolicyDialog {
                         if (activity != null && (activity.isFinishing || activity.isDestroyed)) {
                             return@launch
                         }
-                        Toast.makeText(
-                            context, R.string.container_policy_saved, Toast.LENGTH_SHORT
-                        ).show()
+                        activity?.let { hostActivity ->
+                            com.google.android.material.snackbar.Snackbar.make(
+                                hostActivity.findViewById(android.R.id.content),
+                                R.string.container_policy_saved,
+                                com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+                            ).show()
+                        }
                         onSaved()
                     }
                 }

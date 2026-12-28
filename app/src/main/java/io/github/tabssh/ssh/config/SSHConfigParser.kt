@@ -48,12 +48,10 @@ class SSHConfigParser {
          * all of which reach `Socket.connect` and throw at connect time — or,
          * worse, silently persist into a profile row.
          */
-        internal fun parsePort(raw: String, fallback: Int = DEFAULT_PORT): Int =
-            raw.trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: fallback
+        internal fun parsePort(raw: String, fallback: Int = DEFAULT_PORT): Int = raw.trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: fallback
 
         /** Parse a non-negative integer directive, clamped to [max]. */
-        internal fun parseSeconds(raw: String, fallback: Int, max: Int): Int =
-            raw.trim().toIntOrNull()?.takeIf { it in 0..max } ?: fallback
+        internal fun parseSeconds(raw: String, fallback: Int, max: Int): Int = raw.trim().toIntOrNull()?.takeIf { it in 0..max } ?: fallback
     }
 
     data class SSHHost(
@@ -115,13 +113,11 @@ class SSHConfigParser {
      * @param configFile The SSH config file
      * @return List of ConnectionProfile objects
      */
-    fun parseConfigFile(configFile: File): List<ConnectionProfile> {
-        return if (configFile.exists() && configFile.canRead()) {
-            parseConfig(configFile.readText())
-        } else {
-            Logger.w("SSHConfigParser", "Config file not found or not readable: ${configFile.path}")
-            emptyList()
-        }
+    fun parseConfigFile(configFile: File): List<ConnectionProfile> = if (configFile.exists() && configFile.canRead()) {
+        parseConfig(configFile.readText())
+    } else {
+        Logger.w("SSHConfigParser", "Config file not found or not readable: ${configFile.path}")
+        emptyList()
     }
 
     /**
@@ -179,26 +175,43 @@ class SSHConfigParser {
                     }
 
                     "hostname" -> currentHost?.hostname = value
+
                     "user" -> currentHost?.user = value
+
                     "port" -> currentHost?.port = parsePort(value)
+
                     "identityfile" -> currentHost?.identityFileStr = expandPath(value)
+
                     "proxyjump" -> currentHost?.proxyJump = value
+
                     "proxycommand" -> currentHost?.proxyCommand = value
+
                     "compression" -> configBoolean(directive, value)?.let { currentHost?.compression = it }
+
                     "serveraliveinterval" ->
                         currentHost?.serverAliveInterval =
                             parseSeconds(value, 0, MAX_SERVER_ALIVE_INTERVAL_SEC)
+
                     "connecttimeout" ->
                         currentHost?.connectTimeout =
                             parseSeconds(value, 15, MAX_CONNECT_TIMEOUT_SEC)
+
                     "passwordauthentication" -> configBoolean(directive, value)?.let { currentHost?.passwordAuthentication = it }
+
                     "pubkeyauthentication" -> configBoolean(directive, value)?.let { currentHost?.pubkeyAuthentication = it }
+
                     "stricthostkeychecking" -> currentHost?.strictHostKeyChecking = value.lowercase()
+
                     "localforward" -> currentHost?.localForwards?.add(value)
+
                     "remoteforward" -> currentHost?.remoteForwards?.add(value)
+
                     "dynamicforward" -> currentHost?.dynamicForwards?.add(value)
+
                     "forwardagent" -> configBoolean(directive, value)?.let { currentHost?.forwardAgent = it }
+
                     "forwardx11" -> configBoolean(directive, value)?.let { currentHost?.forwardX11 = it }
+
                     "requesttty" -> currentHost?.requestTTY = value
 
                     // Issue #37 — RemoteCommand: the command to run instead of
@@ -208,6 +221,7 @@ class SSHConfigParser {
                     // only and let the user populate values via TabSSH's
                     // env_vars field if desired).
                     "remotecommand" -> currentHost?.remoteCommand = value
+
                     "sendenv" -> {
                         // SendEnv may list multiple names on one line; OpenSSH
                         // also allows multiple SendEnv lines per host.
@@ -306,7 +320,9 @@ class SSHConfigParser {
                 }
             }
             out.toString()
-        } else null
+        } else {
+            null
+        }
 
         // ProxyJump from ~/.ssh/config: parse `[user@]host[:port]` into the
         // dedicated proxy columns so SSHConnection.setupJumpHost finds them.
@@ -434,13 +450,11 @@ class SSHConfigParser {
     /**
      * Expand path with tilde expansion
      */
-    private fun expandPath(path: String): String {
-        return if (path.startsWith("~")) {
-            val home = System.getProperty("user.home") ?: "/home/user"
-            path.replaceFirst("~", home)
-        } else {
-            path
-        }
+    private fun expandPath(path: String): String = if (path.startsWith("~")) {
+        val home = System.getProperty("user.home") ?: "/home/user"
+        path.replaceFirst("~", home)
+    } else {
+        path
     }
 
     /**
@@ -460,9 +474,7 @@ class SSHConfigParser {
     /**
      * Validate if a directive is supported
      */
-    fun isSupportedDirective(directive: String): Boolean {
-        return SUPPORTED_DIRECTIVES.contains(directive)
-    }
+    fun isSupportedDirective(directive: String): Boolean = SUPPORTED_DIRECTIVES.contains(directive)
 
     /**
      * Get list of all supported directives

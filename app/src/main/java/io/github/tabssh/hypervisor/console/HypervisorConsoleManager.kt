@@ -11,6 +11,8 @@ import io.github.tabssh.hypervisor.xcpng.XenOrchestraApiClient
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -18,11 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.InputStream
-import java.io.OutputStream
 
 /**
  * Unified hypervisor console manager.
@@ -253,7 +252,7 @@ class HypervisorConsoleManager {
             // otherwise pass the raw message through.
             val msg = e.message ?: ""
             val isVncFinal = msg.contains("vncproxy", ignoreCase = true) ||
-                             msg.contains("serial", ignoreCase = true)
+                msg.contains("serial", ignoreCase = true)
             listener?.onError(
                 if (client.usesApiToken) {
                     uiText(R.string.err_hv_token_console)
@@ -261,7 +260,9 @@ class HypervisorConsoleManager {
                     uiText(R.string.err_hv_no_serial)
                 } else {
                     io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                        io.github.tabssh.TabSSHApplication.get(), "Console", e
+                        io.github.tabssh.TabSSHApplication.get(),
+                        "Console",
+                        e
                     ).userMessage
                 }
             )
@@ -294,6 +295,7 @@ class HypervisorConsoleManager {
         proxmoxVncFallbackOnPinCaptured = onPinCaptured
 
         // Phase 2: open the WebSocket console connection.
+        var connectionHandedOff = false
         try {
             // `verifySsl` + `pinnedCertSha256` thread through from the
             // per-host setting; previously hardcoded `false` silently
@@ -322,78 +324,83 @@ class HypervisorConsoleManager {
                 wsClient.setProxmoxAuthFrame(ticket.userid, ticket.termproxyTicket)
             }
 
-            val connected = wsClient.connect(ticket.websocketUrl, headers, object : ConsoleConnectionListener {
-                override fun onConnected() {
-                    Logger.i(TAG, "Proxmox console connected (${protocol.name})")
-                    // Send initial size only for termproxy; VNC resize requires
-                    // a full RFB DesktopSize negotiation that we don't implement.
-                    if (protocol == ConsoleWebSocketClient.ConsoleProtocol.PROXMOX_TERM) {
-                        wsClient.sendResize(80, 24)
+            val connected = wsClient.connect(
+                ticket.websocketUrl,
+                headers,
+                object : ConsoleConnectionListener {
+                    override fun onConnected() {
+                        Logger.i(TAG, "Proxmox console connected (${protocol.name})")
+                        // Send initial size only for termproxy; VNC resize requires
+                        // a full RFB DesktopSize negotiation that we don't implement.
+                        if (protocol == ConsoleWebSocketClient.ConsoleProtocol.PROXMOX_TERM) {
+                            wsClient.sendResize(80, 24)
+                        }
+                        activeListener?.onConnected(vmName)
                     }
-                    activeListener?.onConnected(vmName)
-                }
 
-                override fun onDisconnected(reason: String) {
-                    Logger.i(TAG, "Proxmox console disconnected: $reason")
-                    // Older Proxmox vncproxy servers reject an ExtendedDesktopSize
-                    // request (ClientInit-time resize on connect, e.g. rotating the
-                    // device) by closing the WebSocket outright instead of replying
-                    // with a rejection rect. closedByResize covers both, and keeps a
-                    // real disconnect apart from them.
-                    if (protocol == ConsoleWebSocketClient.ConsoleProtocol.PROXMOX_VNC &&
-                        activeRfbClient?.closedByResize == true &&
-                        resizeReconnectAttempted.not()
-                    ) {
-                        resizeReconnectAttempted = true
-                        Logger.i(TAG, "Proxmox VNC closed after a rejected resize — reconnecting without resize")
-                        scope.launch { reconnectGraphicalWithoutResize(activeListener) }
-                        return
+                    override fun onDisconnected(reason: String) {
+                        Logger.i(TAG, "Proxmox console disconnected: $reason")
+                        // Older Proxmox vncproxy servers reject an ExtendedDesktopSize
+                        // request (ClientInit-time resize on connect, e.g. rotating the
+                        // device) by closing the WebSocket outright instead of replying
+                        // with a rejection rect. closedByResize covers both, and keeps a
+                        // real disconnect apart from them.
+                        if (protocol == ConsoleWebSocketClient.ConsoleProtocol.PROXMOX_VNC &&
+                            activeRfbClient?.closedByResize == true &&
+                            resizeReconnectAttempted.not()
+                        ) {
+                            resizeReconnectAttempted = true
+                            Logger.i(TAG, "Proxmox VNC closed after a rejected resize — reconnecting without resize")
+                            scope.launch { reconnectGraphicalWithoutResize(activeListener) }
+                            return
+                        }
+                        activeListener?.onDisconnected(reason)
                     }
-                    activeListener?.onDisconnected(reason)
-                }
 
-                override fun onError(error: Throwable) {
-                    // HypervisorConsoleManager has no Context of its own;
-                    // TabSSHApplication.get() is the documented last-resort
-                    // accessor (see its companion object) rather than
-                    // threading a Context through this manager's constructor
-                    // solely for error-message mapping. ConsoleErrorClassifier
-                    // (not the generic ThrowableMapper) gives this VNC-over-
-                    // WebSocket failure the same structured timeout/refused/
-                    // TLS/auth classification as the SSH connection error path
-                    // (item 4), instead of a generic mapped message.
-                    Logger.e(TAG, "Proxmox console WebSocket error", error)
-                    val msg = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                        io.github.tabssh.TabSSHApplication.get(), "VNC", error
-                    ).userMessage
-                    activeListener?.onError(msg)
-                }
+                    override fun onError(error: Throwable) {
+                        // HypervisorConsoleManager has no Context of its own;
+                        // TabSSHApplication.get() is the documented last-resort
+                        // accessor (see its companion object) rather than
+                        // threading a Context through this manager's constructor
+                        // solely for error-message mapping. ConsoleErrorClassifier
+                        // (not the generic ThrowableMapper) gives this VNC-over-
+                        // WebSocket failure the same structured timeout/refused/
+                        // TLS/auth classification as the SSH connection error path
+                        // (item 4), instead of a generic mapped message.
+                        Logger.e(TAG, "Proxmox console WebSocket error", error)
+                        val msg = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
+                            io.github.tabssh.TabSSHApplication.get(),
+                            "VNC",
+                            error
+                        ).userMessage
+                        activeListener?.onError(msg)
+                    }
 
-                override fun onSerialConsoleUnavailable() {
-                    if (vncFallbackStarted) {
-                        Logger.d(TAG, "Serial-unavailable frame repeated — VNC fallback already running")
-                        return
-                    }
-                    vncFallbackStarted = true
-                    Logger.i(TAG, "Proxmox serial console unavailable via WebSocket frame — retrying with vncproxy")
-                    // Disconnect the termproxy WebSocket and retry with vncproxy.
-                    // This is the second fallback path; the first (API-level exception)
-                    // is already handled in Phase 1 above.
-                    wsClient.disconnect()
-                    scope.launch {
-                        retryProxmoxWithVnc()
+                    override fun onSerialConsoleUnavailable() {
+                        if (vncFallbackStarted) {
+                            Logger.d(TAG, "Serial-unavailable frame repeated — VNC fallback already running")
+                            return
+                        }
+                        vncFallbackStarted = true
+                        Logger.i(TAG, "Proxmox serial console unavailable via WebSocket frame — retrying with vncproxy")
+                        // Disconnect the termproxy WebSocket and retry with vncproxy.
+                        // This is the second fallback path; the first (API-level exception)
+                        // is already handled in Phase 1 above.
+                        wsClient.disconnect()
+                        scope.launch {
+                            retryProxmoxWithVnc()
+                        }
                     }
                 }
-            })
+            )
 
             if (!connected) {
                 Logger.e(TAG, "Failed to connect WebSocket")
-                listener?.onError(uiText(R.string.err_hv_ws_connect))
                 return@withContext null
             }
-
-            // Brief pause for the WS handshake + auth frame exchange.
-            delay(500)
+            if (!wsClient.awaitConnected()) {
+                return@withContext null
+            }
 
             val inputStream = wsClient.getInputStream()
             val outputStream = wsClient.getOutputStream()
@@ -404,7 +411,7 @@ class HypervisorConsoleManager {
                 return@withContext null
             }
 
-            if (protocol == ConsoleWebSocketClient.ConsoleProtocol.PROXMOX_VNC) {
+            val connection = if (protocol == ConsoleWebSocketClient.ConsoleProtocol.PROXMOX_VNC) {
                 // Graphical console: hand the streams to an RfbClient.
                 // The caller wires an RfbListener and calls rfbClient.start().
                 // ticket.termproxyTicket is the vncproxy ticket — Proxmox requires
@@ -412,9 +419,12 @@ class HypervisorConsoleManager {
                 // consoleMode=false → ClientInit shared=1 (shared access).
                 // Exclusive mode (shared=0) causes some servers to kick other viewers,
                 // which is inappropriate for a graphical VNC console.
-                val rfbClient = RfbClient(inputStream, outputStream,
+                val rfbClient = RfbClient(
+                    inputStream,
+                    outputStream,
                     vncPassword = ticket.termproxyTicket,
-                    consoleMode = false)
+                    consoleMode = false
+                )
                 activeRfbClient = rfbClient
                 ConsoleConnection.Graphical(
                     vmName = vmName,
@@ -429,15 +439,21 @@ class HypervisorConsoleManager {
                     hypervisorType = HypervisorType.PROXMOX
                 )
             }
+            connectionHandedOff = true
+            connection
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to connect Proxmox console", e)
             val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                io.github.tabssh.TabSSHApplication.get(), "Console", e
+                io.github.tabssh.TabSSHApplication.get(),
+                "Console",
+                e
             ).userMessage
             listener?.onError(friendly)
             null
+        } finally {
+            if (!connectionHandedOff) cleanupFailedConnection()
         }
     }
 
@@ -457,31 +473,34 @@ class HypervisorConsoleManager {
         listener: ConsoleEventListener? = null
     ): ConsoleConnection? = withContext(Dispatchers.IO) {
         activeListener = listener
+        var connectionHandedOff = false
         try {
             Logger.i(TAG, "Connecting to XCP-ng console: $vmName")
 
             // Strategy chain: graphical RFB first (so VMs with a desktop get
             // the VNC experience), text vt100 second (works on every guest).
             // Intermediate failures are silent — Logger.i only inside the chain.
-            val xcpChain = ConsoleStrategyChain(listOf<ConsoleStrategy<XCPngApiClient.ConsoleInfo>>(
-                object : ConsoleStrategy<XCPngApiClient.ConsoleInfo> {
-                    override val name = "xcpng-rfb"
-                    override suspend fun resolve() =
-                        client.getConsoleByProtocol(vmRef, "rfb")
+            val xcpChain = ConsoleStrategyChain(
+                listOf<ConsoleStrategy<XCPngApiClient.ConsoleInfo>>(
+                    object : ConsoleStrategy<XCPngApiClient.ConsoleInfo> {
+                        override val name = "xcpng-rfb"
+                        override suspend fun resolve() = client.getConsoleByProtocol(vmRef, "rfb")
                             ?: throw java.io.IOException(uiText(R.string.err_hv_no_rfb_console))
-                },
-                object : ConsoleStrategy<XCPngApiClient.ConsoleInfo> {
-                    override val name = "xcpng-vt100"
-                    override suspend fun resolve(): XCPngApiClient.ConsoleInfo {
-                        client.getConsoleByProtocol(vmRef, "vt100")?.let { return it }
-                        // Last-ditch: pre-existing helper picks the first console
-                        // regardless of protocol — preserves the legacy code path.
-                        val url = client.getConsoleUrl(vmRef)
-                            ?: throw java.io.IOException(uiText(R.string.err_hv_no_vm_console))
-                        return XCPngApiClient.ConsoleInfo(url, "vt100")
+                    },
+                    object : ConsoleStrategy<XCPngApiClient.ConsoleInfo> {
+                        override val name = "xcpng-vt100"
+                        override suspend fun resolve(): XCPngApiClient.ConsoleInfo {
+                            client.getConsoleByProtocol(vmRef, "vt100")?.let { return it }
+                            // Last-ditch: pre-existing helper picks the first console
+                            // regardless of protocol — preserves the legacy code path.
+                            val url = client.getConsoleUrl(vmRef)
+                                ?: throw java.io.IOException(uiText(R.string.err_hv_no_vm_console))
+                            return XCPngApiClient.ConsoleInfo(url, "vt100")
+                        }
                     }
-                },
-            ), onAttempt = { listener?.onStrategyAttempt(it) })
+                ),
+                onAttempt = { listener?.onStrategyAttempt(it) }
+            )
             val consoleInfo = try {
                 xcpChain.resolve()
             } catch (e: CancellationException) {
@@ -489,7 +508,9 @@ class HypervisorConsoleManager {
             } catch (e: Exception) {
                 Logger.e(TAG, "All XCP-ng console strategies exhausted for $vmName", e)
                 val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                    io.github.tabssh.TabSSHApplication.get(), "Console", e
+                    io.github.tabssh.TabSSHApplication.get(),
+                    "Console",
+                    e
                 ).userMessage
                 listener?.onError(friendly)
                 return@withContext null
@@ -517,30 +538,34 @@ class HypervisorConsoleManager {
             }
 
             // Connect
-            val connected = xcpClient.connect(consoleUrl, emptyMap(), object : ConsoleConnectionListener {
-                override fun onConnected() {
-                    Logger.i(TAG, "XCP-ng console connected")
-                    activeListener?.onConnected(vmName)
-                }
+            val connected = xcpClient.connect(
+                consoleUrl,
+                emptyMap(),
+                object : ConsoleConnectionListener {
+                    override fun onConnected() {
+                        Logger.i(TAG, "XCP-ng console connected")
+                        activeListener?.onConnected(vmName)
+                    }
 
-                override fun onDisconnected(reason: String) {
-                    Logger.i(TAG, "XCP-ng console disconnected: $reason")
-                    activeListener?.onDisconnected(reason)
-                }
+                    override fun onDisconnected(reason: String) {
+                        Logger.i(TAG, "XCP-ng console disconnected: $reason")
+                        activeListener?.onDisconnected(reason)
+                    }
 
-                override fun onError(error: Throwable) {
-                    Logger.e(TAG, "XCP-ng console WebSocket error: ${error.message}")
-                    activeListener?.onError(error.message ?: uiText(R.string.err_hv_unknown_error))
+                    override fun onError(error: Throwable) {
+                        Logger.e(TAG, "XCP-ng console WebSocket error: ${error.message}")
+                        activeListener?.onError(error.message ?: uiText(R.string.err_hv_unknown_error))
+                    }
                 }
-            })
+            )
 
             if (!connected) {
                 Logger.e(TAG, "XCP-ng WebSocket connect returned false for $vmName")
-                listener?.onError(uiText(R.string.err_hv_ws_connect))
                 return@withContext null
             }
-
-            delay(500)
+            if (!xcpClient.awaitConnected()) {
+                return@withContext null
+            }
 
             val inputStream = xcpClient.getInputStream()
             val outputStream = xcpClient.getOutputStream()
@@ -550,14 +575,17 @@ class HypervisorConsoleManager {
                 return@withContext null
             }
 
-            if (isRfb) {
+            val connection = if (isRfb) {
                 // XAPI authenticates via session_id in the URL — the RFB stream
                 // itself negotiates security type "None", so no VNC password is
                 // required.  consoleMode=false → ClientInit shared=1 for
                 // shared graphical access.
-                val rfbClient = RfbClient(inputStream, outputStream,
+                val rfbClient = RfbClient(
+                    inputStream,
+                    outputStream,
                     vncPassword = "",
-                    consoleMode = false)
+                    consoleMode = false
+                )
                 activeRfbClient = rfbClient
                 ConsoleConnection.Graphical(
                     vmName = vmName,
@@ -572,15 +600,21 @@ class HypervisorConsoleManager {
                     hypervisorType = HypervisorType.XCPNG
                 )
             }
+            connectionHandedOff = true
+            connection
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to connect XCP-ng console", e)
             val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                io.github.tabssh.TabSSHApplication.get(), "Console", e
+                io.github.tabssh.TabSSHApplication.get(),
+                "Console",
+                e
             ).userMessage
             listener?.onError(friendly)
             null
+        } finally {
+            if (!connectionHandedOff) cleanupFailedConnection()
         }
     }
 
@@ -600,20 +634,23 @@ class HypervisorConsoleManager {
         listener: ConsoleEventListener? = null
     ): ConsoleConnection? = withContext(Dispatchers.IO) {
         activeListener = listener
+        var connectionHandedOff = false
         try {
             Logger.i(TAG, "Connecting to Xen Orchestra console: $vmName")
 
             // XO exposes exactly one console transport, but it still goes
             // through the strategy chain so every connector shares the same
             // ranked-candidates model and attempt-progress reporting (PLAN 13).
-            val xoChain = ConsoleStrategyChain(listOf<ConsoleStrategy<String>>(
-                object : ConsoleStrategy<String> {
-                    override val name = "xo-websocket"
-                    override suspend fun resolve(): String =
-                        client.getConsoleWebSocketUrl(vmId)
+            val xoChain = ConsoleStrategyChain(
+                listOf<ConsoleStrategy<String>>(
+                    object : ConsoleStrategy<String> {
+                        override val name = "xo-websocket"
+                        override suspend fun resolve(): String = client.getConsoleWebSocketUrl(vmId)
                             ?: throw java.io.IOException(uiText(R.string.err_hv_no_console_url))
-                },
-            ), onAttempt = { listener?.onStrategyAttempt(it) })
+                    }
+                ),
+                onAttempt = { listener?.onStrategyAttempt(it) }
+            )
             val consoleUrl = try {
                 xoChain.resolve()
             } catch (e: CancellationException) {
@@ -649,30 +686,34 @@ class HypervisorConsoleManager {
                 "Authorization" to "Bearer ${client.getAuthToken()}"
             )
 
-            val connected = xoClient.connect(consoleUrl, headers, object : ConsoleConnectionListener {
-                override fun onConnected() {
-                    Logger.i(TAG, "Xen Orchestra console connected")
-                    activeListener?.onConnected(vmName)
-                }
+            val connected = xoClient.connect(
+                consoleUrl,
+                headers,
+                object : ConsoleConnectionListener {
+                    override fun onConnected() {
+                        Logger.i(TAG, "Xen Orchestra console connected")
+                        activeListener?.onConnected(vmName)
+                    }
 
-                override fun onDisconnected(reason: String) {
-                    Logger.i(TAG, "Xen Orchestra console disconnected: $reason")
-                    activeListener?.onDisconnected(reason)
-                }
+                    override fun onDisconnected(reason: String) {
+                        Logger.i(TAG, "Xen Orchestra console disconnected: $reason")
+                        activeListener?.onDisconnected(reason)
+                    }
 
-                override fun onError(error: Throwable) {
-                    Logger.e(TAG, "Xen Orchestra console WebSocket error: ${error.message}")
-                    activeListener?.onError(error.message ?: uiText(R.string.err_hv_unknown_error))
+                    override fun onError(error: Throwable) {
+                        Logger.e(TAG, "Xen Orchestra console WebSocket error: ${error.message}")
+                        activeListener?.onError(error.message ?: uiText(R.string.err_hv_unknown_error))
+                    }
                 }
-            })
+            )
 
             if (!connected) {
                 Logger.e(TAG, "Xen Orchestra WebSocket connect returned false for $vmName")
-                listener?.onError(uiText(R.string.err_hv_ws_connect))
                 return@withContext null
             }
-
-            delay(500)
+            if (!xoClient.awaitConnected()) {
+                return@withContext null
+            }
 
             val inputStream = xoClient.getInputStream()
             val outputStream = xoClient.getOutputStream()
@@ -689,24 +730,33 @@ class HypervisorConsoleManager {
             // above); the RFB handshake itself negotiates security type
             // "None", so no VNC password is required.
             // consoleMode=false → ClientInit shared=1 for shared graphical access.
-            val rfbClient = RfbClient(inputStream, outputStream,
+            val rfbClient = RfbClient(
+                inputStream,
+                outputStream,
                 vncPassword = "",
-                consoleMode = false)
+                consoleMode = false
+            )
             activeRfbClient = rfbClient
-            ConsoleConnection.Graphical(
+            val connection = ConsoleConnection.Graphical(
                 vmName = vmName,
                 hypervisorType = HypervisorType.XEN_ORCHESTRA,
                 rfbClient = rfbClient
             )
+            connectionHandedOff = true
+            connection
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to connect XO console", e)
             val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                io.github.tabssh.TabSSHApplication.get(), "Console", e
+                io.github.tabssh.TabSSHApplication.get(),
+                "Console",
+                e
             ).userMessage
             listener?.onError(friendly)
             null
+        } finally {
+            if (!connectionHandedOff) cleanupFailedConnection()
         }
     }
 
@@ -741,7 +791,9 @@ class HypervisorConsoleManager {
         } catch (e: Exception) {
             Logger.e(TAG, "VNC fallback: getVNCProxy threw", e)
             vncFailure = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                io.github.tabssh.TabSSHApplication.get(), "VNC", e
+                io.github.tabssh.TabSSHApplication.get(),
+                "VNC",
+                e
             ).userMessage
             null
         }
@@ -784,7 +836,9 @@ class HypervisorConsoleManager {
                 // classified the same way as the primary onError() above (item 4).
                 if (!opened.completeExceptionally(error)) {
                     val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                        io.github.tabssh.TabSSHApplication.get(), "VNC", error
+                        io.github.tabssh.TabSSHApplication.get(),
+                        "VNC",
+                        error
                     ).userMessage
                     activeListener?.onError(friendly)
                 }
@@ -835,10 +889,16 @@ class HypervisorConsoleManager {
             // The open gate can fail after `webSocketClient = ws`, which leaves a
             // live OkHttp WebSocket (and its pipes and keepalive thread) attached
             // with nobody to close it — the session is already reported as failed.
-            try { webSocketClient?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("HypervisorConsoleManager", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                webSocketClient?.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("HypervisorConsoleManager", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             webSocketClient = null
             val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                io.github.tabssh.TabSSHApplication.get(), "VNC", e
+                io.github.tabssh.TabSSHApplication.get(),
+                "VNC",
+                e
             ).userMessage
             activeListener?.onError(uiText(R.string.err_hv_vnc_fallback_connect, vmName, friendly))
         }
@@ -868,12 +928,12 @@ class HypervisorConsoleManager {
             activeListener?.onError(uiText(R.string.err_hv_reconnect_lost))
             return
         }
-        val node        = proxmoxVncFallbackNode
-        val vmid        = proxmoxVncFallbackVmid
-        val vmName      = proxmoxVncFallbackVmName
-        val type        = proxmoxVncFallbackType
-        val verifySsl   = proxmoxVncFallbackVerifySsl
-        val pinnedCert  = proxmoxVncFallbackPinnedCert
+        val node = proxmoxVncFallbackNode
+        val vmid = proxmoxVncFallbackVmid
+        val vmName = proxmoxVncFallbackVmName
+        val type = proxmoxVncFallbackType
+        val verifySsl = proxmoxVncFallbackVerifySsl
+        val pinnedCert = proxmoxVncFallbackPinnedCert
         val displayHost = proxmoxVncFallbackDisplayHost
         val displayPort = proxmoxVncFallbackDisplayPort
 
@@ -922,7 +982,9 @@ class HypervisorConsoleManager {
                 // rather than a generic mapped message.
                 if (!opened.completeExceptionally(error)) {
                     val msg = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                        io.github.tabssh.TabSSHApplication.get(), "VNC", error
+                        io.github.tabssh.TabSSHApplication.get(),
+                        "VNC",
+                        error
                     ).userMessage
                     activeListener?.onError(msg)
                 }
@@ -952,9 +1014,9 @@ class HypervisorConsoleManager {
             rfbClient.canRequestResize = false
             activeRfbClient = rfbClient
             val graphical = ConsoleConnection.Graphical(
-                vmName         = vmName,
+                vmName = vmName,
                 hypervisorType = HypervisorType.PROXMOX,
-                rfbClient      = rfbClient
+                rfbClient = rfbClient
             )
             activeListener?.onConnected(vmName)
             activeListener?.onSwitchToGraphical(graphical)
@@ -964,10 +1026,16 @@ class HypervisorConsoleManager {
             Logger.e(TAG, "reconnectGraphicalWithoutResize: connect failed for $vmName", e)
             // Same leak as the VNC fallback path: a failure after the assignment
             // above leaves a connected WebSocket nobody owns.
-            try { webSocketClient?.disconnect() } catch (swallowed: Exception) { io.github.tabssh.utils.logging.Logger.d("HypervisorConsoleManager", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed) }
+            try {
+                webSocketClient?.disconnect()
+            } catch (swallowed: Exception) {
+                io.github.tabssh.utils.logging.Logger.d("HypervisorConsoleManager", "Ignored ${swallowed.javaClass.simpleName}: ${swallowed.message}", swallowed)
+            }
             webSocketClient = null
             val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                io.github.tabssh.TabSSHApplication.get(), "VNC", e
+                io.github.tabssh.TabSSHApplication.get(),
+                "VNC",
+                e
             ).userMessage
             activeListener?.onError(friendly)
         }
@@ -1015,6 +1083,14 @@ class HypervisorConsoleManager {
      */
     fun detachListener() {
         activeListener = null
+    }
+
+    private fun cleanupFailedConnection() {
+        activeListener = null
+        activeRfbClient?.stop()
+        activeRfbClient = null
+        webSocketClient?.disconnect()
+        webSocketClient = null
     }
 
     /**

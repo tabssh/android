@@ -14,14 +14,19 @@ data class KeyboardKey(
     enum class KeyCategory {
         // ESC, TAB, etc.
         SPECIAL,
+
         // Arrow keys
         ARROW,
+
         // F1-F12
         FUNCTION,
+
         // /, \, |, etc.
         SYMBOL,
+
         // CTL, ALT, FN
         MODIFIER,
+
         // Toggle, Paste
         ACTION
     }
@@ -41,7 +46,7 @@ data class KeyboardKey(
             KeyboardKey("BACKSPACE", "⌫", "\u007F"),
             KeyboardKey("DELETE", "DEL", "\u001B[3~"),
             KeyboardKey("INSERT", "INS", "\u001B[2~"),
-            
+
             // Navigation
             // HOME/END use the VT220 tilde form: \e[H / \e[F is unbound on TERM=screen*/tmux*
             // sessions (and any host without an inputrc binding) and echoes a literal H/F;
@@ -50,13 +55,13 @@ data class KeyboardKey(
             KeyboardKey("END", "END", "\u001B[4~"),
             KeyboardKey("PGUP", "PGUP", "\u001B[5~"),
             KeyboardKey("PGDN", "PGDN", "\u001B[6~"),
-            
+
             // Arrow keys
             KeyboardKey("UP", "↑", "\u001B[A", KeyCategory.ARROW),
             KeyboardKey("DOWN", "↓", "\u001B[B", KeyCategory.ARROW),
             KeyboardKey("LEFT", "←", "\u001B[D", KeyCategory.ARROW),
             KeyboardKey("RIGHT", "→", "\u001B[C", KeyCategory.ARROW),
-            
+
             // Function keys (F1-F12)
             KeyboardKey("F1", "F1", "\u001BOP", KeyCategory.FUNCTION),
             KeyboardKey("F2", "F2", "\u001BOQ", KeyCategory.FUNCTION),
@@ -70,7 +75,7 @@ data class KeyboardKey(
             KeyboardKey("F10", "F10", "\u001B[21~", KeyCategory.FUNCTION),
             KeyboardKey("F11", "F11", "\u001B[23~", KeyCategory.FUNCTION),
             KeyboardKey("F12", "F12", "\u001B[24~", KeyCategory.FUNCTION),
-            
+
             // Symbols
             KeyboardKey("COLON", ":", ":", KeyCategory.SYMBOL),
             KeyboardKey("SLASH", "/", "/", KeyCategory.SYMBOL),

@@ -76,10 +76,14 @@ class ConflictResolutionDialog(
         fieldNameText.text = conflict.field?.let { context.getString(R.string.conflict_field_named, it) }
             ?: context.getString(R.string.conflict_field_multiple)
         localValueText.text = context.getString(
-            R.string.conflict_local_value, formatValue(conflict.localValue), formatTimestamp(conflict.localTimestamp)
+            R.string.conflict_local_value,
+            formatValue(conflict.localValue),
+            formatTimestamp(conflict.localTimestamp)
         )
         remoteValueText.text = context.getString(
-            R.string.conflict_remote_value, formatValue(conflict.remoteValue), formatTimestamp(conflict.remoteTimestamp)
+            R.string.conflict_remote_value,
+            formatValue(conflict.remoteValue),
+            formatTimestamp(conflict.remoteTimestamp)
         )
 
         // Only the resolutions valid for this conflict's entity/conflict type
@@ -90,16 +94,9 @@ class ConflictResolutionDialog(
         radioKeepBoth.visibility = if (ConflictResolutionOption.KEEP_BOTH in availableOptions) android.view.View.VISIBLE else android.view.View.GONE
         radioSkip.visibility = if (ConflictResolutionOption.SKIP in availableOptions) android.view.View.VISIBLE else android.view.View.GONE
 
-        // Preselect whichever side has the newer timestamp so "Apply" without
-        // touching anything does the last-write-wins-correct thing.
-        resolutionGroup.check(
-            when (conflict.preselectedResolution()) {
-                ConflictResolutionOption.KEEP_REMOTE -> R.id.radio_keep_remote
-                else -> R.id.radio_keep_local
-            }
-        )
+        resolutionGroup.clearCheck()
 
-        return MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setView(view)
             .setTitle(context.getString(R.string.conflict_dialog_title_format, currentConflictIndex + 1, conflicts.size))
             .setPositiveButton(R.string.terminal_apply) { _, _ ->
@@ -112,11 +109,13 @@ class ConflictResolutionDialog(
                     else -> ConflictResolutionOption.KEEP_LOCAL
                 }
 
-                resolutions.add(ConflictResolution(
-                    conflict = conflict,
-                    resolution = resolutionOption,
-                    applyToAll = false
-                ))
+                resolutions.add(
+                    ConflictResolution(
+                        conflict = conflict,
+                        resolution = resolutionOption,
+                        applyToAll = false
+                    )
+                )
                 currentConflictIndex++
                 showNextConflict()
             }
@@ -128,6 +127,14 @@ class ConflictResolutionDialog(
             }
             .setCancelable(false)
             .create()
+        dialog.setOnShowListener {
+            val applyButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            applyButton.isEnabled = false
+            resolutionGroup.setOnCheckedChangeListener { _, checkedId ->
+                applyButton.isEnabled = checkedId != -1
+            }
+        }
+        return dialog
     }
 
     private fun resolveAllRemaining(resolutionOption: ConflictResolutionOption) {
@@ -139,13 +146,15 @@ class ConflictResolutionDialog(
             val effective = if (resolutionOption in conflict.getResolutionOptions()) {
                 resolutionOption
             } else {
-                conflict.preselectedResolution()
+                conflict.getResolutionOptions().first()
             }
-            resolutions.add(ConflictResolution(
-                conflict = conflict,
-                resolution = effective,
-                applyToAll = true
-            ))
+            resolutions.add(
+                ConflictResolution(
+                    conflict = conflict,
+                    resolution = effective,
+                    applyToAll = true
+                )
+            )
         }
         applyResolutions()
     }
@@ -154,14 +163,12 @@ class ConflictResolutionDialog(
         onResolved(resolutions)
     }
 
-    private fun formatValue(value: Any?): String {
-        return when (value) {
-            null -> context.getString(R.string.conflict_value_null)
-            is String -> if (value.length > 50) value.take(47) + "..." else value
-            is Number -> value.toString()
-            is Boolean -> value.toString()
-            else -> value.toString()
-        }
+    private fun formatValue(value: Any?): String = when (value) {
+        null -> context.getString(R.string.conflict_value_null)
+        is String -> if (value.length > 50) value.take(47) + "..." else value
+        is Number -> value.toString()
+        is Boolean -> value.toString()
+        else -> value.toString()
     }
 
     private fun formatTimestamp(timestamp: Long): String {

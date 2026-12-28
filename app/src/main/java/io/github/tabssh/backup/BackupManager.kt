@@ -17,11 +17,6 @@ import io.github.tabssh.utils.BoundedTextReader
 import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.localizedQuantity
 import io.github.tabssh.utils.logging.Logger
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -32,6 +27,11 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Main backup and restore manager.
@@ -51,12 +51,14 @@ class BackupManager(private val context: Context) {
 
     private val database = TabSSHDatabase.getDatabase(context)
     private val preferenceManager = PreferenceManager(context)
+
     // Resolve credential managers from the Application singleton so that
     // encrypted backups include all Keystore-backed secrets (passwords,
     // tokens, SSH key material). Null-safe: if the app hasn't initialised
     // yet the exporter/importer will skip the secrets section gracefully.
     private val app: TabSSHApplication?
         get() = context.applicationContext as? TabSSHApplication
+
     // Building either manager opens the AndroidKeyStore provider, which throws
     // outright where that provider does not exist. Catching it here is what
     // makes the "skip the secrets section" promise above true — otherwise the
@@ -76,14 +78,25 @@ class BackupManager(private val context: Context) {
             null
         }
     private val exporter by lazy {
-        BackupExporter(context, database, preferenceManager,
-            securePasswordManager, keyStorage)
+        BackupExporter(
+            context,
+            database,
+            preferenceManager,
+            securePasswordManager,
+            keyStorage
+        )
     }
     private val importer by lazy {
-        BackupImporter(context, database, preferenceManager,
-            securePasswordManager, keyStorage)
+        BackupImporter(
+            context,
+            database,
+            preferenceManager,
+            securePasswordManager,
+            keyStorage
+        )
     }
     private val validator = BackupValidator(context)
+
     // Credential encryption reuses the sync subsystem's SyncEncryptor
     // (AES-256-GCM + Argon2id key derivation, see SyncEncryptor.kt) so the
     // backup format never grows its own crypto.
@@ -149,18 +162,20 @@ class BackupManager(private val context: Context) {
         private const val MAX_BACKUP_ENTRIES = 256
 
         /** True when [data] starts with the [SyncEncryptor] magic header. */
-        internal fun isSyncEncrypted(data: ByteArray): Boolean =
-            data.size >= ENCRYPTED_MAGIC.length &&
-                String(data, 0, ENCRYPTED_MAGIC.length, Charsets.ISO_8859_1) == ENCRYPTED_MAGIC
+        internal fun isSyncEncrypted(data: ByteArray): Boolean = data.size >= ENCRYPTED_MAGIC.length &&
+            String(data, 0, ENCRYPTED_MAGIC.length, Charsets.ISO_8859_1) == ENCRYPTED_MAGIC
 
         /** Detect the container format of a backup file from its leading bytes. */
         internal fun sniffFormat(head: ByteArray): BackupFileFormat = when {
             // ZIP local-file-header magic "PK\x03\x04" — the current archive format.
             head.size >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte() &&
                 head[2].toInt() == 3 && head[3].toInt() == 4 -> BackupFileFormat.ZIP
+
             isSyncEncrypted(head) -> BackupFileFormat.LEGACY_ENCRYPTED
+
             // Legacy plaintext archives are a single JSON object.
             head.isNotEmpty() && head[0] == '{'.code.toByte() -> BackupFileFormat.LEGACY_JSON
+
             else -> BackupFileFormat.UNKNOWN
         }
 
@@ -245,8 +260,11 @@ class BackupManager(private val context: Context) {
                     if (expandedBytes > MAX_BACKUP_EXPANDED_BYTES) {
                         throw IOException("Backup expands beyond the supported size limit")
                     }
-                    if (entry.name == MANIFEST_ENTRY) manifest = String(bytes, Charsets.UTF_8)
-                    else entries[entry.name] = bytes
+                    if (entry.name == MANIFEST_ENTRY) {
+                        manifest = String(bytes, Charsets.UTF_8)
+                    } else {
+                        entries[entry.name] = bytes
+                    }
                 }
                 zip.closeEntry()
                 entry = zip.nextEntry
@@ -375,7 +393,7 @@ class BackupManager(private val context: Context) {
             Logger.e(TAG, "Failed to create backup", e)
             return@withContext BackupResult(
                 success = false,
-                message = context.localized(R.string.backup_create_failed, e.message)
+                message = context.localized(R.string.error_mapper_generic)
             )
         }
     }
@@ -401,10 +419,12 @@ class BackupManager(private val context: Context) {
                     }
                     BackupResult(true, context.localized(R.string.backup_valid), metadata)
                 }
+
                 BackupFileFormat.LEGACY_ENCRYPTED ->
                     // Whole-file encryption hides even the metadata; the archive is
                     // plausible but cannot be inspected without the password.
                     BackupResult(true, context.localized(R.string.backup_legacy_encrypted))
+
                 BackupFileFormat.LEGACY_JSON -> {
                     val metadata = parseLegacyRoot(allBytes).first
                     unsupportedVersionMessage(metadata.version)?.let {
@@ -412,6 +432,7 @@ class BackupManager(private val context: Context) {
                     }
                     BackupResult(true, context.localized(R.string.backup_valid), metadata)
                 }
+
                 BackupFileFormat.UNKNOWN ->
                     BackupResult(false, context.localized(R.string.backup_not_tabssh))
             }
@@ -496,6 +517,7 @@ class BackupManager(private val context: Context) {
                         }
                     }
                 }
+
                 BackupFileFormat.LEGACY_ENCRYPTED -> {
                     if (password == null) {
                         return@withContext RestoreResult(
@@ -519,11 +541,13 @@ class BackupManager(private val context: Context) {
                     metadata = meta
                     backupData.putAll(data)
                 }
+
                 BackupFileFormat.LEGACY_JSON -> {
                     val (meta, data) = parseLegacyRoot(allBytes)
                     metadata = meta
                     backupData.putAll(data)
                 }
+
                 BackupFileFormat.UNKNOWN -> {
                     return@withContext RestoreResult(
                         success = false,
@@ -571,12 +595,11 @@ class BackupManager(private val context: Context) {
     }
 
     /** Error message for a version this build cannot read, or null when supported. */
-    private fun unsupportedVersionMessage(version: Int): String? =
-        if (version != BACKUP_VERSION && version != LEGACY_BACKUP_VERSION) {
-            context.localized(R.string.backup_unsupported_version, version, LEGACY_BACKUP_VERSION, BACKUP_VERSION)
-        } else {
-            null
-        }
+    private fun unsupportedVersionMessage(version: Int): String? = if (version != BACKUP_VERSION && version != LEGACY_BACKUP_VERSION) {
+        context.localized(R.string.backup_unsupported_version, version, LEGACY_BACKUP_VERSION, BACKUP_VERSION)
+    } else {
+        null
+    }
 
     /** Parse the legacy single-JSON root into its metadata and name→JSON data map. */
     private fun parseLegacyRoot(plainBytes: ByteArray): Pair<BackupMetadata, Map<String, String>> {
@@ -613,7 +636,10 @@ class BackupManager(private val context: Context) {
             val key = filename.removeSuffix(".json")
             val count = try {
                 JSONObject(data).optJSONArray("items")?.length() ?: 0
-            } catch (e: Exception) { Logger.d("BackupManager", "createBackupMetadata failed: ${e.javaClass.simpleName}: ${e.message}"); 0 }
+            } catch (e: Exception) {
+                Logger.d("BackupManager", "createBackupMetadata failed: ${e.javaClass.simpleName}: ${e.message}")
+                0
+            }
             itemCounts[key] = count
         }
 
@@ -628,14 +654,12 @@ class BackupManager(private val context: Context) {
     /**
      * Get app version
      */
-    private fun getAppVersion(): String {
-        return try {
-            val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            "${packageInfo.versionName} (${PackageInfoCompat.getLongVersionCode(packageInfo)})"
-        } catch (e: Exception) {
-            Logger.w("BackupManager", "getAppVersion failed: ${e.javaClass.simpleName}: ${e.message}")
-            "Unknown"
-        }
+    private fun getAppVersion(): String = try {
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        "${packageInfo.versionName} (${PackageInfoCompat.getLongVersionCode(packageInfo)})"
+    } catch (e: Exception) {
+        Logger.w("BackupManager", "getAppVersion failed: ${e.javaClass.simpleName}: ${e.message}")
+        "Unknown"
     }
 
     /**

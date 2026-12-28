@@ -46,15 +46,18 @@ class SyncWorkScheduler(private val context: Context) {
         val interval = syncConfig.syncFrequencyMinutes.toLong()
 
         val periodicWorkRequest = PeriodicWorkRequestBuilder<SyncWorker>(
-            interval, TimeUnit.MINUTES,
+            interval,
+            TimeUnit.MINUTES,
             // Flex interval
-            15, TimeUnit.MINUTES
+            15,
+            TimeUnit.MINUTES
         )
             .setConstraints(constraints)
             .addTag(SyncWorker.WORK_NAME)
             .setBackoffCriteria(
                 BackoffPolicy.EXPONENTIAL,
-                15, TimeUnit.MINUTES
+                15,
+                TimeUnit.MINUTES
             )
             .build()
 
@@ -111,58 +114,49 @@ class SyncWorkScheduler(private val context: Context) {
     /**
      * Build work constraints from configuration
      */
-    private fun buildConstraints(config: SyncConfiguration): Constraints {
-        return Constraints.Builder()
-            .setRequiredNetworkType(
-                if (config.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
-            )
-            .setRequiresCharging(config.requiresCharging)
-            .setRequiresBatteryNotLow(config.batteryNotLowRequired)
-            .build()
-    }
+    private fun buildConstraints(config: SyncConfiguration): Constraints = Constraints.Builder()
+        .setRequiredNetworkType(
+            if (config.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+        )
+        .setRequiresCharging(config.requiresCharging)
+        .setRequiresBatteryNotLow(config.batteryNotLowRequired)
+        .build()
 
     /**
      * Get sync configuration from preferences
      */
-    private fun getSyncConfiguration(): SyncConfiguration {
-        return SyncConfiguration(
-            enabled = preferenceManager.isSyncEnabled(),
-            wifiOnly = preferenceManager.isSyncWifiOnly(),
-            syncFrequencyMinutes = parseSyncFrequency(preferenceManager.getSyncFrequency()),
-            syncConnections = preferenceManager.isSyncConnectionsEnabled(),
-            syncKeys = preferenceManager.isSyncKeysEnabled(),
-            syncSettings = preferenceManager.isSyncSettingsEnabled(),
-            syncThemes = preferenceManager.isSyncThemesEnabled(),
-            autoResolveConflicts = preferenceManager.isAutoResolveConflictsEnabled(),
-            requiresCharging = false,
-            batteryNotLowRequired = true
-        )
-    }
+    private fun getSyncConfiguration(): SyncConfiguration = SyncConfiguration(
+        enabled = preferenceManager.isSyncEnabled(),
+        wifiOnly = preferenceManager.isSyncWifiOnly(),
+        syncFrequencyMinutes = parseSyncFrequency(preferenceManager.getSyncFrequency()),
+        syncConnections = preferenceManager.isSyncConnectionsEnabled(),
+        syncKeys = preferenceManager.isSyncKeysEnabled(),
+        syncSettings = preferenceManager.isSyncSettingsEnabled(),
+        syncThemes = preferenceManager.isSyncThemesEnabled(),
+        requiresCharging = false,
+        batteryNotLowRequired = true
+    )
 
     /**
      * Parse sync frequency from preference string
      */
-    private fun parseSyncFrequency(frequency: String): Int {
-        return when (frequency) {
-            "15min" -> 15
-            "30min" -> 30
-            "1h" -> 60
-            "3h" -> 180
-            "6h" -> 360
-            "12h" -> 720
-            "24h" -> 1440
-            "manual" -> 0
-            else -> DEFAULT_SYNC_INTERVAL_MINUTES.toInt()
-        }
+    private fun parseSyncFrequency(frequency: String): Int = when (frequency) {
+        "15min" -> 15
+        "30min" -> 30
+        "1h" -> 60
+        "3h" -> 180
+        "6h" -> 360
+        "12h" -> 720
+        "24h" -> 1440
+        "manual" -> 0
+        else -> DEFAULT_SYNC_INTERVAL_MINUTES.toInt()
     }
 
     /**
      * Check if periodic sync is scheduled
      * Note: Returns preference state since WorkManager status check requires suspend
      */
-    fun isPeriodicSyncScheduled(): Boolean {
-        return preferenceManager.isSyncEnabled()
-    }
+    fun isPeriodicSyncScheduled(): Boolean = preferenceManager.isSyncEnabled()
 
     /**
      * Cancel all sync work

@@ -1,11 +1,11 @@
 package io.github.tabssh.ui.activities
 
 import io.github.tabssh.storage.database.entities.HypervisorType
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /** Changing the hypervisor type fills in that type's port, but never replaces a port the user typed. */
 class HypervisorFormDefaultsTest {

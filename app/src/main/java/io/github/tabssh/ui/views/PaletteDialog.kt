@@ -81,7 +81,10 @@ object PaletteDialog {
         val t = target.lowercase()
         var i = 0
         for (c in t) {
-            if (c == q[i]) { i++; if (i == q.length) return true }
+            if (c == q[i]) {
+                i++
+                if (i == q.length) return true
+            }
         }
         return false
     }
@@ -96,10 +99,8 @@ object PaletteDialog {
             val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
                 override fun getOldListSize(): Int = old.size
                 override fun getNewListSize(): Int = newItems.size
-                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    old[oldItemPosition].title == newItems[newItemPosition].title
-                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    old[oldItemPosition] == newItems[newItemPosition]
+                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition].title == newItems[newItemPosition].title
+                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = old[oldItemPosition] == newItems[newItemPosition]
             })
             items = newItems
             diff.dispatchUpdatesTo(this)

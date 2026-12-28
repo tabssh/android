@@ -8,7 +8,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -49,9 +48,7 @@ class ContainerNetworksFragment : ContainerPageFragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_container_list, container, false)
-    }
+    ): View? = inflater.inflate(R.layout.fragment_container_list, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         recyclerView = view.findViewById(R.id.recycler_list)
@@ -101,6 +98,7 @@ class ContainerNetworksFragment : ContainerPageFragment() {
                     recyclerView.visibility = if (empty) View.GONE else View.VISIBLE
                     emptyState.visibility = if (empty) View.VISIBLE else View.GONE
                 }
+
                 else -> {
                     recyclerView.visibility = View.GONE
                     emptyState.visibility = View.GONE
@@ -126,17 +124,11 @@ class ContainerNetworksFragment : ContainerPageFragment() {
                 // Validate before the value reaches the transport: a name with
                 // whitespace or a leading dash would be parsed as CLI flags.
                 if (name.isEmpty()) {
-                    Toast.makeText(
-                        requireContext(), R.string.container_error_name_required, Toast.LENGTH_SHORT
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.container_error_name_required, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                 } else if (!ContainerNames.isValidResourceName(name)) {
-                    Toast.makeText(
-                        requireContext(), R.string.container_error_name_format, Toast.LENGTH_LONG
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.container_error_name_format, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 } else if (driver.isNotEmpty() && !ContainerNames.isValidDriverName(driver)) {
-                    Toast.makeText(
-                        requireContext(), R.string.container_error_driver_format, Toast.LENGTH_LONG
-                    ).show()
+                    com.google.android.material.snackbar.Snackbar.make(requireView(), R.string.container_error_driver_format, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                 } else {
                     createNetwork(name, driver.ifEmpty { null })
                 }
@@ -170,13 +162,17 @@ class ContainerNetworksFragment : ContainerPageFragment() {
     private fun showNetworkMenu(network: ContainerNetworkSummary) {
         if (!isAdded) return
         ContainerActionSheet.show(
-            requireContext(), network.name, network.driver,
+            requireContext(),
+            network.name,
+            network.driver,
             listOf(
                 ContainerActionSheet.Action(R.drawable.ic_info, getString(R.string.container_option_inspect)) {
                     inspectNetwork(network)
                 },
                 ContainerActionSheet.Action(
-                    R.drawable.ic_clear, getString(R.string.container_action_remove), destructive = true
+                    R.drawable.ic_clear,
+                    getString(R.string.container_action_remove),
+                    destructive = true
                 ) {
                     confirmRemove(network)
                 }
@@ -192,6 +188,7 @@ class ContainerNetworksFragment : ContainerPageFragment() {
             when (result) {
                 is ContainerResult.Success ->
                     ContainerInspectDialog.show(requireContext(), network.name, result.value)
+
                 else -> ContainerErrorPresenter.present(requireContext(), result)
             }
         }
@@ -222,11 +219,14 @@ class ContainerNetworksFragment : ContainerPageFragment() {
                 progressBar.visibility = View.GONE
                 when (result) {
                     is ContainerResult.Success -> {
-                        Toast.makeText(
-                            requireContext(), R.string.container_action_success, Toast.LENGTH_SHORT
+                        com.google.android.material.snackbar.Snackbar.make(
+                            requireView(),
+                            R.string.container_action_success,
+                            com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
                         ).show()
                         onSessionReady(current)
                     }
+
                     else -> ContainerErrorPresenter.present(requireContext(), result)
                 }
             } finally {

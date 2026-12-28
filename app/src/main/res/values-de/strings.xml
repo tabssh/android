@@ -140,7 +140,7 @@
     <string name="perf_load_processes_fmt">%1$d/%2$d Prozesse</string>
     <string name="report_submit_failed_fmt">Bericht konnte nicht gesendet werden: %1$s</string>
     <string name="pin_lock_status_locked_out_fmt">Zu viele Fehlversuche — erneut versuchen in %1$s</string>
-    <string name="cloud_manager_toast_credentials_clear_failed">Zugangsdaten konnten nicht gelöscht werden: %1$s</string>
+    <string name="cloud_manager_toast_credentials_clear_failed">Zugangsdaten konnten nicht gelöscht werden. Bitte erneut versuchen.</string>
     <string name="sync_log_clear_failed">Sync-Protokoll konnte nicht geleert werden</string>
 
     <string name="locale_toast_request_too_large">Die Automatisierungsaktion ist zu groß. Kürzen Sie den Befehl oder die Tastenfolge und versuchen Sie es erneut.</string>
@@ -1128,7 +1128,7 @@
     <string name="virt_viewer_spice_dialog_title">SPICE-Konsole öffnen?</string>
     <string name="virt_viewer_vnc_dialog_title">VNC-Konsole öffnen?</string>
     <string name="virt_viewer_dialog_message">%1$s\n\nTabSSH öffnet eine Konsolensitzung zu diesem Anzeigeserver. Es wird nichts gespeichert – die Verbindungsdaten werden einmal verwendet und verworfen.</string>
-    <string name="virt_viewer_invalid_link">Diese Verbindung konnte nicht geparst werden: %1$s</string>
+    <string name="virt_viewer_invalid_link">Diese Verbindung konnte nicht gelesen werden. Prüfe, ob sie eine gültige Anzeigeverbindung enthält.</string>
     <string name="virt_viewer_unreadable_file">Diese Verbindungsdatei konnte nicht gelesen werden</string>
     <string name="virt_viewer_connect_failed">Verbindung fehlgeschlagen: %1$s</string>
     <string name="virt_viewer_max_tabs">Maximale Tab-Anzahl erreicht</string>
@@ -1145,9 +1145,9 @@
     <string name="jnlp_port_hint">Port</string>
     <string name="save_as_vnc_host">Als VNC-Host speichern</string>
     <string name="jnlp_unreadable_file">Diese JNLP-Datei konnte nicht gelesen werden</string>
-    <string name="jnlp_invalid_file">Diese JNLP-Datei konnte nicht geparst werden: %1$s</string>
+    <string name="jnlp_invalid_file">Diese JNLP-Datei konnte nicht gelesen werden. Prüfe, ob sie eine unterstützte Konsolenverbindung enthält.</string>
     <string name="jnlp_invalid_port">Gültigen Port eingeben (1–65535)</string>
-    <string name="jnlp_connect_failed">Verbindung fehlgeschlagen: %1$s\n\nDiese Konsole verwendet möglicherweise kein Standard-VNC-Protokoll.</string>
+    <string name="jnlp_connect_failed">Verbindung fehlgeschlagen. Diese Konsole verwendet möglicherweise kein Standard-VNC-Protokoll.</string>
     <string name="hypervisor_icon_proxmox">🌐</string>
     <string name="hypervisor_icon_xcpng">☁️</string>
     <string name="hypervisor_icon_vmware">📦</string>
@@ -1176,6 +1176,7 @@
     <string name="hypervisor_error_not_found_fmt">Hypervisor-Profil nicht gefunden (id=%1$d)</string>
     <string name="hypervisor_profile_not_loaded">Hypervisor-Profil nicht geladen</string>
     <string name="hypervisor_error_loading_snapshots">Fehler beim Laden der Snapshots</string>
+    <string name="hypervisor_error_loading_snapshots_retry">Fehler beim Laden der Snapshots. Zum erneuten Versuch tippen.</string>
     <string name="hypervisor_vm_label_fmt">VM: %1$s</string>
     <string name="hypervisor_create_snapshot_title">Snapshot erstellen</string>
     <string name="hypervisor_snapshot_name_prompt_fmt">Namen für den Snapshot von %1$s eingeben</string>
@@ -1492,6 +1493,12 @@
     <string name="prefs_accessibility_large_touch_targets_summary">Vergrößert Schaltflächen und Tippziele</string>
     <string name="prefs_notifications_enabled_title">Benachrichtigungen aktivieren</string>
     <string name="prefs_notifications_enabled_summary">Benachrichtigungen für Verbindungen, Fehler und Dateiübertragungen anzeigen</string>
+    <string name="prefs_notifications_permission_needed">Erlaube Benachrichtigungen, um Alarme zu erhalten. TabSSH bleibt auch ohne diese Berechtigung nutzbar.</string>
+    <string name="settings_notifications_permission_title">Benachrichtigungen erlauben</string>
+    <string name="settings_notifications_permission_rationale">Erlaube Benachrichtigungen, um Verbindungs-, Fehler- und Dateiübertragungsalarme zu erhalten. TabSSH bleibt nutzbar, wenn du ablehnst.</string>
+    <string name="settings_notifications_permission_continue">Weiter</string>
+    <string name="settings_notifications_permission_settings">Benachrichtigungen für TabSSH sind gesperrt. Öffne die Systembenachrichtigungseinstellungen, um sie zu aktivieren.</string>
+    <string name="settings_notifications_permission_denied">Benachrichtigungen bleiben deaktiviert. Du kannst sie später unter Einstellungen → Allgemein aktivieren.</string>
     <string name="prefs_show_connection_notifications_title">Verbindungsbenachrichtigungen</string>
     <string name="prefs_show_connection_notifications_summary">Beim Verbinden/Trennen anzeigen</string>
     <string name="prefs_show_error_notifications_title">Fehlerbenachrichtigungen</string>
@@ -1897,6 +1904,11 @@
     <string name="settings_summary_battery_exempt">Ausgenommen – die Hintergrundüberwachung läuft zuverlässig</string>
     <string name="settings_summary_battery_not_exempt">Nicht ausgenommen – tippe, um die Akkuoptimierung für zuverlässige Warnungen zu deaktivieren</string>
     <string name="import_qr_camera_permission_required">Für das Scannen von QR-Codes ist die Kameraberechtigung erforderlich.</string>
+    <string name="import_qr_camera_permission_title">Kamerazugriff erlauben</string>
+    <string name="import_qr_camera_permission_rationale">Der Kamerazugriff wird nur zum Scannen des QR-Codes für die Desktop-Kopplung verwendet. TabSSH bleibt nutzbar, wenn du abbrichst.</string>
+    <string name="import_qr_camera_permission_settings">Android hat den Kamerazugriff für TabSSH blockiert. Öffne die App-Einstellungen, um ihn zu erlauben, oder brich die Kopplung ab.</string>
+    <string name="import_qr_camera_permission_continue">Weiter</string>
+    <string name="import_qr_open_settings">App-Einstellungen öffnen</string>
     <string name="import_qr_status_scan">Richte die Kamera auf den QR-Code auf deinem Desktop.</string>
     <string name="import_qr_scanner_prompt">Scanne den von TabSSH auf deinem Desktop angezeigten QR-Code</string>
     <string name="import_qr_status_enter_code">Gib den 6-stelligen Code ein, der auf deinem Desktop angezeigt wird.</string>
@@ -2479,6 +2491,10 @@
     <string name="hypervisor_vm_action_vnc">VNC</string>
     <string name="hypervisor_vm_action_ssh">SSH</string>
     <string name="hypervisor_vm_action_reboot">Neustart</string>
+    <string name="proxmox_action_shutdown">Herunterfahren</string>
+    <string name="proxmox_shutdown_title_fmt">%1$s herunterfahren?</string>
+    <string name="proxmox_shutdown_message">Das Gastbetriebssystem wird zum normalen Herunterfahren aufgefordert.</string>
+    <string name="proxmox_shutdown_progress_fmt">%1$s wird heruntergefahren…</string>
     <string name="oci_instance_action_soft_stop">Sanft stoppen</string>
     <string name="cloud_account_enabled_desc">Konto aktiviert</string>
     <string name="connection_edit_details_title">Verbindungsdetails</string>
@@ -2561,6 +2577,14 @@
     <string name="vnc_host_edit_security_type_hint">Sicherheitstyp</string>
     <string name="vnc_host_edit_tls_verify_switch">TLS-Zertifikat überprüfen</string>
     <string name="vnc_host_edit_keep_alive_switch">Im Hintergrund aktiv halten</string>
+    <string name="vnc_keep_alive_stop_action">Stoppen</string>
+    <string name="vnc_keep_alive_stop_title">VNC-Sitzungen im Hintergrund stoppen?</string>
+    <string name="vnc_keep_alive_stop_message">TabSSH hält diese Sitzungen im Hintergrund nicht mehr aktiv. Sie können getrennt werden, bis du zu TabSSH zurückkehrst.</string>
+    <string name="vnc_keep_alive_stop_confirm">Nicht mehr aktiv halten</string>
+    <plurals name="vnc_keep_alive_notification">
+        <item quantity="one">Eine VNC-Sitzung wird im Hintergrund aktiv gehalten</item>
+        <item quantity="other">%1$d VNC-Sitzungen werden im Hintergrund aktiv gehalten</item>
+    </plurals>
     <string name="vnc_host_edit_keep_alive_description">Hält die Verbindung im Hintergrund offen, statt neu zu verbinden, damit ein Wechsel von Tabs oder Apps den VNC-Handshake nicht erneut auslöst. Nach 10 Minuten Inaktivität im Hintergrund wird sie vollständig angehalten (Socket geschlossen, kein Wake-Lock), um Akku und Daten zu sparen, und beim nächsten Öffnen neu aufgebaut.</string>
     <string name="vnc_host_edit_color_tag_hint">Farbmarkierung (ARGB-Hex, z. B. 0xFFFF0000)</string>
     <string name="vnc_hosts_empty_title">Keine VNC-Hosts</string>
@@ -2800,6 +2824,9 @@
     <string name="battery_helper_oem_message">Dein Gerät (%1$s) hat zusätzliche Akkubeschränkungen, die Hintergrund-Apps auch nach der obigen Ausnahme am Laufen hindern können.\n\nDamit Host-Warnungen zeitnah ankommen, öffne die Akku-Einstellungen deines Geräts und stelle sicher, dass TabSSH auf \'Keine Einschränkungen\' oder \'Hintergrundaktivität zulassen\' steht.</string>
     <string name="battery_helper_oem_open_settings">Einstellungen öffnen</string>
     <string name="storage_helper_exemption_title">Vollen Dateizugriff erlauben</string>
+    <string name="storage_helper_legacy_rationale">Der lokale SFTP-Dateibrowser benötigt Dateizugriff, um Dateien auf deinem Gerät zu durchsuchen und zu übertragen. Android fragt nach der Berechtigung; bei Ablehnung kannst du die Ordnerauswahl weiter nutzen.</string>
+    <string name="storage_helper_legacy_settings_message">Android hat die Speicherberechtigungsanfrage blockiert. Öffne die App-Einstellungen von TabSSH und erlaube den Zugriff auf Dateien und Medien, oder verwende weiterhin die Dateiauswahl.</string>
+    <string name="storage_helper_open_settings">App-Einstellungen öffnen</string>
     <string name="storage_helper_exemption_message">Der lokale Dateibrowser von TabSSH benötigt vollen Speicherzugriff, um die Dateien deines Geräts schnell anzuzeigen, ohne jedes Mal einen Ordner wählen zu müssen.\n\nTippe auf OK, um die Systemabfrage zu öffnen, und aktiviere dann für TabSSH \'Zugriff zum Verwalten aller Dateien zulassen\'.</string>
     <string name="storage_helper_denied_message">Der volle Dateizugriff wurde nicht erteilt. Du kannst weiterhin durch Auswahl eines Ordners stöbern oder ihn später im Überlaufmenü des lokalen Browsers erteilen.</string>
     <string name="secure_password_store_prompt_title">Passwort sicher speichern</string>
@@ -2827,8 +2854,7 @@
     <string name="cloud_manager_toast_account_not_found">Konto nicht gefunden</string>
     <string name="cloud_manager_toast_token_missing">Token fehlt – Konto erneut hinzufügen</string>
     <string name="cloud_manager_toast_unknown_provider">Unbekannter Anbieter: %1$s</string>
-    <string name="cloud_manager_toast_token_invalid_detail">Token ungültig – Konto erneut hinzufügen (%1$s)</string>
-    <string name="cloud_manager_toast_load_failed">Laden fehlgeschlagen: %1$s</string>
+    <string name="cloud_manager_toast_load_failed">Instanzen konnten nicht geladen werden. Verbindung prüfen und erneut versuchen.</string>
     <string name="cloud_manager_action_stop">Stoppen</string>
     <string name="cloud_manager_action_start">Starten</string>
     <string name="cloud_manager_power_dialog_title">%1$s %2$s?</string>
@@ -2838,7 +2864,7 @@
     <string name="cloud_manager_verb_stop">stoppen</string>
     <string name="cloud_manager_verb_start">starten</string>
     <string name="cloud_manager_toast_request_sent">%1$s: Anfrage „%2$s“ gesendet</string>
-    <string name="cloud_manager_toast_action_failed">%2$s konnte nicht %1$s werden</string>
+    <string name="cloud_manager_toast_action_failed">%2$s konnte nicht %1$s werden. Verbindung prüfen und erneut versuchen.</string>
     <string name="cloud_manager_action_force_restart">Neustart erzwingen</string>
     <string name="cloud_manager_action_restart">Neu starten</string>
     <string name="cloud_manager_restart_dialog_message_force">%1$s hart aus- und wieder einschalten?</string>
@@ -3228,7 +3254,7 @@
     <string name="vmware_no_vms_found">Keine VMs gefunden</string>
     <string name="vmware_error_load_vms_fmt">VMs konnten nicht geladen werden: %1$s</string>
     <string name="vmware_stop_title_fmt">%1$s stoppen?</string>
-    <string name="vmware_stop_message">Dadurch wird die VM zwangsweise ausgeschaltet. Nicht gespeicherte Daten können verloren gehen.</string>
+    <string name="vmware_stop_message">„Gast herunterfahren“ beendet das Betriebssystem normal. „Ausschalten“ trennt die Stromversorgung; nicht gespeicherte Daten können verloren gehen.</string>
     <string name="vmware_shutdown_guest_button">Gast herunterfahren</string>
     <string name="vmware_power_off_button">Ausschalten</string>
     <string name="vmware_action_starting">Wird gestartet…</string>
@@ -3330,6 +3356,7 @@
     <string name="identity_delete_message_fmt">„%1$s“ löschen? Verbindungen, die sie verwenden, müssen neu konfiguriert werden.</string>
     <string name="identity_created_toast_fmt">Identität „%1$s“ erstellt</string>
     <string name="identity_updated_toast">Identität aktualisiert</string>
+    <string name="identity_secret_store_failed">Die Identitätsänderungen konnten nicht gespeichert werden. Bitte erneut versuchen.</string>
     <string name="identity_deleted_toast">Identität gelöscht</string>
     <string name="identity_vm_cred_new_title">Neue VM-Zugangsdaten</string>
     <string name="identity_vm_cred_edit_title">VM-Zugangsdaten bearbeiten</string>
@@ -3572,6 +3599,7 @@
     <string name="video_recording_already_active">Eine Videoaufzeichnung läuft bereits</string>
     <string name="video_recording_started">Aufzeichnung gestartet</string>
     <string name="video_recording_stopped">Aufzeichnung beendet – gespeichert unter Movies/TabSSH</string>
+    <string name="session_recording_stop_action">Aufzeichnung stoppen</string>
     <string name="video_recording_stopped_tab_closed">Aufzeichnung beendet – der Tab wurde geschlossen</string>
     <string name="video_recording_share_action">Teilen</string>
     <string name="video_recording_share_video">Video teilen</string>
@@ -3838,6 +3866,7 @@
     <string name="container_registry_verify_rejected_fmt">%1$s: %2$s</string>
     <string name="container_registry_verify_failed_fmt">%1$s: konnte nicht geprüft werden (%2$s)</string>
     <string name="host_links_delete_header">Beim Löschen wird es auch entfernt aus:</string>
+    <string name="host_action_failed_retry">Die Aktion konnte nicht abgeschlossen werden. Bitte erneut versuchen.</string>
     <string name="host_links_docker">Docker-Host: %1$s</string>
     <string name="host_links_hypervisor">Hypervisor (Verknüpfung gelöst, behalten): %1$s</string>
     <string name="host_links_port_forward">Portweiterleitung (gelöscht): %1$s</string>
@@ -4102,6 +4131,10 @@
     <string name="notif_status_disconnected">Getrennt</string>
     <string name="notif_status_disconnected_error">Getrennt (Fehler)</string>
     <string name="notif_action_disconnect">Trennen</string>
+    <string name="notif_action_stop_background_service">Stoppen</string>
+    <string name="ssh_service_stop_title">Hintergrunddienst für Sitzungen stoppen?</string>
+    <string name="ssh_service_stop_message">TabSSH stoppt den Hintergrunddienst für Sitzungen. Eine noch laufende Verbindung kann fortgesetzt werden, aber Hintergrundbetrieb und Sitzungsbenachrichtigungen enden, bis der Dienst neu gestartet wird.</string>
+    <string name="ssh_service_stop_confirm">Dienst stoppen</string>
     <string name="notif_monitoring_suspended_title">Überwachung ausgesetzt</string>
     <string name="notif_monitoring_suspended_text">Kein Netzwerk — die Host-Prüfungen laufen weiter, sobald die Verbindung zurück ist</string>
     <string name="notif_service_blocked_title">TabSSH öffnen, um Sitzungen aufrechtzuerhalten</string>
@@ -4455,6 +4488,7 @@
     <string name="err_cloud_azure_rejected">Azure-Token abgelehnt (HTTP %1$s): %2$s</string>
     <string name="err_cloud_azure_http">Azure HTTP %1$s: %2$s</string>
     <string name="err_cloud_too_large">Antwort des Cloud-Anbieters ist zu groß</string>
+    <string name="err_cloud_invalid_response">Der Anbieter hat eine unerwartete Antwort zurückgegeben. Verbindung prüfen und erneut versuchen.</string>
     <string name="err_cloud_do_rejected">DigitalOcean-Token abgelehnt (HTTP %1$s)</string>
     <string name="err_cloud_do_http">DigitalOcean-API HTTP %1$s: %2$s</string>
     <string name="err_cloud_gcp_need_json">Als GCP-Token ist das vollständige Dienstkonto-JSON erforderlich</string>
@@ -4511,6 +4545,10 @@
     <string name="err_hv_oci_too_large">OCI-Antwort zu groß</string>
     <string name="err_hv_oci_bad_array">OCI %1$s: fehlerhafte JSON-Listenantwort</string>
     <string name="err_hv_oci_bad_object">OCI %1$s: fehlerhafte JSON-Objektantwort</string>
+    <string name="err_hv_oci_list_http_fmt">OCI-Instanzliste fehlgeschlagen (HTTP %1$d)</string>
+    <string name="err_hv_oci_pagination_invalid">OCI hat ein ungültiges Seitentoken für Instanzen zurückgegeben</string>
+    <string name="err_hv_oci_pagination_repeated">Die OCI-Instanzseitenfolge hat ein Token wiederholt</string>
+    <string name="err_hv_oci_pagination_limit">Die OCI-Instanzseitenfolge überschritt das Limit von %1$d Seiten</string>
     <string name="err_hv_oci_not_pem">Keine PEM-Datei (kein Objekt gelesen)</string>
     <string name="err_hv_oci_passphrase">Der Schlüssel ist mit einer Passphrase geschützt</string>
     <string name="err_hv_oci_load_failed">Schlüssel konnte nicht geladen werden: %1$s</string>
@@ -4520,6 +4558,10 @@
     <string name="err_hv_oci_rsa">OCI braucht RSA, erhalten: %1$s</string>
     <string name="err_hv_oci_keyfactory">Die RSA-KeyFactory lieferte keinen RSAPublicKey</string>
     <string name="err_hv_pve_too_large">Proxmox-Antwort zu groß</string>
+    <string name="err_hv_pve_task_id">Proxmox hat keine gültige Aufgabenkennung zurückgegeben</string>
+    <string name="err_hv_pve_task_status">Proxmox hat einen ungültigen Aufgabenstatus zurückgegeben</string>
+    <string name="err_hv_pve_task_failed">Proxmox-Aufgabe fehlgeschlagen: %1$s</string>
+    <string name="err_hv_pve_task_timeout">Proxmox-Aufgabe wurde nicht innerhalb von %1$d Minuten abgeschlossen</string>
     <string name="err_hv_api_failed">API-Anfrage fehlgeschlagen: %1$s</string>
     <string name="err_hv_pve_passkey">Passkey (WebAuthn) als zweiter Faktor wird nicht unterstützt</string>
     <string name="err_hv_spice_unavailable">SPICE ist in diesem TabSSH-Build nicht verfügbar</string>
@@ -4646,6 +4688,7 @@
     <string name="err_hv_no_vm_console">keine Konsole an der VM</string>
     <string name="err_hv_no_console_url">keine WebSocket-URL der Konsole für die VM</string>
     <string name="err_hv_virsh_start">virsh start fehlgeschlagen: %1$s</string>
+    <string name="err_hv_virsh_list">virsh list fehlgeschlagen: %1$s</string>
     <string name="err_hv_virsh_destroy">virsh destroy fehlgeschlagen: %1$s</string>
     <string name="err_hv_virsh_shutdown">virsh shutdown fehlgeschlagen: %1$s</string>
     <string name="err_hv_virsh_reboot">virsh reboot fehlgeschlagen: %1$s</string>

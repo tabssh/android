@@ -1,9 +1,9 @@
 package io.github.tabssh.terminal
 
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class PastePayloadTest {
 

@@ -10,11 +10,15 @@ import androidx.lifecycle.ViewModel
 class ListQueryViewModel(private val state: SavedStateHandle) : ViewModel() {
     var query: String
         get() = state[KEY_QUERY] ?: ""
-        set(value) { state[KEY_QUERY] = value }
+        set(value) {
+            state[KEY_QUERY] = value
+        }
 
     var category: String?
         get() = state[KEY_CATEGORY]
-        set(value) { state[KEY_CATEGORY] = value }
+        set(value) {
+            state[KEY_CATEGORY] = value
+        }
 
     private companion object {
         const val KEY_QUERY = "list_query"

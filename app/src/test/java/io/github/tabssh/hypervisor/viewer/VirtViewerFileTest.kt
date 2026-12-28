@@ -178,15 +178,13 @@ class VirtViewerFileTest {
     fun `rejects an empty document`() = parseFails("")
 
     @Test
-    fun `rejects a document with no virt-viewer section`() =
-        parseFails("[ovirt]\ntype=spice\nhost=h\nport=1")
+    fun `rejects a document with no virt-viewer section`() = parseFails("[ovirt]\ntype=spice\nhost=h\nport=1")
 
     @Test
     fun `rejects a missing type`() = parseFails("[virt-viewer]\nhost=h\nport=1")
 
     @Test
-    fun `rejects an unsupported type`() =
-        parseFails("[virt-viewer]\ntype=rdp\nhost=h\nport=1")
+    fun `rejects an unsupported type`() = parseFails("[virt-viewer]\ntype=rdp\nhost=h\nport=1")
 
     @Test
     fun `rejects a missing host`() = parseFails("[virt-viewer]\ntype=spice\nport=1")
@@ -195,16 +193,13 @@ class VirtViewerFileTest {
     fun `rejects a blank host`() = parseFails("[virt-viewer]\ntype=spice\nhost=   \nport=1")
 
     @Test
-    fun `rejects a descriptor with no port at all`() =
-        parseFails("[virt-viewer]\ntype=spice\nhost=h")
+    fun `rejects a descriptor with no port at all`() = parseFails("[virt-viewer]\ntype=spice\nhost=h")
 
     @Test
-    fun `rejects a malformed section header`() =
-        parseFails("[virt-viewer\ntype=spice\nhost=h\nport=1")
+    fun `rejects a malformed section header`() = parseFails("[virt-viewer\ntype=spice\nhost=h\nport=1")
 
     @Test
-    fun `rejects a non-numeric port`() =
-        parseFails("[virt-viewer]\ntype=spice\nhost=h\nport=five")
+    fun `rejects a non-numeric port`() = parseFails("[virt-viewer]\ntype=spice\nhost=h\nport=five")
 
     // ── Hostile ───────────────────────────────────────────────────────────────
 

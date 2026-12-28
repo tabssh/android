@@ -27,5 +27,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "TabSSH"
-include ':app', ':termux-terminal-emulator'
-project(':termux-terminal-emulator').projectDir = file('deps/termux-terminal-emulator')
+include ':app'
