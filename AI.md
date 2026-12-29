@@ -1435,6 +1435,8 @@ Every project targets all five CI/CD providers — same gates, different syntax,
 | Forgejo | `.forgejo/workflows/*.yml` | GitHub Actions (act runner) |
 | Jenkins | `Jenkinsfile` (Build / Test / Security stages run sequentially because they share project-scoped build and Gradle cache paths, then the channel stage Devel / Beta / Release, chosen by `when`) | Declarative Pipeline |
 
+**Run history cleanup:** After a successful run, the AI has standing permission to delete every older completed failed run and its logs for the same workflow and ref, without asking. If no successful run exists for that workflow/ref, retain failures for diagnosis. Preserve running and successful runs, tags, releases and published artifacts. Use existing authenticated provider access only; never add credentials, secrets or permissions. Artifact retention remains separate.
+
 | Gate | GitHub | GitLab | Gitea / Forgejo | Jenkins | Trigger | Job |
 |---|---|---|---|---|---|---|
 | CI | `ci.yml` | `build` + `test` stages | `ci.yml` | `Build` + `Test` stages | push + PR to main + `workflow_dispatch` | the `make check` tasks as explicit Gradle commands (compile, ktlint/detekt lint, JVM unit tests) plus structure validation |
