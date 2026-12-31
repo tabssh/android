@@ -1,4 +1,4 @@
-# {PROJECT_NAME} Android Application Specification - 0.0.202612301200
+# {PROJECT_NAME} Android Application Specification - 0.0.202612310625
 
 **Name**: {project_name}
 
@@ -804,8 +804,10 @@ DOCKER_CPUS  ?= 2
 DOCKER_CPU_SHARES ?= 256
 TMP_ROOT ?= $(if $(TMPDIR),$(TMPDIR),$(HOME)/.local/tmp)
 PROJECT_TMP_DIR ?= $(TMP_ROOT)/$(PROJECT_ORG)/$(INTERNAL_NAME)
-# Local builds only: VERSION env > non-empty release.txt > devel rule (short commit id, devel outside git)
-VERSION      ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
+# Local builds only: VERSION env > non-empty release.txt > devel rule (short commit id, build time %Y%m%d%H%M outside git)
+VERSION      ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || date -u +%Y%m%d%H%M; fi)
+# Evaluated once, so every target of one run builds the same version
+VERSION := $(VERSION)
 BUILD_EPOCH  := $(shell date -u +%s)
 # Size cap of the build outputs plus the Gradle build cache in MB (20 GB); a run at or over it empties both first
 BUILD_MAX_MB ?= 20480
@@ -1538,7 +1540,7 @@ build (`VERSION` per the channel rule and `BUILD_EPOCH` captured once, both pass
 
 ## Versioning
 
-- Version identity uses the same rule as the go and rust templates: CI release = the stable tag without a leading `v` or `V` (`vX.Y.Z`, `VX.Y.Z` and `X.Y.Z` all give `X.Y.Z`; a tag ending in `-beta` is never a release); beta = the pushed `-beta` tag without a leading `v` or `V` (`YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta`; CI never computes a stamp); devel = the short commit id; local Makefile builds = `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git). CI never reads `release.txt` and never takes the version from the Makefile: it computes `VERSION` by this rule and passes it to Gradle.
+- Version identity uses the same rule as the go and rust templates: CI release = the stable tag without a leading `v` or `V` (`vX.Y.Z`, `VX.Y.Z` and `X.Y.Z` all give `X.Y.Z`; a tag ending in `-beta` is never a release); beta = the pushed `-beta` tag without a leading `v` or `V` (`YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta`; CI never computes a stamp); devel = the short commit id; local Makefile builds = `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > devel rule (short commit id; outside git the UTC build time `%Y%m%d%H%M`). CI never reads `release.txt` and never takes the version from the Makefile: it computes `VERSION` by this rule and passes it to Gradle.
 - `release.txt` is optional and read only by the Makefile for local builds (`make build`, `make release`, the local `version.txt`); empty or missing means the devel rule.
 - `versionName` is that `VERSION` in every channel and flavor, exposed as `BuildConfig.VERSION_NAME`; Gradle reads the `VERSION` environment variable (falling back to `devel` for IDE builds) and it is never hand-edited in `app/build.gradle`.
 - `versionCode` is `BUILD_EPOCH / 60` (integer minutes since the Unix epoch) in every channel and flavor — never hand-maintained, so IDEA.md carries no version-code scheme. Stable tags are semver `X.Y.Z` with an optional leading `v` or `V`.
