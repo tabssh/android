@@ -1,6 +1,7 @@
 package io.github.tabssh.hypervisor.viewer
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.uiText
 
 /**
@@ -68,23 +69,23 @@ object VncUri {
      *   password value.
      */
     @JvmStatic
-    fun parse(uri: String): VirtViewerConnection {
-        val (_, authority, rawQuery) = UriParsing.splitUri(uri, SCHEMES)
+    fun parse(uri: String, uiTextResolver: UiTextResolver): VirtViewerConnection {
+        val (_, authority, rawQuery) = UriParsing.splitUri(uri, SCHEMES, uiTextResolver)
 
         // Userinfo is split at the LAST '@' so a user name containing an
         // encoded '@' cannot move the host boundary.
         val at = authority.lastIndexOf('@')
         val userinfo = if (at >= 0) authority.substring(0, at) else ""
         val hostPort = if (at >= 0) authority.substring(at + 1) else authority
-        if (hostPort.isEmpty()) throw VirtViewerParseException(uiText(R.string.err_viewer_no_host))
+        if (hostPort.isEmpty()) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_no_host))
 
-        val (rawHost, authorityPort) = UriParsing.splitHostPort(hostPort)
-        val host = UriParsing.host(rawHost)
-        val params = UriParsing.query(rawQuery)
+        val (rawHost, authorityPort) = UriParsing.splitHostPort(hostPort, uiTextResolver)
+        val host = UriParsing.host(rawHost, uiTextResolver)
+        val params = UriParsing.query(rawQuery, uiTextResolver)
 
         var port = if (authorityPort != 0) authorityPort else DEFAULT_PORT
-        params["port"]?.let { port = UriParsing.port("port", it) }
-        if (port == 0) throw VirtViewerParseException(uiText(R.string.err_viewer_port_range))
+        params["port"]?.let { port = UriParsing.port("port", it, uiTextResolver) }
+        if (port == 0) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_port_range))
 
         val userSeparator = userinfo.indexOf(':')
         val rawUser = if (userSeparator >= 0) userinfo.substring(0, userSeparator) else userinfo
@@ -96,10 +97,10 @@ object VncUri {
             ?: params["password"]?.takeIf { it.isNotEmpty() }
 
         if (username != null && username.length > UriParsing.MAX_HOST_LEN) {
-            throw VirtViewerParseException(uiText(R.string.err_viewer_user_long))
+            throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_user_long))
         }
         if (password != null && password.length > MAX_PASSWORD_LEN) {
-            throw VirtViewerParseException(uiText(R.string.err_viewer_password_long))
+            throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_password_long))
         }
 
         return VirtViewerConnection(
@@ -117,8 +118,8 @@ object VncUri {
      * Parse `uri`, returning null instead of throwing.
      */
     @JvmStatic
-    fun parseOrNull(uri: String): VirtViewerConnection? = try {
-        parse(uri)
+    fun parseOrNull(uri: String, uiTextResolver: UiTextResolver): VirtViewerConnection? = try {
+        parse(uri, uiTextResolver)
     } catch (e: VirtViewerParseException) {
         null
     }

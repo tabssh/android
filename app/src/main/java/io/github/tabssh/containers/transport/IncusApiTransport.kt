@@ -4,6 +4,7 @@ import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.containers.EngineCapability
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.util.concurrent.TimeUnit
@@ -39,6 +40,7 @@ import org.json.JSONObject
  * Docker REST tier.
  */
 class IncusApiTransport(
+    private val strings: UiTextResolver,
     private val host: ContainerHost,
     private val relay: SocketRelay,
     private val runner: SshExecRunner,
@@ -93,7 +95,7 @@ class IncusApiTransport(
 
     private val gate = EngineCapabilityGate(engine)
 
-    private val remoteOps = RemoteExecOps(runner, host, EngineCliContext(host, resolver))
+    private val remoteOps = RemoteExecOps(strings, runner, host, EngineCliContext(host, resolver))
 
     /**
      * Transport-local project scope. These engines have no server-side
@@ -131,7 +133,7 @@ class IncusApiTransport(
         val port = relay.localPort
             ?: throw TransportUnavailableException(
                 ContainerTransportMessages.allTiersFailed(engine),
-                detail = uiText(R.string.err_ct_relay_closed)
+                detail = strings.uiText(R.string.err_ct_relay_closed)
             )
         return "http://127.0.0.1:$port"
     }
@@ -281,7 +283,7 @@ class IncusApiTransport(
                 statusToResult(context, outcome.statusCode, outcome.error)
             }
         }
-        return ContainerResult.Error(context, uiText(R.string.err_ct_operation_timeout))
+        return ContainerResult.Error(context, strings.uiText(R.string.err_ct_operation_timeout))
     }
 
     private fun urlEncode(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
@@ -291,14 +293,14 @@ class IncusApiTransport(
 
     // ── Instances ────────────────────────────────────────────────────────────
 
-    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> = get(uiText(R.string.err_ct_list_instances), scoped("$API_ROOT/instances?recursion=1")) {
+    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> = get(strings.uiText(R.string.err_ct_list_instances), scoped("$API_ROOT/instances?recursion=1")) {
         val instances = IncusApiParsers.parseInstanceList(it)
         // These engines list every instance regardless of state, so the
         // "running only" view is filtered here rather than server-side.
         if (all) instances else instances.filter { row -> row.state == "running" }
     }
 
-    override suspend fun inspectContainer(id: String): ContainerResult<String> = get(uiText(R.string.err_ct_inspect_instance), scoped("$API_ROOT/instances/${urlEncode(id)}")) {
+    override suspend fun inspectContainer(id: String): ContainerResult<String> = get(strings.uiText(R.string.err_ct_inspect_instance), scoped("$API_ROOT/instances/${urlEncode(id)}")) {
         metadataText(it)
     }
 
@@ -309,7 +311,7 @@ class IncusApiTransport(
             .put("force", action == ContainerAction.KILL)
             .put("stateful", false)
         return mutate(
-            uiText(R.string.err_ct_action_instance, action.verb),
+            strings.uiText(R.string.err_ct_action_instance, action.verb),
             scoped("$API_ROOT/instances/${urlEncode(id)}/state"),
             "PUT",
             body
@@ -330,7 +332,7 @@ class IncusApiTransport(
     }
 
     override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> = mutate(
-        uiText(R.string.err_ct_rename_instance),
+        strings.uiText(R.string.err_ct_rename_instance),
         scoped("$API_ROOT/instances/${urlEncode(id)}"),
         "POST",
         JSONObject().put("name", newName)
@@ -342,7 +344,7 @@ class IncusApiTransport(
         // the delete over.
         if (force) containerAction(id, ContainerAction.KILL)
         return mutate(
-            uiText(R.string.err_ct_remove_instance),
+            strings.uiText(R.string.err_ct_remove_instance),
             scoped("$API_ROOT/instances/${urlEncode(id)}"),
             "DELETE"
         )
@@ -360,8 +362,8 @@ class IncusApiTransport(
         val image = createBody.optString("Image")
         if (image.isEmpty()) {
             return ContainerResult.Error(
-                uiText(R.string.err_ct_create_instance, name),
-                uiText(R.string.err_ct_config_no_image)
+                strings.uiText(R.string.err_ct_create_instance, name),
+                strings.uiText(R.string.err_ct_config_no_image)
             )
         }
         val body = JSONObject()
@@ -373,7 +375,7 @@ class IncusApiTransport(
                     .put("alias", image)
             )
         val created = mutate(
-            uiText(R.string.err_ct_create_instance, name),
+            strings.uiText(R.string.err_ct_create_instance, name),
             scoped("$API_ROOT/instances"),
             "POST",
             body
@@ -398,7 +400,7 @@ class IncusApiTransport(
         var first = true
         while (true) {
             val console = get(
-                uiText(R.string.err_ct_instance_log),
+                strings.uiText(R.string.err_ct_instance_log),
                 scoped("$API_ROOT/instances/${urlEncode(id)}/console")
             ) { it }
             if (console is ContainerResult.Success) {
@@ -427,7 +429,7 @@ class IncusApiTransport(
         var previousAt = 0L
         while (true) {
             val state = get(
-                uiText(R.string.err_ct_instance_state),
+                strings.uiText(R.string.err_ct_instance_state),
                 scoped("$API_ROOT/instances/${urlEncode(id)}/state")
             ) { IncusApiParsers.parseInstanceState(it) }
             if (state is ContainerResult.Success) {
@@ -446,7 +448,7 @@ class IncusApiTransport(
     /** The instance's configured memory ceiling, or 0 when it has none. */
     private suspend fun instanceMemoryLimit(id: String): Long {
         val config = get(
-            uiText(R.string.err_ct_instance_config),
+            strings.uiText(R.string.err_ct_instance_config),
             scoped("$API_ROOT/instances/${urlEncode(id)}")
         ) { body ->
             IncusApiParsers.parseStringMap(IncusApiParsers.syncObject(body)?.optJSONObject("config"))
@@ -456,11 +458,11 @@ class IncusApiTransport(
 
     // ── Images ───────────────────────────────────────────────────────────────
 
-    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> = get(uiText(R.string.err_ct_list_images), scoped("$API_ROOT/images?recursion=1")) {
+    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> = get(strings.uiText(R.string.err_ct_list_images), scoped("$API_ROOT/images?recursion=1")) {
         IncusApiParsers.parseImageList(it)
     }
 
-    override suspend fun inspectImage(ref: String): ContainerResult<String> = get(uiText(R.string.err_ct_inspect_image), scoped("$API_ROOT/images/${urlEncode(ref)}")) {
+    override suspend fun inspectImage(ref: String): ContainerResult<String> = get(strings.uiText(R.string.err_ct_inspect_image), scoped("$API_ROOT/images/${urlEncode(ref)}")) {
         metadataText(it)
     }
 
@@ -482,7 +484,7 @@ class IncusApiTransport(
                 .put("alias", alias)
         )
         val requested = call(
-            uiText(R.string.err_ct_pull_image),
+            strings.uiText(R.string.err_ct_pull_image),
             { base ->
                 Request.Builder()
                     .url("$base${scoped("$API_ROOT/images")}")
@@ -503,7 +505,7 @@ class IncusApiTransport(
         val deadline = System.currentTimeMillis() + PULL_TIMEOUT_MS
         var lastProgress: String? = null
         while (System.currentTimeMillis() < deadline) {
-            val polled = get(uiText(R.string.err_ct_pull_image), operation) { it }
+            val polled = get(strings.uiText(R.string.err_ct_pull_image), operation) { it }
             if (polled !is ContainerResult.Success) {
                 emit(PullProgressEvent(status = "", error = failureDetail(polled)))
                 return@flow
@@ -559,7 +561,7 @@ class IncusApiTransport(
         is ContainerResult.Error -> result.detail ?: result.message
     }
 
-    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> = mutate(uiText(R.string.err_ct_remove_image), scoped("$API_ROOT/images/${urlEncode(ref)}"), "DELETE")
+    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> = mutate(strings.uiText(R.string.err_ct_remove_image), scoped("$API_ROOT/images/${urlEncode(ref)}"), "DELETE")
 
     override suspend fun pruneImages(): ContainerResult<Unit> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
@@ -571,7 +573,7 @@ class IncusApiTransport(
         val all = mutableListOf<ContainerVolumeSummary>()
         for ((pool, driver) in pools.value) {
             val volumes = get(
-                uiText(R.string.err_ct_list_storage_volumes),
+                strings.uiText(R.string.err_ct_list_storage_volumes),
                 scoped("$API_ROOT/storage-pools/${urlEncode(pool)}/volumes?recursion=1")
             ) { IncusApiParsers.parseVolumeList(it, pool, driver) }
             when (volumes) {
@@ -585,15 +587,15 @@ class IncusApiTransport(
         return ContainerResult.Success(all)
     }
 
-    private suspend fun storagePools(): ContainerResult<Map<String, String>> = get(uiText(R.string.err_ct_list_storage_pools), scoped("$API_ROOT/storage-pools?recursion=1")) {
+    private suspend fun storagePools(): ContainerResult<Map<String, String>> = get(strings.uiText(R.string.err_ct_list_storage_pools), scoped("$API_ROOT/storage-pools?recursion=1")) {
         IncusApiParsers.parseStoragePools(it)
     }
 
     override suspend fun inspectVolume(name: String): ContainerResult<String> {
         val (pool, volume) = splitVolumeRef(name)
-            ?: return ContainerResult.NotFound(uiText(R.string.err_ct_inspect_storage_volume), name)
+            ?: return ContainerResult.NotFound(strings.uiText(R.string.err_ct_inspect_storage_volume), name)
         return get(
-            uiText(R.string.err_ct_inspect_storage_volume),
+            strings.uiText(R.string.err_ct_inspect_storage_volume),
             scoped("$API_ROOT/storage-pools/${urlEncode(pool)}/volumes/$VOLUME_TYPE_CUSTOM/${urlEncode(volume)}")
         ) { metadataText(it) }
     }
@@ -604,12 +606,12 @@ class IncusApiTransport(
             ?: driver?.takeIf { it.isNotBlank() }
             ?: defaultPool()
             ?: return ContainerResult.Error(
-                uiText(R.string.err_ct_create_storage_volume),
-                uiText(R.string.err_ct_no_storage_pool)
+                strings.uiText(R.string.err_ct_create_storage_volume),
+                strings.uiText(R.string.err_ct_no_storage_pool)
             )
         val volume = explicit?.second ?: name
         return mutate(
-            uiText(R.string.err_ct_create_storage_volume),
+            strings.uiText(R.string.err_ct_create_storage_volume),
             scoped("$API_ROOT/storage-pools/${urlEncode(pool)}/volumes"),
             "POST",
             JSONObject().put("name", volume).put("type", VOLUME_TYPE_CUSTOM)
@@ -618,9 +620,9 @@ class IncusApiTransport(
 
     override suspend fun removeVolume(name: String, force: Boolean): ContainerResult<Unit> {
         val (pool, volume) = splitVolumeRef(name)
-            ?: return ContainerResult.NotFound(uiText(R.string.err_ct_remove_storage_volume), name)
+            ?: return ContainerResult.NotFound(strings.uiText(R.string.err_ct_remove_storage_volume), name)
         return mutate(
-            uiText(R.string.err_ct_remove_storage_volume),
+            strings.uiText(R.string.err_ct_remove_storage_volume),
             scoped("$API_ROOT/storage-pools/${urlEncode(pool)}/volumes/$VOLUME_TYPE_CUSTOM/${urlEncode(volume)}"),
             "DELETE"
         )
@@ -642,16 +644,16 @@ class IncusApiTransport(
 
     // ── Networks ─────────────────────────────────────────────────────────────
 
-    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> = get(uiText(R.string.err_ct_list_networks), scoped("$API_ROOT/networks?recursion=1")) {
+    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> = get(strings.uiText(R.string.err_ct_list_networks), scoped("$API_ROOT/networks?recursion=1")) {
         IncusApiParsers.parseNetworkList(it)
     }
 
-    override suspend fun inspectNetwork(id: String): ContainerResult<String> = get(uiText(R.string.err_ct_inspect_network), scoped("$API_ROOT/networks/${urlEncode(id)}")) {
+    override suspend fun inspectNetwork(id: String): ContainerResult<String> = get(strings.uiText(R.string.err_ct_inspect_network), scoped("$API_ROOT/networks/${urlEncode(id)}")) {
         metadataText(it)
     }
 
     override suspend fun createNetwork(name: String, driver: String?): ContainerResult<Unit> = mutate(
-        uiText(R.string.err_ct_create_network),
+        strings.uiText(R.string.err_ct_create_network),
         scoped("$API_ROOT/networks"),
         "POST",
         JSONObject()
@@ -659,14 +661,14 @@ class IncusApiTransport(
             .put("type", driver?.takeIf { it.isNotBlank() } ?: DEFAULT_NETWORK_TYPE)
     )
 
-    override suspend fun removeNetwork(id: String): ContainerResult<Unit> = mutate(uiText(R.string.err_ct_remove_network), scoped("$API_ROOT/networks/${urlEncode(id)}"), "DELETE")
+    override suspend fun removeNetwork(id: String): ContainerResult<Unit> = mutate(strings.uiText(R.string.err_ct_remove_network), scoped("$API_ROOT/networks/${urlEncode(id)}"), "DELETE")
 
     override suspend fun pruneNetworks(): ContainerResult<Unit> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
     // ── Snapshots ────────────────────────────────────────────────────────────
 
     override suspend fun listSnapshots(instance: String): ContainerResult<List<ContainerSnapshotSummary>> = gate.reject(EngineCapability.SNAPSHOTS) ?: get(
-        uiText(R.string.err_ct_list_snapshots),
+        strings.uiText(R.string.err_ct_list_snapshots),
         scoped("$API_ROOT/instances/${urlEncode(instance)}/snapshots?recursion=1")
     ) { IncusApiParsers.parseSnapshotList(it, instance) }
 
@@ -675,21 +677,21 @@ class IncusApiTransport(
         name: String,
         stateful: Boolean
     ): ContainerResult<Unit> = gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
-        uiText(R.string.err_ct_create_snapshot),
+        strings.uiText(R.string.err_ct_create_snapshot),
         scoped("$API_ROOT/instances/${urlEncode(instance)}/snapshots"),
         "POST",
         JSONObject().put("name", name).put("stateful", stateful)
     )
 
     override suspend fun restoreSnapshot(instance: String, name: String): ContainerResult<Unit> = gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
-        uiText(R.string.err_ct_restore_snapshot),
+        strings.uiText(R.string.err_ct_restore_snapshot),
         scoped("$API_ROOT/instances/${urlEncode(instance)}"),
         "PUT",
         JSONObject().put("restore", name)
     )
 
     override suspend fun removeSnapshot(instance: String, name: String): ContainerResult<Unit> = gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
-        uiText(R.string.err_ct_remove_snapshot),
+        strings.uiText(R.string.err_ct_remove_snapshot),
         scoped("$API_ROOT/instances/${urlEncode(instance)}/snapshots/${urlEncode(name)}"),
         "DELETE"
     )
@@ -697,24 +699,24 @@ class IncusApiTransport(
     // ── Profiles ─────────────────────────────────────────────────────────────
 
     override suspend fun listProfiles(): ContainerResult<List<ContainerProfileSummary>> = gate.reject(EngineCapability.PROFILES) ?: get(
-        uiText(R.string.err_ct_list_profiles),
+        strings.uiText(R.string.err_ct_list_profiles),
         scoped("$API_ROOT/profiles?recursion=1")
     ) { IncusApiParsers.parseProfileList(it) }
 
     override suspend fun inspectProfile(name: String): ContainerResult<String> = gate.reject(EngineCapability.PROFILES) ?: get(
-        uiText(R.string.err_ct_inspect_profile),
+        strings.uiText(R.string.err_ct_inspect_profile),
         scoped("$API_ROOT/profiles/${urlEncode(name)}")
     ) { metadataText(it) }
 
     // ── Projects ─────────────────────────────────────────────────────────────
 
     override suspend fun listProjects(): ContainerResult<List<ContainerProjectSummary>> = gate.reject(EngineCapability.PROJECTS) ?: get(
-        uiText(R.string.err_ct_list_projects),
+        strings.uiText(R.string.err_ct_list_projects),
         "$API_ROOT/projects?recursion=1"
     ) { IncusApiParsers.parseProjectList(it, project) }
 
     override suspend fun inspectProject(name: String): ContainerResult<String> = gate.reject(EngineCapability.PROJECTS) ?: get(
-        uiText(R.string.err_ct_inspect_project),
+        strings.uiText(R.string.err_ct_inspect_project),
         "$API_ROOT/projects/${urlEncode(name)}"
     ) { metadataText(it) }
 
@@ -722,7 +724,7 @@ class IncusApiTransport(
         gate.reject(EngineCapability.PROJECTS)?.let { return it }
         // Confirm the project exists before every later request starts
         // carrying it, so a typo fails here instead of on each tab.
-        val verified = get(uiText(R.string.err_ct_select_project), "$API_ROOT/projects/${urlEncode(name)}") { }
+        val verified = get(strings.uiText(R.string.err_ct_select_project), "$API_ROOT/projects/${urlEncode(name)}") { }
         if (verified is ContainerResult.Success) project = name
         return verified
     }
@@ -730,8 +732,8 @@ class IncusApiTransport(
     // ── Engine ───────────────────────────────────────────────────────────────
 
     override suspend fun engineInfo(): ContainerResult<ContainerEngineInfo> {
-        val info = get(uiText(R.string.err_ct_engine_info), API_ROOT) { IncusApiParsers.parseServerInfo(it) }
-            .flatMapNotNull(uiText(R.string.err_ct_engine_info_bad))
+        val info = get(strings.uiText(R.string.err_ct_engine_info), API_ROOT) { IncusApiParsers.parseServerInfo(it) }
+            .flatMapNotNull(strings.uiText(R.string.err_ct_engine_info_bad))
         if (info !is ContainerResult.Success) return info
         // The daemon's own description carries no object counts, so the
         // dashboard's inventory comes from the listings it would load anyway.
@@ -748,10 +750,10 @@ class IncusApiTransport(
         )
     }
 
-    override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
+    override suspend fun hostFreeBytes(strings: UiTextResolver): ContainerResult<Long> = remoteOps.hostFreeBytes()
 
-    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = get(uiText(R.string.err_ct_engine_version), API_ROOT) { IncusApiParsers.parseServerVersion(it) }
-        .flatMapNotNull(uiText(R.string.err_ct_engine_version_bad))
+    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = get(strings.uiText(R.string.err_ct_engine_version), API_ROOT) { IncusApiParsers.parseServerVersion(it) }
+        .flatMapNotNull(strings.uiText(R.string.err_ct_engine_version_bad))
 
     override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 

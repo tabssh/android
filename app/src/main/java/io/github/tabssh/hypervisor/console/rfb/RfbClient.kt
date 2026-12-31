@@ -7,6 +7,7 @@ import io.github.tabssh.hypervisor.console.ConsoleDisconnectReason
 import io.github.tabssh.hypervisor.console.ConsoleProtocolException
 import io.github.tabssh.hypervisor.console.ConsoleTlsException
 import io.github.tabssh.hypervisor.console.rfb.PixelFormat.Companion.toBytes
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.DataInputStream
@@ -77,7 +78,9 @@ class RfbClient(
      * text-only console) is a deliberately deferred user decision, not a
      * bug.
      */
-    val consoleMode: Boolean = false
+    val consoleMode: Boolean = false,
+    private val uiTextResolver: UiTextResolver,
+    private val errorMessageMapper: (Throwable) -> String
 ) {
     companion object {
         private const val TAG = "RfbClient"
@@ -481,34 +484,20 @@ class RfbClient(
                     // protocol error from the user's perspective — the session
                     // simply ended because the server doesn't support resize.
                     Logger.event(TAG, "VNC console ended: server rejected the resize and closed the session")
-                    listener?.onDisconnected(uiText(R.string.err_vnc_closed_resize))
+                    listener?.onDisconnected(uiTextResolver.uiText(R.string.err_vnc_closed_resize))
                     // For the tab gate this is still ERROR: the user did not ask
                     // for the session to end, so offer reconnect, never auto-close.
-                    fireSessionEnded(ConsoleDisconnectReason.ERROR, uiText(R.string.err_vnc_closed_resize))
+                    fireSessionEnded(ConsoleDisconnectReason.ERROR, uiTextResolver.uiText(R.string.err_vnc_closed_resize))
                 } else {
                     val reason = ConsoleDisconnectClassifier.classifyRfb(atMessageBoundary, e)
                     if (reason == ConsoleDisconnectReason.CLEAN) {
                         Logger.event(TAG, "VNC console closed by server")
-                        listener?.onDisconnected(uiText(R.string.err_vnc_closed))
-                        fireSessionEnded(ConsoleDisconnectReason.CLEAN, uiText(R.string.err_vnc_closed))
+                        listener?.onDisconnected(uiTextResolver.uiText(R.string.err_vnc_closed))
+                        fireSessionEnded(ConsoleDisconnectReason.CLEAN, uiTextResolver.uiText(R.string.err_vnc_closed))
                     } else {
-                        // TabSSHApplication.get() is the documented last-resort
-                        // Context accessor (see its companion object) — RfbClient
-                        // has no Context of its own to feed ConsoleErrorClassifier,
-                        // and threading one through this class's constructor purely
-                        // for an error-message fallback isn't worth the churn.
-                        // ConsoleErrorClassifier (not the generic ThrowableMapper)
-                        // is used here so a VNC-specific timeout/refused/TLS/auth
-                        // failure gets the same structured classification as the
-                        // SSH connection error path (item 4), not just a mapped
-                        // generic message.
                         Logger.e(TAG, "RFB protocol error", e)
-                        val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                            io.github.tabssh.TabSSHApplication.get(),
-                            "VNC",
-                            e
-                        ).userMessage
-                        listener?.onError(uiText(R.string.err_vnc_lost, friendly))
+                        val friendly = errorMessageMapper(e)
+                        listener?.onError(uiTextResolver.uiText(R.string.err_vnc_lost, friendly))
                         fireSessionEnded(ConsoleDisconnectReason.ERROR, friendly)
                     }
                 }
@@ -535,7 +524,7 @@ class RfbClient(
         Logger.i(TAG, "Server RFB version: $verStr")
         if (!verStr.startsWith("RFB ")) {
             throw java.io.IOException(
-                uiText(R.string.err_vnc_not_rfb, verStr)
+                uiTextResolver.uiText(R.string.err_vnc_not_rfb, verStr)
             )
         }
 
@@ -577,7 +566,7 @@ class RfbClient(
         // RFB 3.7+ : server sends U8 count + list of available types.
         val numTypes = din.readUnsignedByte()
         if (numTypes == 0) {
-            throw Exception(uiText(R.string.err_vnc_rejected, readReasonString()))
+            throw Exception(uiTextResolver.uiText(R.string.err_vnc_rejected, readReasonString()))
         }
         val types = ByteArray(numTypes)
         din.readFully(types)
@@ -617,7 +606,7 @@ class RfbClient(
 
             SECURITY_PREF_VNC_AUTH -> {
                 if (vncPassword == null) {
-                    throw ConsoleAuthException(uiText(R.string.err_vnc_auth_selected_no_password))
+                    throw ConsoleAuthException(uiTextResolver.uiText(R.string.err_vnc_auth_selected_no_password))
                 }
                 requireOffered(types, RfbConstants.SECURITY_VNC_AUTH, "VNC Auth")
             }
@@ -625,7 +614,7 @@ class RfbClient(
             SECURITY_PREF_VENCRYPT_TLS_NONE, SECURITY_PREF_VENCRYPT_X509_NONE -> {
                 if (rawSocket == null) {
                     throw Exception(
-                        uiText(R.string.err_vnc_vencrypt_no_tls)
+                        uiTextResolver.uiText(R.string.err_vnc_vencrypt_no_tls)
                     )
                 }
                 requireOffered(types, RfbConstants.SECURITY_VENCRYPT, "VeNCrypt")
@@ -642,10 +631,10 @@ class RfbClient(
 
                 types.contains(RfbConstants.SECURITY_VNC_AUTH.toByte()) ->
                     throw ConsoleAuthException(
-                        uiText(R.string.err_vnc_password_required)
+                        uiTextResolver.uiText(R.string.err_vnc_password_required)
                     )
 
-                else -> throw Exception(uiText(R.string.err_vnc_no_security_type, types.map { it.toInt() and 0xFF }))
+                else -> throw Exception(uiTextResolver.uiText(R.string.err_vnc_no_security_type, types.map { it.toInt() and 0xFF }))
             }
         }
         Logger.d(TAG, "Chose security type: $chosen")
@@ -663,7 +652,7 @@ class RfbClient(
                 val challenge = ByteArray(16)
                 din.readFully(challenge)
                 val password = vncPassword
-                    ?: throw ConsoleAuthException(uiText(R.string.err_vnc_vncauth_no_password))
+                    ?: throw ConsoleAuthException(uiTextResolver.uiText(R.string.err_vnc_vncauth_no_password))
                 val response = vncDesEncrypt(password, challenge)
                 synchronized(outLock) {
                     dout.write(response)
@@ -692,7 +681,7 @@ class RfbClient(
                 // after the failure word, so reading a reason there blocks
                 // until the read times out instead of reporting the failure.
                 val detail = if (negotiatedMinor >= 8) readReasonString() else "server closed connection"
-                throw ConsoleAuthException(uiText(R.string.err_vnc_auth_failed, detail))
+                throw ConsoleAuthException(uiTextResolver.uiText(R.string.err_vnc_auth_failed, detail))
             }
             Logger.d(TAG, "Authentication OK")
         } else {
@@ -710,7 +699,7 @@ class RfbClient(
     private fun requireOffered(types: ByteArray, type: Int, label: String): Int {
         if (!types.contains(type.toByte())) {
             throw Exception(
-                uiText(R.string.err_vnc_security_not_offered, label, types.map { it.toInt() and 0xFF })
+                uiTextResolver.uiText(R.string.err_vnc_security_not_offered, label, types.map { it.toInt() and 0xFF })
             )
         }
         return type
@@ -751,7 +740,7 @@ class RfbClient(
             // progress instead of spinning, and surface a real EOF.
             if (din.read() < 0) {
                 throw java.io.EOFException(
-                    uiText(R.string.err_vnc_stream_ended, n, left)
+                    uiTextResolver.uiText(R.string.err_vnc_stream_ended, n, left)
                 )
             }
             left--
@@ -766,7 +755,7 @@ class RfbClient(
         val px = w.toLong() * h.toLong()
         if (w <= 0 || h <= 0 || px > MAX_FB_PIXELS) {
             throw java.io.IOException(
-                uiText(R.string.err_vnc_fb_too_large, w, h, px, MAX_FB_PIXELS)
+                uiTextResolver.uiText(R.string.err_vnc_fb_too_large, w, h, px, MAX_FB_PIXELS)
             )
         }
         return IntArray(px.toInt())
@@ -803,7 +792,7 @@ class RfbClient(
             }
             if (secType != pinnedType) {
                 throw Exception(
-                    uiText(R.string.err_vnc_rfb33_pinned, securityType, secType)
+                    uiTextResolver.uiText(R.string.err_vnc_rfb33_pinned, securityType, secType)
                 )
             }
         }
@@ -816,7 +805,7 @@ class RfbClient(
                 } else {
                     ByteArray(0)
                 }
-                throw Exception(uiText(R.string.err_vnc_rejected_33, String(reason)))
+                throw Exception(uiTextResolver.uiText(R.string.err_vnc_rejected_33, String(reason)))
             }
 
             RfbConstants.SECURITY_NONE -> {
@@ -829,7 +818,7 @@ class RfbClient(
                 din.readFully(challenge)
                 val response = vncDesEncrypt(
                     vncPassword ?: throw ConsoleAuthException(
-                        uiText(R.string.err_vnc_rfb33_no_password)
+                        uiTextResolver.uiText(R.string.err_vnc_rfb33_no_password)
                     ),
                     challenge
                 )
@@ -839,12 +828,12 @@ class RfbClient(
                 }
                 // RFB 3.3 VncAuth does send a U32 SecurityResult.
                 val result = din.readInt()
-                if (result != 0) throw ConsoleAuthException(uiText(R.string.err_vnc_rfb33_auth_failed))
+                if (result != 0) throw ConsoleAuthException(uiTextResolver.uiText(R.string.err_vnc_rfb33_auth_failed))
                 Logger.d(TAG, "RFB 3.3 VncAuth OK")
             }
 
             else -> throw ConsoleAuthException(
-                uiText(R.string.err_vnc_rfb33_type, secType)
+                uiTextResolver.uiText(R.string.err_vnc_rfb33_type, secType)
             )
         }
     }
@@ -861,7 +850,7 @@ class RfbClient(
         val minor = din.readUnsignedByte()
         Logger.d(TAG, "VeNCrypt version offered: $major.$minor")
         if (major != 0 || minor != 2) {
-            throw Exception(uiText(R.string.err_vnc_vencrypt_version, major, minor))
+            throw Exception(uiTextResolver.uiText(R.string.err_vnc_vencrypt_version, major, minor))
         }
         // Client sends back 0x00 0x02 (the only version we support)
         synchronized(outLock) {
@@ -876,7 +865,7 @@ class RfbClient(
         // post-sub-type byte below, and the inverse of what this used to test,
         // which rejected every conforming VeNCrypt server.
         val versionOk = din.readUnsignedByte()
-        if (versionOk != 0) throw Exception(uiText(R.string.err_vnc_vencrypt_rejected, versionOk))
+        if (versionOk != 0) throw Exception(uiTextResolver.uiText(R.string.err_vnc_vencrypt_rejected, versionOk))
 
         // Server sends sub-type count (u8) then list of u32 sub-types
         val subTypeCount = din.readUnsignedByte()
@@ -901,7 +890,7 @@ class RfbClient(
             )
         }
         val chosen = preferenceOrder.firstOrNull { subTypes.contains(it) }
-            ?: throw Exception(uiText(R.string.err_vnc_vencrypt_no_subtype, subTypes.toList()))
+            ?: throw Exception(uiTextResolver.uiText(R.string.err_vnc_vencrypt_no_subtype, subTypes.toList()))
         Logger.d(TAG, "Chose VeNCrypt sub-type: $chosen")
 
         // Send chosen sub-type as u32
@@ -917,7 +906,7 @@ class RfbClient(
         // the reference VeNCrypt implementation, so a server that answers with
         // some other non-zero value still connects.
         val accepted = din.readUnsignedByte()
-        if (accepted == 0) throw Exception(uiText(R.string.err_vnc_vencrypt_subtype_rejected, chosen))
+        if (accepted == 0) throw Exception(uiTextResolver.uiText(R.string.err_vnc_vencrypt_subtype_rejected, chosen))
 
         // TLS* sub-types (as opposed to X509*) carry no certificate: the session
         // key comes from anonymous Diffie-Hellman, so the handshake needs an
@@ -948,7 +937,7 @@ class RfbClient(
                 val challenge = ByteArray(16)
                 din.readFully(challenge)
                 val response = vncDesEncrypt(
-                    vncPassword ?: throw ConsoleAuthException(uiText(R.string.err_vnc_vencrypt_no_password)),
+                    vncPassword ?: throw ConsoleAuthException(uiTextResolver.uiText(R.string.err_vnc_vencrypt_no_password)),
                     challenge
                 )
                 synchronized(outLock) {
@@ -997,11 +986,11 @@ class RfbClient(
      * needs an anonymous-DH suite enabled on the socket.
      */
     private fun upgradeTls(anonymous: Boolean): SSLSocket {
-        val socket = rawSocket ?: throw Exception(uiText(R.string.err_vnc_no_raw_socket))
+        val socket = rawSocket ?: throw Exception(uiTextResolver.uiText(R.string.err_vnc_no_raw_socket))
         val anonSuites = if (anonymous) anonTlsCipherSuites() else emptyList()
         if (anonymous && anonSuites.isEmpty()) {
             throw ConsoleTlsException(
-                uiText(R.string.err_vnc_anon_tls_only)
+                uiTextResolver.uiText(R.string.err_vnc_anon_tls_only)
             )
         }
         val trustManagers: Array<TrustManager> = if (tlsVerify) {
@@ -1114,7 +1103,7 @@ class RfbClient(
         val nameLen = din.readInt()
         if (nameLen < 0 || nameLen > MAX_BLOB_BYTES) {
             throw java.io.IOException(
-                uiText(R.string.err_vnc_name_length_init, nameLen)
+                uiTextResolver.uiText(R.string.err_vnc_name_length_init, nameLen)
             )
         }
         val nameBytes = ByteArray(nameLen)
@@ -1426,7 +1415,7 @@ class RfbClient(
         val hex = msgType.toString(16).uppercase().padStart(2, '0')
         Logger.e(TAG, "Unrecognised server message type $msgType (0x$hex) — closing session to avoid stream desync")
         running.set(false)
-        throw java.io.IOException(uiText(R.string.err_vnc_unknown_message, hex))
+        throw java.io.IOException(uiTextResolver.uiText(R.string.err_vnc_unknown_message, hex))
     }
 
     private fun handleFramebufferUpdate() {
@@ -1567,7 +1556,7 @@ class RfbClient(
                     val nameLen = din.readInt()
                     if (nameLen < 0 || nameLen > 1_048_576) {
                         throw java.io.IOException(
-                            uiText(R.string.err_vnc_name_length, nameLen)
+                            uiTextResolver.uiText(R.string.err_vnc_name_length, nameLen)
                         )
                     }
                     if (nameLen > 0) {
@@ -1701,7 +1690,7 @@ class RfbClient(
         val bytes = w.toLong() * h.toLong() * 4L
         if (w < 0 || h < 0 || bytes > MAX_BLOB_BYTES) {
             throw java.io.IOException(
-                uiText(R.string.err_vnc_rect_range, what, w, h)
+                uiTextResolver.uiText(R.string.err_vnc_rect_range, what, w, h)
             )
         }
     }
@@ -1726,7 +1715,7 @@ class RfbClient(
                 // the wire, so cap it before allocating.
                 if (len > MAX_BLOB_BYTES) {
                     throw java.io.IOException(
-                        uiText(R.string.err_vnc_cut_text, len, MAX_BLOB_BYTES)
+                        uiTextResolver.uiText(R.string.err_vnc_cut_text, len, MAX_BLOB_BYTES)
                     )
                 }
                 val bytes = ByteArray(len)
@@ -1795,7 +1784,7 @@ class RfbClient(
                         val len = din.readInt()
                         if (len < 0 || len > 1_048_576) {
                             throw java.io.IOException(
-                                uiText(R.string.err_vnc_audio_large, len)
+                                uiTextResolver.uiText(R.string.err_vnc_audio_large, len)
                             )
                         }
                         if (len > 0) skipFully(len)
@@ -1805,7 +1794,7 @@ class RfbClient(
                         // Unknown audio op — payload size is unknowable, stream is desynced.
                         Logger.w(TAG, "Unknown QEMU audio op $op — closing to avoid stream desync")
                         running.set(false)
-                        throw java.io.IOException(uiText(R.string.err_vnc_audio_op, op))
+                        throw java.io.IOException(uiTextResolver.uiText(R.string.err_vnc_audio_op, op))
                     }
                 }
             }
@@ -1815,7 +1804,7 @@ class RfbClient(
                 // Cannot skip safely without knowing the payload size — close.
                 Logger.w(TAG, "Unexpected QEMU ext sub-type $subType — closing session")
                 running.set(false)
-                throw ConsoleProtocolException(uiText(R.string.err_vnc_ext_subtype, subType))
+                throw ConsoleProtocolException(uiTextResolver.uiText(R.string.err_vnc_ext_subtype, subType))
             }
         }
     }
@@ -1918,7 +1907,7 @@ class RfbClient(
             // resynchronised — fail loudly instead of silently desyncing.
             Logger.w(TAG, "CursorWithAlpha uses unsupported encoding $cursorEncoding — closing session")
             running.set(false)
-            throw java.io.IOException(uiText(R.string.err_vnc_cursor_encoding, cursorEncoding))
+            throw java.io.IOException(uiTextResolver.uiText(R.string.err_vnc_cursor_encoding, cursorEncoding))
         }
         if (w <= 0 || h <= 0) return
         checkCursorSize(w, h, "CursorWithAlpha")

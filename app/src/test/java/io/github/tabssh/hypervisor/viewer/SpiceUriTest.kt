@@ -16,7 +16,7 @@ class SpiceUriTest {
 
     private fun parseFails(uri: String) {
         try {
-            SpiceUri.parse(uri)
+            SpiceUri.parse(uri, testUiTextResolver)
             throw AssertionError("expected parse to fail: $uri")
         } catch (e: VirtViewerParseException) {
             assertNotNull(e.message)
@@ -27,7 +27,7 @@ class SpiceUriTest {
 
     @Test
     fun `plain scheme yields a plain port`() {
-        val c = SpiceUri.parse("spice://192.0.2.10:5900")
+        val c = SpiceUri.parse("spice://192.0.2.10:5900", testUiTextResolver)
 
         assertEquals(VirtViewerType.SPICE, c.type)
         assertEquals("192.0.2.10", c.host)
@@ -39,7 +39,7 @@ class SpiceUriTest {
 
     @Test
     fun `tls scheme yields a tls port`() {
-        val c = SpiceUri.parse("spice+tls://host.example.org:5901")
+        val c = SpiceUri.parse("spice+tls://host.example.org:5901", testUiTextResolver)
 
         assertEquals(0, c.port)
         assertEquals(5901, c.tlsPort)
@@ -49,8 +49,8 @@ class SpiceUriTest {
 
     @Test
     fun `scheme matching is case insensitive`() {
-        assertEquals(5900, SpiceUri.parse("SPICE://h:5900").port)
-        assertEquals(5901, SpiceUri.parse("Spice+TLS://h:5901").tlsPort)
+        assertEquals(5900, SpiceUri.parse("SPICE://h:5900", testUiTextResolver).port)
+        assertEquals(5901, SpiceUri.parse("Spice+TLS://h:5901", testUiTextResolver).tlsPort)
     }
 
     @Test
@@ -66,7 +66,7 @@ class SpiceUriTest {
 
     @Test
     fun `tls-port parameter supplies a tls-only target`() {
-        val c = SpiceUri.parse("spice://host.example.org/?tls-port=5901")
+        val c = SpiceUri.parse("spice://host.example.org/?tls-port=5901", testUiTextResolver)
 
         assertEquals("host.example.org", c.host)
         assertEquals(0, c.port)
@@ -76,7 +76,7 @@ class SpiceUriTest {
 
     @Test
     fun `both ports can be given together`() {
-        val c = SpiceUri.parse("spice://h:5900?tls-port=5901")
+        val c = SpiceUri.parse("spice://h:5900?tls-port=5901", testUiTextResolver)
 
         assertEquals(5900, c.port)
         assertEquals(5901, c.tlsPort)
@@ -85,14 +85,15 @@ class SpiceUriTest {
 
     @Test
     fun `port parameter overrides the authority port`() {
-        assertEquals(5910, SpiceUri.parse("spice://h:5900?port=5910").port)
+        assertEquals(5910, SpiceUri.parse("spice://h:5900?port=5910", testUiTextResolver).port)
     }
 
     @Test
     fun `carries password ca host-subject proxy and title`() {
         val c = SpiceUri.parse(
             "spice://h:5900?password=s3%20cret&host-subject=O%3DExample%2CCN%3Dh" +
-                "&proxy=http%3A%2F%2Fp%3A3128&title=web-01&ca=PEMDATA"
+                "&proxy=http%3A%2F%2Fp%3A3128&title=web-01&ca=PEMDATA",
+            testUiTextResolver
         )
 
         assertEquals("s3 cret", c.password)
@@ -104,14 +105,14 @@ class SpiceUriTest {
 
     @Test
     fun `parameter names are case insensitive and the last value wins`() {
-        val c = SpiceUri.parse("spice://h:5900?TLS-Port=5901&tls-port=5902")
+        val c = SpiceUri.parse("spice://h:5900?TLS-Port=5901&tls-port=5902", testUiTextResolver)
 
         assertEquals(5902, c.tlsPort)
     }
 
     @Test
     fun `fragment and path are ignored`() {
-        val c = SpiceUri.parse("spice://h:5900/some/path?title=t#fragment")
+        val c = SpiceUri.parse("spice://h:5900/some/path?title=t#fragment", testUiTextResolver)
 
         assertEquals("h", c.host)
         assertEquals(5900, c.port)
@@ -120,10 +121,10 @@ class SpiceUriTest {
 
     @Test
     fun `ipv6 literals are accepted with and without a port`() {
-        assertEquals("::1", SpiceUri.parse("spice://[::1]:5900").host)
-        assertEquals(5900, SpiceUri.parse("spice://[::1]:5900").port)
+        assertEquals("::1", SpiceUri.parse("spice://[::1]:5900", testUiTextResolver).host)
+        assertEquals(5900, SpiceUri.parse("spice://[::1]:5900", testUiTextResolver).port)
 
-        val tlsOnly = SpiceUri.parse("spice://[2001:db8::1]/?tls-port=5901")
+        val tlsOnly = SpiceUri.parse("spice://[2001:db8::1]/?tls-port=5901", testUiTextResolver)
         assertEquals("2001:db8::1", tlsOnly.host)
         assertEquals(5901, tlsOnly.tlsPort)
     }
@@ -182,13 +183,13 @@ class SpiceUriTest {
 
     @Test
     fun `parseOrNull returns null instead of throwing`() {
-        assertNull(SpiceUri.parseOrNull("vnc://h:5900"))
-        assertNotNull(SpiceUri.parseOrNull("spice://h:5900"))
+        assertNull(SpiceUri.parseOrNull("vnc://h:5900", testUiTextResolver))
+        assertNotNull(SpiceUri.parseOrNull("spice://h:5900", testUiTextResolver))
     }
 
     @Test
     fun `toString redacts the password`() {
-        val rendered = SpiceUri.parse("spice://h:5900?password=hunter2").toString()
+        val rendered = SpiceUri.parse("spice://h:5900?password=hunter2", testUiTextResolver).toString()
 
         assertFalse(rendered.contains("hunter2"))
         assertTrue(rendered.contains("xxxxx"))
@@ -196,9 +197,7 @@ class SpiceUriTest {
 
     @Test
     fun `converts to spice params`() {
-        val params = SpiceUri.parse(
-            "spice+tls://h:5901?password=t&ca=PEM&proxy=http%3A%2F%2Fproxy.example.org%3A3128"
-        ).toSpiceParams()
+        val params = SpiceUri.parse("spice+tls://h:5901?password=t&ca=PEM&proxy=http%3A%2F%2Fproxy.example.org%3A3128", testUiTextResolver).toSpiceParams()
 
         assertEquals("h", params.host)
         assertEquals(0, params.port)

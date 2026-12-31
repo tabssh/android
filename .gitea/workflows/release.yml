@@ -102,7 +102,7 @@ jobs:
         trap 'rm -f "$log"' EXIT
         for attempt in 1 2 3; do
           bash scripts/gradle-bootstrap.sh || exit $?
-          ./gradlew --no-problems-report "$@" 2>&1 | tee "$log"
+          ./gradlew --project-cache-dir "$PROJECT_TMP_DIR/android/project-cache" --no-problems-report "$@" 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
           [ "$rc" -eq 0 ] && exit 0
           if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
@@ -324,9 +324,10 @@ jobs:
     - name: Append changelog section
       env:
         VERSION: ${{ steps.version.outputs.VERSION }}
+        TAG_NAME: ${{ steps.version.outputs.TAG_NAME }}
+        CHANGELOG_URL: ${{ github.server_url }}/${{ github.repository }}/src/tag/${{ steps.version.outputs.TAG_NAME }}/CHANGELOG.md
       run: |
-        TAG_NAME="${{ steps.version.outputs.TAG_NAME }}"
-        bash scripts/append-release-changelog.sh "$NOTES_FILE" stable "$VERSION" "$TAG_NAME" "${{ github.server_url }}/${{ github.repository }}/src/tag/$TAG_NAME/CHANGELOG.md"
+        bash scripts/append-release-changelog.sh "$NOTES_FILE" stable "$VERSION" "$TAG_NAME" "$CHANGELOG_URL"
 
     - name: Publish release
       env:
@@ -355,7 +356,8 @@ jobs:
       env:
         MATRIX_TOKEN: ${{ secrets.MATRIX_TOKEN }}
         MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
-      run: ./scripts/notify-release.sh "${{ github.ref_name }}"
+        REF_NAME: ${{ github.ref_name }}
+      run: ./scripts/notify-release.sh "$REF_NAME"
 
     - name: Remove run-scoped release files
       if: always()
@@ -363,7 +365,3 @@ jobs:
         if [ -n "${RUN_DIR:-}" ]; then
           bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
         fi
-
-    - name: Fix workspace permissions for host post-steps
-      if: always()
-      run: chmod -R a+rX "$GITHUB_WORKSPACE"

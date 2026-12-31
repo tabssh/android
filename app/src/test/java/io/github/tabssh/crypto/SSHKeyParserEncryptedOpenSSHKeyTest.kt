@@ -1,6 +1,7 @@
 package io.github.tabssh.crypto
 
 import android.app.Application
+import io.github.tabssh.utils.UiTextResolver
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -34,6 +35,7 @@ import org.robolectric.annotation.Config
 class SSHKeyParserEncryptedOpenSSHKeyTest {
 
     private val passphrase = "correct horse battery staple"
+    private val parser = SSHKeyParser(UiTextResolver { id, _ -> id.toString() })
 
     private val fixtureBody = """
         b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABD48WVTkv
@@ -51,7 +53,7 @@ class SSHKeyParserEncryptedOpenSSHKeyTest {
 
     @Test
     fun `correct passphrase decrypts an encrypted ed25519 openssh-key-v1 key`() {
-        val parsed = SSHKeyParser.parse(encryptedEd25519Key, passphrase)
+        val parsed = parser.parse(encryptedEd25519Key, passphrase)
 
         assertEquals(SSHKeyParser.KeyType.ED25519, parsed.type)
         assertNotNull(parsed.privateKey, "private key material must be recovered")
@@ -61,7 +63,7 @@ class SSHKeyParserEncryptedOpenSSHKeyTest {
     @Test
     fun `wrong passphrase fails with a passphrase-specific error, not a generic one`() {
         val e = assertFailsWith<KeyPassphraseException> {
-            SSHKeyParser.parse(encryptedEd25519Key, "not the passphrase")
+            parser.parse(encryptedEd25519Key, "not the passphrase")
         }
         assertFalse(e.missing)
     }
@@ -69,7 +71,7 @@ class SSHKeyParserEncryptedOpenSSHKeyTest {
     @Test
     fun `missing passphrase on an encrypted key is reported as required`() {
         val e = assertFailsWith<KeyPassphraseException> {
-            SSHKeyParser.parse(encryptedEd25519Key, null)
+            parser.parse(encryptedEd25519Key, null)
         }
         assertTrue(e.missing)
     }

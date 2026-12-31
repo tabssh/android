@@ -204,6 +204,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                     realm = creds.realm ?: "pam",
                     verifySsl = profile.verifySsl,
                     pinnedCertSha256 = profile.pinnedCertSha256,
+                    uiTextResolver = app.uiTextResolver,
                     // Persist the instant a pin is captured — TOFU accept,
                     // silent system-CA accept, or an explicit user
                     // ACCEPT_AND_PIN on a changed cert — rather than only
@@ -458,7 +459,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
         lifecycleScope.launch {
             showProgress(getString(R.string.xcpng_connecting_to_vm_fmt, vmName))
             val creds = HypervisorPasswordStore.resolveCredentials(this@ProxmoxManagerActivity, profile)
-            val manager = HypervisorConsoleManager()
+            val manager = HypervisorConsoleManager(app, app.uiTextResolver)
 
             // Captured after the tab is created below — onSwitchToGraphical
             // can only fire once the initial connect (which runs first, on
@@ -482,7 +483,7 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                     // One spinner; its text updates as the chain falls through (PLAN 14)
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
-                        showProgress(getString(R.string.xcpng_connecting_strategy_fmt, vmName, HypervisorConsoleManager.strategyLabel(strategyName)))
+                        showProgress(getString(R.string.xcpng_connecting_strategy_fmt, vmName, HypervisorConsoleManager.strategyLabel(strategyName, app.uiTextResolver)))
                     }
                 }
                 override fun onSwitchToGraphical(connection: HypervisorConsoleManager.ConsoleConnection.Graphical) {
@@ -582,7 +583,11 @@ class ProxmoxManagerActivity : TabSSHActivity() {
                     is HypervisorConsoleManager.ConsoleConnection.Spice -> {
                         // Construct un-started; ConsoleViewHolder attaches the
                         // SpiceView listener and performs the single start().
-                        val spiceClient = io.github.tabssh.hypervisor.spice.SpiceClient(connection.spiceParams)
+                        val spiceClient = io.github.tabssh.hypervisor.spice.SpiceClient(
+                            app,
+                            connection.spiceParams,
+                            app.uiTextResolver
+                        )
                         tab.markSpice(spiceClient)
                         tab.setConnectionState(ConnectionState.CONNECTED)
                     }

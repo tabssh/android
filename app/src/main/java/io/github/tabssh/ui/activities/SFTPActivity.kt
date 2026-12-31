@@ -34,10 +34,10 @@ import io.github.tabssh.utils.LocalFileSource
 import io.github.tabssh.utils.PathBreadcrumbSegment
 import io.github.tabssh.utils.StorageAccessHelper
 import io.github.tabssh.utils.ThrowableMapper
-import io.github.tabssh.utils.announceAccessibility
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.recordConnection
 import io.github.tabssh.utils.replaceAllWithDiff
+import io.github.tabssh.utils.showAccessibleSnackbar
 import io.github.tabssh.utils.showError
 import io.github.tabssh.utils.showErrorSnackbar
 import io.github.tabssh.utils.splitPathBreadcrumb
@@ -269,7 +269,7 @@ class SFTPActivity : TabSSHActivity() {
                     }
                 }
 
-                sftpManager = SFTPManager(connection)
+                sftpManager = SFTPManager(connection, app.uiTextResolver)
                 val connected = withContext(Dispatchers.IO) { sftpManager.connect() }
 
                 if (connected) {
@@ -409,7 +409,7 @@ class SFTPActivity : TabSSHActivity() {
                 }
                 return@launch
             }
-            val mgr = SFTPManager(conn)
+            val mgr = SFTPManager(conn, app.uiTextResolver)
             val ok = withContext(Dispatchers.IO) { mgr.connect() }
             runOnUiThread {
                 if (!ok) {
@@ -1075,7 +1075,7 @@ class SFTPActivity : TabSSHActivity() {
             showError(getString(R.string.sftp_error_connection_inactive))
             return
         }
-        val client = io.github.tabssh.sftp.SCPClient(ssh)
+        val client = io.github.tabssh.sftp.SCPClient(ssh, app.uiTextResolver)
         val selected = localFileAdapter.getSelectedFiles()
         if (selected.isEmpty()) return
         lifecycleScope.launch {
@@ -1721,25 +1721,18 @@ class SFTPActivity : TabSSHActivity() {
     }
 
     private fun handleTransferCompleted(transfer: TransferTask, result: io.github.tabssh.sftp.TransferResult) {
-        // A Toast is not reliably spoken by TalkBack (custom Toast
-        // views and rapid successive transfers can drop it), so a transfer
-        // outcome gets an explicit announcement alongside the existing
-        // Toast/dialog feedback.
         when (result) {
             is io.github.tabssh.sftp.TransferResult.Success -> {
                 val message = getString(R.string.sftp_transfer_completed_fmt, transfer.getDisplayName(this@SFTPActivity))
-                showToast(message)
-                announceAccessibility(message)
+                showAccessibleSnackbar(message)
             }
 
             is io.github.tabssh.sftp.TransferResult.Error -> {
                 showError(getString(R.string.sftp_transfer_failed_fmt, getString(R.string.error_mapper_generic)))
-                announceAccessibility(getString(R.string.sftp_transfer_failed_fmt, getString(R.string.error_mapper_generic)))
             }
 
             is io.github.tabssh.sftp.TransferResult.Cancelled -> {
-                showToast(getString(R.string.sftp_transfer_cancelled))
-                announceAccessibility(getString(R.string.sftp_transfer_cancelled))
+                showAccessibleSnackbar(getString(R.string.sftp_transfer_cancelled))
             }
         }
 

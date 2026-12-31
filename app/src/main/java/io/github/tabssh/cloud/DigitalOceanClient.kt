@@ -2,6 +2,7 @@ package io.github.tabssh.cloud
 
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.util.UUID
@@ -27,7 +28,7 @@ import org.json.JSONObject
  * activity flow) decrypts it from SecurePasswordManager just for the call,
  * passes the bytes here, and lets us throw it away.
  */
-class DigitalOceanClient : CloudProvider {
+class DigitalOceanClient(private val strings: UiTextResolver) : CloudProvider {
 
     override val type = CloudProviderType.DIGITALOCEAN
 
@@ -48,7 +49,7 @@ class DigitalOceanClient : CloudProvider {
         while (url != null) {
             val currentUrl = url
             val root = doGet(currentUrl, bearerToken)
-            val droplets = requireCloudArray(root, "droplets")
+            val droplets = requireCloudArray(root, "droplets", strings)
             for (i in 0 until droplets.length()) {
                 val d = droplets.optJSONObject(i) ?: continue
                 val name = d.optString("name", "do-${d.optInt("id", 0)}")
@@ -79,7 +80,7 @@ class DigitalOceanClient : CloudProvider {
             }
             url = root.optJSONObject("links")?.optJSONObject("pages")
                 ?.optString("next")?.takeIf { it.isNotBlank() }
-                ?.let { cloudPaginationUrl(currentUrl, it) }
+                ?.let { cloudPaginationUrl(currentUrl, it, strings) }
         }
         Logger.i("DigitalOceanClient", "Fetched ${out.size} droplets for account=$accountName")
         out
@@ -91,7 +92,7 @@ class DigitalOceanClient : CloudProvider {
         while (url != null) {
             val currentUrl = url
             val root = doGet(currentUrl, bearerToken)
-            val droplets = requireCloudArray(root, "droplets")
+            val droplets = requireCloudArray(root, "droplets", strings)
             for (i in 0 until droplets.length()) {
                 val d = droplets.optJSONObject(i) ?: continue
                 val rawStatus = d.optString("status", "unknown")
@@ -116,7 +117,7 @@ class DigitalOceanClient : CloudProvider {
             }
             url = root.optJSONObject("links")?.optJSONObject("pages")
                 ?.optString("next")?.takeIf { it.isNotBlank() }
-                ?.let { cloudPaginationUrl(currentUrl, it) }
+                ?.let { cloudPaginationUrl(currentUrl, it, strings) }
         }
         out
     }
@@ -139,11 +140,11 @@ class DigitalOceanClient : CloudProvider {
         val body = http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_do_rejected, resp.code))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_do_rejected, resp.code))
                 }
-                throw IllegalStateException(uiText(R.string.err_cloud_do_http, resp.code, resp.message))
+                throw IllegalStateException(strings.uiText(R.string.err_cloud_do_http, resp.code, resp.message))
             }
-            readCloudResponseBody(resp.body)
+            readCloudResponseBody(resp.body, strings)
         }
         return JSONObject(body)
     }
@@ -162,7 +163,7 @@ class DigitalOceanClient : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException(uiText(R.string.err_cloud_do_rejected, resp.code))
+                throw CloudAuthException(strings.uiText(R.string.err_cloud_do_rejected, resp.code))
             }
             resp.isSuccessful
         }

@@ -2,6 +2,7 @@ package io.github.tabssh.backup
 
 import io.github.tabssh.backup.export.BackupExporter
 import io.github.tabssh.sync.encryption.SyncEncryptor
+import io.github.tabssh.utils.UiTextResolver
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -22,6 +23,8 @@ import org.junit.Test
  * pair. No Android framework involved — these run as plain JUnit.
  */
 class BackupFormatTest {
+
+    private val resolver = UiTextResolver { id, args -> "message $id ${args.joinToString()}" }
 
     private val metadata = BackupManager.BackupMetadata(
         version = BackupManager.BACKUP_VERSION,
@@ -181,6 +184,7 @@ class BackupFormatTest {
         // Minimal Argon2 cost so the test stays fast; readers honour the
         // parameters recorded in the ciphertext header regardless.
         val encryptor = SyncEncryptor(
+            resolver,
             SyncEncryptor.Argon2Params(memoryKib = 8, iterations = 1, parallelism = 1)
         )
         val secretsJson = """{"v":4,"passwords":{"identity_1":"hunter2"},"ssh_keys":{}}"""

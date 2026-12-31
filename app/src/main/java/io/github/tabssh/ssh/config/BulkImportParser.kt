@@ -1,5 +1,6 @@
 package io.github.tabssh.ssh.config
 
+import android.content.Context
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.utils.logging.Logger
@@ -124,7 +125,7 @@ object BulkImportParser {
         }
     }
 
-    fun parse(text: String, hint: Format = Format.UNKNOWN): ParseResult {
+    fun parse(context: Context, text: String, hint: Format = Format.UNKNOWN): ParseResult {
         val format = if (hint != Format.UNKNOWN) hint else detectFormat(text)
         return try {
             when (format) {
@@ -143,13 +144,8 @@ object BulkImportParser {
                 )
             }
         } catch (e: Exception) {
-            // BulkImportParser has no Context of its own; TabSSHApplication.get()
-            // is the documented last-resort accessor (see its companion object)
-            // rather than threading a Context through this object solely for
-            // error-message mapping. ThrowableMapper.map() logs the throwable
-            // itself, so no separate Logger.e call.
             val friendly = io.github.tabssh.utils.ThrowableMapper.map(
-                io.github.tabssh.TabSSHApplication.get(),
+                context,
                 TAG,
                 e,
                 "parse failed for format=$format"

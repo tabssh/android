@@ -365,7 +365,6 @@ class SyncSettingsActivity : TabSSHActivity() {
         val hasLocation = syncManager.getSyncUri() != null
         val hasPassword = syncManager.hasPassword()
         val isEnabled = syncManager.isConfigured() && switchEnabled.isChecked
-        val isReady = hasLocation && hasPassword
 
         // Location badge
         badgeLocation.visibility = if (hasLocation) View.VISIBLE else View.GONE
@@ -375,6 +374,16 @@ class SyncSettingsActivity : TabSSHActivity() {
         // Password badge
         badgePassword.visibility = if (hasPassword) View.VISIBLE else View.GONE
         textPasswordSummary.text = if (hasPassword) getString(R.string.sync_settings_password_summary_set) else getString(R.string.sync_settings_password_summary_required)
+
+        renderReadinessState(hasLocation, hasPassword, isEnabled)
+
+        // Frequency label
+        val freqKey = prefs.getString(PREF_FREQUENCY, "1h") ?: "1h"
+        textFrequencyValue.text = FREQUENCY_LABELS[freqKey] ?: "Every hour"
+    }
+
+    internal fun renderReadinessState(hasLocation: Boolean, hasPassword: Boolean, isEnabled: Boolean) {
+        val isReady = hasLocation && hasPassword
 
         // Enable toggle
         switchEnabled.isEnabled = isReady
@@ -418,10 +427,6 @@ class SyncSettingsActivity : TabSSHActivity() {
 
         // Options section
         sectionOptions.visibility = if (isEnabled) View.VISIBLE else View.GONE
-
-        // Frequency label
-        val freqKey = prefs.getString(PREF_FREQUENCY, "1h") ?: "1h"
-        textFrequencyValue.text = FREQUENCY_LABELS[freqKey] ?: "Every hour"
     }
 
     // ── Actions ──────────────────────────────────────────────────────────────

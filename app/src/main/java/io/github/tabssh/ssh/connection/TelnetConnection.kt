@@ -48,7 +48,8 @@ class TelnetConnection(
     /** Supplies network up/down transitions to the auto-reconnector. When
      *  null (tests, callers with no Application handle) the connection still
      *  works, it simply never reconnects itself. */
-    private val networkDetector: NetworkDetector? = null
+    private val networkDetector: NetworkDetector? = null,
+    private val autoReconnectEnabled: () -> Boolean = { false }
 ) {
     companion object {
         private const val TAG = "TelnetConnection"
@@ -201,7 +202,7 @@ class TelnetConnection(
             scope = scope,
             tag = "TelnetConnection/$host:$port",
             reconnect = { connect() },
-            enabled = { io.github.tabssh.TabSSHApplication.get().preferencesManager.isAutoReconnect() }
+            enabled = autoReconnectEnabled
         ).also { it.start() }
     }
 

@@ -2,6 +2,7 @@ package io.github.tabssh.sync.encryption
 
 import io.github.tabssh.R
 import io.github.tabssh.sync.models.EncryptedData
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.security.SecureRandom
@@ -58,6 +59,7 @@ import org.bouncycastle.crypto.params.Argon2Parameters
  * gigabytes or spinning for minutes, not to resist an adversary.
  */
 class SyncEncryptor(
+    private val uiTextResolver: UiTextResolver,
     /**
      * KDF cost used when writing. Reads always honour the parameters stored in
      * the file. Injectable so unit tests can use a cheap cost without weakening
@@ -242,7 +244,7 @@ class SyncEncryptor(
             )
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to encrypt sync file", e)
-            throw SyncEncryptionException(uiText(R.string.crypt_error_encrypt, e.message), e)
+            throw SyncEncryptionException(uiTextResolver.uiText(R.string.crypt_error_encrypt, e.message), e)
         }
     }
 
@@ -273,7 +275,7 @@ class SyncEncryptor(
             return plaintext
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to decrypt sync file", e)
-            throw SyncEncryptionException(uiText(R.string.sync_error_decrypt), e)
+            throw SyncEncryptionException(uiTextResolver.uiText(R.string.sync_error_decrypt), e)
         }
     }
 
@@ -349,12 +351,12 @@ class SyncEncryptor(
             // without this the process dies instead of reporting a failed restore
             Logger.e(TAG, "Key derivation ran out of memory at ${params.memoryKib} KiB", null)
             throw SyncEncryptionException(
-                uiText(R.string.crypt_error_memory, params.memoryKib),
+                uiTextResolver.uiText(R.string.crypt_error_memory, params.memoryKib),
                 null
             )
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to derive key", e)
-            throw SyncEncryptionException(uiText(R.string.crypt_error_derive, e.message), e)
+            throw SyncEncryptionException(uiTextResolver.uiText(R.string.crypt_error_derive, e.message), e)
         } finally {
             passwordBytes.fill(0)
             keyBytes.fill(0)
@@ -390,7 +392,7 @@ class SyncEncryptor(
      */
     fun deserializeEncryptedData(data: ByteArray): EncryptedData {
         if (data.size < HEADER_SIZE + SALT_SIZE + IV_SIZE) {
-            throw SyncEncryptionException(uiText(R.string.crypt_error_format))
+            throw SyncEncryptionException(uiTextResolver.uiText(R.string.crypt_error_format))
         }
 
         var offset = 0
@@ -466,12 +468,12 @@ class SyncEncryptor(
         val prefixBytes = MAGIC_PREFIX.toByteArray(Charsets.ISO_8859_1)
         for (i in prefixBytes.indices) {
             if (header[i] != prefixBytes[i]) {
-                throw SyncEncryptionException(uiText(R.string.crypt_error_format))
+                throw SyncEncryptionException(uiTextResolver.uiText(R.string.crypt_error_format))
             }
         }
         val version = header[prefixBytes.size].toInt().toChar()
         if (version != VERSION_CURRENT) {
-            throw SyncEncryptionException(uiText(R.string.crypt_error_version, version.toString()))
+            throw SyncEncryptionException(uiTextResolver.uiText(R.string.crypt_error_version, version.toString()))
         }
     }
 
@@ -484,7 +486,7 @@ class SyncEncryptor(
      */
     private fun readKdfParams(data: ByteArray): Argon2Params {
         if (data.size < HEADER_SIZE) {
-            throw SyncEncryptionException(uiText(R.string.crypt_error_format))
+            throw SyncEncryptionException(uiTextResolver.uiText(R.string.crypt_error_format))
         }
         // Reject a foreign version here too: this runs before the full header
         // check, so without it an unsupported file surfaces as a confusing
@@ -512,16 +514,16 @@ class SyncEncryptor(
         val parallelism = data[PARALLELISM_OFFSET].toInt() and 0xFF
 
         if (memoryKib !in MEMORY_MIN_KIB..MEMORY_MAX_KIB) {
-            throw SyncEncryptionException(uiText(R.string.crypt_error_format))
+            throw SyncEncryptionException(uiTextResolver.uiText(R.string.crypt_error_format))
         }
         if (iterations !in ITERATIONS_MIN..ITERATIONS_MAX) {
-            throw SyncEncryptionException(uiText(R.string.crypt_error_format))
+            throw SyncEncryptionException(uiTextResolver.uiText(R.string.crypt_error_format))
         }
         if (parallelism !in PARALLELISM_MIN..PARALLELISM_MAX) {
-            throw SyncEncryptionException(uiText(R.string.crypt_error_format))
+            throw SyncEncryptionException(uiTextResolver.uiText(R.string.crypt_error_format))
         }
         if (memoryKib < 8 * parallelism) {
-            throw SyncEncryptionException(uiText(R.string.crypt_error_format))
+            throw SyncEncryptionException(uiTextResolver.uiText(R.string.crypt_error_format))
         }
 
         return Argon2Params(

@@ -10,13 +10,36 @@ import io.github.tabssh.crypto.SSHKeyParser
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.StoredKey
 import io.github.tabssh.sync.tombstone.TombstoneRecorder
+import io.github.tabssh.utils.createUiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
-import java.io.*
-import java.security.*
-import java.security.interfaces.*
-import java.security.spec.*
-import java.util.*
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.StringReader
+import java.io.StringWriter
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.security.PublicKey
+import java.security.SecureRandom
+import java.security.Security
+import java.security.interfaces.DSAPrivateKey
+import java.security.interfaces.DSAPublicKey
+import java.security.interfaces.ECPrivateKey
+import java.security.interfaces.ECPublicKey
+import java.security.interfaces.RSAPrivateCrtKey
+import java.security.interfaces.RSAPrivateKey
+import java.security.interfaces.RSAPublicKey
+import java.security.spec.DSAPublicKeySpec
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.RSAPublicKeySpec
+import java.security.spec.X509EncodedKeySpec
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -41,6 +64,9 @@ import org.bouncycastle.pkcs.jcajce.JcePKCSPBEInputDecryptorProviderBuilder
  * Supports RSA, DSA, ECDSA, and Ed25519 keys with import/generation
  */
 class KeyStorage(private val context: Context) {
+
+    private val uiTextResolver = context.createUiTextResolver()
+    private val keyParser = SSHKeyParser(uiTextResolver)
 
     companion object {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
@@ -116,7 +142,7 @@ class KeyStorage(private val context: Context) {
         passphrase: String? = null
     ): GenerateResult = withContext(Dispatchers.IO) {
         if (!KeyType.isValidKeySize(keyType, keySize)) {
-            return@withContext GenerateResult.Error(uiText(R.string.key_error_size, keySize, keyType.name))
+            return@withContext GenerateResult.Error(uiTextResolver.uiText(R.string.key_error_size, keySize, keyType.name))
         }
 
         Logger.d("KeyStorage", "Generating $keyType key with size $keySize")
@@ -126,7 +152,7 @@ class KeyStorage(private val context: Context) {
                 KeyType.RSA -> generateRSAKeyPair(keySize)
 
                 KeyType.DSA -> return@withContext GenerateResult.Error(
-                    uiText(R.string.key_error_dsa_generate)
+                    uiTextResolver.uiText(R.string.key_error_dsa_generate)
                 )
 
                 KeyType.ECDSA -> generateECDSAKeyPair(keySize)
@@ -170,11 +196,11 @@ class KeyStorage(private val context: Context) {
                 Logger.i("KeyStorage", "Generated $keyType key: $keyName")
                 GenerateResult.Success(keyId, keyPair, fingerprint)
             } else {
-                GenerateResult.Error(uiText(R.string.key_error_store))
+                GenerateResult.Error(uiTextResolver.uiText(R.string.key_error_store))
             }
         } catch (e: Exception) {
             Logger.e("KeyStorage", "Failed to generate $keyType key", e)
-            GenerateResult.Error(uiText(R.string.key_error_generate, e.message))
+            GenerateResult.Error(uiTextResolver.uiText(R.string.key_error_generate, e.message))
         }
     }
 
@@ -209,15 +235,11 @@ class KeyStorage(private val context: Context) {
         } catch (e: Exception) {
             Logger.w("KeyStorage", "Ed25519 not supported on this device", e)
             throw UnsupportedOperationException(
-                uiText(R.string.key_error_ed25519_device),
+                uiTextResolver.uiText(R.string.key_error_ed25519_device),
                 e
             )
         }
     }
-
-    /**
-     * Import private key from various sources
-     */
 
     /**
      * Quickly parse [keyContent] to extract the embedded comment and key type
@@ -953,7 +975,7 @@ class KeyStorage(private val context: Context) {
 
         // Use SSHKeyParser which properly handles openssh-key-v1 format
         // It correctly detects encrypted vs unencrypted keys
-        val parsedKey = SSHKeyParser.parse(keyContent, passphrase)
+        val parsedKey = keyParser.parse(keyContent, passphrase)
 
         // Convert to KeyPair for consistency with other parsers
         val keyPair = if (parsedKey.privateKey != null) {
@@ -1079,7 +1101,7 @@ class KeyStorage(private val context: Context) {
         // a clear error.
         return try {
             Logger.d("KeyStorage", "Parsing PuTTY (.ppk) private key via SSHKeyParser")
-            val parsed = io.github.tabssh.crypto.SSHKeyParser.parse(keyContent, passphrase)
+            val parsed = keyParser.parse(keyContent, passphrase)
             val privateKey = parsed.privateKey
                 ?: return ParseResult.Error(
                     KeyImportErrorType.UNSUPPORTED_FORMAT,

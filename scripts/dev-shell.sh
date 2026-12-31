@@ -18,12 +18,13 @@ mkdir -p "$PROJECT_TMP/android/gradle"
 NAME="tabssh-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
 
 exec docker run --rm -it \
-    --name "$NAME" \
-    --memory=16g --cpus=2 --cpu-shares=256 \
-    -v "$ROOT:/workspace" \
-    -v "$PROJECT_TMP:/project-tmp" \
-    -w /workspace \
-    -e PROJECT_TMP_DIR=/project-tmp \
-    -e GRADLE_USER_HOME=/project-tmp/android/gradle \
-    casjaysdev/android:latest \
-    bash
+  --name "$NAME" \
+  --memory=16g --cpus=2 --cpu-shares=256 \
+  -v "$ROOT:/workspace" \
+  -v "$PROJECT_TMP:/project-tmp" \
+  -w /workspace \
+  -e PROJECT_TMP_DIR=/project-tmp \
+  -e PROJECT_HOST_OWNER="$(id -u):$(id -g)" \
+  -e GRADLE_USER_HOME=/project-tmp/android/gradle \
+  casjaysdev/android:latest \
+  bash -c 'trap '\''status=$?; chown -R "$PROJECT_HOST_OWNER" /project-tmp/android || status=$?; exit "$status"'\'' EXIT; bash -i'

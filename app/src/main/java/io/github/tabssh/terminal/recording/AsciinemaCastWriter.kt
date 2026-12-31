@@ -58,14 +58,12 @@ class AsciinemaCastWriter(
                     ?: throw java.io.IOException("Unable to open output stream for $filename")
                 w = OutputStreamWriter(out, Charsets.UTF_8)
 
-                val header = JSONObject().apply {
-                    put("version", 2)
-                    put("width", columns)
-                    put("height", rows)
-                    put("timestamp", System.currentTimeMillis() / 1000)
-                    put("title", connectionName.take(256))
-                }
-                val headerLine = header.toString() + "\n"
+                val headerLine = encodeCastHeaderJson(
+                    columns,
+                    rows,
+                    System.currentTimeMillis() / 1000L,
+                    connectionName
+                ) + "\n"
                 w.write(headerLine)
                 w.flush()
 
@@ -144,3 +142,11 @@ class AsciinemaCastWriter(
 
     fun getCurrentFilePath(): String? = synchronized(lock) { currentFilename }
 }
+
+internal fun encodeCastHeaderJson(columns: Int, rows: Int, timestampSeconds: Long, title: String): String = JSONObject().apply {
+    put("version", 2)
+    put("width", columns)
+    put("height", rows)
+    put("timestamp", timestampSeconds)
+    put("title", title.take(256))
+}.toString()

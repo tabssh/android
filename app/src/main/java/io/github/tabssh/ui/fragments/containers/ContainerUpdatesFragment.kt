@@ -529,13 +529,14 @@ class ContainerUpdatesFragment : ContainerPageFragment() {
                 val appContext = requireContext().applicationContext
                 val dao = app.database.containerAutoUpdatePolicyDao()
                 val checker = UpdateChecker(
+                    app.uiTextResolver,
                     dao,
                     app.database.registryCredentialDao(),
-                    RegistryClient()
+                    RegistryClient(app.uiTextResolver)
                 ) { credentialId -> RegistryCredentialStore.retrieve(appContext, credentialId) }
                 val hostPolicies = dao.getPoliciesForHost(host.id).first()
                 val failures = mutableListOf<String>()
-                val found = HostUpdateScanner(dao, checker, StackPruner(appContext, app.database))
+                val found = HostUpdateScanner(app.uiTextResolver, dao, checker, StackPruner(appContext, app.database))
                     .scan(host, hostPolicies, globalSettings(), current.transport, failures)
                 // Same record the scheduled check leaves, so the Container Updates page reports a manual
                 // check too instead of showing a stale "last known" state.

@@ -161,7 +161,7 @@ internal object PreferenceRegistry {
         "ui.bottom_nav" to false,
         "ui.confirm_exit" to false,
         "ui.confirm_tab_close" to true,
-        "ui.dynamic_colors" to true,
+        "ui.dynamic_colors" to false,
         "ui.fullscreen_mode" to false,
         "ui.keep_screen_on" to false,
         "ui.language" to "en",

@@ -4,6 +4,7 @@ import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.containers.EngineCapability
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ import org.json.JSONObject
  *  - [pullImage] emits raw `image copy` output lines as status-only events.
  */
 class IncusCliTransport(
+    private val strings: UiTextResolver,
     private val host: ContainerHost,
     private val runner: SshExecRunner,
     resolver: EngineSocketResolver = EngineSocketResolver(host, runner)
@@ -61,7 +63,7 @@ class IncusCliTransport(
 
     private val cliContext = EngineCliContext(host, resolver)
 
-    private val remoteOps = RemoteExecOps(runner, host, cliContext)
+    private val remoteOps = RemoteExecOps(strings, runner, host, cliContext)
 
     /** The engine binary — `incus` or `lxc`, per-host path or PATH lookup. */
     private val cliBinary: String
@@ -162,18 +164,18 @@ class IncusCliTransport(
 
     // ── Instances ────────────────────────────────────────────────────────────
 
-    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> = verb(uiText(R.string.err_ct_list_instances), "list --format json") { out ->
+    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> = verb(strings.uiText(R.string.err_ct_list_instances), "list --format json") { out ->
         val instances = IncusCliParsers.parseInstanceList(out)
         if (all) instances else instances.filter { it.state == "running" }
     }
 
-    override suspend fun inspectContainer(id: String): ContainerResult<String> = query(uiText(R.string.err_ct_inspect_instance), "$API_ROOT/instances/$id") { it.trim() }
+    override suspend fun inspectContainer(id: String): ContainerResult<String> = query(strings.uiText(R.string.err_ct_inspect_instance), "$API_ROOT/instances/$id") { it.trim() }
 
     override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> = when (action) {
         // Freeze and thaw are the two verbs the two binaries spell
         // differently, so they go through the REST path both understand.
         ContainerAction.PAUSE, ContainerAction.UNPAUSE -> mutate(
-            uiText(R.string.err_ct_action_instance, action.verb),
+            strings.uiText(R.string.err_ct_action_instance, action.verb),
             "$API_ROOT/instances/$id/state",
             "PUT",
             JSONObject()
@@ -183,22 +185,22 @@ class IncusCliTransport(
 
         // There is no kill verb; a forced stop is the kill.
         ContainerAction.KILL -> verb(
-            uiText(R.string.err_ct_kill_instance),
+            strings.uiText(R.string.err_ct_kill_instance),
             "stop --force ${q(id)}",
             ACTION_TIMEOUT_MS
         ) { }
 
         else -> verb(
-            uiText(R.string.err_ct_action_instance, action.verb),
+            strings.uiText(R.string.err_ct_action_instance, action.verb),
             "${action.verb} ${q(id)}",
             ACTION_TIMEOUT_MS
         ) { }
     }
 
-    override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> = verb(uiText(R.string.err_ct_rename_instance), "rename ${q(id)} ${q(newName)}") { }
+    override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> = verb(strings.uiText(R.string.err_ct_rename_instance), "rename ${q(id)} ${q(newName)}") { }
 
     override suspend fun removeContainer(id: String, force: Boolean): ContainerResult<Unit> = verb(
-        uiText(R.string.err_ct_remove_instance),
+        strings.uiText(R.string.err_ct_remove_instance),
         "delete${if (force) " --force" else ""} ${q(id)}",
         ACTION_TIMEOUT_MS
     ) { }
@@ -214,12 +216,12 @@ class IncusCliTransport(
         val image = createBody.optString("Image")
         if (image.isEmpty()) {
             return ContainerResult.Error(
-                uiText(R.string.err_ct_create_instance, name),
-                uiText(R.string.err_ct_config_no_image)
+                strings.uiText(R.string.err_ct_create_instance, name),
+                strings.uiText(R.string.err_ct_config_no_image)
             )
         }
         return verb(
-            uiText(R.string.err_ct_create_instance, name),
+            strings.uiText(R.string.err_ct_create_instance, name),
             "launch ${q(image)} ${q(name)}",
             ACTION_TIMEOUT_MS
         ) { }
@@ -236,7 +238,7 @@ class IncusCliTransport(
         var emitted = 0
         var first = true
         while (true) {
-            val log = verb(uiText(R.string.err_ct_instance_log), "console --show-log ${q(id)}") { it }
+            val log = verb(strings.uiText(R.string.err_ct_instance_log), "console --show-log ${q(id)}") { it }
             if (log is ContainerResult.Success) {
                 val lines = log.value.lines().dropLastWhile { it.isEmpty() }
                 // A truncated ring buffer shrinks; restart from its new end
@@ -257,7 +259,7 @@ class IncusCliTransport(
         var previous: IncusApiParsers.InstanceStateSample? = null
         var previousAt = 0L
         while (true) {
-            val state = query(uiText(R.string.err_ct_instance_state), "$API_ROOT/instances/$id/state") {
+            val state = query(strings.uiText(R.string.err_ct_instance_state), "$API_ROOT/instances/$id/state") {
                 IncusCliParsers.parseInstanceState(it)
             }
             if (state is ContainerResult.Success) {
@@ -273,17 +275,17 @@ class IncusCliTransport(
         }
     }.flowOn(Dispatchers.IO)
 
-    private suspend fun instanceConfig(id: String): Map<String, String> = query(uiText(R.string.err_ct_instance_config), "$API_ROOT/instances/$id") {
+    private suspend fun instanceConfig(id: String): Map<String, String> = query(strings.uiText(R.string.err_ct_instance_config), "$API_ROOT/instances/$id") {
         IncusCliParsers.parseInstanceConfig(it)
     }.valueOrNull().orEmpty()
 
     // ── Images ───────────────────────────────────────────────────────────────
 
-    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> = verb(uiText(R.string.err_ct_list_images), "image list --format json") { out ->
+    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> = verb(strings.uiText(R.string.err_ct_list_images), "image list --format json") { out ->
         IncusCliParsers.parseImageList(out)
     }
 
-    override suspend fun inspectImage(ref: String): ContainerResult<String> = query(uiText(R.string.err_ct_inspect_image), "$API_ROOT/images/$ref") { it.trim() }
+    override suspend fun inspectImage(ref: String): ContainerResult<String> = query(strings.uiText(R.string.err_ct_inspect_image), "$API_ROOT/images/$ref") { it.trim() }
 
     /**
      * Copy a remote image into the local store. The CLI writes its progress to
@@ -305,7 +307,7 @@ class IncusCliTransport(
             .flowOn(Dispatchers.IO)
     }
 
-    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> = verb(uiText(R.string.err_ct_remove_image), "image delete ${q(ref)}", ACTION_TIMEOUT_MS) { }
+    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> = verb(strings.uiText(R.string.err_ct_remove_image), "image delete ${q(ref)}", ACTION_TIMEOUT_MS) { }
 
     override suspend fun pruneImages(): ContainerResult<Unit> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
@@ -317,7 +319,7 @@ class IncusCliTransport(
         val all = mutableListOf<ContainerVolumeSummary>()
         for ((pool, driver) in pools.value) {
             val volumes = verb(
-                uiText(R.string.err_ct_list_storage_volumes),
+                strings.uiText(R.string.err_ct_list_storage_volumes),
                 "storage volume list ${q(pool)} --format json"
             ) { IncusCliParsers.parseVolumeList(it, pool, driver) }
             when (volumes) {
@@ -331,15 +333,15 @@ class IncusCliTransport(
         return ContainerResult.Success(all)
     }
 
-    private suspend fun storagePools(): ContainerResult<Map<String, String>> = verb(uiText(R.string.err_ct_list_storage_pools), "storage list --format json") {
+    private suspend fun storagePools(): ContainerResult<Map<String, String>> = verb(strings.uiText(R.string.err_ct_list_storage_pools), "storage list --format json") {
         IncusCliParsers.parseStoragePools(it)
     }
 
     override suspend fun inspectVolume(name: String): ContainerResult<String> {
         val (pool, volume) = splitVolumeRef(name)
-            ?: return ContainerResult.NotFound(uiText(R.string.err_ct_inspect_storage_volume), name)
+            ?: return ContainerResult.NotFound(strings.uiText(R.string.err_ct_inspect_storage_volume), name)
         return query(
-            uiText(R.string.err_ct_inspect_storage_volume),
+            strings.uiText(R.string.err_ct_inspect_storage_volume),
             "$API_ROOT/storage-pools/$pool/volumes/$VOLUME_TYPE_CUSTOM/$volume"
         ) { it.trim() }
     }
@@ -350,12 +352,12 @@ class IncusCliTransport(
             ?: driver?.takeIf { it.isNotBlank() }
             ?: defaultPool()
             ?: return ContainerResult.Error(
-                uiText(R.string.err_ct_create_storage_volume),
-                uiText(R.string.err_ct_no_storage_pool)
+                strings.uiText(R.string.err_ct_create_storage_volume),
+                strings.uiText(R.string.err_ct_no_storage_pool)
             )
         val volume = explicit?.second ?: name
         return verb(
-            uiText(R.string.err_ct_create_storage_volume),
+            strings.uiText(R.string.err_ct_create_storage_volume),
             "storage volume create ${q(pool)} ${q(volume)}",
             ACTION_TIMEOUT_MS
         ) { }
@@ -363,9 +365,9 @@ class IncusCliTransport(
 
     override suspend fun removeVolume(name: String, force: Boolean): ContainerResult<Unit> {
         val (pool, volume) = splitVolumeRef(name)
-            ?: return ContainerResult.NotFound(uiText(R.string.err_ct_remove_storage_volume), name)
+            ?: return ContainerResult.NotFound(strings.uiText(R.string.err_ct_remove_storage_volume), name)
         return verb(
-            uiText(R.string.err_ct_remove_storage_volume),
+            strings.uiText(R.string.err_ct_remove_storage_volume),
             "storage volume delete ${q(pool)} ${q(volume)}",
             ACTION_TIMEOUT_MS
         ) { }
@@ -387,29 +389,29 @@ class IncusCliTransport(
 
     // ── Networks ─────────────────────────────────────────────────────────────
 
-    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> = verb(uiText(R.string.err_ct_list_networks), "network list --format json") { out ->
+    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> = verb(strings.uiText(R.string.err_ct_list_networks), "network list --format json") { out ->
         IncusCliParsers.parseNetworkList(out)
     }
 
-    override suspend fun inspectNetwork(id: String): ContainerResult<String> = query(uiText(R.string.err_ct_inspect_network), "$API_ROOT/networks/$id") { it.trim() }
+    override suspend fun inspectNetwork(id: String): ContainerResult<String> = query(strings.uiText(R.string.err_ct_inspect_network), "$API_ROOT/networks/$id") { it.trim() }
 
     override suspend fun createNetwork(name: String, driver: String?): ContainerResult<Unit> {
         val type = driver?.takeIf { it.isNotBlank() } ?: DEFAULT_NETWORK_TYPE
         return verb(
-            uiText(R.string.err_ct_create_network),
+            strings.uiText(R.string.err_ct_create_network),
             "network create ${q(name)} --type ${q(type)}",
             ACTION_TIMEOUT_MS
         ) { }
     }
 
-    override suspend fun removeNetwork(id: String): ContainerResult<Unit> = verb(uiText(R.string.err_ct_remove_network), "network delete ${q(id)}", ACTION_TIMEOUT_MS) { }
+    override suspend fun removeNetwork(id: String): ContainerResult<Unit> = verb(strings.uiText(R.string.err_ct_remove_network), "network delete ${q(id)}", ACTION_TIMEOUT_MS) { }
 
     override suspend fun pruneNetworks(): ContainerResult<Unit> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 
     // ── Snapshots ────────────────────────────────────────────────────────────
 
     override suspend fun listSnapshots(instance: String): ContainerResult<List<ContainerSnapshotSummary>> = gate.reject(EngineCapability.SNAPSHOTS) ?: query(
-        uiText(R.string.err_ct_list_snapshots),
+        strings.uiText(R.string.err_ct_list_snapshots),
         "$API_ROOT/instances/$instance/snapshots?recursion=1"
     ) { IncusCliParsers.parseSnapshotList(it, instance) }
 
@@ -418,21 +420,21 @@ class IncusCliTransport(
         name: String,
         stateful: Boolean
     ): ContainerResult<Unit> = gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
-        uiText(R.string.err_ct_create_snapshot),
+        strings.uiText(R.string.err_ct_create_snapshot),
         "$API_ROOT/instances/$instance/snapshots",
         "POST",
         JSONObject().put("name", name).put("stateful", stateful)
     )
 
     override suspend fun restoreSnapshot(instance: String, name: String): ContainerResult<Unit> = gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
-        uiText(R.string.err_ct_restore_snapshot),
+        strings.uiText(R.string.err_ct_restore_snapshot),
         "$API_ROOT/instances/$instance",
         "PUT",
         JSONObject().put("restore", name)
     )
 
     override suspend fun removeSnapshot(instance: String, name: String): ContainerResult<Unit> = gate.reject(EngineCapability.SNAPSHOTS) ?: mutate(
-        uiText(R.string.err_ct_remove_snapshot),
+        strings.uiText(R.string.err_ct_remove_snapshot),
         "$API_ROOT/instances/$instance/snapshots/$name",
         "DELETE"
     )
@@ -440,24 +442,24 @@ class IncusCliTransport(
     // ── Profiles ─────────────────────────────────────────────────────────────
 
     override suspend fun listProfiles(): ContainerResult<List<ContainerProfileSummary>> = gate.reject(EngineCapability.PROFILES) ?: verb(
-        uiText(R.string.err_ct_list_profiles),
+        strings.uiText(R.string.err_ct_list_profiles),
         "profile list --format json"
     ) { IncusCliParsers.parseProfileList(it) }
 
     override suspend fun inspectProfile(name: String): ContainerResult<String> = gate.reject(EngineCapability.PROFILES) ?: query(
-        uiText(R.string.err_ct_inspect_profile),
+        strings.uiText(R.string.err_ct_inspect_profile),
         "$API_ROOT/profiles/$name"
     ) { it.trim() }
 
     // ── Projects ─────────────────────────────────────────────────────────────
 
     override suspend fun listProjects(): ContainerResult<List<ContainerProjectSummary>> = gate.reject(EngineCapability.PROJECTS) ?: cli(
-        uiText(R.string.err_ct_list_projects),
+        strings.uiText(R.string.err_ct_list_projects),
         " project list --format json"
     ) { IncusCliParsers.parseProjectList(it, project) }
 
     override suspend fun inspectProject(name: String): ContainerResult<String> = gate.reject(EngineCapability.PROJECTS) ?: cli(
-        uiText(R.string.err_ct_inspect_project),
+        strings.uiText(R.string.err_ct_inspect_project),
         " query ${q("$API_ROOT/projects/$name")}"
     ) { it.trim() }
 
@@ -465,7 +467,7 @@ class IncusCliTransport(
         gate.reject(EngineCapability.PROJECTS)?.let { return it }
         // Confirm the project exists before every later command starts
         // carrying it, so a typo fails here instead of on each tab.
-        val verified = cli(uiText(R.string.err_ct_select_project), " query ${q("$API_ROOT/projects/$name")}") { }
+        val verified = cli(strings.uiText(R.string.err_ct_select_project), " query ${q("$API_ROOT/projects/$name")}") { }
         if (verified is ContainerResult.Success) project = name
         return verified
     }
@@ -473,9 +475,9 @@ class IncusCliTransport(
     // ── Engine ───────────────────────────────────────────────────────────────
 
     override suspend fun engineInfo(): ContainerResult<ContainerEngineInfo> {
-        val info = cli(uiText(R.string.err_ct_engine_info), " query ${q(API_ROOT)}") {
+        val info = cli(strings.uiText(R.string.err_ct_engine_info), " query ${q(API_ROOT)}") {
             IncusCliParsers.parseServerInfo(it)
-        }.flatMapNotNull(uiText(R.string.err_ct_engine_info_bad))
+        }.flatMapNotNull(strings.uiText(R.string.err_ct_engine_info_bad))
         if (info !is ContainerResult.Success) return info
         // The daemon's own description carries no object counts, so the
         // dashboard's inventory comes from the listings it would load anyway.
@@ -492,11 +494,11 @@ class IncusCliTransport(
         )
     }
 
-    override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
+    override suspend fun hostFreeBytes(strings: UiTextResolver): ContainerResult<Long> = remoteOps.hostFreeBytes()
 
-    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = cli(uiText(R.string.err_ct_engine_version), " query ${q(API_ROOT)}") {
+    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = cli(strings.uiText(R.string.err_ct_engine_version), " query ${q(API_ROOT)}") {
         IncusCliParsers.parseServerVersion(it)
-    }.flatMapNotNull(uiText(R.string.err_ct_engine_version_bad))
+    }.flatMapNotNull(strings.uiText(R.string.err_ct_engine_version_bad))
 
     override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> = gate.refusal(EngineCapability.DISK_USAGE).asResult()
 

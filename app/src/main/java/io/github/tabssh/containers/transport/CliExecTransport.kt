@@ -4,6 +4,7 @@ import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.containers.EngineCapability
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ import org.json.JSONObject
  *    has no NDJSON progress).
  */
 class CliExecTransport(
+    private val strings: UiTextResolver,
     private val host: ContainerHost,
     private val runner: SshExecRunner,
     resolver: EngineSocketResolver = EngineSocketResolver(host, runner)
@@ -65,7 +67,7 @@ class CliExecTransport(
 
     private val cliContext = EngineCliContext(host, resolver)
 
-    private val remoteOps = RemoteExecOps(runner, host, cliContext)
+    private val remoteOps = RemoteExecOps(strings, runner, host, cliContext)
 
     /** The engine binary — explicit per-host path or PATH lookup. */
     private val docker: String
@@ -110,21 +112,21 @@ class CliExecTransport(
 
     // ── Containers ───────────────────────────────────────────────────────────
 
-    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> = cli(uiText(R.string.err_ct_list_containers), "ps${if (all) " -a" else ""} --format '{{json .}}'") { out ->
+    override suspend fun listContainers(all: Boolean): ContainerResult<List<ContainerSummary>> = cli(strings.uiText(R.string.err_ct_list_containers), "ps${if (all) " -a" else ""} --format '{{json .}}'") { out ->
         DockerCliParsers.parseNdjson(out, DockerCliParsers::parseContainerLine)
     }
 
-    override suspend fun inspectContainer(id: String): ContainerResult<String> = cli(uiText(R.string.err_ct_inspect_container), "inspect ${q(id)}") { it.trim() }
+    override suspend fun inspectContainer(id: String): ContainerResult<String> = cli(strings.uiText(R.string.err_ct_inspect_container), "inspect ${q(id)}") { it.trim() }
 
-    override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> = inspectMany(uiText(R.string.err_ct_inspect_containers), "inspect --type container", CONTAINER_INSPECT_FORMAT, ids) { item, obj ->
+    override suspend fun inspectContainers(ids: List<String>): ContainerResult<Map<String, String>> = inspectMany(strings.uiText(R.string.err_ct_inspect_containers), "inspect --type container", CONTAINER_INSPECT_FORMAT, ids) { item, obj ->
         obj.optString("Name").trimStart('/') == item || idMatches(obj.optString("Id"), item)
     }
 
-    override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> = cli(uiText(R.string.err_ct_action_container, action.verb), "${action.verb} ${q(id)}", ACTION_TIMEOUT_MS) { }
+    override suspend fun containerAction(id: String, action: ContainerAction): ContainerResult<Unit> = cli(strings.uiText(R.string.err_ct_action_container, action.verb), "${action.verb} ${q(id)}", ACTION_TIMEOUT_MS) { }
 
-    override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> = cli(uiText(R.string.err_ct_rename_container), "rename ${q(id)} ${q(newName)}") { }
+    override suspend fun renameContainer(id: String, newName: String): ContainerResult<Unit> = cli(strings.uiText(R.string.err_ct_rename_container), "rename ${q(id)} ${q(newName)}") { }
 
-    override suspend fun removeContainer(id: String, force: Boolean): ContainerResult<Unit> = cli(uiText(R.string.err_ct_remove_container), "rm${if (force) " -f" else ""} ${q(id)}", ACTION_TIMEOUT_MS) { }
+    override suspend fun removeContainer(id: String, force: Boolean): ContainerResult<Unit> = cli(strings.uiText(R.string.err_ct_remove_container), "rm${if (force) " -f" else ""} ${q(id)}", ACTION_TIMEOUT_MS) { }
 
     // The CLI tier consumes the argv half of the recreate plan; the "run"…"-d"…"--name" tokens already carry the
     // container name.
@@ -133,7 +135,7 @@ class CliExecTransport(
         createBody: JSONObject,
         runArgv: List<String>
     ): ContainerResult<Unit> = cli(
-        uiText(R.string.err_ct_run_container, name),
+        strings.uiText(R.string.err_ct_run_container, name),
         runArgv.joinToString(" ") { q(it) },
         ACTION_TIMEOUT_MS
     ) { }
@@ -174,13 +176,13 @@ class CliExecTransport(
 
     // ── Images ───────────────────────────────────────────────────────────────
 
-    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> = cli(uiText(R.string.err_ct_list_images), "images --format '{{json .}}'") { out ->
+    override suspend fun listImages(): ContainerResult<List<ContainerImageSummary>> = cli(strings.uiText(R.string.err_ct_list_images), "images --format '{{json .}}'") { out ->
         DockerCliParsers.parseNdjson(out, DockerCliParsers::parseImageLine)
     }
 
-    override suspend fun inspectImage(ref: String): ContainerResult<String> = cli(uiText(R.string.err_ct_inspect_image), "image inspect ${q(ref)}") { it.trim() }
+    override suspend fun inspectImage(ref: String): ContainerResult<String> = cli(strings.uiText(R.string.err_ct_inspect_image), "image inspect ${q(ref)}") { it.trim() }
 
-    override suspend fun inspectImages(refs: List<String>): ContainerResult<Map<String, String>> = inspectMany(uiText(R.string.err_ct_inspect_images), "image inspect", IMAGE_INSPECT_FORMAT, refs) { item, obj ->
+    override suspend fun inspectImages(refs: List<String>): ContainerResult<Map<String, String>> = inspectMany(strings.uiText(R.string.err_ct_inspect_images), "image inspect", IMAGE_INSPECT_FORMAT, refs) { item, obj ->
         idMatches(obj.optString("Id"), item)
     }
 
@@ -217,7 +219,7 @@ class CliExecTransport(
                 is ContainerResult.Success -> result.value
                 else -> return result.map { emptyMap() }
             }
-            if (objects.isEmpty()) return ContainerResult.Error(context, uiText(R.string.err_ct_no_inspect_output))
+            if (objects.isEmpty()) return ContainerResult.Error(context, strings.uiText(R.string.err_ct_no_inspect_output))
             val parsed = objects.mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull()?.let { line to it } }
             for (item in chunk) {
                 parsed.firstOrNull { (_, obj) -> matches(item, obj) }?.let { found[item] = it.first }
@@ -251,43 +253,43 @@ class CliExecTransport(
         }
     }
 
-    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> = cli(uiText(R.string.err_ct_remove_image), "rmi${if (force) " -f" else ""} ${q(ref)}", ACTION_TIMEOUT_MS) { }
+    override suspend fun removeImage(ref: String, force: Boolean): ContainerResult<Unit> = cli(strings.uiText(R.string.err_ct_remove_image), "rmi${if (force) " -f" else ""} ${q(ref)}", ACTION_TIMEOUT_MS) { }
 
-    override suspend fun pruneImages(): ContainerResult<Unit> = cli(uiText(R.string.err_ct_prune_images), "image prune -f", ACTION_TIMEOUT_MS) { }
+    override suspend fun pruneImages(): ContainerResult<Unit> = cli(strings.uiText(R.string.err_ct_prune_images), "image prune -f", ACTION_TIMEOUT_MS) { }
 
     // ── Volumes ──────────────────────────────────────────────────────────────
 
-    override suspend fun listVolumes(): ContainerResult<List<ContainerVolumeSummary>> = cli(uiText(R.string.err_ct_list_volumes), "volume ls --format '{{json .}}'") { out ->
+    override suspend fun listVolumes(): ContainerResult<List<ContainerVolumeSummary>> = cli(strings.uiText(R.string.err_ct_list_volumes), "volume ls --format '{{json .}}'") { out ->
         DockerCliParsers.parseNdjson(out, DockerCliParsers::parseVolumeLine)
     }
 
-    override suspend fun inspectVolume(name: String): ContainerResult<String> = cli(uiText(R.string.err_ct_inspect_volume), "volume inspect ${q(name)}") { it.trim() }
+    override suspend fun inspectVolume(name: String): ContainerResult<String> = cli(strings.uiText(R.string.err_ct_inspect_volume), "volume inspect ${q(name)}") { it.trim() }
 
     override suspend fun createVolume(name: String, driver: String?): ContainerResult<Unit> {
         val driverArg = driver?.takeIf { it.isNotBlank() }?.let { " -d ${q(it)}" } ?: ""
-        return cli(uiText(R.string.err_ct_create_volume), "volume create$driverArg ${q(name)}") { }
+        return cli(strings.uiText(R.string.err_ct_create_volume), "volume create$driverArg ${q(name)}") { }
     }
 
-    override suspend fun removeVolume(name: String, force: Boolean): ContainerResult<Unit> = cli(uiText(R.string.err_ct_remove_volume), "volume rm${if (force) " -f" else ""} ${q(name)}") { }
+    override suspend fun removeVolume(name: String, force: Boolean): ContainerResult<Unit> = cli(strings.uiText(R.string.err_ct_remove_volume), "volume rm${if (force) " -f" else ""} ${q(name)}") { }
 
-    override suspend fun pruneVolumes(): ContainerResult<Unit> = cli(uiText(R.string.err_ct_prune_volumes), "volume prune -f", ACTION_TIMEOUT_MS) { }
+    override suspend fun pruneVolumes(): ContainerResult<Unit> = cli(strings.uiText(R.string.err_ct_prune_volumes), "volume prune -f", ACTION_TIMEOUT_MS) { }
 
     // ── Networks ─────────────────────────────────────────────────────────────
 
-    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> = cli(uiText(R.string.err_ct_list_networks), "network ls --format '{{json .}}'") { out ->
+    override suspend fun listNetworks(): ContainerResult<List<ContainerNetworkSummary>> = cli(strings.uiText(R.string.err_ct_list_networks), "network ls --format '{{json .}}'") { out ->
         DockerCliParsers.parseNdjson(out, DockerCliParsers::parseNetworkLine)
     }
 
-    override suspend fun inspectNetwork(id: String): ContainerResult<String> = cli(uiText(R.string.err_ct_inspect_network), "network inspect ${q(id)}") { it.trim() }
+    override suspend fun inspectNetwork(id: String): ContainerResult<String> = cli(strings.uiText(R.string.err_ct_inspect_network), "network inspect ${q(id)}") { it.trim() }
 
     override suspend fun createNetwork(name: String, driver: String?): ContainerResult<Unit> {
         val driverArg = driver?.takeIf { it.isNotBlank() }?.let { " -d ${q(it)}" } ?: ""
-        return cli(uiText(R.string.err_ct_create_network), "network create$driverArg ${q(name)}") { }
+        return cli(strings.uiText(R.string.err_ct_create_network), "network create$driverArg ${q(name)}") { }
     }
 
-    override suspend fun removeNetwork(id: String): ContainerResult<Unit> = cli(uiText(R.string.err_ct_remove_network), "network rm ${q(id)}") { }
+    override suspend fun removeNetwork(id: String): ContainerResult<Unit> = cli(strings.uiText(R.string.err_ct_remove_network), "network rm ${q(id)}") { }
 
-    override suspend fun pruneNetworks(): ContainerResult<Unit> = cli(uiText(R.string.err_ct_prune_networks), "network prune -f", ACTION_TIMEOUT_MS) { }
+    override suspend fun pruneNetworks(): ContainerResult<Unit> = cli(strings.uiText(R.string.err_ct_prune_networks), "network prune -f", ACTION_TIMEOUT_MS) { }
 
     // ── Snapshots / profiles / projects (not docker CLI concepts) ────────────
 
@@ -317,18 +319,18 @@ class CliExecTransport(
 
     // ── Engine ───────────────────────────────────────────────────────────────
 
-    override suspend fun engineInfo(): ContainerResult<ContainerEngineInfo> = cli(uiText(R.string.err_ct_engine_info), "info --format '{{json .}}'") { out ->
+    override suspend fun engineInfo(): ContainerResult<ContainerEngineInfo> = cli(strings.uiText(R.string.err_ct_engine_info), "info --format '{{json .}}'") { out ->
         DockerCliParsers.parseCliInfo(out)
-    }.flatMapNotNull(uiText(R.string.err_ct_engine_info_bad))
+    }.flatMapNotNull(strings.uiText(R.string.err_ct_engine_info_bad))
 
-    override suspend fun hostFreeBytes(): ContainerResult<Long> = remoteOps.hostFreeBytes()
+    override suspend fun hostFreeBytes(strings: UiTextResolver): ContainerResult<Long> = remoteOps.hostFreeBytes()
 
-    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = cli(uiText(R.string.err_ct_engine_version), "version --format '{{json .}}'") { out ->
+    override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = cli(strings.uiText(R.string.err_ct_engine_version), "version --format '{{json .}}'") { out ->
         DockerCliParsers.parseCliVersion(out)
-    }.flatMapNotNull(uiText(R.string.err_ct_engine_version_bad))
+    }.flatMapNotNull(strings.uiText(R.string.err_ct_engine_version_bad))
 
     override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> = gate.reject(EngineCapability.DISK_USAGE)
-        ?: cli(uiText(R.string.err_ct_disk_usage), "system df --format '{{json .}}'") { out ->
+        ?: cli(strings.uiText(R.string.err_ct_disk_usage), "system df --format '{{json .}}'") { out ->
             ContainerDiskUsage(DockerCliParsers.parseNdjson(out, DockerCliParsers::parseSystemDfLine))
         }
 

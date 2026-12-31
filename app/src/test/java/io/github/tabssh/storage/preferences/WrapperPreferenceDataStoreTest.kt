@@ -5,6 +5,10 @@ import androidx.test.core.app.ApplicationProvider
 import kotlin.test.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -55,5 +59,21 @@ class WrapperPreferenceDataStoreTest {
         val (wrapper, data) = store()
         wrapper.setInt("ssh.default_port", 2200)
         assertEquals("2200", data.getString("ssh.default_port", null))
+    }
+
+    @Test
+    fun `pastebin API key reads and writes use the keystore methods`() {
+        val wrapper = mock<PreferenceManager>()
+        val data = WrapperPreferenceDataStore(wrapper)
+        whenever(wrapper.getPastebinApiKey()).thenReturn("stored-token")
+
+        assertEquals("stored-token", data.getString(PreferenceManager.KEY_PASTEBIN_API_KEY, null))
+        data.putString(PreferenceManager.KEY_PASTEBIN_API_KEY, "new-token")
+        data.putString(PreferenceManager.KEY_PASTEBIN_API_KEY, null)
+
+        verify(wrapper).setPastebinApiKey("new-token")
+        verify(wrapper).resetToDefault(PreferenceManager.KEY_PASTEBIN_API_KEY)
+        verify(wrapper, never()).setString(PreferenceManager.KEY_PASTEBIN_API_KEY, "new-token")
+        verify(wrapper, never()).remove(PreferenceManager.KEY_PASTEBIN_API_KEY)
     }
 }

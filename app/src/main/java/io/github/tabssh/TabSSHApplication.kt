@@ -12,6 +12,8 @@ import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.preferences.PreferenceManager
 import io.github.tabssh.storage.snippets.BuiltInSnippets
 import io.github.tabssh.themes.definitions.ThemeManager
+import io.github.tabssh.utils.UiTextResolver
+import io.github.tabssh.utils.createUiTextResolver
 import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.performance.PerformanceManager
@@ -28,6 +30,7 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider
  */
 class TabSSHApplication : Application() {
     private var databaseChangeObserver: io.github.tabssh.sync.observer.DatabaseChangeObserver? = null
+    val uiTextResolver: UiTextResolver by lazy { createUiTextResolver() }
 
     companion object {
         // Upper bound on the synchronous connection flush while the process is dying.
@@ -72,19 +75,6 @@ class TabSSHApplication : Application() {
         const val EXTRA_CRASH_TRACE = "extra_crash_trace"
         const val EXTRA_CRASH_THREAD = "extra_crash_thread"
         const val EXTRA_CRASH_TIME = "extra_crash_time"
-
-        // Lightweight Application singleton — set in onCreate, used by
-        // helpers that don't have a Context (notably SSHTab when it
-        // builds the multiplexer auto-launch command from
-        // gesture_multiplexer_type). Intentionally not exposed via
-        // public API; treat as a last-resort accessor.
-        @Volatile private var INSTANCE: TabSSHApplication? = null
-
-        /** The application when one is running, for callers that can do without it. */
-        fun instanceOrNull(): TabSSHApplication? = INSTANCE
-
-        fun get(): TabSSHApplication = INSTANCE
-            ?: error("TabSSHApplication.get() called before onCreate()")
     }
 
     // Core components - initialized lazily
@@ -97,7 +87,11 @@ class TabSSHApplication : Application() {
     private val securePasswordManagerLazy = lazy { SecurePasswordManager(this) }
     val securePasswordManager: SecurePasswordManager by securePasswordManagerLazy
     val keyStorage by lazy { KeyStorage(this) }
-    private val sshSessionManagerLazy = lazy { SSHSessionManager(this) }
+    private val sshSessionManagerLazy = lazy {
+        SSHSessionManager(this) {
+            io.github.tabssh.storage.database.entities.ConnectionSettingsResolver.defaults(preferencesManager)
+        }
+    }
     val sshSessionManager: SSHSessionManager by sshSessionManagerLazy
     val themeManager by lazy { ThemeManager(this) }
     val performanceManager by lazy { PerformanceManager(this) }
@@ -108,7 +102,16 @@ class TabSSHApplication : Application() {
         io.github.tabssh.ssh.forwarding.PortForwardCoordinator(this)
     }
     val auditLogManager by lazy { io.github.tabssh.audit.AuditLogManager(this, database, preferencesManager) }
-    private val tabManagerLazy = lazy { io.github.tabssh.ui.tabs.TabManager(database) { preferencesManager.getMaxTabs() } }
+    val containerSessionManager by lazy { io.github.tabssh.containers.ContainerSessionManager(this) }
+    private val tabManagerLazy = lazy {
+        io.github.tabssh.ui.tabs.TabManager(
+            database,
+            { preferencesManager.getMaxTabs() },
+            { io.github.tabssh.storage.database.entities.ConnectionSettingsResolver.defaults(preferencesManager) },
+            { preferencesManager.getGestureMultiplexerType() },
+            { applicationScope }
+        )
+    }
     val tabManager: io.github.tabssh.ui.tabs.TabManager by tabManagerLazy
     private val sessionPersistenceManagerLazy = lazy {
         io.github.tabssh.background.SessionPersistenceManager(this, tabManager)
@@ -173,8 +176,6 @@ class TabSSHApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         io.github.tabssh.network.SharedHttpClient.initialize(this)
-        INSTANCE = this
-
         // Rename the shipped preference keys to the {section}.{key} scheme before any code reads them
         io.github.tabssh.storage.preferences.PreferenceKeyMigration.run(
             io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
@@ -191,7 +192,7 @@ class TabSSHApplication : Application() {
         // own choice in Settings > Logging wins, at any time. The app log (sanitized for public
         // sharing) is always on regardless.
         val debugLoggingActive = preferencesManager.isDebugLoggingEnabled()
-        Logger.initialize(this, debugLoggingActive)
+        Logger.initialize(this, debugLoggingActive, preferencesManager)
         setupExceptionHandler()
         checkNativeCrashMarker()
 
@@ -1019,7 +1020,7 @@ class TabSSHApplication : Application() {
      */
     private fun checkNativeCrashMarker() {
         try {
-            val markerFile = io.github.tabssh.hypervisor.spice.SpiceLoader.nativeCrashMarkerFile() ?: return
+            val markerFile = io.github.tabssh.hypervisor.spice.SpiceLoader.nativeCrashMarkerFile(this) ?: return
             if (!markerFile.exists() || markerFile.length() == 0L) return
             val marker = markerFile.readText().trim()
             markerFile.delete()

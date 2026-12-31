@@ -90,6 +90,7 @@ import io.github.tabssh.ssh.connection.SSHErrorKind
 import io.github.tabssh.ssh.connection.TelnetConnection
 import io.github.tabssh.storage.database.entities.ConnectableHost
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.storage.database.entities.ConnectionSettingsResolver
 import io.github.tabssh.storage.database.entities.Macro
 import io.github.tabssh.storage.database.entities.Snippet
 import io.github.tabssh.storage.database.entities.Workspace
@@ -121,6 +122,7 @@ import io.github.tabssh.ui.tabs.connectionDisplayName
 import io.github.tabssh.ui.tabs.connectionState
 import io.github.tabssh.ui.tabs.shortTitle
 import io.github.tabssh.ui.utils.ConnectableHostLabels
+import io.github.tabssh.ui.utils.showSoftInputExplicitly
 import io.github.tabssh.ui.views.PaletteDialog
 import io.github.tabssh.ui.views.PerformanceOverlayView
 import io.github.tabssh.ui.views.SpiceView
@@ -133,20 +135,31 @@ import io.github.tabssh.utils.ShellCommandEscaper
 import io.github.tabssh.utils.TerminalLinkClassifier
 import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.VideoRecordingStorage
-import io.github.tabssh.utils.announceAccessibility
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.recordConnection
+import io.github.tabssh.utils.showAccessibleSnackbar
 import io.github.tabssh.utils.showError
 import io.github.tabssh.utils.showErrorSnackbar
 import io.github.tabssh.utils.tabSSHApp
 import java.util.Collections
 import java.util.UUID
+import kotlin.coroutines.resume
 import kotlin.math.abs
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
@@ -709,7 +722,7 @@ class TabTerminalActivity : TabSSHActivity() {
                         } else {
                             getString(R.string.accessibility_connection_error)
                         }
-                        announceAccessibility(getString(R.string.accessibility_announce_tab_state, label, stateText))
+                        showAccessibleSnackbar(getString(R.string.accessibility_announce_tab_state, label, stateText))
                     }
                 }
             }
@@ -1837,7 +1850,7 @@ class TabTerminalActivity : TabSSHActivity() {
             return
         }
         lifecycleScope.launch {
-            val sftp = SFTPManager(ssh)
+            val sftp = SFTPManager(ssh, app.uiTextResolver)
             val connected = withContext(Dispatchers.IO) { sftp.connect() }
             if (!connected) {
                 showErrorSnackbar(message = getString(R.string.remote_editor_sftp_failed))
@@ -2915,6 +2928,8 @@ class TabTerminalActivity : TabSSHActivity() {
                         showToast("Connecting… (trying Mosh)")
                         val handoff = MoshHandoff.bootstrap(
                             sshConnection,
+                            this@TabTerminalActivity,
+                            app.uiTextResolver,
                             profile.username,
                             profile.host,
                             commandOverride = moshCmd
@@ -4187,7 +4202,7 @@ class TabTerminalActivity : TabSSHActivity() {
                     }
                 }
                 val (rfbClient, _) = withContext(Dispatchers.IO) {
-                    VncDirectConnector.connect(host, password, username, this@TabTerminalActivity)
+                    VncDirectConnector.connect(host, password, username, applicationContext, app.uiTextResolver)
                 }
                 // Drop whatever dead session is still parked under this tab's
                 // key so the rebind below can't reclaim the old client.
@@ -4596,7 +4611,10 @@ class TabTerminalActivity : TabSSHActivity() {
                     TermuxBridge(
                         transcriptRows = app.preferencesManager.getTranscriptRows(),
                         cursorStyle = app.preferencesManager.getCursorStyleInt()
-                    )
+                    ),
+                    ConnectionSettingsResolver.defaults(app.preferencesManager),
+                    { app.preferencesManager.getGestureMultiplexerType() },
+                    app.applicationScope
                 )
                 term.attachTerminalEmulator(newTab.termuxBridge)
                 try {
@@ -4666,7 +4684,10 @@ class TabTerminalActivity : TabSSHActivity() {
                 TermuxBridge(
                     transcriptRows = app.preferencesManager.getTranscriptRows(),
                     cursorStyle = app.preferencesManager.getCursorStyleInt()
-                )
+                ),
+                ConnectionSettingsResolver.defaults(app.preferencesManager),
+                { app.preferencesManager.getGestureMultiplexerType() },
+                app.applicationScope
             )
             term.attachTerminalEmulator(newTab.termuxBridge)
             try {
@@ -4884,7 +4905,10 @@ class TabTerminalActivity : TabSSHActivity() {
                     TermuxBridge(
                         transcriptRows = app.preferencesManager.getTranscriptRows(),
                         cursorStyle = app.preferencesManager.getCursorStyleInt()
-                    )
+                    ),
+                    ConnectionSettingsResolver.defaults(app.preferencesManager),
+                    { app.preferencesManager.getGestureMultiplexerType() },
+                    app.applicationScope
                 )
                 try {
                     if (newTab.connect(telnet)) {
@@ -4916,7 +4940,10 @@ class TabTerminalActivity : TabSSHActivity() {
                     TermuxBridge(
                         transcriptRows = app.preferencesManager.getTranscriptRows(),
                         cursorStyle = app.preferencesManager.getCursorStyleInt()
-                    )
+                    ),
+                    ConnectionSettingsResolver.defaults(app.preferencesManager),
+                    { app.preferencesManager.getGestureMultiplexerType() },
+                    app.applicationScope
                 )
                 try {
                     if (attachPaneSession(newTab, ssh, profile)) {
@@ -4990,6 +5017,8 @@ class TabTerminalActivity : TabSSHActivity() {
         }
         val handoff = MoshHandoff.bootstrap(
             ssh,
+            this,
+            app.uiTextResolver,
             profile.username,
             profile.host,
             commandOverride = moshCommand
@@ -5382,6 +5411,8 @@ class TabTerminalActivity : TabSSHActivity() {
         lifecycleScope.launch {
             val res = MoshHandoff.bootstrap(
                 ssh,
+                this@TabTerminalActivity,
+                app.uiTextResolver,
                 username = active.profile.username,
                 host = active.profile.host
             )
@@ -6282,7 +6313,7 @@ class TabTerminalActivity : TabSSHActivity() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         if (show) {
             inputView.requestFocus()
-            imm.showSoftInput(inputView, InputMethodManager.SHOW_FORCED)
+            imm.showSoftInputExplicitly(inputView)
         } else {
             imm.hideSoftInputFromWindow(inputView.windowToken, 0)
         }
@@ -6327,15 +6358,9 @@ class TabTerminalActivity : TabSSHActivity() {
                 return
             }
             // SHOW_IMPLICIT is a no-op once the IME has been explicitly
-            // hidden anywhere in this process (the hideSoftInputFromWindow
-            // call above, or the same call from TerminalView's own toggle,
-            // sets that bookkeeping process-wide, not per-window) — the
-            // "IME shown" log below still ran, the request just got
-            // silently dropped. SHOW_FORCED bypasses that history.
-            imm.showSoftInput(
-                inputView,
-                InputMethodManager.SHOW_FORCED
-            )
+            // Use the explicit show path because the platform may ignore an
+            // implicit request after an earlier hide in this process.
+            imm.showSoftInputExplicitly(inputView)
             Logger.d("TabTerminalActivity", "IME shown")
         }
     }

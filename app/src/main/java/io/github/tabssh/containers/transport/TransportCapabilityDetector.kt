@@ -4,6 +4,7 @@ import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.storage.database.dao.ContainerHostDao
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.util.concurrent.TimeUnit
@@ -47,6 +48,7 @@ import okhttp3.ConnectionPool
  * identically.
  */
 class TransportCapabilityDetector(
+    private val strings: UiTextResolver,
     private val dao: ContainerHostDao
 ) {
 
@@ -84,9 +86,10 @@ class TransportCapabilityDetector(
          */
         internal fun ladderFor(
             engine: ContainerEngine,
-            kind: ContainerEndpointKind
+            kind: ContainerEndpointKind,
+            strings: UiTextResolver
         ): List<String> {
-            val dialStdio = EngineRestDialects.forEngine(engine).supportsDialStdio
+            val dialStdio = EngineRestDialects.forEngine(engine, strings).supportsDialStdio
             return when (kind) {
                 ContainerEndpointKind.UNIX -> buildList {
                     add(MODE_API_STREAMLOCAL)
@@ -161,7 +164,7 @@ class TransportCapabilityDetector(
         // One resolver for the whole detection: the remote probe runs once and
         // every tier that follows reuses the path it found.
         val resolver = EngineSocketResolver(host, runner)
-        val ladder = ladderFor(engine, kind)
+        val ladder = ladderFor(engine, kind, strings)
         Logger.d(TAG, "detect: host=${host.id} engine=${engine.id} endpoint=$kind ladder=$ladder")
 
         val pinned = storedMode.takeIf { it in PINNABLE_MODES && it in ladder && !force }
@@ -249,7 +252,7 @@ class TransportCapabilityDetector(
 
         MODE_CLI_EXEC -> verifyCliTier(host, runner, resolver)
 
-        else -> ContainerResult.Error(uiText(R.string.err_ct_unknown_transport), mode)
+        else -> ContainerResult.Error(strings.uiText(R.string.err_ct_unknown_transport), mode)
     }
 
     /**
@@ -264,7 +267,7 @@ class TransportCapabilityDetector(
         runner: SshExecRunner,
         resolver: EngineSocketResolver
     ): ContainerResult<DetectedTransport> {
-        val dialect = EngineRestDialects.forEngine(host.engineType())
+        val dialect = EngineRestDialects.forEngine(host.engineType(), strings)
         val relay = SocketRelay(host, runner, resolver)
         return try {
             val port = when (mode) {
@@ -313,7 +316,7 @@ class TransportCapabilityDetector(
         } catch (e: Exception) {
             Logger.w("TransportCapabilityDetector", "openApiTier failed: ${e.javaClass.simpleName}: ${e.message}")
             relay.close()
-            ContainerResult.Error(uiText(R.string.err_ct_transport_failed, mode), e.message)
+            ContainerResult.Error(strings.uiText(R.string.err_ct_transport_failed, mode), e.message)
         }
     }
 
@@ -370,9 +373,9 @@ class TransportCapabilityDetector(
         runner: SshExecRunner,
         resolver: EngineSocketResolver
     ): ContainerTransport = if (host.engineType().speaksDockerApi) {
-        CliExecTransport(host, runner, resolver)
+        CliExecTransport(strings, host, runner, resolver)
     } else {
-        IncusCliTransport(host, runner, resolver)
+        IncusCliTransport(strings, host, runner, resolver)
     }
 
     /** Persist the winning tier so reconnects skip detection. */

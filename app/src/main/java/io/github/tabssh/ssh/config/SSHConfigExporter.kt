@@ -44,13 +44,13 @@ object SSHConfigExporter {
             sb.append("Host $hostTag$groupSuffix\n")
             val hostName = oneLine(c.host)
             if (hostName.isNotEmpty()) sb.append("    HostName $hostName\n")
-            if (c.port in 1..65535 && c.port != 22) sb.append("    Port ${c.port}\n")
+            if (c.port in 1..65535) sb.append("    Port ${c.port}\n")
             val user = oneLine(c.username)
             if (user.isNotEmpty()) sb.append("    User $user\n")
-            if (c.compression) sb.append("    Compression yes\n")
-            if (c.connectTimeout != 15) sb.append("    ConnectTimeout ${c.connectTimeout}\n")
-            if (c.x11Forwarding) sb.append("    ForwardX11 yes\n")
-            if (c.agentForwarding) sb.append("    ForwardAgent yes\n")
+            sb.append("    Compression ${if (c.compression) "yes" else "no"}\n")
+            sb.append("    ConnectTimeout ${c.connectTimeout}\n")
+            sb.append("    ForwardX11 ${if (c.x11Forwarding) "yes" else "no"}\n")
+            sb.append("    ForwardAgent ${if (c.agentForwarding) "yes" else "no"}\n")
             // Identity file: emit only the original path if we kept it in advancedSettings.
             decodeAdvanced(c.advancedSettings).optString("identityFileStr")
                 .let { oneLine(it) }

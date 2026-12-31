@@ -4,6 +4,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 /**
  * Transport-audit regression tests for the untrusted-config paths.
@@ -14,6 +17,7 @@ import org.junit.Test
  * came from one. Both directions previously trusted their input — ports were
  * taken verbatim and export emitted values raw onto directive lines.
  */
+@RunWith(RobolectricTestRunner::class)
 class ConfigImportExportValidationTest {
 
     @Test
@@ -50,7 +54,7 @@ class ConfigImportExportValidationTest {
             bad,evil host,22
             huge,huge.example.com,99999
         """.trimIndent()
-        val result = BulkImportParser.parse(csv)
+        val result = BulkImportParser.parse(RuntimeEnvironment.getApplication(), csv)
         assertEquals(BulkImportParser.Format.CSV, result.format)
         assertEquals(listOf("good.example.com", "huge.example.com"), result.hosts.map { it.host })
         assertEquals(listOf(2222, 22), result.hosts.map { it.port })

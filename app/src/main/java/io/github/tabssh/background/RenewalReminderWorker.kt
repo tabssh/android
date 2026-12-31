@@ -79,7 +79,7 @@ class RenewalReminderWorker(
     }
 
     override suspend fun doWork(): Result {
-        val app = TabSSHApplication.get()
+        val app = applicationContext.applicationContext as TabSSHApplication
         val preferencesManager = app.preferencesManager
 
         if (!preferencesManager.isRenewalRemindersEnabled()) {

@@ -13,6 +13,7 @@ import io.github.tabssh.containers.runconfig.RecreateContainer.RecreateStep
 import io.github.tabssh.containers.transport.ContainerTransport
 import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.ui.utils.ContainerText
+import io.github.tabssh.utils.createUiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -110,7 +111,7 @@ object UpdateApplyDialog {
         }
         applyJob = lifecycleOwner.lifecycleScope.launch {
             try {
-                UpdateApplier(policyDao).apply(policyId, transport).collect { event ->
+                UpdateApplier(context.createUiTextResolver(), policyDao).apply(policyId, transport).collect { event ->
                     when (event) {
                         is UpdateApplier.ApplyEvent.StepStarted ->
                             textStep.text = stepLabel(context, event.step)

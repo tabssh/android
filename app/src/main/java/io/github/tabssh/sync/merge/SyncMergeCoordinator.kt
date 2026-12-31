@@ -12,6 +12,7 @@ import io.github.tabssh.sync.models.Conflict
 import io.github.tabssh.sync.models.ConflictResolution
 import io.github.tabssh.sync.models.SyncDataPackage
 import io.github.tabssh.sync.tombstone.TombstoneRecorder
+import io.github.tabssh.utils.createUiTextResolver
 import io.github.tabssh.utils.uiText
 
 /**
@@ -22,6 +23,8 @@ import io.github.tabssh.utils.uiText
  * for typed Room writes, natural-key remaps, secret handling, and tombstones.
  */
 class SyncMergeCoordinator(private val context: Context) {
+
+    private val uiTextResolver = context.createUiTextResolver()
 
     private val database = TabSSHDatabase.getDatabase(context)
     private val applier = SyncDataApplier(context)
@@ -88,7 +91,7 @@ class SyncMergeCoordinator(private val context: Context) {
 
         val safeRemote = SyncEntityThreeWayMerge.filterRemote(remote, mergePlan, enabledScopes)
         when (val apply = applier.applyAll(safeRemote, base?.secretHashes, forceSelectedRemote = true)) {
-            is ApplyResult.Error -> throw MergeAbortedException(uiText(R.string.sync_error_apply, apply.message))
+            is ApplyResult.Error -> throw MergeAbortedException(uiTextResolver.uiText(R.string.sync_error_apply, apply.message))
             is ApplyResult.Success -> Unit
         }
 

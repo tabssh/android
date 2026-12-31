@@ -326,14 +326,14 @@ class CloudAccountsFragment : Fragment() {
         val labels = CloudProviderType.entries.map { it.displayName }
         spinProvider.setAdapter(ArrayAdapter(ctx, android.R.layout.simple_dropdown_item_1line, labels))
         spinProvider.setText(labels.first(), false)
-        tvTokenHelp.text = CloudProviderType.entries.first().tokenHelp
+        tvTokenHelp.text = CloudProviderType.entries.first().tokenHelp(app.uiTextResolver)
 
         spinProvider.setOnItemClickListener { _, _, position, _ ->
             val pt = CloudProviderType.entries[position]
             val isOci = pt == CloudProviderType.OCI
             tilToken.visibility = if (isOci) android.view.View.GONE else android.view.View.VISIBLE
-            tvTokenHelp.text = if (isOci) getString(R.string.cloud_oci_next_step) else pt.tokenHelp
-            tilToken.helperText = if (isOci) "" else pt.tokenHelp
+            tvTokenHelp.text = if (isOci) getString(R.string.cloud_oci_next_step) else pt.tokenHelp(app.uiTextResolver)
+            tilToken.helperText = if (isOci) "" else pt.tokenHelp(app.uiTextResolver)
         }
 
         val dialog = MaterialAlertDialogBuilder(ctx)
@@ -779,7 +779,7 @@ class CloudAccountsFragment : Fragment() {
                 ).show()
                 return@launch
             }
-            val providerClient = providerType.newClient()
+            val providerClient = providerType.newClient(app.uiTextResolver)
             wireOciPinPersist(providerClient, account, token)
             val count = try {
                 withContext(Dispatchers.IO) {

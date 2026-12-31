@@ -457,7 +457,7 @@ class AuthKeysFragment : Fragment() {
                     ?: throw Exception("Could not read private key from secure storage")
                 val publicKey = app.keyStorage.getPublicKeyFromPrivate(privateKey)
                 val comment = key.comment?.takeIf { it.isNotBlank() } ?: key.name
-                SSHKeyGenerator.exportOpenSSHPrivateKey(
+                SSHKeyGenerator(app.uiTextResolver).exportOpenSSHPrivateKey(
                     privateKey = privateKey,
                     publicKey = publicKey,
                     comment = comment,

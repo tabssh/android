@@ -1,5 +1,6 @@
 package io.github.tabssh.hypervisor.proxmox
 
+import io.github.tabssh.utils.UiTextResolver
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -7,7 +8,7 @@ import kotlin.test.assertTrue
 /** A Proxmox TFA challenge that offers only WebAuthn cannot be answered by the app. */
 class PasskeyChallengeTest {
 
-    private val client = ProxmoxApiClient("pve", 8006, "u", "p", "pam")
+    private val client = ProxmoxApiClient("pve", 8006, "u", "p", "pam", uiTextResolver = UiTextResolver { id, _ -> id.toString() })
 
     @Test
     fun `webauthn alone is a passkey-only challenge`() {

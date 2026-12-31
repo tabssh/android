@@ -18,6 +18,7 @@ import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.databinding.ActivityConnectionEditBinding
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.storage.database.entities.ConnectionSettingsResolver
 import io.github.tabssh.storage.database.entities.NetworkRoute
 import io.github.tabssh.storage.database.entities.StoredKey
 import io.github.tabssh.storage.database.entities.TelnetHost
@@ -25,8 +26,8 @@ import io.github.tabssh.storage.database.entities.VncHost
 import io.github.tabssh.storage.database.entities.VncIdentity
 import io.github.tabssh.tracker.HostLinkResolver
 import io.github.tabssh.utils.ThrowableMapper
-import io.github.tabssh.utils.announceAccessibility
 import io.github.tabssh.utils.logging.Logger
+import io.github.tabssh.utils.showAccessibleSnackbar
 import io.github.tabssh.utils.showError
 import io.github.tabssh.utils.tabSSHApp
 import java.util.UUID
@@ -245,9 +246,11 @@ class ConnectionEditActivity : TabSSHActivity() {
     /** Wave 3.1 — current color tag in the editor (ARGB int; 0 = none). */
     private var currentColorTag: Int = 0
 
-    // Port-knock state held in memory while the dialog is open; written to the
-    // profile on save. Format: "port:PROTO,port:PROTO,…" (e.g. "7000:TCP,8000:UDP").
+    // Port-knock sequence held while the dialog is open. The enabled value stays
+    // inherited unless the user changes the switch. Format: "port:PROTO,…".
     private var pendingKnockSequence: String? = null
+    private var portKnockOverrideChanged = false
+    private val explicitlyResetSettingOverrides = mutableSetOf<String>()
 
     private val colorTagPresets = listOf(
         0xFFE53935.toInt() to "Red",
@@ -454,6 +457,7 @@ class ConnectionEditActivity : TabSSHActivity() {
                 binding.cardNotificationsSection.visibility = View.GONE
                 binding.cardMultiplexer.visibility = View.GONE
                 binding.cardAppearance.visibility = View.GONE
+                binding.cardSettingSources.visibility = View.GONE
                 binding.cardProxy.visibility = View.GONE
                 // VNC hosts have no username field
                 binding.layoutUsernameInput.visibility = View.GONE
@@ -477,6 +481,7 @@ class ConnectionEditActivity : TabSSHActivity() {
                 binding.cardNotificationsSection.visibility = View.GONE
                 binding.cardMultiplexer.visibility = View.GONE
                 binding.cardAppearance.visibility = View.GONE
+                binding.cardSettingSources.visibility = View.GONE
                 binding.cardProxy.visibility = View.GONE
                 binding.layoutUsernameInput.visibility = View.VISIBLE
                 // Hide identity picker and VNC password — Telnet uses inline user/pass only
@@ -497,6 +502,7 @@ class ConnectionEditActivity : TabSSHActivity() {
                 binding.cardNotificationsSection.visibility = View.VISIBLE
                 binding.cardMultiplexer.visibility = View.VISIBLE
                 binding.cardAppearance.visibility = View.VISIBLE
+                binding.cardSettingSources.visibility = View.VISIBLE
                 binding.cardProxy.visibility = View.VISIBLE
                 binding.layoutUsernameInput.visibility = View.VISIBLE
                 binding.layoutIdentityRow.visibility = View.VISIBLE
@@ -1117,11 +1123,196 @@ class ConnectionEditActivity : TabSSHActivity() {
         binding.btnTest.setOnClickListener { testConnection() }
         binding.btnGenerateKey.setOnClickListener { showKeyManagementDialog() }
         binding.btnPickColorTag.setOnClickListener { showColorTagPicker() }
+        binding.buttonSettingSources.setOnClickListener { showConnectionSettingSourcesDialog() }
         binding.btnClearColorTag.setOnClickListener {
             currentColorTag = 0
             renderColorTagPreview()
         }
         renderColorTagPreview()
+    }
+
+    private data class ConnectionSettingSource(
+        val key: String,
+        val label: String,
+        val isCustom: Boolean
+    )
+
+    private fun currentSettingSources(): List<ConnectionSettingSource> {
+        val defaults = ConnectionSettingsResolver.defaults(app.preferencesManager)
+        val selectedTheme = binding.spinnerConnectionTheme.text.toString()
+        val theme = if (selectedTheme == getString(R.string.conn_edit_use_global_default)) {
+            defaults.theme
+        } else {
+            val entries = resources.getStringArray(R.array.terminal_theme_entries)
+            val values = resources.getStringArray(R.array.terminal_theme_values)
+            values.getOrNull(entries.indexOf(selectedTheme)) ?: defaults.theme
+        }
+        val entered = (
+            existingProfile ?: ConnectionProfile(
+                name = binding.editName.text?.toString().orEmpty(),
+                host = binding.editHost.text?.toString().orEmpty(),
+                username = binding.editUsername.text?.toString().orEmpty()
+            )
+            ).copy(
+            username = binding.editUsername.text?.toString()?.trim().orEmpty(),
+            port = binding.editPort.text?.toString()?.toIntOrNull() ?: defaults.port,
+            connectTimeout = binding.editConnectTimeout.text?.toString()?.toIntOrNull() ?: defaults.connectTimeout,
+            compression = binding.switchCompression.isChecked,
+            theme = theme,
+            x11Forwarding = binding.switchX11Forwarding.isChecked,
+            agentForwarding = binding.switchAgentForwarding.isChecked
+        )
+        val previous = existingProfile?.let { profile ->
+            profile.copy(
+                settingOverrides = ConnectionSettingsResolver.explicitOverrides(profile)
+                    .filterNot(explicitlyResetSettingOverrides::contains)
+            )
+        }
+        val explicit = ConnectionSettingsResolver.overridesForSave(entered, defaults, previous).toSet()
+        val serverAliveInterval = binding.editServerAliveInterval.text?.toString()
+            ?.toIntOrNull()?.takeIf { it > 0 }
+        val fontSizeOverride = binding.editFontSizeOverride.text?.toString()
+            ?.toIntOrNull()?.takeIf { it in 8..32 }
+        val multiplexerEntries = resources.getStringArray(R.array.multiplexer_override_entries)
+        val multiplexerValues = resources.getStringArray(R.array.multiplexer_override_values)
+        val multiplexerIndex = multiplexerEntries.indexOf(binding.spinnerMultiplexerOverride.text.toString())
+        val multiplexerOverride = multiplexerValues.getOrNull(multiplexerIndex)?.takeIf { it != "AUTO" }
+        val portKnockCustom = "portKnockEnabled" !in explicitlyResetSettingOverrides &&
+            (portKnockOverrideChanged || existingProfile?.portKnockEnabled != null)
+
+        return listOf(
+            ConnectionSettingSource(ConnectionSettingsResolver.USERNAME, getString(R.string.username_hint), ConnectionSettingsResolver.USERNAME in explicit),
+            ConnectionSettingSource(ConnectionSettingsResolver.PORT, getString(R.string.route_port_hint), ConnectionSettingsResolver.PORT in explicit),
+            ConnectionSettingSource(ConnectionSettingsResolver.CONNECT_TIMEOUT, getString(R.string.prefs_connect_timeout_title), ConnectionSettingsResolver.CONNECT_TIMEOUT in explicit),
+            ConnectionSettingSource(ConnectionSettingsResolver.COMPRESSION, getString(R.string.connection_edit_compression_switch), ConnectionSettingsResolver.COMPRESSION in explicit),
+            ConnectionSettingSource(ConnectionSettingsResolver.THEME, getString(R.string.connection_edit_theme_override_hint), ConnectionSettingsResolver.THEME in explicit),
+            ConnectionSettingSource(ConnectionSettingsResolver.X11_FORWARDING, getString(R.string.connection_edit_x11_forwarding_switch), ConnectionSettingsResolver.X11_FORWARDING in explicit),
+            ConnectionSettingSource(ConnectionSettingsResolver.AGENT_FORWARDING, getString(R.string.connection_edit_agent_forwarding_switch), ConnectionSettingsResolver.AGENT_FORWARDING in explicit),
+            ConnectionSettingSource("serverAliveInterval", getString(R.string.connection_edit_server_alive_interval_hint), serverAliveInterval != null),
+            ConnectionSettingSource("routeId", getString(R.string.conn_route_hint), selectedRouteId != null),
+            ConnectionSettingSource("fontSizeOverride", getString(R.string.connection_edit_font_size_override_hint), fontSizeOverride != null),
+            ConnectionSettingSource("portKnockEnabled", getString(R.string.connection_edit_port_knock_switch), portKnockCustom),
+            ConnectionSettingSource("multiplexerOverride", getString(R.string.connection_edit_multiplexer_override_hint), multiplexerOverride != null),
+            ConnectionSettingSource("multiplexerPrefixTmuxOverride", getString(R.string.connection_edit_multiplexer_prefix_tmux_hint), !binding.editMultiplexerPrefixTmux.text.isNullOrBlank()),
+            ConnectionSettingSource("multiplexerPrefixScreenOverride", getString(R.string.connection_edit_multiplexer_prefix_screen_hint), !binding.editMultiplexerPrefixScreen.text.isNullOrBlank()),
+            ConnectionSettingSource("multiplexerPrefixZellijOverride", getString(R.string.connection_edit_multiplexer_prefix_zellij_hint), !binding.editMultiplexerPrefixZellij.text.isNullOrBlank())
+        )
+    }
+
+    private fun showConnectionSettingSourcesDialog() {
+        val rows = currentSettingSources()
+        val customCount = rows.count(ConnectionSettingSource::isCustom)
+        binding.textSettingSourcesSummary.text = getString(
+            R.string.connection_edit_setting_sources_count_fmt,
+            rows.size - customCount,
+            customCount
+        )
+
+        val density = resources.displayMetrics.density
+        val spacing = resources.getDimensionPixelSize(R.dimen.space_sm)
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(spacing, spacing / 2, spacing, spacing / 2)
+        }
+        lateinit var dialog: androidx.appcompat.app.AlertDialog
+        rows.forEach { row ->
+            val line = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = (48 * density).toInt()
+            }
+            val stateText = getString(
+                if (row.isCustom) R.string.settings_preference_state_custom else R.string.settings_preference_state_default
+            )
+            val label = android.widget.TextView(this).apply {
+                text = getString(R.string.connection_edit_setting_source_state_fmt, row.label, stateText)
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
+            line.addView(
+                label,
+                android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            val reset = com.google.android.material.button.MaterialButton(
+                this,
+                null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle
+            ).apply {
+                text = getString(R.string.settings_reset_action)
+                isEnabled = row.isCustom
+                contentDescription = getString(R.string.connection_edit_setting_reset_fmt, row.label)
+                setOnClickListener {
+                    dialog.dismiss()
+                    resetConnectionSetting(row.key)
+                    showConnectionSettingSourcesDialog()
+                }
+            }
+            line.addView(reset)
+            content.addView(line)
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
+        dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.connection_edit_setting_sources_title)
+            .setView(scroll)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.show()
+    }
+
+    private fun resetConnectionSetting(key: String) {
+        val defaults = ConnectionSettingsResolver.defaults(app.preferencesManager)
+        when (key) {
+            ConnectionSettingsResolver.USERNAME -> binding.editUsername.setText(defaults.username)
+
+            ConnectionSettingsResolver.PORT -> binding.editPort.setText(defaults.port.toString())
+
+            ConnectionSettingsResolver.CONNECT_TIMEOUT -> binding.editConnectTimeout.setText(defaults.connectTimeout.toString())
+
+            ConnectionSettingsResolver.COMPRESSION -> binding.switchCompression.isChecked = defaults.compression
+
+            ConnectionSettingsResolver.THEME -> binding.spinnerConnectionTheme.setText(
+                getString(R.string.conn_edit_use_global_default),
+                false
+            )
+
+            ConnectionSettingsResolver.X11_FORWARDING -> binding.switchX11Forwarding.isChecked = defaults.x11Forwarding
+
+            ConnectionSettingsResolver.AGENT_FORWARDING -> binding.switchAgentForwarding.isChecked = defaults.agentForwarding
+
+            "serverAliveInterval" -> binding.editServerAliveInterval.setText(R.string.connection_edit_server_alive_interval_default)
+
+            "routeId" -> {
+                selectedRouteId = null
+                renderRouteSelection()
+            }
+
+            "fontSizeOverride" -> binding.editFontSizeOverride.text?.clear()
+
+            "portKnockEnabled" -> {
+                binding.switchPortKnock.isChecked = app.preferencesManager.isPortKnockEnabledDefault()
+                portKnockOverrideChanged = false
+            }
+
+            "multiplexerOverride" -> {
+                val values = resources.getStringArray(R.array.multiplexer_override_values)
+                val entries = resources.getStringArray(R.array.multiplexer_override_entries)
+                val index = values.indexOf("AUTO")
+                entries.getOrNull(index)?.let { binding.spinnerMultiplexerOverride.setText(it, false) }
+            }
+
+            "multiplexerPrefixTmuxOverride" -> binding.editMultiplexerPrefixTmux.text?.clear()
+
+            "multiplexerPrefixScreenOverride" -> binding.editMultiplexerPrefixScreen.text?.clear()
+
+            "multiplexerPrefixZellijOverride" -> binding.editMultiplexerPrefixZellij.text?.clear()
+
+            else -> return
+        }
+        explicitlyResetSettingOverrides += key
+        hasUnsavedChanges = true
     }
 
     private fun showColorTagPicker() {
@@ -1236,7 +1427,11 @@ class ConnectionEditActivity : TabSSHActivity() {
         finishPopulatingFields()
     }
 
-    private suspend fun populateFields(profile: ConnectionProfile) {
+    private suspend fun populateFields(sourceProfile: ConnectionProfile) {
+        val profile = ConnectionSettingsResolver.resolve(
+            sourceProfile,
+            ConnectionSettingsResolver.defaults(app.preferencesManager)
+        )
         loadedConnectionPassword = false
         savePasswordExplicitlyChanged = false
         binding.editName.setText(profile.name)
@@ -1427,9 +1622,11 @@ class ConnectionEditActivity : TabSSHActivity() {
 
         // Port knock — restore persisted sequence into local state and switch.
         pendingKnockSequence = profile.portKnockSequence
-        binding.switchPortKnock.isChecked = profile.portKnockEnabled == true
+        binding.switchPortKnock.isChecked = profile.portKnockEnabled
+            ?: app.preferencesManager.isPortKnockEnabledDefault()
+        portKnockOverrideChanged = false
         binding.btnConfigurePortKnock.visibility =
-            if (profile.portKnockEnabled == true) View.VISIBLE else View.GONE
+            if (binding.switchPortKnock.isChecked) View.VISIBLE else View.GONE
 
         // populateFields fires TextWatchers as it fills the form — clear the
         // dirty flag now so the back-press guard does not nag the user for
@@ -1910,7 +2107,20 @@ class ConnectionEditActivity : TabSSHActivity() {
         val notifVibrateMode = notifAlertEntries.indexOf(binding.spinnerNotifVibrate.text.toString()).takeIf { it >= 0 } ?: 0
 
         val knockEnabled = binding.switchPortKnock.isChecked
-        val knockSequence = if (knockEnabled) pendingKnockSequence else null
+        val persistedKnockEnabled = if ("portKnockEnabled" in explicitlyResetSettingOverrides) {
+            null
+        } else {
+            ConnectionSettingsResolver.nullableBooleanAfterEdit(
+                previous = existingProfile?.portKnockEnabled,
+                changed = portKnockOverrideChanged,
+                entered = knockEnabled
+            )
+        }
+        val knockSequence = when {
+            !portKnockOverrideChanged -> existingProfile?.portKnockSequence ?: pendingKnockSequence
+            knockEnabled -> pendingKnockSequence
+            else -> null
+        }
         // bug-17: always read the delay field so a user-entered value is preserved even
         // when knock is currently disabled (the switch can be toggled back on later).
         val portKnockDelayMs = binding.editPortKnockDelay.text.toString().toIntOrNull()?.coerceIn(0, 10_000) ?: 100
@@ -1921,6 +2131,27 @@ class ConnectionEditActivity : TabSSHActivity() {
             existing = existingProfile?.advancedSettings,
             moshCommand = moshCommandOverride,
             moshDescription = moshDescOverride
+        )
+
+        val defaults = ConnectionSettingsResolver.defaults(app.preferencesManager)
+        val enteredSettings = (existingProfile ?: ConnectionProfile(name = name, host = host, username = username)).copy(
+            username = username,
+            port = port,
+            connectTimeout = connectTimeout,
+            compression = compression,
+            theme = theme,
+            x11Forwarding = x11Forwarding,
+            agentForwarding = agentForwarding
+        )
+        val settingOverrides = ConnectionSettingsResolver.overridesForSave(
+            entered = enteredSettings,
+            defaults = defaults,
+            previous = existingProfile?.let { profile ->
+                profile.copy(
+                    settingOverrides = ConnectionSettingsResolver.explicitOverrides(profile)
+                        .filterNot(explicitlyResetSettingOverrides::contains)
+                )
+            }
         )
 
         return existingProfile?.copy(
@@ -1943,9 +2174,10 @@ class ConnectionEditActivity : TabSSHActivity() {
             routeId = routeId,
             vpsLink = vpsLinkChoice,
             colorTag = colorTag, notifSoundMode = notifSoundMode, notifVibrateMode = notifVibrateMode,
-            portKnockEnabled = knockEnabled, portKnockSequence = knockSequence, portKnockDelayMs = portKnockDelayMs,
+            portKnockEnabled = persistedKnockEnabled, portKnockSequence = knockSequence, portKnockDelayMs = portKnockDelayMs,
             encoding = encoding, connectTimeout = connectTimeout, readTimeout = readTimeout, serverAliveInterval = serverAliveInterval,
-            advancedSettings = mergedAdvancedSettings
+            advancedSettings = mergedAdvancedSettings,
+            settingOverrides = settingOverrides
         ) ?: ConnectionProfile(
             name = name, host = host, port = port, username = username,
             protocol = protocol, authType = authType.name, keyId = keyId,
@@ -1964,9 +2196,10 @@ class ConnectionEditActivity : TabSSHActivity() {
             routeId = routeId,
             vpsLink = vpsLinkChoice,
             notifSoundMode = notifSoundMode, notifVibrateMode = notifVibrateMode,
-            portKnockEnabled = knockEnabled, portKnockSequence = knockSequence, portKnockDelayMs = portKnockDelayMs,
+            portKnockEnabled = persistedKnockEnabled, portKnockSequence = knockSequence, portKnockDelayMs = portKnockDelayMs,
             encoding = encoding, connectTimeout = connectTimeout, readTimeout = readTimeout, serverAliveInterval = serverAliveInterval,
-            advancedSettings = mergedAdvancedSettings
+            advancedSettings = mergedAdvancedSettings,
+            settingOverrides = settingOverrides
         )
     }
 
@@ -2568,11 +2801,7 @@ class ConnectionEditActivity : TabSSHActivity() {
             when (result) {
                 is io.github.tabssh.crypto.keys.ImportResult.Success -> {
                     Logger.i("ConnectionEditActivity", "Key imported successfully: ${result.keyId}")
-                    showToast(getString(R.string.conn_edit_key_imported_toast))
-                    // Explicit announcement — key import is async
-                    // and finishes off-screen (a file picker or background
-                    // decode), so TalkBack needs a spoken outcome.
-                    announceAccessibility(getString(R.string.conn_edit_key_imported_toast))
+                    showAccessibleSnackbar(getString(R.string.conn_edit_key_imported_toast))
                     // bug-20: setupKeySpinner() is a fire-and-forget coroutine; calling it
                     // and then reading availableKeys immediately is a race. Load keys inline
                     // with withContext(IO) so availableKeys is up-to-date before auto-select.
@@ -2904,6 +3133,8 @@ class ConnectionEditActivity : TabSSHActivity() {
 
     private fun setupPortKnockUI() {
         binding.switchPortKnock.setOnCheckedChangeListener { _, isChecked ->
+            portKnockOverrideChanged = true
+            explicitlyResetSettingOverrides.remove("portKnockEnabled")
             binding.btnConfigurePortKnock.visibility = if (isChecked) View.VISIBLE else View.GONE
             binding.layoutPortKnockDelay.visibility = if (isChecked) View.VISIBLE else View.GONE
         }

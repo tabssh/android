@@ -51,15 +51,19 @@ jobs:
           docker build -t local/spice-build:latest deps/prereqs/spice/
 
       - name: Cross-compile SPICE stack for ${{ matrix.abi }}
+        env:
+          BUILD_SOURCE: ${{ github.workspace }}/deps/prereqs/spice
+          TARGET_ABI: ${{ matrix.abi }}
         run: |
           build_dir="$PROJECT_TMP_DIR/android/build/native-prerequisites/spice/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           mkdir -p "$build_dir"
           docker run --rm --name "tabssh-$(openssl rand -hex 4)" \
-            -v "${{ github.workspace }}/deps/prereqs/spice:/work:ro" \
+            --user "$(id -u):$(id -g)" \
+            -v "$BUILD_SOURCE:/work:ro" \
             -v "$build_dir:/output" \
             -e OUT_DIR=/output \
             local/spice-build:latest \
-            /work/build-android.sh ${{ matrix.abi }}
+            /work/build-android.sh "$TARGET_ABI"
 
       - name: Verify library
         run: |

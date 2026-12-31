@@ -2,6 +2,7 @@ package io.github.tabssh.cloud
 
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.uiText
 import java.io.IOException
 import okhttp3.HttpUrl
@@ -69,7 +70,7 @@ enum class CloudProviderType(val tag: String, val displayName: String, private v
     HOSTINGER("hostinger", "Hostinger", R.string.err_cloud_help_bearer);
 
     /** The credential hint; a bare credential layout is shown as written in every language. */
-    val tokenHelp: String get() = helpRes?.let { uiText(it) } ?: helpFormat
+    fun tokenHelp(resolver: UiTextResolver): String = helpRes?.let { resolver.uiText(it) } ?: helpFormat
 
     companion object {
         fun fromTag(tag: String): CloudProviderType? = entries.firstOrNull { it.tag == tag }
@@ -93,18 +94,18 @@ data class ImportCandidate(
  * Factory extension: create the appropriate [CloudProvider] implementation
  * for each [CloudProviderType] value.
  */
-fun CloudProviderType.newClient(): CloudProvider = when (this) {
-    CloudProviderType.DIGITALOCEAN -> DigitalOceanClient()
-    CloudProviderType.HETZNER -> HetznerClient()
-    CloudProviderType.LINODE -> LinodeClient()
-    CloudProviderType.VULTR -> VultrClient()
-    CloudProviderType.AWS -> AwsEc2Client()
-    CloudProviderType.GCP -> GcpComputeClient()
-    CloudProviderType.AZURE -> AzureVmClient()
-    CloudProviderType.OCI -> OciCloudClient()
-    CloudProviderType.SCALEWAY -> ScalewayClient()
-    CloudProviderType.UPCLOUD -> UpCloudClient()
-    CloudProviderType.HOSTINGER -> HostingerClient()
+fun CloudProviderType.newClient(resolver: UiTextResolver): CloudProvider = when (this) {
+    CloudProviderType.DIGITALOCEAN -> DigitalOceanClient(resolver)
+    CloudProviderType.HETZNER -> HetznerClient(resolver)
+    CloudProviderType.LINODE -> LinodeClient(resolver)
+    CloudProviderType.VULTR -> VultrClient(resolver)
+    CloudProviderType.AWS -> AwsEc2Client(resolver)
+    CloudProviderType.GCP -> GcpComputeClient(resolver)
+    CloudProviderType.AZURE -> AzureVmClient(resolver)
+    CloudProviderType.OCI -> OciCloudClient(resolver)
+    CloudProviderType.SCALEWAY -> ScalewayClient(resolver)
+    CloudProviderType.UPCLOUD -> UpCloudClient(resolver)
+    CloudProviderType.HOSTINGER -> HostingerClient(resolver)
 }
 
 /**
@@ -123,36 +124,36 @@ class CloudAuthException(message: String) : RuntimeException(message)
  * input; an unexpectedly large/misbehaving response must not be buffered
  * without limit on the Android heap.
  */
-internal fun readCloudResponseBody(body: ResponseBody?): String {
+internal fun readCloudResponseBody(body: ResponseBody?, resolver: UiTextResolver): String {
     body ?: return ""
     if (body.contentLength() > MAX_CLOUD_RESPONSE_BYTES) {
-        throw IOException(uiText(R.string.err_cloud_too_large))
+        throw IOException(resolver.uiText(R.string.err_cloud_too_large))
     }
     val source = body.source()
     source.request(MAX_CLOUD_RESPONSE_BYTES + 1L)
     if (source.buffer.size > MAX_CLOUD_RESPONSE_BYTES) {
-        throw IOException(uiText(R.string.err_cloud_too_large))
+        throw IOException(resolver.uiText(R.string.err_cloud_too_large))
     }
     return source.readByteString().utf8()
 }
 
 /** Reject a malformed provider collection response instead of rendering it as an empty account. */
-internal fun requireCloudArray(root: JSONObject, fieldName: String): JSONArray = root.optJSONArray(fieldName) ?: throw IOException(uiText(R.string.err_cloud_invalid_response))
+internal fun requireCloudArray(root: JSONObject, fieldName: String, resolver: UiTextResolver): JSONArray = root.optJSONArray(fieldName) ?: throw IOException(resolver.uiText(R.string.err_cloud_invalid_response))
 
 /** Require a provider's object-wrapped collection without mistaking failure for zero results. */
-internal fun requireCloudNestedArray(root: JSONObject, objectName: String, fieldName: String): JSONArray = root.optJSONObject(objectName)?.let { requireCloudArray(it, fieldName) }
-    ?: throw IOException(uiText(R.string.err_cloud_invalid_response))
+internal fun requireCloudNestedArray(root: JSONObject, objectName: String, fieldName: String, resolver: UiTextResolver): JSONArray = root.optJSONObject(objectName)?.let { requireCloudArray(it, fieldName, resolver) }
+    ?: throw IOException(resolver.uiText(R.string.err_cloud_invalid_response))
 
 /** Keep bearer-authenticated pagination on the original HTTPS provider origin. */
-internal fun cloudPaginationUrl(currentUrl: String, candidate: String): String {
+internal fun cloudPaginationUrl(currentUrl: String, candidate: String, resolver: UiTextResolver): String {
     val current = currentUrl.toHttpUrl()
     val next = current.resolve(candidate)
-        ?: throw IOException(uiText(R.string.err_cloud_invalid_response))
+        ?: throw IOException(resolver.uiText(R.string.err_cloud_invalid_response))
     if (current.scheme != "https" || next.scheme != current.scheme ||
         next.host != current.host || next.port != current.port ||
         next.username.isNotEmpty() || next.password.isNotEmpty()
     ) {
-        throw IOException(uiText(R.string.err_cloud_invalid_response))
+        throw IOException(resolver.uiText(R.string.err_cloud_invalid_response))
     }
     return next.toString()
 }

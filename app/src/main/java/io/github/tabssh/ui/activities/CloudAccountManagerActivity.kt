@@ -38,6 +38,65 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+/** Renders the account manager's real loading, result, and failure states. */
+internal class CloudAccountManagerScreenRenderer(
+    private val binding: ActivityCloudManagerBinding,
+    private val adapter: CloudInstanceAdapter,
+    private val onRetry: () -> Unit,
+    private val onCachedLoadFailure: (String) -> Unit
+) {
+    init {
+        binding.buttonRetry.setOnClickListener { onRetry() }
+    }
+
+    fun showLoading(cachedInstances: List<CloudInstanceState> = emptyList()) {
+        binding.progressLoading.visibility = View.VISIBLE
+        binding.layoutEmptyState.visibility = View.GONE
+        binding.layoutErrorState.visibility = View.GONE
+        showInstances(cachedInstances)
+    }
+
+    fun showEmpty() {
+        binding.progressLoading.visibility = View.GONE
+        binding.recyclerInstances.visibility = View.GONE
+        binding.layoutErrorState.visibility = View.GONE
+        binding.layoutEmptyState.visibility = View.VISIBLE
+        adapter.submitList(emptyList())
+    }
+
+    fun showSuccess(instances: List<CloudInstanceState>) {
+        binding.progressLoading.visibility = View.GONE
+        binding.layoutErrorState.visibility = View.GONE
+        if (instances.isEmpty()) {
+            showEmpty()
+        } else {
+            binding.layoutEmptyState.visibility = View.GONE
+            showInstances(instances)
+        }
+    }
+
+    fun showFailure(message: String, cachedInstances: List<CloudInstanceState>) {
+        binding.progressLoading.visibility = View.GONE
+        if (cachedInstances.isEmpty()) {
+            binding.recyclerInstances.visibility = View.GONE
+            binding.layoutEmptyState.visibility = View.GONE
+            binding.errorMessage.text = message
+            binding.layoutErrorState.visibility = View.VISIBLE
+            adapter.submitList(emptyList())
+        } else {
+            binding.layoutEmptyState.visibility = View.GONE
+            binding.layoutErrorState.visibility = View.GONE
+            showInstances(cachedInstances)
+            onCachedLoadFailure(message)
+        }
+    }
+
+    private fun showInstances(instances: List<CloudInstanceState>) {
+        binding.recyclerInstances.visibility = if (instances.isEmpty()) View.GONE else View.VISIBLE
+        adapter.submitList(instances)
+    }
+}
+
 /**
  * Per-account instance manager for Cloud Accounts.
  *
@@ -61,6 +120,7 @@ class CloudAccountManagerActivity : TabSSHActivity() {
     private lateinit var binding: ActivityCloudManagerBinding
     private lateinit var app: TabSSHApplication
     private lateinit var adapter: CloudInstanceAdapter
+    private lateinit var screen: CloudAccountManagerScreenRenderer
     private var account: CloudAccount? = null
     private var loadJob: Job? = null
     private var queuedRefreshJob: Job? = null
@@ -94,7 +154,7 @@ class CloudAccountManagerActivity : TabSSHActivity() {
         val type = CloudProviderType.fromTag(tag) ?: return null
         val current = providerClient
         if (current != null && providerClientTag == tag) return current
-        val fresh = type.newClient()
+        val fresh = type.newClient(app.uiTextResolver)
         providerClient = fresh
         providerClientTag = tag
         return fresh
@@ -118,9 +178,12 @@ class CloudAccountManagerActivity : TabSSHActivity() {
         )
         binding.recyclerInstances.layoutManager = LinearLayoutManager(this)
         binding.recyclerInstances.adapter = adapter
-        binding.buttonRetry.setOnClickListener {
-            account?.let(::loadInstances)
-        }
+        screen = CloudAccountManagerScreenRenderer(
+            binding = binding,
+            adapter = adapter,
+            onRetry = { account?.let(::loadInstances) },
+            onCachedLoadFailure = { message -> showErrorSnackbar(retry = { account?.let(::loadInstances) }, message = message) }
+        )
 
         val accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID)
         if (accountId.isNullOrBlank()) {
@@ -164,9 +227,7 @@ class CloudAccountManagerActivity : TabSSHActivity() {
             }
             return
         }
-        binding.progressLoading.visibility = View.VISIBLE
-        binding.layoutEmptyState.visibility = View.GONE
-        binding.layoutErrorState.visibility = View.GONE
+        screen.showLoading()
 
         loadJob = lifecycleScope.launch {
             val snapshots = app.database.cloudInstanceSnapshotDao()
@@ -181,20 +242,18 @@ class CloudAccountManagerActivity : TabSSHActivity() {
                 handleLoadFailure(acct, emptyList(), getString(R.string.cloud_manager_toast_load_failed))
                 return@launch
             }
-            renderInstances(cachedInstances)
+            screen.showLoading(cachedInstances)
 
             val token = withContext(Dispatchers.IO) {
                 app.securePasswordManager.retrievePassword("cloud_token_${acct.id}")
             }
             if (token.isNullOrBlank()) {
-                binding.progressLoading.visibility = View.GONE
                 handleLoadFailure(acct, cachedInstances, getString(R.string.cloud_manager_toast_token_missing))
                 return@launch
             }
 
             val client = providerClientFor(acct.provider)
             if (client == null) {
-                binding.progressLoading.visibility = View.GONE
                 handleLoadFailure(
                     acct,
                     cachedInstances,
@@ -214,12 +273,10 @@ class CloudAccountManagerActivity : TabSSHActivity() {
                 throw e
             } catch (e: CloudAuthException) {
                 Logger.e(TAG, "fetchLiveInstances auth failed for ${acct.name}", e)
-                binding.progressLoading.visibility = View.GONE
                 handleLoadFailure(acct, cachedInstances, getString(R.string.cloud_manager_toast_token_invalid))
                 return@launch
             } catch (e: Exception) {
                 Logger.e(TAG, "fetchLiveInstances failed for ${acct.name}", e)
-                binding.progressLoading.visibility = View.GONE
                 handleLoadFailure(acct, cachedInstances, getString(R.string.cloud_manager_toast_load_failed))
                 return@launch
             }
@@ -236,32 +293,12 @@ class CloudAccountManagerActivity : TabSSHActivity() {
                     Logger.w(TAG, "Failed to update cloud refresh metadata for ${acct.name}", e)
                 }
             }
-            binding.progressLoading.visibility = View.GONE
-            if (persistedInstances.isEmpty()) {
-                binding.layoutEmptyState.visibility = View.VISIBLE
-            } else {
-                binding.recyclerInstances.visibility = View.VISIBLE
-                adapter.submitList(persistedInstances)
-            }
+            screen.showSuccess(persistedInstances)
         }
-    }
-
-    private fun renderInstances(instances: List<CloudInstanceState>) {
-        binding.recyclerInstances.visibility = if (instances.isEmpty()) View.GONE else View.VISIBLE
-        adapter.submitList(instances)
     }
 
     private fun handleLoadFailure(acct: CloudAccount, cached: List<CloudInstanceState>, message: String) {
-        binding.progressLoading.visibility = View.GONE
-        if (cached.isEmpty()) {
-            binding.recyclerInstances.visibility = View.GONE
-            binding.layoutEmptyState.visibility = View.GONE
-            binding.errorMessage.text = message
-            binding.layoutErrorState.visibility = View.VISIBLE
-        } else {
-            renderInstances(cached)
-            showErrorSnackbar(retry = { loadInstances(acct) }, message = message)
-        }
+        screen.showFailure(message, cached)
     }
 
     private fun handlePowerToggle(inst: CloudInstanceState) {

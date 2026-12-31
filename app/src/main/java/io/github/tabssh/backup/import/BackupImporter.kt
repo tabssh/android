@@ -1121,7 +1121,7 @@ class BackupImporter(
             preferenceManager.setMaxTabs(u.optInt("maxTabs", 10))
             preferenceManager.setConfirmTabClose(u.optBoolean("confirmTabClose", true))
             preferenceManager.setAppTheme(u.optString("appTheme", "system"))
-            preferenceManager.setDynamicColors(u.optBoolean("dynamicColors", true))
+            preferenceManager.setDynamicColors(u.optBoolean("dynamicColors", false))
             preferenceManager.setFullscreenMode(u.optBoolean("fullscreenMode", false))
             preferenceManager.setKeepScreenOn(u.optBoolean("keepScreenOn", false))
         }

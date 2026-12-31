@@ -2,6 +2,7 @@ package io.github.tabssh.utils.coroutines
 
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
@@ -17,6 +18,7 @@ import org.junit.Test
  */
 class ConcurrentLoadTest {
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `three calls run in parallel, not summed`() = runTest {
         val result = loadConcurrently(
@@ -41,6 +43,7 @@ class ConcurrentLoadTest {
         assertEquals(3_000L, currentTime)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `a stalled call times out instead of hanging forever`() = runTest {
         val result = loadConcurrently(

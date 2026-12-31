@@ -17,7 +17,7 @@ class JnlpFileTest {
 
     private fun parseFails(content: String) {
         try {
-            JnlpFile.parse(content)
+            JnlpFile.parse(content, testUiTextResolver)
             throw AssertionError("expected parse to fail")
         } catch (e: JnlpParseException) {
             assertNotNull(e.message)
@@ -42,7 +42,8 @@ class JnlpFileTest {
                 <argument>a1b2c3d4e5f60718293a4b5c6d7e8f90</argument>
               </application-desc>
             </jnlp>
-            """.trimIndent()
+            """.trimIndent(),
+            testUiTextResolver
         )
 
         assertEquals("192.0.2.10", jnlp.host)
@@ -61,7 +62,8 @@ class JnlpFileTest {
                 <argument>15900</argument>
               </application-desc>
             </jnlp>
-            """.trimIndent()
+            """.trimIndent(),
+            testUiTextResolver
         )
 
         assertEquals("bmc.example.org", jnlp.host)
@@ -79,7 +81,8 @@ class JnlpFileTest {
                 <argument>0</argument>
               </application-desc>
             </jnlp>
-            """.trimIndent()
+            """.trimIndent(),
+            testUiTextResolver
         )
 
         assertEquals("198.51.100.5", jnlp.host)
@@ -95,7 +98,8 @@ class JnlpFileTest {
                 <argument>5901</argument>
               </applet-desc>
             </jnlp>
-            """.trimIndent()
+            """.trimIndent(),
+            testUiTextResolver
         )
 
         assertEquals("203.0.113.9", jnlp.host)
@@ -110,7 +114,7 @@ class JnlpFileTest {
 
     @Test
     fun `parseOrNull returns null instead of throwing`() {
-        assertNull(JnlpFile.parseOrNull("not xml at all"))
+        assertNull(JnlpFile.parseOrNull("not xml at all", testUiTextResolver))
     }
 
     // ── Malformed ──────────────────────────────────────────────────────────────
@@ -182,7 +186,7 @@ class JnlpFileTest {
         repeat(JnlpFile.MAX_ARGUMENTS + 50) { sb.append("<argument>a$it</argument>") }
         sb.append("</application-desc></jnlp>")
 
-        val jnlp = JnlpFile.parse(sb.toString())
+        val jnlp = JnlpFile.parse(sb.toString(), testUiTextResolver)
         assertEquals("198.51.100.7", jnlp.host)
     }
 

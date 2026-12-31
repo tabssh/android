@@ -89,7 +89,7 @@ jobs:
         trap 'rm -f "$log"' EXIT
         for attempt in 1 2 3; do
           bash scripts/gradle-bootstrap.sh || exit $?
-          ./gradlew --no-problems-report "$@" 2>&1 | tee "$log"
+          ./gradlew --project-cache-dir "$PROJECT_TMP_DIR/android/project-cache" --no-problems-report "$@" 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
           [ "$rc" -eq 0 ] && exit 0
           if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
@@ -290,6 +290,9 @@ jobs:
         done
 
     - name: Append recent commits and changelog
+      env:
+        ISSUES_URL: ${{ github.server_url }}/${{ github.repository }}/issues
+        CHANGELOG_URL: ${{ github.server_url }}/${{ github.repository }}/src/tag/devel/CHANGELOG.md
       run: |
         git log --abbrev=7 --pretty=format:"- %s (%h)" -10 >> "$NOTES_FILE"
         cat >> "$NOTES_FILE" << 'EOF'
@@ -304,9 +307,9 @@ jobs:
 
         ## Reporting Issues
 
-        Found a bug? Report it: ${{ github.server_url }}/${{ github.repository }}/issues
+        Found a bug? Report it: $ISSUES_URL
         EOF
-        bash scripts/append-release-changelog.sh "$NOTES_FILE" unreleased "" devel "${{ github.server_url }}/${{ github.repository }}/src/tag/devel/CHANGELOG.md"
+        bash scripts/append-release-changelog.sh "$NOTES_FILE" unreleased "" devel "$CHANGELOG_URL"
 
     - name: Publish devel release (delete and recreate)
       env:
@@ -335,6 +338,7 @@ jobs:
       env:
         RELEASE_TITLE: ${{ steps.version.outputs.RELEASE_TITLE }}
         COMMIT_HASH: ${{ steps.version.outputs.COMMIT_HASH }}
+        RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/devel
       run: |
         {
           echo "## Devel Build Complete!"
@@ -351,7 +355,7 @@ jobs:
           echo ""
           echo "### Download:"
           echo ""
-          echo "${{ github.server_url }}/${{ github.repository }}/releases/tag/devel"
+          echo "$RELEASE_URL"
         } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Remove run-scoped release files
@@ -360,7 +364,3 @@ jobs:
         if [ -n "${RUN_DIR:-}" ]; then
           bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
         fi
-
-    - name: Fix workspace permissions for host post-steps
-      if: always()
-      run: chmod -R a+rX "$GITHUB_WORKSPACE"

@@ -28,6 +28,7 @@ class PreferenceManager(private val context: Context) {
         migrateIntToStringPreference(KEY_KEYBOARD_ROW_COUNT)
         migrateIntToStringPreference(KEY_AUTO_LOCK_TIMEOUT)
         migrateIntToStringPreference(KEY_CLEAR_CLIPBOARD_TIMEOUT)
+        PreferenceDefaultMigration.run(preferences)
     }
 
     private fun migrateIntToStringPreference(key: String) {
@@ -61,7 +62,9 @@ class PreferenceManager(private val context: Context) {
         // Keystore alias + retired plaintext pref key for the Pastebin API key
         private const val ALIAS_PASTEBIN_API_KEY = "pastebin_api_key"
         const val KEY_PASTE_FALLBACK_URL = "paste.fallback_url"
-        private const val LEGACY_KEY_PASTEBIN_API_KEY = "paste.pastebin_api_key"
+        internal const val KEY_PASTEBIN_API_KEY = "paste.pastebin_api_key"
+        private const val LEGACY_KEY_PASTEBIN_API_KEY = KEY_PASTEBIN_API_KEY
+        private const val PASTEBIN_API_KEY_OVERRIDE_MARKER = "app.internal.pastebin_api_key_custom"
 
         // General preferences
         private const val KEY_STARTUP_BEHAVIOR = "ui.startup"
@@ -576,13 +579,46 @@ class PreferenceManager(private val context: Context) {
     fun setScreenReaderEnabled(enabled: Boolean) = setBoolean(KEY_SCREEN_READER_ENABLED, enabled)
 
     // Helper methods
-    fun getString(key: String, defaultValue: String = PreferenceRegistry.string(key).orEmpty()): String = preferences.getString(key, defaultValue) ?: defaultValue
+    fun getString(key: String, defaultValue: String = PreferenceRegistry.string(key).orEmpty()): String = if (key == KEY_PASTEBIN_API_KEY) {
+        getPastebinApiKey()
+    } else {
+        preferences.getString(key, defaultValue) ?: defaultValue
+    }
 
     fun setString(key: String, value: String) {
-        preferences.edit().putString(key, value).apply()
+        if (key == KEY_PASTEBIN_API_KEY) {
+            setPastebinApiKey(value)
+        } else {
+            preferences.edit().putString(key, value).apply()
+        }
     }
 
     fun remove(key: String) {
+        preferences.edit().remove(key).apply()
+    }
+
+    /** True when a registered setting has a persisted user value instead of inheriting its registry default. */
+    fun isUserOverride(key: String): Boolean {
+        require(PreferenceRegistry.contains(key)) { "Unknown preference key: $key" }
+        if (key == LEGACY_KEY_PASTEBIN_API_KEY) {
+            return preferences.getBoolean(PASTEBIN_API_KEY_OVERRIDE_MARKER, false) ||
+                preferences.contains(LEGACY_KEY_PASTEBIN_API_KEY) ||
+                runBlocking { securePasswordManager.retrievePassword(ALIAS_PASTEBIN_API_KEY) != null }
+        }
+        return preferences.contains(key)
+    }
+
+    /** Removes a registered setting's stored value so reads use the current registry default. */
+    fun resetToDefault(key: String) {
+        require(PreferenceRegistry.contains(key)) { "Unknown preference key: $key" }
+        if (key == LEGACY_KEY_PASTEBIN_API_KEY) {
+            runBlocking { securePasswordManager.clearPassword(ALIAS_PASTEBIN_API_KEY) }
+            preferences.edit()
+                .remove(LEGACY_KEY_PASTEBIN_API_KEY)
+                .remove(PASTEBIN_API_KEY_OVERRIDE_MARKER)
+                .apply()
+            return
+        }
         preferences.edit().remove(key).apply()
     }
 
@@ -612,6 +648,7 @@ class PreferenceManager(private val context: Context) {
      * default is null.
      */
     internal fun readString(key: String): String? {
+        if (key == KEY_PASTEBIN_API_KEY) return getPastebinApiKey()
         if (key == io.github.tabssh.ui.utils.ScreenshotPolicy.KEY_MODE) return getScreenshotMode()
         if (key == "terminal.volume_keys") return getVolumeKeysAction()
         return when (val raw = preferences.all[key]) {
@@ -792,7 +829,7 @@ class PreferenceManager(private val context: Context) {
     // SharedPreferences), so runBlocking here is a cheap bridge, not a stall.
     fun getPastebinApiKey(): String {
         // One-shot migration of any legacy plaintext value into the Keystore
-        val legacy = getString(LEGACY_KEY_PASTEBIN_API_KEY)
+        val legacy = preferences.getString(LEGACY_KEY_PASTEBIN_API_KEY, "").orEmpty()
         if (legacy.isNotEmpty()) {
             setPastebinApiKey(legacy)
             return legacy
@@ -814,7 +851,10 @@ class PreferenceManager(private val context: Context) {
                 )
             }
             // Drop any legacy plaintext copy from the default prefs
-            preferences.edit().remove(LEGACY_KEY_PASTEBIN_API_KEY).apply()
+            preferences.edit()
+                .remove(LEGACY_KEY_PASTEBIN_API_KEY)
+                .putBoolean(PASTEBIN_API_KEY_OVERRIDE_MARKER, true)
+                .apply()
         }
     }
 

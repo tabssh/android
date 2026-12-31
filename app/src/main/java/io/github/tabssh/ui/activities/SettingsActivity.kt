@@ -1,7 +1,9 @@
 package io.github.tabssh.ui.activities
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Bundle
+import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -9,10 +11,12 @@ import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceGroup
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
+import io.github.tabssh.storage.preferences.PreferenceRegistry
 import io.github.tabssh.storage.preferences.bindPreferencesToWrapper
 import io.github.tabssh.ui.utils.AppUpdatePrompt
 import io.github.tabssh.utils.logging.Logger
@@ -92,7 +96,170 @@ class SettingsActivity :
     }
 }
 
-class SettingsMainFragment : PreferenceFragmentCompat() {
+abstract class SettingsPreferenceFragment : PreferenceFragmentCompat() {
+    private var defaultControlsInstalled = false
+    private val resetActionsByKey = linkedMapOf<String, Preference>()
+    private var observedPreferences: SharedPreferences? = null
+    private var overrideStateListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        if (defaultControlsInstalled) return
+        defaultControlsInstalled = true
+
+        val sectionPreferences = registryBackedPreferences()
+        if (sectionPreferences.isEmpty()) return
+
+        val wrapper = io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
+        sectionPreferences.forEach { (key, preference, parent) ->
+            installOverrideStatusSummary(preference, { wrapper.isUserOverride(key) }, requireContext())
+            val resetAction = Preference(requireContext()).apply {
+                this.key = "$RESET_PREFERENCE_PREFIX$key"
+                title = getString(R.string.settings_reset_preference_title_fmt, preference.title)
+                summary = getString(R.string.settings_reset_preference_summary)
+                order = preference.order + 1
+                isPersistent = false
+                installOverrideResetAction(this, { wrapper.isUserOverride(key) }) {
+                    PreferenceRegistry.defaults[key]?.let(preference::callChangeListener)
+                    wrapper.resetToDefault(key)
+                    activity?.recreate()
+                }
+            }
+            resetActionsByKey[key] = resetAction
+            parent.addPreference(resetAction)
+        }
+
+        preferenceScreen.addPreference(
+            Preference(requireContext()).apply {
+                key = RESET_SECTION_KEY
+                title = getString(R.string.settings_reset_section_title)
+                summary = getString(R.string.settings_reset_section_summary)
+                order = Int.MAX_VALUE
+                isPersistent = false
+                setOnPreferenceClickListener {
+                    MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.settings_reset_section_confirm_title)
+                        .setMessage(R.string.settings_reset_section_confirm_message)
+                        .setPositiveButton(R.string.settings_reset_action) { _, _ ->
+                            sectionPreferences.forEach { (key, setting, _) ->
+                                PreferenceRegistry.defaults[key]?.let(setting::callChangeListener)
+                                wrapper.resetToDefault(key)
+                            }
+                            activity?.recreate()
+                        }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                    true
+                }
+            }
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (resetActionsByKey.isEmpty()) return
+
+        val preferences = io.github.tabssh.storage.preferences.NamedPreferences.settings(requireContext())
+        val wrapper = io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (changedKey == null || changedKey !in resetActionsByKey) {
+                activity?.runOnUiThread {
+                    updateOverrideResetActions(resetActionsByKey, null, wrapper::isUserOverride)
+                }
+            } else {
+                activity?.runOnUiThread {
+                    updateOverrideResetActions(resetActionsByKey, changedKey, wrapper::isUserOverride)
+                }
+            }
+        }
+        observedPreferences = preferences
+        overrideStateListener = listener
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        updateOverrideResetActions(resetActionsByKey, null, wrapper::isUserOverride)
+    }
+
+    override fun onPause() {
+        overrideStateListener?.let { listener ->
+            observedPreferences?.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+        overrideStateListener = null
+        observedPreferences = null
+        super.onPause()
+    }
+
+    private fun registryBackedPreferences(): List<RegistryPreference> {
+        val screen = preferenceScreen ?: return emptyList()
+        val found = linkedMapOf<String, RegistryPreference>()
+
+        fun visit(preference: Preference, parent: PreferenceGroup) {
+            preference.key?.takeIf(PreferenceRegistry::contains)?.let {
+                found[it] = RegistryPreference(it, preference, parent)
+            }
+            if (preference is PreferenceGroup) {
+                for (index in 0 until preference.preferenceCount) {
+                    visit(preference.getPreference(index), preference)
+                }
+            }
+        }
+
+        visit(screen, screen)
+        return found.values.toList()
+    }
+
+    private companion object {
+        const val RESET_SECTION_KEY = "settings.reset_section"
+        const val RESET_PREFERENCE_PREFIX = "settings.reset_preference."
+    }
+
+    private data class RegistryPreference(
+        val key: String,
+        val preference: Preference,
+        val parent: PreferenceGroup
+    )
+}
+
+internal fun installOverrideStatusSummary(
+    preference: Preference,
+    isCustom: () -> Boolean,
+    context: android.content.Context
+) {
+    val previousProvider = preference.summaryProvider
+    preference.summaryProvider = Preference.SummaryProvider<Preference> { current ->
+        val baseSummary = previousProvider?.provideSummary(current) ?: current.summary
+        val stateResource = if (isCustom()) {
+            R.string.settings_preference_state_custom
+        } else {
+            R.string.settings_preference_state_default
+        }
+        val stateSummary = context.getString(stateResource)
+        if (baseSummary.isNullOrBlank()) stateSummary else "$baseSummary\n$stateSummary"
+    }
+}
+
+internal fun installOverrideResetAction(
+    preference: Preference,
+    isCustom: () -> Boolean,
+    reset: () -> Unit
+) {
+    preference.isVisible = isCustom()
+    preference.setOnPreferenceClickListener {
+        if (isCustom()) reset()
+        true
+    }
+}
+
+internal fun updateOverrideResetActions(
+    resetActions: Map<String, Preference>,
+    changedKey: String?,
+    isCustom: (String) -> Boolean
+) {
+    val keys = changedKey?.let(::setOf) ?: resetActions.keys
+    keys.forEach { key ->
+        resetActions[key]?.isVisible = isCustom(key)
+    }
+}
+
+class SettingsMainFragment : SettingsPreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_main, rootKey)
@@ -146,7 +313,7 @@ class SettingsMainFragment : PreferenceFragmentCompat() {
 // Dedicated recording/transcript settings screen — the preference keys here
 // moved verbatim from preferences_terminal.xml so stored values, backup
 // archives, and sync payloads keep working with zero migration.
-class RecordingSettingsFragment : PreferenceFragmentCompat() {
+class RecordingSettingsFragment : SettingsPreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_recording, rootKey)
@@ -158,7 +325,7 @@ class RecordingSettingsFragment : PreferenceFragmentCompat() {
     }
 }
 
-class GeneralSettingsFragment : PreferenceFragmentCompat() {
+class GeneralSettingsFragment : SettingsPreferenceFragment() {
     private var notificationSettingsReturnPending = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -356,7 +523,7 @@ class GeneralSettingsFragment : PreferenceFragmentCompat() {
     }
 }
 
-class SecuritySettingsFragment : PreferenceFragmentCompat() {
+class SecuritySettingsFragment : SettingsPreferenceFragment() {
 
     /** App Security is blocked at every level that has a block setting; the rest of Settings follows the level. */
     override fun onResume() {
@@ -536,7 +703,7 @@ class SecuritySettingsFragment : PreferenceFragmentCompat() {
     }
 }
 
-class TerminalSettingsFragment : PreferenceFragmentCompat() {
+class TerminalSettingsFragment : SettingsPreferenceFragment() {
 
     // Strong reference to the SharedPreferences listener — Android holds it
     // via WeakReference, so without this field it would be garbage-collected
@@ -866,7 +1033,7 @@ class TerminalSettingsFragment : PreferenceFragmentCompat() {
     }
 }
 
-class ConnectionSettingsFragment : PreferenceFragmentCompat() {
+class ConnectionSettingsFragment : SettingsPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         bindPreferencesToWrapper()
@@ -960,7 +1127,7 @@ class ConnectionSettingsFragment : PreferenceFragmentCompat() {
 /**
  * Audit Log Settings Fragment
  */
-class AuditSettingsFragment : PreferenceFragmentCompat() {
+class AuditSettingsFragment : SettingsPreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_audit, rootKey)
@@ -1091,7 +1258,7 @@ class AuditSettingsFragment : PreferenceFragmentCompat() {
     }
 }
 
-class TaskerSettingsFragment : PreferenceFragmentCompat() {
+class TaskerSettingsFragment : SettingsPreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_tasker, rootKey)
@@ -1157,7 +1324,7 @@ class TaskerSettingsFragment : PreferenceFragmentCompat() {
 /**
  * Logging settings fragment
  */
-class LoggingSettingsFragment : PreferenceFragmentCompat() {
+class LoggingSettingsFragment : SettingsPreferenceFragment() {
 
     /**
      * Shows only the server settings that apply to the chosen paste service (the Pastebin API key
@@ -1332,7 +1499,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
                 val enabled = newValue as? Boolean ?: false
                 val app = requireActivity().application as io.github.tabssh.TabSSHApplication
                 if (enabled) {
-                    io.github.tabssh.utils.logging.Logger.forceEnableDebugMode(requireContext())
+                    io.github.tabssh.utils.logging.Logger.forceEnableDebugMode(requireContext(), app.preferencesManager)
                     app.startAnrWatchdog()
                 } else {
                     io.github.tabssh.utils.logging.Logger.disableDebugMode()
@@ -1626,7 +1793,7 @@ class LoggingSettingsFragment : PreferenceFragmentCompat() {
  * battery settings shortcut, default performance thresholds, and notification
  * channel access.
  */
-class MonitoringSettingsFragment : androidx.preference.PreferenceFragmentCompat() {
+class MonitoringSettingsFragment : SettingsPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: android.os.Bundle?, rootKey: String?) {
         // Migrate any SeekBarPreference keys that a previous sync/backup restore

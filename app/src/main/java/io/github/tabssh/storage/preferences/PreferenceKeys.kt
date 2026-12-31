@@ -216,3 +216,39 @@ object PreferenceKeyMigration {
         }
     }
 }
+
+/**
+ * Removes persisted preference values that were only copies of their current
+ * defaults, leaving actual custom values stored as overrides.
+ */
+internal object PreferenceDefaultMigration {
+
+    private const val VERSION_KEY = "app.preference_default_state"
+    private const val VERSION = 1
+
+    /** Returns the number of default-valued entries removed on the first run. */
+    fun run(prefs: SharedPreferences): Int {
+        if (prefs.getInt(VERSION_KEY, 0) >= VERSION) return 0
+
+        val edit = prefs.edit()
+        var removed = 0
+        for ((key, default) in PreferenceRegistry.defaults) {
+            if (prefs.contains(key) && matchesDefault(prefs.all[key], default)) {
+                edit.remove(key)
+                removed++
+            }
+        }
+        edit.putInt(VERSION_KEY, VERSION).apply()
+        return removed
+    }
+
+    private fun matchesDefault(stored: Any?, default: Any?): Boolean = when (default) {
+        is Boolean -> stored == default
+        is Int -> stored == default || (stored as? String)?.toIntOrNull() == default
+        is Long -> stored == default || (stored as? Int)?.toLong() == default || (stored as? String)?.toLongOrNull() == default
+        is String -> stored == default
+        is Set<*> -> stored == default
+        null -> stored == null
+        else -> false
+    }
+}

@@ -8,6 +8,7 @@ import android.text.TextPaint
 import android.util.AttributeSet
 import android.view.*
 import android.view.inputmethod.*
+import android.widget.Magnifier
 import android.widget.OverScroller
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
@@ -23,6 +24,7 @@ import io.github.tabssh.terminal.emulator.TerminalListener
 import io.github.tabssh.terminal.renderer.TerminalRenderer
 import io.github.tabssh.themes.definitions.Theme
 import io.github.tabssh.ui.dialogs.PastePreviewDialog
+import io.github.tabssh.ui.utils.showSoftInputExplicitly
 import io.github.tabssh.utils.logging.Logger
 
 /**
@@ -37,10 +39,27 @@ internal interface SelectionMagnifier {
     fun dismiss()
 }
 
+@Suppress("DEPRECATION")
+private fun android.os.Vibrator.vibrateForTerminalBell() {
+    vibrate(40)
+}
+
 /** Default [SelectionMagnifier], wrapping the real platform widget. */
 @RequiresApi(Build.VERSION_CODES.P)
 internal class PlatformSelectionMagnifier(hostView: View) : SelectionMagnifier {
-    private val magnifier = android.widget.Magnifier(hostView)
+    private val magnifier = createMagnifier(hostView)
+
+    private fun createMagnifier(view: View): Magnifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        createModernMagnifier(view)
+    } else {
+        createLegacyMagnifier(view)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun createModernMagnifier(view: View): Magnifier = Magnifier.Builder(view).build()
+
+    @Suppress("DEPRECATION")
+    private fun createLegacyMagnifier(view: View): Magnifier = Magnifier(view)
 
     override fun show(x: Float, y: Float) {
         // (x, y) is the SOURCE center — the content the loupe copies. The
@@ -855,7 +874,7 @@ class TerminalView @JvmOverloads constructor(
                                 android.os.VibrationEffect.createOneShot(40, android.os.VibrationEffect.DEFAULT_AMPLITUDE)
                             )
                         } else {
-                            vibrator?.vibrate(40)
+                            vibrator?.vibrateForTerminalBell()
                         }
                     } catch (e: Exception) {
                         Logger.d("TerminalView", "Bell vibration failed: ${e.message}")
@@ -1403,10 +1422,7 @@ class TerminalView @JvmOverloads constructor(
             Logger.d("TerminalView", "Pane input focus taken; hardware keyboard active, IME not shown")
             return
         }
-        // SHOW_FORCED, for the same reason toggleKeyboard uses it: a prior
-        // explicit hide in this process poisons every later implicit show
-        // for the rest of the session (see toggleKeyboard).
-        inputMethodManager.showSoftInput(this, InputMethodManager.SHOW_FORCED)
+        inputMethodManager.showSoftInputExplicitly(this)
         Logger.d("TerminalView", "Pane input focus taken; showing keyboard")
     }
 
@@ -1457,13 +1473,9 @@ class TerminalView @JvmOverloads constructor(
             // SHOW_IMPLICIT is a no-op once the IME has been explicitly
             // hidden anywhere in this process — InputMethodManager's
             // "explicitly hidden" bookkeeping isn't scoped per-window, and
-            // hideSoftInputFromWindow() a few lines above (or the same call
-            // from forceHideKeyboard()/BACK) sets it on every hide. That
-            // poisons every later implicit show for the rest of the app
-            // session: the log line below still runs (showSoftInput() was
-            // called), but the system silently drops the request, so the
-            // keyboard never reappears. SHOW_FORCED bypasses that history.
-            inputMethodManager.showSoftInput(this, InputMethodManager.SHOW_FORCED)
+            // Use the explicit show path because the platform may ignore an
+            // implicit request after an earlier hide in this process.
+            inputMethodManager.showSoftInputExplicitly(this)
             Logger.d("TerminalView", "Showing keyboard")
         }
     }
@@ -2087,20 +2099,6 @@ class TerminalView @JvmOverloads constructor(
     }
 
     /**
-     * Convert Termux color index to Android Color.
-     *
-     * Wave 4.a — Termux's TextStyle.decodeForeColor returns either:
-     *   - 0..511 for indexed values (incl. 256/257/258 special FG/BG/CURSOR)
-     *   - 0xFFRRGGBB (i.e. negative signed Int with alpha 0xFF) for 24-bit
-     *     true-color from `SGR 38;2;R;G;B` / `SGR 48;2;R;G;B`.
-     *
-     * We MUST detect the true-color form before the `colorIndex < 16` check —
-     * otherwise a negative signed value passes that test and we index
-     * `defaultColors[negative]` → ArrayIndexOutOfBoundsException. Android's
-     * Color int is ARGB, so the encoded value is a valid Color as-is.
-     */
-
-    /**
      * Configure [textPaint] colour + effects for a cell/run style and report
      * whether the glyphs should be drawn at all.
      *
@@ -2147,6 +2145,14 @@ class TerminalView @JvmOverloads constructor(
         textPaint.isStrikeThruText = false
     }
 
+    /**
+     * Convert Termux color indexes and encoded true-color values to Android colors.
+     *
+     * Termux's TextStyle.decodeForeColor returns 0..511 for indexed values and
+     * 0xFFRRGGBB for 24-bit true-color from SGR 38;2 and SGR 48;2 sequences.
+     * Detect true-color before the `colorIndex < 16` check to avoid indexing
+     * `defaultColors` with a negative ARGB value.
+     */
     private fun termuxColorToAndroid(colorIndex: Int): Int = when {
         // Theme-driven defaults. `currentTheme` is set by `applyTheme()`;
         // when null (no theme loaded yet) fall back to white-on-black so
@@ -4768,12 +4774,7 @@ class TerminalView @JvmOverloads constructor(
         return false
     }
 
-    /**
-     * Maximum scrollY in pixels — backed by the Termux transcript (SSH path)
-     * or the custom TerminalBuffer scrollback (standalone path).
-     */
-
-    /** Test seam: a fixed scrollback height in pixels instead of reading the emulator's transcript. */
+    /** Maximum scroll height in pixels, using the active terminal backend. */
     internal var maxScrollPxOverride: Int? = null
 
     private fun maxScrollYPx(): Int {

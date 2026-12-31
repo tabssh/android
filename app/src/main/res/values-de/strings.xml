@@ -42,6 +42,21 @@
     
     <!-- Settings -->
     <string name="settings_title">⚙️ Einstellungen</string>
+    <string name="settings_preference_state_default">Standard</string>
+    <string name="settings_preference_state_custom">Benutzerdefiniert</string>
+    <string name="settings_reset_action">Zurücksetzen</string>
+    <string name="settings_reset_preference_title_fmt">%1$s auf Standard zurücksetzen</string>
+    <string name="settings_reset_preference_summary">Den aktuellen Standard dieser Einstellung wiederherstellen.</string>
+    <string name="connection_edit_setting_sources_title">Quellen der Verbindungseinstellungen</string>
+    <string name="connection_edit_setting_sources_summary">Sieh nach, welche Werte den globalen Einstellungen folgen, und setze benutzerdefinierte Werte zurück.</string>
+    <string name="connection_edit_setting_sources_action">Einstellungen prüfen</string>
+    <string name="connection_edit_setting_sources_count_fmt">Standard: %1$d · Benutzerdefiniert: %2$d</string>
+    <string name="connection_edit_setting_source_state_fmt">%1$s — %2$s</string>
+    <string name="connection_edit_setting_reset_fmt">%1$s auf den globalen Standard zurücksetzen</string>
+    <string name="settings_reset_section_title">Abschnitt auf Standardwerte zurücksetzen</string>
+    <string name="settings_reset_section_summary">Alle Einstellungen in diesem Abschnitt wiederherstellen. Benutzerdefinierte Werte werden gelöscht.</string>
+    <string name="settings_reset_section_confirm_title">Einstellungen in diesem Abschnitt zurücksetzen?</string>
+    <string name="settings_reset_section_confirm_message">Benutzerdefinierte Werte in diesem Abschnitt werden entfernt und alle Einstellungen auf ihre Standardwerte zurückgesetzt.</string>
     <string name="settings_general">🎛️ Allgemein</string>
     <string name="settings_terminal">💻 Terminal</string>
     
@@ -4541,6 +4556,7 @@
     <string name="err_hv_virt_vnc_number">VNC-Anzeigenummer nicht lesbar aus: %1$s</string>
     <string name="err_hv_virt_no_session">SSH-Sitzung nicht aufgebaut; zuerst verbinden</string>
     <string name="err_hv_virt_silent">Befehl lieferte %1$s ms lang keine Ausgabe: %2$s</string>
+    <string name="err_hv_virt_output_too_large">Der Hypervisor-Befehl lieferte zu viele Daten zur sicheren Verarbeitung</string>
     <string name="err_hv_oci_ocid">Ungültige OCID</string>
     <string name="err_hv_oci_too_large">OCI-Antwort zu groß</string>
     <string name="err_hv_oci_bad_array">OCI %1$s: fehlerhafte JSON-Listenantwort</string>
@@ -4641,6 +4657,9 @@
     <string name="err_xml_too_large">XML-RPC-Antwort zu groß</string>
     <string name="err_xml_call_failed">XML-RPC-Aufruf fehlgeschlagen: %1$s %2$s</string>
     <string name="err_xml_bad_shape">Unerwarteter Aufbau der XML-RPC-Antwort: %1$s</string>
+    <string name="err_xml_bad_number">XCP-ng hat ungültige numerische Daten zurückgegeben</string>
+    <string name="err_xml_bad_boolean">XCP-ng hat einen ungültigen booleschen Wert zurückgegeben</string>
+    <string name="err_xml_bad_array_shape">XCP-ng hat einen ungültigen Arraywert zurückgegeben</string>
     <string name="err_xml_xapi_failure">XAPI-Fehler: %1$s</string>
     <string name="err_xml_fault">XML-RPC-Fehler: %1$s</string>
     <string name="err_xml_no_value">XML-RPC-Antwort enthält keinen Wert</string>

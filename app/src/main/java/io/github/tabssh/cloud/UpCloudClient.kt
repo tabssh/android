@@ -2,6 +2,7 @@ package io.github.tabssh.cloud
 
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.util.UUID
@@ -28,7 +29,7 @@ import org.json.JSONObject
  * no per-server detail call is needed. The public IPv4 is the entry whose
  * `access` is "public" and `family` is "IPv4".
  */
-class UpCloudClient : CloudProvider {
+class UpCloudClient(private val strings: UiTextResolver) : CloudProvider {
 
     override val type = CloudProviderType.UPCLOUD
 
@@ -45,7 +46,7 @@ class UpCloudClient : CloudProvider {
     ): List<ImportCandidate> = withContext(Dispatchers.IO) {
         val auth = basicAuth(bearerToken)
         val root = doGet("https://api.upcloud.com/1.3/server", auth)
-        val servers = requireCloudNestedArray(root, "servers", "server")
+        val servers = requireCloudNestedArray(root, "servers", "server", strings)
         val out = mutableListOf<ImportCandidate>()
         for (i in 0 until servers.length()) {
             val s = servers.optJSONObject(i) ?: continue
@@ -80,7 +81,7 @@ class UpCloudClient : CloudProvider {
     override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> = withContext(Dispatchers.IO) {
         val auth = basicAuth(bearerToken)
         val root = doGet("https://api.upcloud.com/1.3/server", auth)
-        val servers = requireCloudNestedArray(root, "servers", "server")
+        val servers = requireCloudNestedArray(root, "servers", "server", strings)
         val out = mutableListOf<CloudInstanceState>()
         for (i in 0 until servers.length()) {
             val s = servers.optJSONObject(i) ?: continue
@@ -130,7 +131,7 @@ class UpCloudClient : CloudProvider {
     private fun basicAuth(bearerToken: String): String {
         val parts = bearerToken.split(':', limit = 2)
         require(parts.size == 2 && parts[0].isNotBlank()) {
-            uiText(R.string.err_cloud_upcloud_format)
+            strings.uiText(R.string.err_cloud_upcloud_format)
         }
         return Credentials.basic(parts[0].trim(), parts[1].trim())
     }
@@ -145,11 +146,11 @@ class UpCloudClient : CloudProvider {
         val body = http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_upcloud_rejected, resp.code))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_upcloud_rejected, resp.code))
                 }
-                throw IllegalStateException(uiText(R.string.err_cloud_upcloud_http, resp.code, resp.message))
+                throw IllegalStateException(strings.uiText(R.string.err_cloud_upcloud_http, resp.code, resp.message))
             }
-            readCloudResponseBody(resp.body)
+            readCloudResponseBody(resp.body, strings)
         }
         return JSONObject(body)
     }
@@ -170,7 +171,7 @@ class UpCloudClient : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException(uiText(R.string.err_cloud_upcloud_rejected, resp.code))
+                throw CloudAuthException(strings.uiText(R.string.err_cloud_upcloud_rejected, resp.code))
             }
             resp.isSuccessful
         }

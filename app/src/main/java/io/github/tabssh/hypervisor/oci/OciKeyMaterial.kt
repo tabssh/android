@@ -1,6 +1,7 @@
 package io.github.tabssh.hypervisor.oci
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.StringReader
@@ -62,16 +63,16 @@ class OciKeyMaterial private constructor(
          *
          * Throws on parse error, wrong passphrase, or non-RSA keys.
          */
-        fun fromPem(pem: String, passphrase: CharArray? = null): OciKeyMaterial {
+        fun fromPem(pem: String, passphrase: CharArray? = null, uiTextResolver: UiTextResolver): OciKeyMaterial {
             val parser = PEMParser(StringReader(pem))
             val obj = parser.readObject()
-                ?: throw IllegalArgumentException(uiText(R.string.err_hv_oci_not_pem))
+                ?: throw IllegalArgumentException(uiTextResolver.uiText(R.string.err_hv_oci_not_pem))
             val converter = JcaPEMKeyConverter().setProvider("BC")
 
             val keyPair: KeyPair = when (obj) {
                 is PEMEncryptedKeyPair -> {
                     val pp = passphrase ?: throw IllegalArgumentException(
-                        uiText(R.string.err_hv_oci_passphrase)
+                        uiTextResolver.uiText(R.string.err_hv_oci_passphrase)
                     )
                     val decryptor = JcePEMDecryptorProviderBuilder()
                         .setProvider("BC").build(pp)
@@ -82,41 +83,41 @@ class OciKeyMaterial private constructor(
                     converter.getKeyPair(obj)
                 } catch (e: Exception) {
                     Logger.w("OciKeyMaterial", "Failed to convert PEM keypair: ${e.message}")
-                    throw IllegalArgumentException(uiText(R.string.err_hv_oci_load_failed, e.message), e)
+                    throw IllegalArgumentException(uiTextResolver.uiText(R.string.err_hv_oci_load_failed, e.message), e)
                 }
 
                 is PKCS8EncryptedPrivateKeyInfo -> {
                     val pp = passphrase ?: throw IllegalArgumentException(
-                        uiText(R.string.err_hv_oci_passphrase)
+                        uiTextResolver.uiText(R.string.err_hv_oci_passphrase)
                     )
                     val decryptor = JceOpenSSLPKCS8DecryptorProviderBuilder()
                         .setProvider("BC").build(pp)
                     val info = obj.decryptPrivateKeyInfo(decryptor)
-                    privateKeyInfoToKeyPair(info, converter)
+                    privateKeyInfoToKeyPair(info, converter, uiTextResolver)
                 }
 
                 is PrivateKeyInfo -> try {
-                    privateKeyInfoToKeyPair(obj, converter)
+                    privateKeyInfoToKeyPair(obj, converter, uiTextResolver)
                 } catch (e: IllegalArgumentException) {
                     Logger.w("OciKeyMaterial", "Failed to load private key info: ${e.message}")
                     throw e
                 } catch (e: Exception) {
                     Logger.w("OciKeyMaterial", "Failed to load private key info: ${e.message}")
-                    throw IllegalArgumentException(uiText(R.string.err_hv_oci_load_failed, e.message), e)
+                    throw IllegalArgumentException(uiTextResolver.uiText(R.string.err_hv_oci_load_failed, e.message), e)
                 }
 
                 else -> throw IllegalArgumentException(
-                    uiText(R.string.err_hv_oci_pem_object, obj::class.java.simpleName)
+                    uiTextResolver.uiText(R.string.err_hv_oci_pem_object, obj::class.java.simpleName)
                 )
             }
 
             val rsaPrivate = keyPair.private as? RSAPrivateKey
                 ?: throw IllegalArgumentException(
-                    uiText(R.string.err_hv_oci_private_rsa, keyPair.private::class.java.simpleName)
+                    uiTextResolver.uiText(R.string.err_hv_oci_private_rsa, keyPair.private::class.java.simpleName)
                 )
             val rsaPublic = keyPair.public as? RSAPublicKey
                 ?: throw IllegalArgumentException(
-                    uiText(R.string.err_hv_oci_public_rsa, keyPair.public::class.java.simpleName)
+                    uiTextResolver.uiText(R.string.err_hv_oci_public_rsa, keyPair.public::class.java.simpleName)
                 )
             val fingerprint = computeFingerprint(rsaPublic)
             return OciKeyMaterial(rsaPrivate, rsaPublic, fingerprint)
@@ -124,11 +125,12 @@ class OciKeyMaterial private constructor(
 
         private fun privateKeyInfoToKeyPair(
             info: PrivateKeyInfo,
-            converter: JcaPEMKeyConverter
+            converter: JcaPEMKeyConverter,
+            uiTextResolver: UiTextResolver
         ): KeyPair {
             val priv = converter.getPrivateKey(info)
             require(priv is RSAPrivateKey) {
-                uiText(R.string.err_hv_oci_rsa, priv::class.java.simpleName)
+                uiTextResolver.uiText(R.string.err_hv_oci_rsa, priv::class.java.simpleName)
             }
             // Derive the matching public key from the modulus + public exponent
             // we'd otherwise lose: PKCS#8 unencrypted PrivateKeyInfo carries them
@@ -139,7 +141,7 @@ class OciKeyMaterial private constructor(
                 ?: java.math.BigInteger.valueOf(65537L)
             val publicSpec = RSAPublicKeySpec(priv.modulus, pubExp)
             val pub = KeyFactory.getInstance("RSA").generatePublic(publicSpec) as? RSAPublicKey
-                ?: throw IllegalArgumentException(uiText(R.string.err_hv_oci_keyfactory))
+                ?: throw IllegalArgumentException(uiTextResolver.uiText(R.string.err_hv_oci_keyfactory))
             return KeyPair(pub, priv)
         }
 

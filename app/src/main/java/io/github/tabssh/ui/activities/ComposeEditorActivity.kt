@@ -165,7 +165,7 @@ class ComposeEditorActivity :
     private fun acquireSession() {
         progressBar.visibility = View.VISIBLE
         lifecycleScope.launch {
-            val result = ContainerSessionManager.acquire(app, hostId)
+            val result = app.containerSessionManager.acquire(hostId)
             // acquire() suspends — the activity may be gone by the time it returns.
             if (!isAlive()) return@launch
             when (result) {

@@ -20,12 +20,14 @@ import io.github.tabssh.sync.models.SyncItemCounts
 import io.github.tabssh.sync.observer.forSync
 import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.SharedPrefsCodec
+import io.github.tabssh.utils.createUiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -45,6 +47,165 @@ class SyncDataCollector {
          */
         val NAMED_PREF_FILES = listOf("TabSSH", "cluster_commands", "snippet_var_recall")
 
+        /** Wire fields that correspond to registered, user-overridable preference keys. */
+        internal val SYNC_PREFERENCE_KEYS: Map<String, Map<String, String>> = mapOf(
+            "general" to mapOf(
+                "autoBackup" to "backup.auto",
+                "startupBehavior" to "ui.startup",
+                "language" to "ui.language"
+            ),
+            "security" to mapOf(
+                "passwordStorageLevel" to "security.password_storage",
+                "requireBiometric" to "security.biometric",
+                "strictHostKeyChecking" to "security.strict_host_key",
+                "clearClipboardTimeout" to "security.clipboard_clear",
+                "autoLockEnabled" to "security.autolock_background",
+                "lockTimeout" to "security.autolock_timeout",
+                "preventScreenshots" to "security.screenshots",
+                "screenshotMode" to "security.screenshots"
+            ),
+            "terminal" to mapOf(
+                "theme" to "terminal.theme",
+                "fontSize" to "terminal.font_size",
+                "fontFamily" to "terminal.font",
+                "cursorStyle" to "terminal.cursor_style",
+                "cursorBlink" to "terminal.cursor_blink",
+                "scrollbackLines" to "terminal.scrollback",
+                "terminalBell" to "terminal.bell",
+                "lineSpacing" to "terminal.line_spacing",
+                "reverseScroll" to "terminal.reverse_scroll",
+                "bellVibrate" to "terminal.bell_vibrate",
+                "bellVisual" to "terminal.bell_visual",
+                "wordWrap" to "terminal.word_wrap",
+                "copyOnSelect" to "terminal.copy_on_select"
+            ),
+            "ui" to mapOf(
+                "maxTabs" to "ui.max_tabs",
+                "confirmTabClose" to "ui.confirm_tab_close",
+                "appTheme" to "ui.theme",
+                "dynamicColors" to "ui.dynamic_colors",
+                "fullscreenMode" to "ui.fullscreen_mode",
+                "keepScreenOn" to "ui.keep_screen_on"
+            ),
+            "connection" to mapOf(
+                "defaultUsername" to "ssh.default_username",
+                "defaultPort" to "ssh.default_port",
+                "connectTimeout" to "ssh.connect_timeout",
+                "autoReconnect" to "ssh.auto_reconnect",
+                "compression" to "ssh.compression",
+                "serverAliveIntervalSec" to "ssh.server_alive_interval",
+                "x11ForwardingDefault" to "ssh.x11_forwarding",
+                "agentForwardingDefault" to "ssh.agent_forwarding",
+                "fileOpenSizeLimitMb" to "sftp.open_size_limit_mb",
+                "defaultRouteId" to "net.default_route"
+            ),
+            "sync" to mapOf(
+                "frequency" to "sync.frequency",
+                "wifiOnly" to "sync.wifi_only",
+                "onChangeEnabled" to "sync.on_change",
+                "syncConnections" to "sync.items.connections",
+                "syncKeys" to "sync.items.keys",
+                "syncIdentities" to "sync.items.identities",
+                "syncSnippets" to "sync.items.snippets",
+                "syncSettings" to "sync.items.settings",
+                "syncThemes" to "sync.items.themes",
+                "syncHostKeys" to "sync.items.host_keys",
+                "syncGroups" to "sync.items.groups",
+                "syncWorkspaces" to "sync.items.workspaces",
+                "syncMacros" to "sync.items.macros",
+                "syncMonitorSlots" to "sync.items.monitor_slots",
+                "syncHypervisors" to "sync.items.hypervisors",
+                "syncHypervisorAccounts" to "sync.items.hypervisor_accounts",
+                "syncVncHosts" to "sync.items.vnc_hosts",
+                "syncVncIdentities" to "sync.items.vnc_identities",
+                "syncCloudAccounts" to "sync.items.cloud_accounts",
+                "syncCertificates" to "sync.items.certificates",
+                "syncDashboard" to "sync.items.dashboard",
+                "syncPortForwards" to "sync.items.port_forwards",
+                "syncNetworkRoutes" to "sync.items.network_routes",
+                "syncPaneGroups" to "sync.items.pane_groups",
+                "syncContainers" to "sync.items.containers",
+                "syncTelnetHosts" to "sync.items.telnet_hosts",
+                "syncDomains" to "sync.items.domains",
+                "syncVpsHosts" to "sync.items.vps_hosts"
+            ),
+            "keyboard" to mapOf(
+                "rowCount" to "kbd.row_count",
+                "layoutVersion" to "kbd.layout_version",
+                "layoutCustomized" to "kbd.layout_customized",
+                "layoutJson" to "kbd.layout"
+            ),
+            "notifications" to mapOf(
+                "notifications_enabled" to "notif.enabled",
+                "show_connection_notifications" to "notif.connection",
+                "show_error_notifications" to "notif.error",
+                "show_file_transfer_notifications" to "notif.file_transfer",
+                "notification_vibrate" to "notif.vibrate"
+            ),
+            "monitoring" to mapOf(
+                "monitoring_enabled" to "mon.enabled",
+                "monitoring_notifications_enabled" to "mon.notifications_enabled",
+                "monitoring_run_in_battery_saver" to "mon.run_in_battery_saver",
+                "monitoring_notify_down" to "mon.notify_down",
+                "monitoring_notify_recovery" to "mon.notify_recovery",
+                "monitoring_alert_cooldown_minutes" to "mon.alert_cooldown_minutes",
+                "monitoring_default_cpu_threshold" to "mon.default_cpu_threshold",
+                "monitoring_default_memory_threshold" to "mon.default_memory_threshold",
+                "monitoring_default_disk_threshold" to "mon.default_disk_threshold"
+            ),
+            "multiplexer" to mapOf(
+                "gestureType" to "mux.type",
+                "prefixTmux" to "mux.prefix_tmux",
+                "prefixScreen" to "mux.prefix_screen",
+                "prefixZellij" to "mux.prefix_zellij"
+            ),
+            "accessibility" to mapOf(
+                "highContrast" to "a11y.high_contrast",
+                "largeTouchTargets" to "a11y.large_touch_targets",
+                "screenReader" to "a11y.screen_reader"
+            ),
+            "paste" to mapOf(
+                "service" to "paste.service",
+                "microbinUrl" to "paste.microbin_url",
+                "lenpasteUrl" to "paste.lenpaste_url",
+                "stikkedUrl" to "paste.stikked_url",
+                "pastebinUrl" to "paste.pastebin_url",
+                "autoUrl" to "paste.auto_url",
+                "cairnbinUrl" to "paste.cairnbin_url",
+                "hastebinUrl" to "paste.hastebin_url",
+                "dpasteUrl" to "paste.dpaste_url",
+                "nullpointerUrl" to "paste.nullpointer_url",
+                "termbinUrl" to "paste.termbin_url"
+            ),
+            "audit" to mapOf(
+                "enabled" to "audit.enabled",
+                "maxSizeMb" to "audit.max_size_mb",
+                "maxAgeDays" to "audit.max_age_days",
+                "logCommands" to "audit.commands",
+                "logOutput" to "audit.output"
+            ),
+            "tasker" to mapOf(
+                "enabled" to "tasker.enabled",
+                "requireUnlock" to "tasker.require_unlock",
+                "includeOutput" to "tasker.include_output",
+                "logEvents" to "tasker.log_events",
+                "commandTimeoutMs" to "tasker.command_timeout",
+                "allowedConnections" to "tasker.allowed_connections"
+            ),
+            "logging" to mapOf(
+                "debugLogging" to "log.debug",
+                "debugLogLevel" to "log.debug_level",
+                "logKeystrokeBytes" to "log.keystroke_bytes",
+                "hostLogging" to "log.host",
+                "hostLogMaxSizeMb" to "log.host_max_size_mb"
+            ),
+            "containers" to mapOf(
+                "updateCheckEnabled" to "container.update_check_enabled"
+            )
+        )
+
+        internal fun defaultFields(category: String, manager: PreferenceManager): List<String> = SYNC_PREFERENCE_KEYS[category].orEmpty().filter { (_, key) -> !manager.isUserOverride(key) }.keys.toList()
+
         /**
          * Tombstone retention: 180 days. The window must comfortably exceed the longest
          * realistic device-offline gap — a peer offline for less than this still receives
@@ -62,6 +223,7 @@ class SyncDataCollector {
     private val database: TabSSHDatabase
     private val preferenceManager: PreferenceManager
     private val metadataManager: SyncMetadataManager
+    private val uiTextResolver by lazy { context.createUiTextResolver() }
 
     // Credential managers — resolved from Application singleton so that
     // every sync upload includes Keystore-backed secrets (passwords, tokens,
@@ -275,7 +437,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("hypervisor accounts", e)
+        throw SyncCollectException(uiTextResolver, "hypervisor accounts", e)
     }
 
     /** Wave 13 — direct VNC host rows. No secrets; all columns are safe to sync. */
@@ -284,7 +446,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("VNC hosts", e)
+        throw SyncCollectException(uiTextResolver, "VNC hosts", e)
     }
 
     /** Wave 13 — VNC identity metadata. Password remains Keystore-bound on each
@@ -294,7 +456,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("VNC identities", e)
+        throw SyncCollectException(uiTextResolver, "VNC identities", e)
     }
 
     private suspend fun collectHypervisors(): List<io.github.tabssh.storage.database.entities.HypervisorProfile> = try {
@@ -302,7 +464,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("hypervisors", e)
+        throw SyncCollectException(uiTextResolver, "hypervisors", e)
     }
 
     private suspend fun collectCertificates(): List<io.github.tabssh.storage.database.entities.TrustedCertificate> = try {
@@ -310,7 +472,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("certificates", e)
+        throw SyncCollectException(uiTextResolver, "certificates", e)
     }
 
     private suspend fun collectSnippets(): List<io.github.tabssh.storage.database.entities.Snippet> = try {
@@ -319,7 +481,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("snippets", e)
+        throw SyncCollectException(uiTextResolver, "snippets", e)
     }
 
     private suspend fun collectIdentities(): List<io.github.tabssh.storage.database.entities.Identity> = try {
@@ -327,7 +489,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("identities", e)
+        throw SyncCollectException(uiTextResolver, "identities", e)
     }
 
     private suspend fun collectGroups(): List<io.github.tabssh.storage.database.entities.ConnectionGroup> = try {
@@ -335,7 +497,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("groups", e)
+        throw SyncCollectException(uiTextResolver, "groups", e)
     }
 
     /** Wave 5.3 — collect Workspace rows. CloudAccount is intentionally
@@ -347,7 +509,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("workspaces", e)
+        throw SyncCollectException(uiTextResolver, "workspaces", e)
     }
 
     /** Saved SSH port-forward rules. No secrets; all columns are safe to sync. */
@@ -356,7 +518,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("port forwards", e)
+        throw SyncCollectException(uiTextResolver, "port forwards", e)
     }
 
     /** Direct Telnet hosts, split out of `connections` by MIGRATION_24_25. Password
@@ -367,7 +529,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("telnet hosts", e)
+        throw SyncCollectException(uiTextResolver, "telnet hosts", e)
     }
 
     /** Reusable network routes (proxies and SSH jump hosts). No secrets; all columns are safe to sync. */
@@ -376,7 +538,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("network routes", e)
+        throw SyncCollectException(uiTextResolver, "network routes", e)
     }
 
     /** Saved pane groups (tiled multi-connection layouts). No secrets; all columns are safe to sync. */
@@ -385,7 +547,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("pane groups", e)
+        throw SyncCollectException(uiTextResolver, "pane groups", e)
     }
 
     /** Tracker: domain registrations (Domain_List.csv round-trip). No secrets; all columns are safe to sync. */
@@ -394,7 +556,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("domains", e)
+        throw SyncCollectException(uiTextResolver, "domains", e)
     }
 
     /** Tracker: VPS/hosting instances (VPS.md round-trip). No secrets; all columns are safe to sync. */
@@ -403,7 +565,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("VPS hosts", e)
+        throw SyncCollectException(uiTextResolver, "VPS hosts", e)
     }
 
     /** Container host connection profiles. Custom-endpoint password travels via secrets. */
@@ -412,7 +574,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("container hosts", e)
+        throw SyncCollectException(uiTextResolver, "container hosts", e)
     }
 
     /** Private registry credential metadata. The secret itself travels via secrets. */
@@ -421,7 +583,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("registry credentials", e)
+        throw SyncCollectException(uiTextResolver, "registry credentials", e)
     }
 
     /** Compose stack definitions tracked per container host. No secrets. */
@@ -430,7 +592,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("compose stacks", e)
+        throw SyncCollectException(uiTextResolver, "compose stacks", e)
     }
 
     /** Single-container run configs tracked per container host. No secrets. */
@@ -439,7 +601,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("single-container configs", e)
+        throw SyncCollectException(uiTextResolver, "single-container configs", e)
     }
 
     /** Container/stack auto-update policies — user config, not audit data. */
@@ -448,7 +610,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("container auto-update policies", e)
+        throw SyncCollectException(uiTextResolver, "container auto-update policies", e)
     }
 
     /** Wave 11 — command macros (reusable multi-step sequences). */
@@ -457,7 +619,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("macros", e)
+        throw SyncCollectException(uiTextResolver, "macros", e)
     }
 
     /** Wave 11 — per-host monitoring configuration (alert thresholds, intervals).
@@ -467,7 +629,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("monitor slots", e)
+        throw SyncCollectException(uiTextResolver, "monitor slots", e)
     }
 
     /**
@@ -513,7 +675,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("cloud accounts", e)
+        throw SyncCollectException(uiTextResolver, "cloud accounts", e)
     }
 
     /**
@@ -955,7 +1117,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("tombstones", e)
+        throw SyncCollectException(uiTextResolver, "tombstones", e)
     }
 
     /**
@@ -1010,7 +1172,10 @@ class SyncDataCollector {
         }
     }
 
-    /**
+    // Hash of every synced secret as it is now, for the base snapshot's three-way secret rule.
+    suspend fun currentSecretHashes(): Map<String, String> = collectSecrets().mapValues { (_, v) -> io.github.tabssh.sync.merge.SecretHashes.of(v) }
+
+    /*
      * Collect all Keystore-backed credentials.
      *
      * Returns a flat map of alias → plaintext value. SSH private key bytes are
@@ -1024,10 +1189,6 @@ class SyncDataCollector {
      * a credential whose category is excluded from sync must not leak into
      * the sync payload even though it always belongs in a backup.
      */
-
-    /** Hash of every synced secret as it is now, for the base snapshot's three-way secret rule. */
-    suspend fun currentSecretHashes(): Map<String, String> = collectSecrets().mapValues { (_, v) -> io.github.tabssh.sync.merge.SecretHashes.of(v) }
-
     private suspend fun collectSecrets(): Map<String, String> {
         val out = mutableMapOf<String, String>()
         val pm: SecurePasswordManager? = app?.securePasswordManager
@@ -1191,7 +1352,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("connections", e)
+        throw SyncCollectException(uiTextResolver, "connections", e)
     }
 
     /**
@@ -1203,7 +1364,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("keys", e)
+        throw SyncCollectException(uiTextResolver, "keys", e)
     }
 
     /**
@@ -1215,7 +1376,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("themes", e)
+        throw SyncCollectException(uiTextResolver, "themes", e)
     }
 
     /**
@@ -1227,7 +1388,7 @@ class SyncDataCollector {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        throw SyncCollectException("host keys", e)
+        throw SyncCollectException(uiTextResolver, "host keys", e)
     }
 
     /**
@@ -1242,33 +1403,39 @@ class SyncDataCollector {
     private fun collectPreferences(): Map<String, JsonElement> {
         val prefs = mutableMapOf<String, JsonElement>()
         try {
-            prefs["general"] = anyMapToJsonObject(collectGeneralPreferences())
-            prefs["security"] = anyMapToJsonObject(collectSecurityPreferences())
-            prefs["terminal"] = anyMapToJsonObject(collectTerminalPreferences())
-            prefs["ui"] = anyMapToJsonObject(collectUIPreferences())
-            prefs["connection"] = anyMapToJsonObject(collectConnectionPreferences())
-            prefs["sync"] = anyMapToJsonObject(collectSyncPreferences())
-            prefs["keyboard"] = anyMapToJsonObject(collectKeyboardPreferences())
-            // Notification and monitoring: only include keys that differ from
-            // their system defaults so a device with all-defaults does not
-            // overwrite custom values on the receiving device.
-            val notifPrefs = collectNotificationPreferences()
-            if (notifPrefs.isNotEmpty()) prefs["notifications"] = anyMapToJsonObject(notifPrefs)
-            val monitorPrefs = collectMonitoringPreferences()
-            if (monitorPrefs.isNotEmpty()) prefs["monitoring"] = anyMapToJsonObject(monitorPrefs)
-            prefs["multiplexer"] = anyMapToJsonObject(collectMultiplexerPreferences())
-            prefs["accessibility"] = anyMapToJsonObject(collectAccessibilityPreferences())
-            prefs["paste"] = anyMapToJsonObject(collectPastePreferences())
-            prefs["audit"] = anyMapToJsonObject(collectAuditPreferences())
-            prefs["tasker"] = anyMapToJsonObject(collectTaskerPreferences())
-            prefs["logging"] = anyMapToJsonObject(collectLoggingPreferences())
-            prefs["containers"] = anyMapToJsonObject(collectContainerPreferences())
+            val categories = linkedMapOf(
+                "general" to collectGeneralPreferences(),
+                "security" to collectSecurityPreferences(),
+                "terminal" to collectTerminalPreferences(),
+                "ui" to collectUIPreferences(),
+                "connection" to collectConnectionPreferences(),
+                "sync" to collectSyncPreferences(),
+                "keyboard" to collectKeyboardPreferences(),
+                "notifications" to collectNotificationPreferences(),
+                "monitoring" to collectMonitoringPreferences(),
+                "multiplexer" to collectMultiplexerPreferences(),
+                "accessibility" to collectAccessibilityPreferences(),
+                "paste" to collectPastePreferences(),
+                "audit" to collectAuditPreferences(),
+                "tasker" to collectTaskerPreferences(),
+                "logging" to collectLoggingPreferences(),
+                "containers" to collectContainerPreferences()
+            )
+            categories.forEach { (category, values) ->
+                val wire = anyMapToJsonObject(values)
+                prefs[category] = JsonObject(
+                    wire + (
+                        "_defaultFields" to JsonArray(
+                            defaultFields(category, preferenceManager).map { JsonPrimitive(it) }
+                        )
+                        )
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to collect preferences", e)
         }
-
         return prefs
     }
 
@@ -1381,53 +1548,32 @@ class SyncDataCollector {
         return out
     }
 
-    /**
-     * Notification preferences — only keys that differ from their system defaults
-     * are included so syncing a "default" device does not clobber custom values
-     * on the receiving device.
-     */
+    /** Notification preferences include defaults so remote overrides can reset deterministically. */
     private fun collectNotificationPreferences(): Map<String, Any> {
-        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
-        val out = mutableMapOf<String, Any>()
-        val notifEnabled = defaultPrefs.getBoolean("notif.enabled", true)
-        if (!notifEnabled) out["notifications_enabled"] = notifEnabled
-        val connNotif = defaultPrefs.getBoolean("notif.connection", true)
-        if (!connNotif) out["show_connection_notifications"] = connNotif
-        val errNotif = defaultPrefs.getBoolean("notif.error", true)
-        if (!errNotif) out["show_error_notifications"] = errNotif
-        val fileNotif = defaultPrefs.getBoolean("notif.file_transfer", true)
-        if (!fileNotif) out["show_file_transfer_notifications"] = fileNotif
-        val vibrate = defaultPrefs.getBoolean("notif.vibrate", true)
-        if (!vibrate) out["notification_vibrate"] = vibrate
-        return out
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
+        return mapOf(
+            "notifications_enabled" to prefs.getBoolean("notif.enabled", true),
+            "show_connection_notifications" to prefs.getBoolean("notif.connection", true),
+            "show_error_notifications" to prefs.getBoolean("notif.error", true),
+            "show_file_transfer_notifications" to prefs.getBoolean("notif.file_transfer", true),
+            "notification_vibrate" to prefs.getBoolean("notif.vibrate", true)
+        )
     }
 
-    /**
-     * Monitoring preferences — only keys that differ from their system defaults
-     * are included (same "sync if non-default" policy as notifications).
-     */
+    /** Monitoring preferences include defaults so remote overrides can reset deterministically. */
     private fun collectMonitoringPreferences(): Map<String, Any> {
-        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
-        val out = mutableMapOf<String, Any>()
-        val monitorEnabled = defaultPrefs.getBoolean("mon.enabled", true)
-        if (!monitorEnabled) out["monitoring_enabled"] = monitorEnabled
-        val batterySaver = defaultPrefs.getBoolean("mon.run_in_battery_saver", false)
-        if (batterySaver) out["monitoring_run_in_battery_saver"] = batterySaver
-        val notifyDown = defaultPrefs.getBoolean("mon.notify_down", true)
-        if (!notifyDown) out["monitoring_notify_down"] = notifyDown
-        val notifyRecovery = defaultPrefs.getBoolean("mon.notify_recovery", true)
-        if (!notifyRecovery) out["monitoring_notify_recovery"] = notifyRecovery
-        val cooldown = defaultPrefs.getString("mon.alert_cooldown_minutes", "60") ?: "60"
-        if (cooldown != "60") out["monitoring_alert_cooldown_minutes"] = cooldown
-        // SeekBarPreference stores its value as Int — read as Int to avoid
-        // ClassCastException when the Preference UI inflates after a sync.
-        val cpuThresh = defaultPrefs.getInt("mon.default_cpu_threshold", 0)
-        if (cpuThresh > 0) out["monitoring_default_cpu_threshold"] = cpuThresh
-        val memThresh = defaultPrefs.getInt("mon.default_memory_threshold", 0)
-        if (memThresh > 0) out["monitoring_default_memory_threshold"] = memThresh
-        val diskThresh = defaultPrefs.getInt("mon.default_disk_threshold", 0)
-        if (diskThresh > 0) out["monitoring_default_disk_threshold"] = diskThresh
-        return out
+        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
+        return mapOf(
+            "monitoring_enabled" to prefs.getBoolean("mon.enabled", true),
+            "monitoring_notifications_enabled" to prefs.getBoolean("mon.notifications_enabled", true),
+            "monitoring_run_in_battery_saver" to prefs.getBoolean("mon.run_in_battery_saver", false),
+            "monitoring_notify_down" to prefs.getBoolean("mon.notify_down", true),
+            "monitoring_notify_recovery" to prefs.getBoolean("mon.notify_recovery", true),
+            "monitoring_alert_cooldown_minutes" to (prefs.getString("mon.alert_cooldown_minutes", "60") ?: "60"),
+            "monitoring_default_cpu_threshold" to prefs.getInt("mon.default_cpu_threshold", 85),
+            "monitoring_default_memory_threshold" to prefs.getInt("mon.default_memory_threshold", 90),
+            "monitoring_default_disk_threshold" to prefs.getInt("mon.default_disk_threshold", 80)
+        )
     }
 
     private fun collectMultiplexerPreferences(): Map<String, Any> {
@@ -1731,4 +1877,4 @@ class SyncDataCollector {
  * empty makes every peer merge against "user deleted everything", while an
  * aborted sync is safe — the caller reports the error and retries later.
  */
-class SyncCollectException(category: String, cause: Throwable) : Exception(uiText(R.string.sync_error_collect, category, cause.message), cause)
+class SyncCollectException(resolver: io.github.tabssh.utils.UiTextResolver, category: String, cause: Throwable) : Exception(resolver.uiText(R.string.sync_error_collect, category, cause.message), cause)

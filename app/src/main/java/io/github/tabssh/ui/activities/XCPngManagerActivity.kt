@@ -378,6 +378,7 @@ class XCPngManagerActivity : TabSSHActivity() {
             password = creds.password,
             verifySsl = profile.verifySsl,
             pinnedCertSha256 = profile.pinnedCertSha256,
+            uiTextResolver = app.uiTextResolver,
             // Persist the instant a pin is captured rather than only
             // after authenticate() (or a later shared-client call)
             // finishes without throwing — see OciManagerActivity for
@@ -423,6 +424,7 @@ class XCPngManagerActivity : TabSSHActivity() {
             password = creds.password,
             verifySsl = profile.verifySsl,
             pinnedCertSha256 = profile.pinnedCertSha256,
+            uiTextResolver = app.uiTextResolver,
             // Persist the instant a pin is captured rather than only
             // after authenticate() (or a later shared-client call)
             // finishes without throwing — see OciManagerActivity for
@@ -639,7 +641,7 @@ class XCPngManagerActivity : TabSSHActivity() {
 
             val creds = io.github.tabssh.crypto.storage.HypervisorPasswordStore
                 .resolveCredentials(this@XCPngManagerActivity, profile)
-            val manager = io.github.tabssh.hypervisor.console.HypervisorConsoleManager()
+            val manager = io.github.tabssh.hypervisor.console.HypervisorConsoleManager(app, app.uiTextResolver)
 
             // Captured after the tab is created below — onSwitchToGraphical
             // can only fire once the initial connect (which runs first, on
@@ -666,7 +668,7 @@ class XCPngManagerActivity : TabSSHActivity() {
                         statusText.text = getString(
                             R.string.xcpng_connecting_strategy_fmt,
                             vmLabel,
-                            io.github.tabssh.hypervisor.console.HypervisorConsoleManager.strategyLabel(strategyName)
+                            io.github.tabssh.hypervisor.console.HypervisorConsoleManager.strategyLabel(strategyName, app.uiTextResolver)
                         )
                     }
                 }

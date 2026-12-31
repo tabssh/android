@@ -5,6 +5,7 @@ import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.logFailure
 import io.github.tabssh.network.SharedHttpClient
 import io.github.tabssh.storage.database.entities.RegistryCredential
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.IOException
@@ -36,6 +37,7 @@ import org.json.JSONObject
  * Declared `open` so unit tests can substitute a canned-digest subclass.
  */
 open class RegistryClient(
+    private val strings: UiTextResolver,
     client: OkHttpClient? = null,
     private val clockMs: () -> Long = System::currentTimeMillis
 ) {
@@ -232,7 +234,7 @@ open class RegistryClient(
                 ?: secret?.takeIf { credential?.authType == "token" && it.isNotEmpty() }
                     ?.let { "Bearer $it" }
                 ?: return@withContext ContainerResult.PermissionDenied(
-                    uiText(R.string.err_ct_reg_auth_required, ref.canonicalRepository),
+                    strings.uiText(R.string.err_ct_reg_auth_required, ref.canonicalRepository),
                     detail = challengeHeader?.take(MAX_DETAIL_CHARS)
                 )
 
@@ -246,14 +248,14 @@ open class RegistryClient(
             }
         } catch (e: IOException) {
             ContainerResult.Error(
-                uiText(R.string.err_ct_reg_unreachable, ref.apiHost),
+                strings.uiText(R.string.err_ct_reg_unreachable, ref.apiHost),
                 e.message
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.w("RegistryClient", "fetchManifestDigest failed: ${e.javaClass.simpleName}: ${e.message}")
-            ContainerResult.Error(uiText(R.string.err_ct_reg_check_failed_for, ref.canonicalRepository), e.message)
+            ContainerResult.Error(strings.uiText(R.string.err_ct_reg_check_failed_for, ref.canonicalRepository), e.message)
         }
     }.logFailure(TAG, "manifest digest for ${ref.canonicalRepository}")
 
@@ -280,21 +282,21 @@ open class RegistryClient(
             getRaw(url, null).use { response ->
                 if (response.isSuccessful) {
                     return@withContext ContainerResult.Success(
-                        uiText(R.string.err_ct_reg_no_challenge)
+                        strings.uiText(R.string.err_ct_reg_no_challenge)
                     )
                 }
                 if (response.code != 401 && response.code != 403) {
-                    return@withContext ContainerResult.Error(uiText(R.string.err_ct_reg_http, response.code))
+                    return@withContext ContainerResult.Error(strings.uiText(R.string.err_ct_reg_http, response.code))
                 }
                 challengeHeader = response.header("WWW-Authenticate")
             }
             if (authType == "anonymous") {
                 return@withContext ContainerResult.PermissionDenied(
-                    uiText(R.string.err_ct_reg_anonymous)
+                    strings.uiText(R.string.err_ct_reg_anonymous)
                 )
             }
             if (secret.isNullOrEmpty()) {
-                return@withContext ContainerResult.PermissionDenied(uiText(R.string.err_ct_reg_no_secret))
+                return@withContext ContainerResult.PermissionDenied(strings.uiText(R.string.err_ct_reg_no_secret))
             }
             val challenge = parseWwwAuthenticate(challengeHeader)
             val authValue: String? = when {
@@ -304,24 +306,24 @@ open class RegistryClient(
                 else -> null
             }
             if (authValue == null) {
-                return@withContext ContainerResult.PermissionDenied(uiText(R.string.err_ct_reg_rejected))
+                return@withContext ContainerResult.PermissionDenied(strings.uiText(R.string.err_ct_reg_rejected))
             }
             getRaw(url, authValue).use { response ->
                 when {
-                    response.isSuccessful -> ContainerResult.Success(uiText(R.string.err_ct_reg_accepted))
+                    response.isSuccessful -> ContainerResult.Success(strings.uiText(R.string.err_ct_reg_accepted))
 
                     response.code == 401 || response.code == 403 ->
-                        ContainerResult.PermissionDenied(uiText(R.string.err_ct_reg_rejected))
+                        ContainerResult.PermissionDenied(strings.uiText(R.string.err_ct_reg_rejected))
 
-                    else -> ContainerResult.Error(uiText(R.string.err_ct_reg_http, response.code))
+                    else -> ContainerResult.Error(strings.uiText(R.string.err_ct_reg_http, response.code))
                 }
             }
         } catch (e: IOException) {
-            ContainerResult.Error(uiText(R.string.err_ct_reg_unreachable, apiHost), e.message)
+            ContainerResult.Error(strings.uiText(R.string.err_ct_reg_unreachable, apiHost), e.message)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ContainerResult.Error(uiText(R.string.err_ct_reg_check_failed), e.message)
+            ContainerResult.Error(strings.uiText(R.string.err_ct_reg_check_failed), e.message)
         }
     }.logFailure(TAG, "verify credentials for $registryHost")
 
@@ -451,7 +453,7 @@ open class RegistryClient(
         http.newCall(get).execute().use { body ->
             if (!body.isSuccessful) return classify(body, ref)
             val bytes = readBoundedBytes(body)
-                ?: return ContainerResult.Error(uiText(R.string.err_ct_reg_bad_manifest, ref.canonicalRepository))
+                ?: return ContainerResult.Error(strings.uiText(R.string.err_ct_reg_bad_manifest, ref.canonicalRepository))
             val sha = MessageDigest.getInstance("SHA-256").digest(bytes)
             return ContainerResult.Success(
                 "sha256:" + sha.joinToString("") { "%02x".format(it) }
@@ -462,15 +464,15 @@ open class RegistryClient(
     /** Map a registry HTTP failure onto the shared ContainerResult failures. */
     private fun classify(response: Response, ref: ImageRef): ContainerResult<Nothing> = when (response.code) {
         404 -> ContainerResult.NotFound(
-            uiText(R.string.err_ct_reg_image_missing, ref.canonicalRepository, ref.tag, ref.apiHost)
+            strings.uiText(R.string.err_ct_reg_image_missing, ref.canonicalRepository, ref.tag, ref.apiHost)
         )
 
         401, 403 -> ContainerResult.PermissionDenied(
-            uiText(R.string.err_ct_reg_rejected_for, ref.apiHost, ref.canonicalRepository)
+            strings.uiText(R.string.err_ct_reg_rejected_for, ref.apiHost, ref.canonicalRepository)
         )
 
         else -> ContainerResult.Error(
-            uiText(R.string.err_ct_reg_http_for, ref.apiHost, response.code, ref.canonicalRepository)
+            strings.uiText(R.string.err_ct_reg_http_for, ref.apiHost, response.code, ref.canonicalRepository)
         )
     }
 }

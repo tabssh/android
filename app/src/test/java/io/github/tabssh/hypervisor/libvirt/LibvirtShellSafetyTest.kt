@@ -1,7 +1,9 @@
 package io.github.tabssh.hypervisor.libvirt
 
+import io.github.tabssh.utils.UiTextResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,5 +77,13 @@ class LibvirtShellSafetyTest {
         assertEquals(65535, LibvirtApiClient.vncPortForDisplayNumber(59635))
         assertEquals(null, LibvirtApiClient.vncPortForDisplayNumber(-1))
         assertEquals(null, LibvirtApiClient.vncPortForDisplayNumber(59636))
+    }
+
+    @Test
+    fun `truncated command output is rejected instead of treated as complete`() {
+        LibvirtApiClient.requireCompleteCommandOutput(false, UiTextResolver { id, _ -> id.toString() })
+        assertThrows(LibvirtException::class.java) {
+            LibvirtApiClient.requireCompleteCommandOutput(true, UiTextResolver { id, _ -> id.toString() })
+        }
     }
 }

@@ -42,6 +42,7 @@ created, synced, or paired on any one of the three works unmodified on the other
 - 🧅 **Tor** — On builds that bundle `tor`, route SSH through its loopback SOCKS proxy; it is a fixed built-in entry (no setup, no route to create), starts on demand, stays up five minutes after the last connection so short sessions reuse it, and goes dormant when idle with reduced padding to save battery. Builds without the binary hide it. External SOCKS5 routes such as Orbot remain available.
 - 🖼️ **X11 Forwarding** — Run graphical apps remotely via Termux:X11 or XServer XSDL
 - 🌐 **SSH Config Import** — `~/.ssh/config` with RemoteCommand, SendEnv, RequestTTY, ProxyJump
+- ⚙️ **Live connection defaults** — saved connections inherit global username, port, timeout, compression, theme, X11, and agent-forwarding settings until you customize a field; changing a global default updates every connection still inheriting it. Settings show Default or Custom for each registered setting and let you reset individual settings or a whole section.
 - ❤️ **Always-on Keepalive** — 60s serverAliveInterval; idle sessions survive carrier NAT and Wi-Fi sleep
 - 🚀 **Tmux/Screen auto-launch** — Per-profile auto-attach/create for tmux/screen/zellij + postConnectScript
 - ⌨️ **Per-host PRE-key bindings** — Override the tmux/screen/zellij PRE prefix independently per host; blank falls back to the global default
@@ -94,7 +95,7 @@ created, synced, or paired on any one of the three works unmodified on the other
 - 📡 **Background Monitoring** — Periodic TCP reachability probes; down/recovery notifications; CPU/memory/disk threshold alerts via SSH; configurable cooldown (15 min–12 h)
 - 📱 **Mosh Protocol** — Mobile shell for unstable connections with roaming support
 - 💾 **Backup & Restore** — Export/import everything as a ZIP, encrypted when you set a password
-- ☁️ **Cloud Sync** — Storage Access Framework (Google Drive, Dropbox, OneDrive, Nextcloud, local — no Google services dependency); AES-256-GCM + Argon2id + 3-way merge where the newest edit wins and identical changes never conflict (every automatic choice is logged), asking you only about what cannot be decided; manual, periodic, and debounced sync-on-change modes
+- ☁️ **Cloud Sync** — Storage Access Framework (Google Drive, Dropbox, OneDrive, Nextcloud, local — no Google services dependency); AES-256-GCM + Argon2id + 3-way merge with explicit choices for conflicts and no timestamp-based silent winner; manual, periodic, and debounced sync-on-change modes
 - 🔗 **Cross-Platform Compatible** — sync blobs, encrypted backups, QR pairing payloads, and theme files are byte-compatible with [TabSSH Desktop](https://github.com/tabssh/desktop) and [TabSSH Web](https://github.com/tabssh/web); pair or restore on any of the three and pick up the exact same connections, keys, and settings
 - 🏠 **Home Screen Widgets** — Quick-connect from launcher
 - 📂 **Connection Groups** — Create groups from the host editor, choose emoji or named icons, expand/collapse folders, drag groups into custom order, and see group badges in search

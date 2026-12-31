@@ -226,7 +226,9 @@ object RegistryCredentialDialog {
             val secret = typedSecret ?: storedId?.let {
                 withContext(Dispatchers.IO) { RegistryCredentialStore.retrieve(appContext, it) }
             }
-            val result = io.github.tabssh.containers.registry.RegistryClient().verify(host, authType, username, secret)
+            val result = io.github.tabssh.containers.registry.RegistryClient(
+                (activity.application as TabSSHApplication).uiTextResolver
+            ).verify(host, authType, username, secret)
             progress.dismiss()
             if (activity.isFinishing || activity.isDestroyed) return@launch
             val message = when (result) {

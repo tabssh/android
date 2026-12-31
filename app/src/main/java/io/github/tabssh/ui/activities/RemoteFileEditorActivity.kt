@@ -254,7 +254,7 @@ class RemoteFileEditorActivity : TabSSHActivity() {
             }
             return null
         }
-        val mgr = SFTPManager(ssh)
+        val mgr = SFTPManager(ssh, app.uiTextResolver)
         if (!mgr.connect()) {
             runOnUiThread {
                 showError(getString(R.string.remote_editor_sftp_failed))

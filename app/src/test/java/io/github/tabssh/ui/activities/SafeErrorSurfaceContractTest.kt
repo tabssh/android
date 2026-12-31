@@ -46,6 +46,7 @@ class SafeErrorSurfaceContractTest {
         }
 
         val extensionSource = projectFile("app/src/main/java/io/github/tabssh/utils/ActivityExtensions.kt").readText()
+        assertTrue(extensionSource.contains("fun Activity.showAccessibleSnackbar("))
         assertTrue(extensionSource.contains("fun Activity.showErrorSnackbar("))
         assertTrue(extensionSource.contains("fun Fragment.showErrorSnackbar("))
     }

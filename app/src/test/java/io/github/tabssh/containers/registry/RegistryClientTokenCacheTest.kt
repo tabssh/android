@@ -1,6 +1,7 @@
 package io.github.tabssh.containers.registry
 
 import io.github.tabssh.containers.transport.ContainerResult
+import io.github.tabssh.utils.createUiTextResolver
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
@@ -10,13 +11,19 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 /**
  * Request counts of [RegistryClient.fetchManifestDigest] against a scripted registry that answers
  * anonymous requests with a Bearer challenge, so the saving from remembering tokens and the realm is
  * pinned: the full ladder is three requests, a remembered realm two, a remembered token one.
  */
+@RunWith(RobolectricTestRunner::class)
 class RegistryClientTokenCacheTest {
+
+    private val strings = RuntimeEnvironment.getApplication().createUiTextResolver()
 
     private companion object {
         const val DIGEST = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
@@ -55,7 +62,7 @@ class RegistryClientTokenCacheTest {
 
     private var nowMs = 1_000_000L
 
-    private fun client(registry: ScriptedRegistry) = RegistryClient(OkHttpClient.Builder().addInterceptor(registry).build()) { nowMs }
+    private fun client(registry: ScriptedRegistry) = RegistryClient(strings, OkHttpClient.Builder().addInterceptor(registry).build()) { nowMs }
 
     private fun ref(repository: String) = ImageRef.parse("registry.test/$repository:1")!!
 

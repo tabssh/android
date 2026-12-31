@@ -1,11 +1,12 @@
 package io.github.tabssh.cloud
 
+import io.github.tabssh.utils.UiTextResolver
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GcpRestartPollingTest {
-    private val client = GcpComputeClient()
+    private val client = GcpComputeClient(UiTextResolver { _, _ -> "" })
 
     @Test
     fun `restart polling waits through running and transitional states`() {

@@ -114,7 +114,7 @@ class StackDetailActivity : TabSSHActivity() {
     private fun acquireSession() {
         progressBar.visibility = View.VISIBLE
         lifecycleScope.launch {
-            val result = ContainerSessionManager.acquire(app, hostId)
+            val result = app.containerSessionManager.acquire(hostId)
             if (!isAlive) return@launch
             when (result) {
                 is ContainerResult.Success -> {

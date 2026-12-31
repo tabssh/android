@@ -1,5 +1,6 @@
 package io.github.tabssh.containers.runconfig
 
+import io.github.tabssh.utils.createUiTextResolver
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -7,6 +8,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 /**
  * Covers the pure recreate planner: API-tier create-body derivation (old
@@ -14,12 +18,14 @@ import org.json.JSONObject
  * carried into `NetworkingConfig`), CLI-tier argv derivation, and the step
  * plan constants.
  */
+@RunWith(RobolectricTestRunner::class)
 class RecreateContainerTest {
+    private val strings = RuntimeEnvironment.getApplication().createUiTextResolver()
 
     @Test
     fun `create body keeps HostConfig verbatim`() {
         val inspect = InspectFixtures.nginx()
-        val body = RecreateContainer.createBodyFromInspect(inspect, "nginx:1.28")
+        val body = RecreateContainer.createBodyFromInspect(inspect, "nginx:1.28", strings)
         // Structurally identical HostConfig — every field the engine
         // reported survives, including ones the runconfig schema ignores
         // (ShmSize).
@@ -30,7 +36,7 @@ class RecreateContainerTest {
     @Test
     fun `create body substitutes only the image`() {
         val inspect = InspectFixtures.nginx()
-        val body = RecreateContainer.createBodyFromInspect(inspect, "nginx:1.28")
+        val body = RecreateContainer.createBodyFromInspect(inspect, "nginx:1.28", strings)
         assertEquals("nginx:1.28", body.getString("Image"))
         // Every other Config field is carried over unchanged.
         val expected = JSONObject(inspect.getJSONObject("Config").toString())
@@ -62,7 +68,7 @@ class RecreateContainerTest {
 
     @Test
     fun `create body carries endpoints into NetworkingConfig`() {
-        val body = RecreateContainer.createBodyFromInspect(InspectFixtures.nginx(), "nginx:1.28")
+        val body = RecreateContainer.createBodyFromInspect(InspectFixtures.nginx(), "nginx:1.28", strings)
         val endpoints = body.getJSONObject("NetworkingConfig").getJSONObject("EndpointsConfig")
         val webnet = endpoints.getJSONObject("webnet")
         assertEquals("web", webnet.getJSONArray("Aliases").getString(0))
@@ -71,7 +77,7 @@ class RecreateContainerTest {
     @Test
     fun `create body is a deep copy, mutations never touch the inspect object`() {
         val inspect = InspectFixtures.nginx()
-        val body = RecreateContainer.createBodyFromInspect(inspect, "nginx:1.28")
+        val body = RecreateContainer.createBodyFromInspect(inspect, "nginx:1.28", strings)
         body.getJSONObject("HostConfig").put("Privileged", true)
         body.put("Hostname", "mutated")
         assertFalse(inspect.getJSONObject("HostConfig").getBoolean("Privileged"))
@@ -83,20 +89,20 @@ class RecreateContainerTest {
     fun `create body without networks omits NetworkingConfig`() {
         val inspect = InspectFixtures.nginx()
         inspect.remove("NetworkSettings")
-        val body = RecreateContainer.createBodyFromInspect(inspect, "nginx:1.28")
+        val body = RecreateContainer.createBodyFromInspect(inspect, "nginx:1.28", strings)
         assertFalse(body.has("NetworkingConfig"))
     }
 
     @Test
     fun `inspect without Config is rejected`() {
         assertFailsWith<RunConfigException> {
-            RecreateContainer.createBodyFromInspect(JSONObject("{}"), "nginx:1.28")
+            RecreateContainer.createBodyFromInspect(JSONObject("{}"), "nginx:1.28", strings)
         }
     }
 
     @Test
     fun `cli argv substitutes the image and keeps the name`() {
-        val argv = RecreateContainer.runArgvFromInspect(InspectFixtures.nginx(), "nginx:1.28")
+        val argv = RecreateContainer.runArgvFromInspect(InspectFixtures.nginx(), "nginx:1.28", strings)
         assertTrue(argv.containsAll(listOf("--name", "web")))
         assertTrue(argv.contains("nginx:1.28"))
         assertFalse(argv.contains("nginx:1.27"))

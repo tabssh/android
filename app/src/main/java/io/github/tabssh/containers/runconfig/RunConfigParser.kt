@@ -1,6 +1,7 @@
 package io.github.tabssh.containers.runconfig
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.isFalsey
 import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.uiText
@@ -47,8 +48,8 @@ object RunConfigParser {
      * @throws RunConfigException on any syntax or schema violation, with the
      *   source line woven into the message where known.
      */
-    fun parse(text: String): RunConfig {
-        val root = composeRoot(text)
+    fun parse(text: String, strings: UiTextResolver): RunConfig {
+        val root = composeRoot(text, strings)
         var image: String? = null
         var name: String? = null
         var restart: String? = null
@@ -72,56 +73,57 @@ object RunConfigParser {
         for (tuple in root.value) {
             val keyNode = tuple.keyNode
             if (keyNode !is ScalarNode) {
-                fail(uiText(R.string.err_ct_yml_plain_keys), keyNode)
+                fail(strings.uiText(R.string.err_ct_yml_plain_keys), keyNode, strings)
             }
             val key = keyNode.value
             if (!seen.add(key)) {
-                fail(uiText(R.string.err_ct_yml_duplicate_key, key), keyNode, key)
+                fail(strings.uiText(R.string.err_ct_yml_duplicate_key, key), keyNode, strings, key)
             }
             val value = tuple.valueNode
             // A key present with an explicit null value (`ports:` with
             // nothing after it) is treated as absent.
             if (value is ScalarNode && value.tag == Tag.NULL) continue
             when (key) {
-                "image" -> image = scalar(value, key)
+                "image" -> image = scalar(value, key, strings)
 
-                "name" -> name = scalar(value, key)
+                "name" -> name = scalar(value, key, strings)
 
-                "restart" -> restart = scalar(value, key)
+                "restart" -> restart = scalar(value, key, strings)
 
-                "ports" -> ports = stringList(value, key)
+                "ports" -> ports = stringList(value, key, strings)
 
-                "volumes" -> volumes = stringList(value, key)
+                "volumes" -> volumes = stringList(value, key, strings)
 
-                "env" -> env = stringMap(value, key)
+                "env" -> env = stringMap(value, key, strings)
 
-                "network" -> network = scalar(value, key)
+                "network" -> network = scalar(value, key, strings)
 
-                "command" -> command = commandValue(value)
+                "command" -> command = commandValue(value, strings)
 
-                "labels" -> labels = stringMap(value, key)
+                "labels" -> labels = stringMap(value, key, strings)
 
-                "user" -> user = scalar(value, key)
+                "user" -> user = scalar(value, key, strings)
 
-                "workdir" -> workdir = scalar(value, key)
+                "workdir" -> workdir = scalar(value, key, strings)
 
-                "hostname" -> hostname = scalar(value, key)
+                "hostname" -> hostname = scalar(value, key, strings)
 
-                "privileged" -> privileged = boolean(value, key)
+                "privileged" -> privileged = boolean(value, key, strings)
 
-                "cap_add" -> capAdd = stringList(value, key)
+                "cap_add" -> capAdd = stringList(value, key, strings)
 
-                "cap_drop" -> capDrop = stringList(value, key)
+                "cap_drop" -> capDrop = stringList(value, key, strings)
 
-                "devices" -> devices = stringList(value, key)
+                "devices" -> devices = stringList(value, key, strings)
 
-                "tmpfs" -> tmpfs = stringList(value, key)
+                "tmpfs" -> tmpfs = stringList(value, key, strings)
 
-                "extra_args" -> extraArgs = stringList(value, key)
+                "extra_args" -> extraArgs = stringList(value, key, strings)
 
                 else -> fail(
-                    uiText(R.string.err_ct_yml_unknown_key, key, SCHEMA_KEYS.joinToString(", ")),
+                    strings.uiText(R.string.err_ct_yml_unknown_key, key, SCHEMA_KEYS.joinToString(", ")),
                     keyNode,
+                    strings,
                     key
                 )
             }
@@ -129,12 +131,12 @@ object RunConfigParser {
 
         val img = image
             ?: throw RunConfigException(
-                uiText(R.string.err_ct_yml_no_image),
+                strings.uiText(R.string.err_ct_yml_no_image),
                 field = "image"
             )
         if (img.isBlank()) {
             throw RunConfigException(
-                uiText(R.string.err_ct_yml_empty_image),
+                strings.uiText(R.string.err_ct_yml_empty_image),
                 field = "image"
             )
         }
@@ -165,7 +167,7 @@ object RunConfigParser {
      * separates tokens; single and double quotes group; a backslash escapes
      * the next character outside single quotes. No expansion of any kind.
      */
-    internal fun splitCommandString(raw: String): List<String> {
+    internal fun splitCommandString(raw: String, strings: UiTextResolver): List<String> {
         val tokens = ArrayList<String>()
         val current = StringBuilder()
         // Tracks whether the current token has begun, so `''` yields an
@@ -180,7 +182,7 @@ object RunConfigParser {
                     val end = raw.indexOf('\'', i + 1)
                     if (end < 0) {
                         throw RunConfigException(
-                            uiText(R.string.err_ct_yml_single_quote),
+                            strings.uiText(R.string.err_ct_yml_single_quote),
                             field = "command"
                         )
                     }
@@ -207,7 +209,7 @@ object RunConfigParser {
                     }
                     if (!closed) {
                         throw RunConfigException(
-                            uiText(R.string.err_ct_yml_double_quote),
+                            strings.uiText(R.string.err_ct_yml_double_quote),
                             field = "command"
                         )
                     }
@@ -240,60 +242,60 @@ object RunConfigParser {
 
     // ── Node helpers ─────────────────────────────────────────────────────────
 
-    private fun composeRoot(text: String): MappingNode {
+    private fun composeRoot(text: String, strings: UiTextResolver): MappingNode {
         val root: Node? = try {
             Yaml().compose(StringReader(text))
         } catch (e: MarkedYAMLException) {
             val line = e.problemMark?.line?.plus(1)
             throw RunConfigException(
-                located(line, uiText(R.string.err_ct_yml_invalid_detail, e.problem)),
+                located(line, strings.uiText(R.string.err_ct_yml_invalid_detail, e.problem), strings),
                 line = line,
                 cause = e
             )
         } catch (e: YAMLException) {
-            throw RunConfigException(uiText(R.string.err_ct_yml_invalid, e.message), cause = e)
+            throw RunConfigException(strings.uiText(R.string.err_ct_yml_invalid, e.message), cause = e)
         }
         if (root == null) {
-            throw RunConfigException(uiText(R.string.err_ct_yml_empty))
+            throw RunConfigException(strings.uiText(R.string.err_ct_yml_empty))
         }
         if (root !is MappingNode) {
-            fail(uiText(R.string.err_ct_yml_top_mapping), root)
+            fail(strings.uiText(R.string.err_ct_yml_top_mapping), root, strings)
         }
         return root
     }
 
-    private fun scalar(node: Node, field: String): String {
+    private fun scalar(node: Node, field: String, strings: UiTextResolver): String {
         if (node !is ScalarNode || node.tag == Tag.NULL) {
-            fail(uiText(R.string.err_ct_yml_single_string, field), node, field)
+            fail(strings.uiText(R.string.err_ct_yml_single_string, field), node, strings, field)
         }
         return node.value
     }
 
-    private fun stringList(node: Node, field: String): List<String> {
+    private fun stringList(node: Node, field: String, strings: UiTextResolver): List<String> {
         if (node !is SequenceNode) {
-            fail(uiText(R.string.err_ct_yml_string_list, field), node, field)
+            fail(strings.uiText(R.string.err_ct_yml_string_list, field), node, strings, field)
         }
         return node.value.map { item ->
             if (item !is ScalarNode || item.tag == Tag.NULL) {
-                fail(uiText(R.string.err_ct_yml_plain_entries, field), item, field)
+                fail(strings.uiText(R.string.err_ct_yml_plain_entries, field), item, strings, field)
             }
             item.value
         }
     }
 
-    private fun stringMap(node: Node, field: String): Map<String, String> {
+    private fun stringMap(node: Node, field: String, strings: UiTextResolver): Map<String, String> {
         if (node !is MappingNode) {
-            fail(uiText(R.string.err_ct_yml_key_value, field), node, field)
+            fail(strings.uiText(R.string.err_ct_yml_key_value, field), node, strings, field)
         }
         val out = LinkedHashMap<String, String>()
         for (tuple in node.value) {
             val k = tuple.keyNode
             if (k !is ScalarNode) {
-                fail(uiText(R.string.err_ct_yml_plain_map_keys, field), k, field)
+                fail(strings.uiText(R.string.err_ct_yml_plain_map_keys, field), k, strings, field)
             }
             val v = tuple.valueNode
             if (v !is ScalarNode) {
-                fail(uiText(R.string.err_ct_yml_member_string, field, k.value), v, field)
+                fail(strings.uiText(R.string.err_ct_yml_member_string, field, k.value), v, strings, field)
             }
             // An explicit null value ("KEY:") becomes the empty string, which
             // `docker run -e KEY=` also treats as set-but-empty.
@@ -302,31 +304,31 @@ object RunConfigParser {
         return out
     }
 
-    private fun boolean(node: Node, field: String): Boolean {
+    private fun boolean(node: Node, field: String, strings: UiTextResolver): Boolean {
         if (node is ScalarNode && node.tag == Tag.BOOL) {
             if (node.value.isTruthy()) return true
             if (node.value.isFalsey()) return false
         }
-        fail(uiText(R.string.err_ct_yml_boolean, field), node, field)
+        fail(strings.uiText(R.string.err_ct_yml_boolean, field), node, strings, field)
     }
 
-    private fun commandValue(node: Node): List<String> = when (node) {
-        is SequenceNode -> stringList(node, "command")
-        is ScalarNode -> splitCommandString(node.value)
-        else -> fail(uiText(R.string.err_ct_yml_command), node, "command")
+    private fun commandValue(node: Node, strings: UiTextResolver): List<String> = when (node) {
+        is SequenceNode -> stringList(node, "command", strings)
+        is ScalarNode -> splitCommandString(node.value, strings)
+        else -> fail(strings.uiText(R.string.err_ct_yml_command), node, strings, "command")
     }
 
-    private fun located(line: Int?, message: String): String {
-        if (line == null) return uiText(R.string.err_cloud_help_run_yml, message)
-        return uiText(R.string.err_cloud_help_run_yml_line, line, message)
+    private fun located(line: Int?, message: String, strings: UiTextResolver): String {
+        if (line == null) return strings.uiText(R.string.err_cloud_help_run_yml, message)
+        return strings.uiText(R.string.err_cloud_help_run_yml_line, line, message)
     }
 
     // Throws a RunConfigException citing the node's 1-based source line.
     // Declared to return Nothing so call sites can use it in expressions.
-    private fun fail(message: String, node: Node, field: String? = null): Nothing {
+    private fun fail(message: String, node: Node, strings: UiTextResolver, field: String? = null): Nothing {
         val line = node.startMark?.line?.plus(1)
         throw RunConfigException(
-            located(line, message),
+            located(line, message, strings),
             line = line,
             field = field
         )

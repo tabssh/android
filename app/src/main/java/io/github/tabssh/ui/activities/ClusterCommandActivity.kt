@@ -172,7 +172,7 @@ class ClusterCommandActivity : TabSSHActivity() {
         }
         // Keep last 10 commands
         while (commandHistory.size > 10) {
-            commandHistory.removeLast()
+            commandHistory.removeAt(commandHistory.lastIndex)
         }
         updateHistoryChips()
     }
@@ -186,7 +186,7 @@ class ClusterCommandActivity : TabSSHActivity() {
 
         // Keep only last 10
         while (commandHistory.size > 10) {
-            commandHistory.removeLast()
+            commandHistory.removeAt(commandHistory.lastIndex)
         }
 
         // Save as an ordered JSON array — a StringSet has no defined order and

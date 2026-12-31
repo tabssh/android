@@ -326,7 +326,16 @@ data class ConnectionProfile(
      * `vps_hosts.id` chosen by the user.
      */
     @ColumnInfo(name = "vps_link")
-    val vpsLink: String? = null
+    val vpsLink: String? = null,
+
+    /**
+     * Connection settings explicitly changed from their current global defaults.
+     * Missing keys inherit live defaults. Null is reserved for legacy serialized
+     * profiles that predate tracked default state and is resolved by historical
+     * model-default comparison.
+     */
+    @ColumnInfo(name = "setting_overrides")
+    val settingOverrides: List<String>? = null
 ) {
     fun getAuthTypeEnum(): AuthType = AuthType.fromString(authType)
 

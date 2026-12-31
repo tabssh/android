@@ -67,6 +67,7 @@ jobs:
             echo "::error::pull_request_target is not allowed in any workflow. Use pull_request so fork code never runs with secrets." >&2
             fail=1
           fi
+          bash scripts/check-workflow-contexts.sh
           exit "$fail"
 
   dependency-check:
@@ -106,7 +107,7 @@ jobs:
           extra=()
           for attempt in 1 2 3; do
             bash scripts/gradle-bootstrap.sh || exit $?
-            ./gradlew --no-problems-report "$@" "${extra[@]}" 2>&1 | tee "$log"
+            ./gradlew --project-cache-dir "$PROJECT_TMP_DIR/android/project-cache" --no-problems-report "$@" "${extra[@]}" 2>&1 | tee "$log"
             rc=${PIPESTATUS[0]}
             [ "$rc" -eq 0 ] && exit 0
             if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
@@ -140,7 +141,3 @@ jobs:
           if [ -n "${RUN_DIR:-}" ]; then
             bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
           fi
-
-      - name: Fix workspace permissions for host post-steps
-        if: always()
-        run: chmod -R a+rX "$GITHUB_WORKSPACE"

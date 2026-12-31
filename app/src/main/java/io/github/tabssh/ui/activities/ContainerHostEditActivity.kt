@@ -16,7 +16,6 @@ import com.google.android.material.textfield.TextInputLayout
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.containers.ContainerEngine
-import io.github.tabssh.containers.ContainerSessionManager
 import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.SshExecRunner
 import io.github.tabssh.containers.transport.TransportCapabilityDetector
@@ -640,7 +639,7 @@ class ContainerHostEditActivity : TabSSHActivity() {
                     // A custom endpoint's ephemeral profile is cached by the
                     // session managers — drop any stale session so the next
                     // acquire uses the edited endpoint.
-                    ContainerSessionManager.release(app, savedId)
+                    app.containerSessionManager.release(savedId)
                 }
                 if (!isAlive()) return@launch
                 com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), getString(R.string.container_host_saved), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
@@ -734,7 +733,7 @@ class ContainerHostEditActivity : TabSSHActivity() {
                     )
                     storedTemporaryPassword = existingHost == null
                 }
-                ContainerSessionManager.resolveCustomProfile(app, host)
+                app.containerSessionManager.resolveCustomProfile(host)
             } else {
                 linkableHosts.getOrNull(spinnerConnection.selectedItemPosition)?.let {
                     ConnectableHostResolver.resolveProfile(app, it)
@@ -756,7 +755,7 @@ class ContainerHostEditActivity : TabSSHActivity() {
                 )
             }
             val runner = SshExecRunner { ssh.jschSession() }
-            val detector = TransportCapabilityDetector(app.database.containerHostDao())
+            val detector = TransportCapabilityDetector(app.uiTextResolver, app.database.containerHostDao())
             val probe = detector.detect(host, runner, force = true)
             // The probe transport is single-use — close its relay.
             probe.valueOrNull()?.transport?.close()
@@ -770,7 +769,7 @@ class ContainerHostEditActivity : TabSSHActivity() {
             // Fire-and-forget on the application scope so a cancelled probe
             // coroutine still gets its self-dialed session torn down.
             dialedConnection?.let { conn ->
-                TabSSHApplication.get().applicationScope.launch(Dispatchers.IO) {
+                app.applicationScope.launch(Dispatchers.IO) {
                     try {
                         conn.disconnect()
                     } catch (e: Exception) {

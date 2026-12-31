@@ -44,8 +44,8 @@ object SpiceLoader {
      * [io.github.tabssh.TabSSHApplication] on the next launch (to fold
      * any marker left by a previous native crash into the Debug Log).
      */
-    fun nativeCrashMarkerFile(): File? = try {
-        File(TabSSHApplication.get().filesDir, NATIVE_CRASH_FILE_NAME)
+    fun nativeCrashMarkerFile(application: TabSSHApplication): File? = try {
+        File(application.filesDir, NATIVE_CRASH_FILE_NAME)
     } catch (e: IllegalStateException) {
         Logger.w("SpiceLoader", "nativeCrashMarkerFile failed: ${e.javaClass.simpleName}: ${e.message}")
         null
@@ -56,7 +56,7 @@ object SpiceLoader {
      * built against real libspice prebuilts. Callers MUST branch on
      * this before touching any other SPICE JNI entry point.
      */
-    fun isSpiceAvailable(): Boolean {
+    fun isSpiceAvailable(application: TabSSHApplication): Boolean {
         available?.let { return it }
         synchronized(this) {
             available?.let { return it }
@@ -66,7 +66,7 @@ object SpiceLoader {
                 if (!native) {
                     Logger.i(TAG, "libtabssh_native.so loaded but no SPICE prebuilts — SPICE disabled")
                 } else {
-                    installNativeCrashHandler()
+                    installNativeCrashHandler(application)
                 }
                 native
             } catch (e: UnsatisfiedLinkError) {
@@ -91,8 +91,8 @@ object SpiceLoader {
      * failure here just means native crashes stay undiagnosable, same
      * as before this existed.
      */
-    private fun installNativeCrashHandler() {
-        val markerFile = nativeCrashMarkerFile() ?: return
+    private fun installNativeCrashHandler(application: TabSSHApplication) {
+        val markerFile = nativeCrashMarkerFile(application) ?: return
         try {
             val installed = nativeInstallCrashHandler(markerFile.absolutePath) == 1
             if (!installed) {

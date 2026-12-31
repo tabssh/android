@@ -4,8 +4,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -21,7 +21,7 @@ class CancellationSafeCatchTest {
         var onErrorInvoked = false
         val started = CompletableDeferred<Unit>()
 
-        val job = launch {
+        val job = async {
             catchExceptCancellation(onError = {
                 onErrorInvoked = true
                 "fallback"

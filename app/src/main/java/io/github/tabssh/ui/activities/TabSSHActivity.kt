@@ -9,7 +9,10 @@ import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
+import androidx.core.graphics.Insets
 import androidx.core.view.GravityCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -133,6 +136,7 @@ abstract class TabSSHActivity :
     override fun setContentView(view: View?, params: ViewGroup.LayoutParams?) {
         val scaffold = layoutInflater.inflate(R.layout.activity_tabssh_scaffold, null) as DrawerLayout
         val container = scaffold.findViewById<FrameLayout>(R.id.tabssh_content)
+        installSystemBarInsets(container)
         if (view != null) {
             val childParams = params ?: ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -147,6 +151,7 @@ abstract class TabSSHActivity :
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+        ViewCompat.requestApplyInsets(container)
 
         ContainerFocusHighlight.suppressUnder(scaffold)
 
@@ -204,7 +209,7 @@ abstract class TabSSHActivity :
         val theme = super.getTheme()
         if (!highContrastOverlayApplied) {
             val highContrast = try {
-                io.github.tabssh.TabSSHApplication.get().preferencesManager.isHighContrastMode()
+                tabSSHApp.preferencesManager.isHighContrastMode()
             } catch (e: Exception) {
                 Logger.w("TabSSHActivity", "Failed to read high-contrast preference: ${e.message}")
                 false
@@ -649,5 +654,25 @@ abstract class TabSSHActivity :
         const val EXTRA_QUICK_CONNECT = "quick_connect"
 
         private const val PROJECT_URL = "https://github.com/tabssh/android"
+    }
+}
+
+/**
+ * Keeps shared screen content inside visible system bars and display cutouts.
+ * Baseline padding is captured once so repeated inset dispatches do not stack.
+ */
+internal fun installSystemBarInsets(view: View) {
+    val baseline = Insets.of(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
+    ViewCompat.setOnApplyWindowInsetsListener(view) { target, windowInsets ->
+        val safeInsets = windowInsets.getInsets(
+            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        )
+        target.setPadding(
+            baseline.left + safeInsets.left,
+            baseline.top + safeInsets.top,
+            baseline.right + safeInsets.right,
+            baseline.bottom + safeInsets.bottom
+        )
+        windowInsets
     }
 }

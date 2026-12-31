@@ -1,5 +1,6 @@
 package io.github.tabssh.sync.encryption
 
+import io.github.tabssh.utils.UiTextResolver
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -33,6 +34,8 @@ import org.junit.Test
  */
 class SyncEncryptorTest {
 
+    private val resolver = UiTextResolver { id, args -> "message $id ${args.joinToString()}" }
+
     // Cheap Argon2id cost for tests: still a real Argon2id derivation, just far
     // below the production work factor so the suite runs in milliseconds.
     private val cheapParams = SyncEncryptor.Argon2Params(
@@ -41,7 +44,7 @@ class SyncEncryptorTest {
         parallelism = 1
     )
 
-    private val encryptor = SyncEncryptor(cheapParams)
+    private val encryptor = SyncEncryptor(resolver, cheapParams)
 
     @Test
     fun productionDefaults_areArgon2idTunedForMobile() {
@@ -86,12 +89,12 @@ class SyncEncryptorTest {
             iterations = 2,
             parallelism = 1
         )
-        val blob = SyncEncryptor(writerParams).encrypt(plaintext, password)
+        val blob = SyncEncryptor(resolver, writerParams).encrypt(plaintext, password)
 
         // ...and read back by an instance whose defaults are different again.
         // This only succeeds if the reader honours the header, never its own
         // compiled-in cost.
-        val reader = SyncEncryptor(cheapParams)
+        val reader = SyncEncryptor(resolver, cheapParams)
         assertContentEquals(plaintext, reader.decrypt(blob, password))
     }
 
@@ -265,7 +268,7 @@ class SyncEncryptorTest {
     fun reusedKeys_shareTheSaltButNeverTheIv() {
         SyncEncryptor.forgetKeys()
         val data = "payload".toByteArray()
-        val writer = SyncEncryptor(cheapParams, reuseKeys = true)
+        val writer = SyncEncryptor(resolver, cheapParams, reuseKeys = true)
         val first = writer.encrypt(data, "pw-one")
         val second = writer.encrypt(data, "pw-one")
         assertContentEquals(first.copyOfRange(32, 64), second.copyOfRange(32, 64))
@@ -278,7 +281,7 @@ class SyncEncryptorTest {
     fun reusedKeys_adoptTheSaltOfTheFileRead() {
         SyncEncryptor.forgetKeys()
         val peer = encryptor.encrypt("peer".toByteArray(), "pw-one")
-        val reader = SyncEncryptor(cheapParams, reuseKeys = true)
+        val reader = SyncEncryptor(resolver, cheapParams, reuseKeys = true)
         reader.decrypt(peer, "pw-one")
         val written = reader.encrypt("mine".toByteArray(), "pw-one")
         assertContentEquals(peer.copyOfRange(32, 64), written.copyOfRange(32, 64))

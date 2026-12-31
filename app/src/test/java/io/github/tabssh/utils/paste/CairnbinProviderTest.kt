@@ -1,5 +1,6 @@
 package io.github.tabssh.utils.paste
 
+import io.github.tabssh.utils.UiTextResolver
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -47,7 +48,12 @@ class CairnbinProviderTest {
         append("}}")
     }
 
-    private fun provider(server: FakeServer, tokens: MemoryTokens) = CairnbinProvider("https://pste.us/", tokens, OkHttpClient.Builder().addInterceptor(server).build())
+    private fun provider(server: FakeServer, tokens: MemoryTokens) = CairnbinProvider(
+        "https://pste.us/",
+        tokens,
+        OkHttpClient.Builder().addInterceptor(server).build(),
+        UiTextResolver { id, _ -> id.toString() }
+    )
 
     @Test
     fun `first upload sends no token and keeps the one the server issues`() = runBlocking {

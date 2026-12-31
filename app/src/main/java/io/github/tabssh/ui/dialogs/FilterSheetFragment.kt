@@ -6,7 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.RadioButton
 import android.widget.RadioGroup
-import androidx.core.os.bundleOf
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.setFragmentResult
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -80,7 +79,13 @@ class FilterSheetFragment : BottomSheetDialogFragment() {
     }
 
     private fun publish(@Suppress("UNUSED_PARAMETER") view: View) {
-        setFragmentResult(REQUEST, bundleOf(RESULT_FILTER to filter, RESULT_SORT to sort))
+        setFragmentResult(
+            REQUEST,
+            Bundle().apply {
+                putInt(RESULT_FILTER, filter)
+                putInt(RESULT_SORT, sort)
+            }
+        )
     }
 
     companion object {
@@ -94,12 +99,12 @@ class FilterSheetFragment : BottomSheetDialogFragment() {
 
         fun show(manager: FragmentManager, filters: List<String>, sorts: List<String>, filter: Int, sort: Int) {
             FilterSheetFragment().apply {
-                arguments = bundleOf(
-                    ARG_FILTERS to ArrayList(filters),
-                    ARG_SORTS to ArrayList(sorts),
-                    ARG_FILTER to filter,
-                    ARG_SORT to sort
-                )
+                arguments = Bundle().apply {
+                    putStringArrayList(ARG_FILTERS, ArrayList(filters))
+                    putStringArrayList(ARG_SORTS, ArrayList(sorts))
+                    putInt(ARG_FILTER, filter)
+                    putInt(ARG_SORT, sort)
+                }
             }.show(manager, "list_filter_sheet")
         }
     }

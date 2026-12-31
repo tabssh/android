@@ -2,6 +2,7 @@ package io.github.tabssh.containers.transport
 
 import io.github.tabssh.storage.database.dao.ContainerHostDao
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.testUiTextResolver
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
@@ -49,7 +50,7 @@ class TransportCapabilityDetectorLegacyModeTest {
     @Test
     fun `unrecognised stored mode runs full detection instead of a fast path`() = runTest {
         val dao = RecordingDockerHostDao()
-        val detector = TransportCapabilityDetector(dao)
+        val detector = TransportCapabilityDetector(testUiTextResolver, dao)
 
         // A stored mode that has never been valid — no removed tier name is
         // special-cased, this is any corrupt/unknown string. With no live
@@ -59,7 +60,7 @@ class TransportCapabilityDetectorLegacyModeTest {
         val result = detector.detect(host("some_unknown_mode"), noSessionRunner())
 
         assertTrue(result is ContainerResult.TransportUnavailable)
-        val detail = (result as ContainerResult.TransportUnavailable).detail.orEmpty()
+        val detail = result.detail.orEmpty()
         assertTrue(
             "Unknown transport mode" !in detail,
             "expected the socket/cli tier failures from a full run, not an unknown-mode error: $detail"
@@ -69,19 +70,19 @@ class TransportCapabilityDetectorLegacyModeTest {
     @Test
     fun `another unrecognised value also runs full detection, not a name-specific list`() = runTest {
         val dao = RecordingDockerHostDao()
-        val detector = TransportCapabilityDetector(dao)
+        val detector = TransportCapabilityDetector(testUiTextResolver, dao)
 
         val result = detector.detect(host("totally-corrupt-value"), noSessionRunner())
 
         assertTrue(result is ContainerResult.TransportUnavailable)
-        val detail = (result as ContainerResult.TransportUnavailable).detail.orEmpty()
+        val detail = result.detail.orEmpty()
         assertTrue("Unknown transport mode" !in detail)
     }
 
     @Test
     fun `a pinned tier outside this host's ladder runs full detection`() = runTest {
         val dao = RecordingDockerHostDao()
-        val detector = TransportCapabilityDetector(dao)
+        val detector = TransportCapabilityDetector(testUiTextResolver, dao)
 
         // api_tcp is a real, pinnable tier, but it exists only for a tcp://
         // endpoint — this host has a unix socket, so the pin is ignored and
@@ -92,7 +93,7 @@ class TransportCapabilityDetectorLegacyModeTest {
         )
 
         assertTrue(result is ContainerResult.TransportUnavailable)
-        val detail = (result as ContainerResult.TransportUnavailable).detail.orEmpty()
+        val detail = result.detail.orEmpty()
         assertTrue(
             TransportCapabilityDetector.MODE_API_TCP !in detail,
             "the TCP tier was attempted against a unix socket: $detail"
@@ -102,7 +103,7 @@ class TransportCapabilityDetectorLegacyModeTest {
     @Test
     fun `stored auto also runs full detection`() = runTest {
         val dao = RecordingDockerHostDao()
-        val detector = TransportCapabilityDetector(dao)
+        val detector = TransportCapabilityDetector(testUiTextResolver, dao)
 
         val result = detector.detect(host("auto"), noSessionRunner())
 

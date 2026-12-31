@@ -1,6 +1,7 @@
 package io.github.tabssh.containers.runconfig
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.uiText
 import org.json.JSONObject
 
@@ -84,14 +85,14 @@ object RunConfigTranslator {
      *
      * @throws RunConfigException when the JSON has no usable `Config.Image`.
      */
-    fun fromInspect(inspect: JSONObject): RunConfig {
+    fun fromInspect(inspect: JSONObject, strings: UiTextResolver): RunConfig {
         val config = inspect.optJSONObject("Config") ?: JSONObject()
         val hostConfig = inspect.optJSONObject("HostConfig") ?: JSONObject()
 
         val image = config.optString("Image")
         if (image.isBlank()) {
             throw RunConfigException(
-                uiText(R.string.err_ct_inspect_no_image),
+                strings.uiText(R.string.err_ct_inspect_no_image),
                 field = "image"
             )
         }

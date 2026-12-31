@@ -1,15 +1,22 @@
 package io.github.tabssh.hypervisor.vmware
+
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.IOException
 import java.io.StringReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
@@ -29,7 +36,8 @@ class VMwareApiClient(
     /** Legacy compatibility callback; certificate pins are no longer captured. */
     private val onPinCaptured: (() -> Unit)? = null,
     private val bearerToken: String? = null,
-    private val port: Int = 443
+    private val port: Int = 443,
+    private val uiTextResolver: UiTextResolver
 ) {
 
     private val baseUrl = "https://$host:$port/api"
@@ -101,14 +109,14 @@ class VMwareApiClient(
          * into REST paths, so a value carrying `/`, `?`, or `..` would let a
          * caller-supplied or server-supplied id retarget the request.
          */
-        internal fun requireValidMoRef(value: String): String {
+        internal fun requireValidMoRef(value: String, uiTextResolver: UiTextResolver): String {
             require(
                 value.isNotEmpty() && value.length <= 128 &&
                     value.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }
             ) {
-                uiText(R.string.err_hv_vmware_ref)
+                uiTextResolver.uiText(R.string.err_hv_vmware_ref)
             }
-            require(!value.contains("..")) { uiText(R.string.err_hv_vmware_ref) }
+            require(!value.contains("..")) { uiTextResolver.uiText(R.string.err_hv_vmware_ref) }
             return value
         }
 
@@ -217,14 +225,17 @@ class VMwareApiClient(
 
     suspend fun getAllVMs(): List<VMwareVM> = withContext(Dispatchers.IO) {
         try {
+            val coroutineContext = currentCoroutineContext()
+            coroutineContext.ensureActive()
             val vms = mutableListOf<VMwareVM>()
 
             val vmArray = unwrapValueArray(apiGet("/vcenter/vm"))
             for (i in 0 until vmArray.length()) {
+                coroutineContext.ensureActive()
                 val vm = vmArray.getJSONObject(i)
 
                 // Get detailed info for each VM
-                val vmId = requireValidMoRef(vm.getString("vm"))
+                val vmId = requireValidMoRef(vm.getString("vm"), uiTextResolver)
                 val detail = unwrapValueObject(apiGet("/vcenter/vm/$vmId"))
 
                 vms.add(
@@ -247,7 +258,7 @@ class VMwareApiClient(
 
     suspend fun startVM(vmId: String): Boolean = withContext(Dispatchers.IO) {
         try {
-            apiPost("/vcenter/vm/${requireValidMoRef(vmId)}/power?action=start")
+            apiPost("/vcenter/vm/${requireValidMoRef(vmId, uiTextResolver)}/power?action=start")
             Logger.i("VMwareAPI", "Started VM $vmId")
             true
         } catch (e: CancellationException) {
@@ -260,7 +271,7 @@ class VMwareApiClient(
 
     suspend fun stopVM(vmId: String): Boolean = withContext(Dispatchers.IO) {
         try {
-            apiPost("/vcenter/vm/${requireValidMoRef(vmId)}/power?action=stop")
+            apiPost("/vcenter/vm/${requireValidMoRef(vmId, uiTextResolver)}/power?action=stop")
             Logger.i("VMwareAPI", "Stopped VM $vmId")
             true
         } catch (e: CancellationException) {
@@ -273,7 +284,7 @@ class VMwareApiClient(
 
     suspend fun resetVM(vmId: String): Boolean = withContext(Dispatchers.IO) {
         try {
-            apiPost("/vcenter/vm/${requireValidMoRef(vmId)}/power?action=reset")
+            apiPost("/vcenter/vm/${requireValidMoRef(vmId, uiTextResolver)}/power?action=reset")
             Logger.i("VMwareAPI", "Reset VM $vmId")
             true
         } catch (e: CancellationException) {
@@ -301,11 +312,11 @@ class VMwareApiClient(
             if (response.code == 401 && !isRetry && sessionId != null) {
                 Logger.d("VMwareAPI", "Session expired on GET $endpoint — re-authenticating")
                 if (authenticate()) return apiGet(endpoint, isRetry = true)
-                throw IOException(uiText(R.string.err_hv_api_401))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_401))
             }
             val responseBody = readBounded(response)
             if (response.isSuccessful && responseBody != null) return responseBody
-            throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+            throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
         }
     }
 
@@ -322,11 +333,11 @@ class VMwareApiClient(
             if (response.code == 401 && !isRetry && sessionId != null) {
                 Logger.d("VMwareAPI", "Session expired on POST $endpoint — re-authenticating")
                 if (authenticate()) return apiPost(endpoint, body, isRetry = true)
-                throw IOException(uiText(R.string.err_hv_api_401))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_401))
             }
             val responseBody = readBounded(response)
             if (response.isSuccessful) return responseBody ?: ""
-            throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+            throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
         }
     }
 
@@ -351,7 +362,7 @@ class VMwareApiClient(
         source.request(MAX_RESPONSE_BYTES + 1L)
         if (source.buffer.size > MAX_RESPONSE_BYTES) {
             Logger.w("VMwareAPI", "Response exceeded $MAX_RESPONSE_BYTES bytes — rejecting")
-            throw IOException(uiText(R.string.err_vmw_too_large))
+            throw IOException(uiTextResolver.uiText(R.string.err_vmw_too_large))
         }
         source.readByteString().utf8()
     }
@@ -375,6 +386,8 @@ class VMwareApiClient(
      * with a user-actionable message when VNC is not enabled on the VM.
      */
     suspend fun getVncConsoleInfo(vmId: String): VncConsoleInfo = withContext(Dispatchers.IO) {
+        val coroutineContext = currentCoroutineContext()
+        coroutineContext.ensureActive()
         // ServiceInstance is the one well-known MoRef; everything else is resolved from it
         val content = soapCall(
             soapEnvelope(
@@ -386,10 +399,11 @@ class VMwareApiClient(
         )
         // Resolve the SessionManager MoRef instead of hardcoding ha-sessionmgr (fails on vCenter)
         val sessionManager = parseTagText(content.body, "sessionManager")
-            ?: throw IOException(uiText(R.string.err_vmw_no_session_manager))
+            ?: throw IOException(uiTextResolver.uiText(R.string.err_vmw_no_session_manager))
         val propertyCollector = parseTagText(content.body, "propertyCollector")
-            ?: throw IOException(uiText(R.string.err_vmw_no_collector))
+            ?: throw IOException(uiTextResolver.uiText(R.string.err_vmw_no_collector))
 
+        coroutineContext.ensureActive()
         val login = soapCall(
             soapEnvelope(
                 "<vim25:Login>" +
@@ -401,9 +415,10 @@ class VMwareApiClient(
             cookie = null
         )
         val cookie = login.sessionCookie
-            ?: throw IOException(uiText(R.string.err_vmw_no_cookie))
+            ?: throw IOException(uiTextResolver.uiText(R.string.err_vmw_no_cookie))
 
         try {
+            coroutineContext.ensureActive()
             val props = soapCall(
                 soapEnvelope(
                     "<vim25:RetrievePropertiesEx>" +
@@ -429,7 +444,7 @@ class VMwareApiClient(
             val port = extraConfig["RemoteDisplay.vnc.port"]?.trim()?.toIntOrNull()
             if (!"TRUE".equals(enabled, ignoreCase = true) || port == null || port !in 1..65535) {
                 throw IOException(
-                    uiText(R.string.err_hv_vmware_vnc_off)
+                    uiTextResolver.uiText(R.string.err_hv_vmware_vnc_off)
                 )
             }
             val vncPassword = extraConfig["RemoteDisplay.vnc.password"]?.takeIf { it.isNotEmpty() }
@@ -506,7 +521,7 @@ class VMwareApiClient(
                 // the log, so it is bounded and stripped of control characters.
                 val fault = sanitizeServerText(parseTagText(body, "faultstring"))
                 val detail = if (fault.isNotEmpty()) ": $fault" else ""
-                throw IOException(uiText(R.string.err_vmw_soap_failed, response.code, detail))
+                throw IOException(uiTextResolver.uiText(R.string.err_vmw_soap_failed, response.code, detail))
             }
             val sessionCookie = response.headers("Set-Cookie")
                 .firstOrNull { it.startsWith("vmware_soap_session") }
@@ -599,7 +614,7 @@ class VMwareApiClient(
                 event = parser.next()
             }
         } catch (e: org.xmlpull.v1.XmlPullParserException) {
-            throw IOException(uiText(R.string.err_vmw_bad_vm, sanitizeServerText(e.message)))
+            throw IOException(uiTextResolver.uiText(R.string.err_vmw_bad_vm, sanitizeServerText(e.message)))
         }
         return Pair(extraConfig, hostRef)
     }
@@ -620,7 +635,7 @@ class VMwareApiClient(
                 event = parser.next()
             }
         } catch (e: org.xmlpull.v1.XmlPullParserException) {
-            throw IOException(uiText(R.string.err_vmw_bad_host, sanitizeServerText(e.message)))
+            throw IOException(uiTextResolver.uiText(R.string.err_vmw_bad_host, sanitizeServerText(e.message)))
         }
         return null
     }
@@ -652,7 +667,7 @@ class VMwareApiClient(
             }
             Logger.i("VMwareAPI", "Guest shutdown requested for $vmId")
         } catch (e: IOException) {
-            throw IOException(uiText(R.string.err_hv_vmware_shutdown, guestOpHint(e), e.message))
+            throw IOException(uiTextResolver.uiText(R.string.err_hv_vmware_shutdown, guestOpHint(e), e.message))
         }
     }
 
@@ -675,7 +690,7 @@ class VMwareApiClient(
             }
             Logger.i("VMwareAPI", "Guest reboot requested for $vmId")
         } catch (e: IOException) {
-            throw IOException(uiText(R.string.err_hv_vmware_restart, guestOpHint(e), e.message))
+            throw IOException(uiTextResolver.uiText(R.string.err_hv_vmware_restart, guestOpHint(e), e.message))
         }
     }
 
@@ -690,7 +705,7 @@ class VMwareApiClient(
         val toolsFault = fault.contains("ToolsUnavailable", ignoreCase = true) ||
             fault.contains("InvalidPowerState", ignoreCase = true) ||
             fault.contains("InvalidState", ignoreCase = true)
-        return if (toolsFault) " — " + uiText(R.string.err_cloud_help_vmtools) else ""
+        return if (toolsFault) " — " + uiTextResolver.uiText(R.string.err_cloud_help_vmtools) else ""
     }
 
     /**
@@ -778,8 +793,10 @@ class VMwareApiClient(
      * the resolved PropertyCollector MoRef and the vmware_soap_session cookie.
      */
     private suspend fun <T> withSoapSession(block: (propertyCollector: String, cookie: String) -> T): T = withContext(Dispatchers.IO) {
+        val coroutineContext = currentCoroutineContext()
+        coroutineContext.ensureActive()
         if (!supportsSoapPasswordLogin) {
-            throw IOException(uiText(R.string.err_hv_vmware_oauth_only))
+            throw IOException(uiTextResolver.uiText(R.string.err_hv_vmware_oauth_only))
         }
         val content = soapCall(
             soapEnvelope(
@@ -790,9 +807,10 @@ class VMwareApiClient(
             cookie = null
         )
         val sessionManager = parseTagText(content.body, "sessionManager")
-            ?: throw IOException(uiText(R.string.err_vmw_no_session_manager))
+            ?: throw IOException(uiTextResolver.uiText(R.string.err_vmw_no_session_manager))
         val propertyCollector = parseTagText(content.body, "propertyCollector")
-            ?: throw IOException(uiText(R.string.err_vmw_no_collector))
+            ?: throw IOException(uiTextResolver.uiText(R.string.err_vmw_no_collector))
+        coroutineContext.ensureActive()
         val login = soapCall(
             soapEnvelope(
                 "<vim25:Login>" +
@@ -804,8 +822,9 @@ class VMwareApiClient(
             cookie = null
         )
         val cookie = login.sessionCookie
-            ?: throw IOException(uiText(R.string.err_vmw_no_cookie))
+            ?: throw IOException(uiTextResolver.uiText(R.string.err_vmw_no_cookie))
         try {
+            coroutineContext.ensureActive()
             block(propertyCollector, cookie)
         } finally {
             try {
@@ -862,7 +881,7 @@ class VMwareApiClient(
                 event = parser.next()
             }
         } catch (e: org.xmlpull.v1.XmlPullParserException) {
-            throw IOException(uiText(R.string.err_vmw_bad_snapshot, sanitizeServerText(e.message)))
+            throw IOException(uiTextResolver.uiText(R.string.err_vmw_bad_snapshot, sanitizeServerText(e.message)))
         }
         return snapshots
     }

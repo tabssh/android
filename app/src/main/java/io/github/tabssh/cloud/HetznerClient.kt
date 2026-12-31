@@ -2,6 +2,7 @@ package io.github.tabssh.cloud
 
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.util.UUID
@@ -24,7 +25,7 @@ import org.json.JSONObject
  * exists only as a /64 prefix on Hetzner — useless for SSH without
  * picking a specific host inside the prefix — so we skip v6.
  */
-class HetznerClient : CloudProvider {
+class HetznerClient(private val strings: UiTextResolver) : CloudProvider {
 
     override val type = CloudProviderType.HETZNER
 
@@ -44,7 +45,7 @@ class HetznerClient : CloudProvider {
         var page: Int? = 1
         while (page != null) {
             val root = doGet("https://api.hetzner.cloud/v1/servers?per_page=200&page=$page", bearerToken)
-            val servers = requireCloudArray(root, "servers")
+            val servers = requireCloudArray(root, "servers", strings)
             for (i in 0 until servers.length()) {
                 val s = servers.optJSONObject(i) ?: continue
                 val name = s.optString("name", "hetzner-${s.optInt("id", 0)}")
@@ -84,7 +85,7 @@ class HetznerClient : CloudProvider {
         var page: Int? = 1
         while (page != null) {
             val root = doGet("https://api.hetzner.cloud/v1/servers?per_page=200&page=$page", bearerToken)
-            val servers = requireCloudArray(root, "servers")
+            val servers = requireCloudArray(root, "servers", strings)
             for (i in 0 until servers.length()) {
                 val s = servers.optJSONObject(i) ?: continue
                 val rawStatus = s.optString("status", "unknown")
@@ -151,11 +152,11 @@ class HetznerClient : CloudProvider {
         val body = http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_hetzner_rejected, resp.code))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_hetzner_rejected, resp.code))
                 }
-                throw IllegalStateException(uiText(R.string.err_cloud_hetzner_http, resp.code, resp.message))
+                throw IllegalStateException(strings.uiText(R.string.err_cloud_hetzner_http, resp.code, resp.message))
             }
-            readCloudResponseBody(resp.body)
+            readCloudResponseBody(resp.body, strings)
         }
         return JSONObject(body)
     }
@@ -174,7 +175,7 @@ class HetznerClient : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException(uiText(R.string.err_cloud_hetzner_rejected, resp.code))
+                throw CloudAuthException(strings.uiText(R.string.err_cloud_hetzner_rejected, resp.code))
             }
             resp.code == 201 || resp.isSuccessful
         }

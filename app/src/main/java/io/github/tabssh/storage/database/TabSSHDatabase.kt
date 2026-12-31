@@ -64,7 +64,7 @@ import io.github.tabssh.utils.logging.Logger
         CloudInstanceSnapshot::class,
         HypervisorInventorySnapshot::class
     ],
-    version = 37,
+    version = 38,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 31, to = 32, spec = TabSSHDatabase.Migration31To32::class),
@@ -1358,6 +1358,41 @@ abstract class TabSSHDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v37 → v38: record which global connection settings each saved profile
+         * explicitly overrides. Historical model defaults become inherited;
+         * values that differ remain custom, following the development migration
+         * policy for old profiles.
+         */
+        val MIGRATION_37_38 = object : Migration(37, 38) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE connections ADD COLUMN setting_overrides TEXT")
+                db.query(
+                    "SELECT id, username, port, connect_timeout, compression, theme, " +
+                        "x11_forwarding, agent_forwarding FROM connections"
+                ).use { cursor ->
+                    val update = db.compileStatement(
+                        "UPDATE connections SET setting_overrides = ? WHERE id = ?"
+                    )
+                    while (cursor.moveToNext()) {
+                        val overrides = mutableListOf<String>()
+                        if (cursor.getString(1) != "root") overrides.add("username")
+                        if (cursor.getInt(2) != 22) overrides.add("port")
+                        if (cursor.getInt(3) != 15) overrides.add("connectTimeout")
+                        if (cursor.getInt(4) == 0) overrides.add("compression")
+                        if (cursor.getString(5) != "dracula") overrides.add("theme")
+                        if (cursor.getInt(6) != 0) overrides.add("x11Forwarding")
+                        if (cursor.getInt(7) != 0) overrides.add("agentForwarding")
+                        val encoded = overrides.joinToString(",", "[", "]") { "\"$it\"" }
+                        update.clearBindings()
+                        update.bindString(1, encoded)
+                        update.bindString(2, cursor.getString(0))
+                        update.executeUpdateDelete()
+                    }
+                }
+            }
+        }
+
         fun getDatabase(context: Context): TabSSHDatabase = instance ?: synchronized(this) {
             val instance = Room.databaseBuilder(
                 context.applicationContext,
@@ -1366,7 +1401,7 @@ abstract class TabSSHDatabase : RoomDatabase() {
             )
                 .addCallback(DatabaseCallback())
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37)
+                .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38)
                 .build()
             this.instance = instance
             instance

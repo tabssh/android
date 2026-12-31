@@ -1,6 +1,7 @@
 package io.github.tabssh.containers.runconfig
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.uiText
 import org.json.JSONObject
 
@@ -89,10 +90,10 @@ object RecreateContainer {
      *
      * @throws RunConfigException when [inspect] has no `Config` object.
      */
-    fun createBodyFromInspect(inspect: JSONObject, newImage: String): JSONObject {
+    fun createBodyFromInspect(inspect: JSONObject, newImage: String, strings: UiTextResolver): JSONObject {
         val config = inspect.optJSONObject("Config")
             ?: throw RunConfigException(
-                uiText(R.string.err_ct_inspect_no_config)
+                strings.uiText(R.string.err_ct_inspect_no_config)
             )
         // Deep copy via JSON round trip so mutating the body never bleeds
         // into the caller's inspect object.
@@ -119,8 +120,8 @@ object RecreateContainer {
      * API tier by design — only the fields [RunConfigTranslator.fromInspect]
      * models survive.
      */
-    fun runArgvFromInspect(inspect: JSONObject, newImage: String): List<String> {
-        val config = RunConfigTranslator.fromInspect(inspect).copy(image = newImage)
+    fun runArgvFromInspect(inspect: JSONObject, newImage: String, strings: UiTextResolver): List<String> {
+        val config = RunConfigTranslator.fromInspect(inspect, strings).copy(image = newImage)
         return RunConfigTranslator.toRunArgv(config)
     }
 }

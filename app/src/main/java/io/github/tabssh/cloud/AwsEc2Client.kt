@@ -2,6 +2,7 @@ package io.github.tabssh.cloud
 
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.StringReader
@@ -48,7 +49,7 @@ import org.xmlpull.v1.XmlPullParserFactory
  *  - We pick `PublicDnsName` if present, fall back to `PublicIpAddress`,
  *    skip instances with neither (likely private subnet only).
  */
-class AwsEc2Client : CloudProvider {
+class AwsEc2Client(private val strings: UiTextResolver) : CloudProvider {
 
     override val type = CloudProviderType.AWS
 
@@ -65,10 +66,10 @@ class AwsEc2Client : CloudProvider {
     ): List<ImportCandidate> = withContext(Dispatchers.IO) {
         val parts = bearerToken.split(":", limit = 3)
         if (parts.size != 3) {
-            throw IllegalStateException(uiText(R.string.err_cloud_aws_token_account))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_aws_token_account))
         }
         val (accessKey, secretKey, region) = parts
-        if (region.isBlank()) throw IllegalStateException(uiText(R.string.err_cloud_aws_region))
+        if (region.isBlank()) throw IllegalStateException(strings.uiText(R.string.err_cloud_aws_region))
 
         val out = mutableListOf<ImportCandidate>()
         // Loop through all pages using NextToken until AWS returns no more results.
@@ -94,9 +95,9 @@ class AwsEc2Client : CloudProvider {
 
     override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> = withContext(Dispatchers.IO) {
         val parts = bearerToken.split(":", limit = 3)
-        if (parts.size != 3) throw IllegalStateException(uiText(R.string.err_cloud_aws_token))
+        if (parts.size != 3) throw IllegalStateException(strings.uiText(R.string.err_cloud_aws_token))
         val (accessKey, secretKey, region) = parts
-        if (region.isBlank()) throw IllegalStateException(uiText(R.string.err_cloud_aws_region))
+        if (region.isBlank()) throw IllegalStateException(strings.uiText(R.string.err_cloud_aws_region))
 
         val out = mutableListOf<CloudInstanceState>()
         var nextToken: String? = null
@@ -140,8 +141,8 @@ class AwsEc2Client : CloudProvider {
         val host = ec2Host(region)
         val service = "ec2"
         val now = Date()
-        val amzDate = AMZ_DATE_FMT.formatter().format(now)
-        val dateStamp = DATE_FMT.formatter().format(now)
+        val amzDate = amzDateFmt.formatter().format(now)
+        val dateStamp = dateFmt.formatter().format(now)
         val canonicalQuery = canonicalQueryString(query)
         val payloadHash = sha256Hex("")
         val canonicalHeaders = "host:$host\nx-amz-content-sha256:$payloadHash\nx-amz-date:$amzDate\n"
@@ -165,7 +166,7 @@ class AwsEc2Client : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException(uiText(R.string.err_cloud_aws_rejected, resp.code))
+                throw CloudAuthException(strings.uiText(R.string.err_cloud_aws_rejected, resp.code))
             }
             // EC2 reports errors with a non-2xx status (the AWS Query protocol
             // allows only 400, 500, or a custom awsQueryError code), so the
@@ -183,8 +184,8 @@ class AwsEc2Client : CloudProvider {
         val host = ec2Host(region)
         val service = "ec2"
         val now = Date()
-        val amzDate = AMZ_DATE_FMT.formatter().format(now)
-        val dateStamp = DATE_FMT.formatter().format(now)
+        val amzDate = amzDateFmt.formatter().format(now)
+        val dateStamp = dateFmt.formatter().format(now)
         val canonicalQuery = canonicalQueryString(query)
         val payloadHash = sha256Hex("")
         val canonicalHeaders = "host:$host\nx-amz-content-sha256:$payloadHash\nx-amz-date:$amzDate\n"
@@ -207,12 +208,12 @@ class AwsEc2Client : CloudProvider {
             .get()
             .build()
         return http.newCall(req).execute().use { resp ->
-            val body = readCloudResponseBody(resp.body)
+            val body = readCloudResponseBody(resp.body, strings)
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_aws_rejected_detail, resp.code, extractAwsError(body) ?: resp.message))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_aws_rejected_detail, resp.code, extractAwsError(body) ?: resp.message))
                 }
-                throw IllegalStateException(uiText(R.string.err_cloud_aws_http, resp.code, extractAwsError(body) ?: resp.message))
+                throw IllegalStateException(strings.uiText(R.string.err_cloud_aws_http, resp.code, extractAwsError(body) ?: resp.message))
             }
             body
         }
@@ -485,10 +486,10 @@ class AwsEc2Client : CloudProvider {
     // SigV4 timestamps must be UTC.
     // ThreadLocal.withInitial is API 26; the anonymous-subclass form works on
     // all API levels and is behaviourally identical.
-    private val AMZ_DATE_FMT = object : ThreadLocal<SimpleDateFormat>() {
+    private val amzDateFmt = object : ThreadLocal<SimpleDateFormat>() {
         override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
     }
-    private val DATE_FMT = object : ThreadLocal<SimpleDateFormat>() {
+    private val dateFmt = object : ThreadLocal<SimpleDateFormat>() {
         override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
     }
 

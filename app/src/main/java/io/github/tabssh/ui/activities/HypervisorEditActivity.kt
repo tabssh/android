@@ -95,7 +95,8 @@ class HypervisorEditActivity : TabSSHActivity() {
                         password = "",
                         verifySsl = verifySsl,
                         bearerToken = token,
-                        port = port
+                        port = port,
+                        uiTextResolver = tabSSHApp.uiTextResolver
                     ).authenticate()
                 }
                 if (ok) {
@@ -927,7 +928,7 @@ class HypervisorEditActivity : TabSSHActivity() {
                 var password = if (account != null) {
                     withContext(Dispatchers.IO) {
                         HypervisorPasswordStore.retrieveAccountPassword(
-                            this@HypervisorEditActivity,
+                            app,
                             account.id
                         )
                     } ?: ""
@@ -954,7 +955,8 @@ class HypervisorEditActivity : TabSSHActivity() {
                             password,
                             realm,
                             verifySsl = verifySsl,
-                            authType = authType
+                            authType = authType,
+                            uiTextResolver = app.uiTextResolver
                         )
                         success = client.authenticate {
                             withContext(Dispatchers.Main) { promptProxmoxSecondFactor() }
@@ -969,24 +971,25 @@ class HypervisorEditActivity : TabSSHActivity() {
                                 email = username,
                                 password = password,
                                 verifySsl = verifySsl,
-                                authType = authType
+                                authType = authType,
+                                uiTextResolver = app.uiTextResolver
                             )
                             success = client.authenticate()
                         } else {
-                            val client = XCPngApiClient(host, port, username, password, verifySsl)
+                            val client = XCPngApiClient(host, port, username, password, verifySsl, uiTextResolver = app.uiTextResolver)
                             success = client.authenticate()
                         }
                     }
 
                     HypervisorType.VMWARE -> {
-                        val client = VMwareApiClient(host, username, password, verifySsl)
+                        val client = VMwareApiClient(host, username, password, verifySsl, uiTextResolver = app.uiTextResolver)
                         success = client.authenticate()
                     }
 
                     HypervisorType.LIBVIRT -> {
                         // SSH-based; just do a quick connect/disconnect
                         val client = io.github.tabssh.hypervisor.libvirt.LibvirtApiClient(
-                            this@HypervisorEditActivity,
+                            app,
                             io.github.tabssh.storage.database.entities.HypervisorProfile(
                                 name = "",
                                 type = HypervisorType.LIBVIRT,
@@ -999,7 +1002,8 @@ class HypervisorEditActivity : TabSSHActivity() {
                             passwordOverride = password,
                             keyboardInteractivePrompt = { prompts, echo, cachedPassword ->
                                 promptSshKeyboardInteractive(prompts, echo, cachedPassword)
-                            }
+                            },
+                            uiTextResolver = app.uiTextResolver
                         )
                         client.connect()
                         client.disconnect()

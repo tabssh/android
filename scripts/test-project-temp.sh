@@ -29,9 +29,10 @@ if TMPDIR="$root_symlink_project_base" bash scripts/project-temp-root.sh >/dev/n
 fi
 
 output_file="$test_root/environment"
-: > "$output_file"
+: >"$output_file"
 matrix_run_suffix='test-run-arm64-v8a'
 TMPDIR="$test_root/base" scripts/resolve-project-temp.sh test-org "$matrix_run_suffix" "$output_file"
+expected_host_owner="$(stat -c '%u:%g' -- "$PWD")"
 expected_root="$test_root/base/test-org/$internal_name"
 idea_root="$test_root/base/$project_org/$internal_name"
 resolved_root_from_run_tmp="$(TMPDIR="$idea_root/runs/$matrix_run_suffix" bash scripts/project-temp-root.sh)"
@@ -63,15 +64,27 @@ if ! grep -Fxq -- "TMPDIR=$expected_root/runs/$matrix_run_suffix" "$output_file"
   echo "Resolver did not direct runtime temporary files to the run-scoped directory" >&2
   exit 1
 fi
+if ! grep -Fxq -- "PROJECT_HOST_OWNER=$expected_host_owner" "$output_file"; then
+  echo "Resolver did not preserve the mounted project directory owner for cleanup" >&2
+  exit 1
+fi
 if [ ! -d "$expected_root/runs/$matrix_run_suffix/release" ]; then
   echo "Resolver did not create the run-scoped directory" >&2
   exit 1
 fi
+if ! grep -Eq '^GRADLE_ARGS[[:space:]]*=.*--project-cache-dir[[:space:]]+/project-tmp/android/project-cache' Makefile; then
+  echo "Gradle project cache is not directed into project temp" >&2
+  exit 1
+fi
+if [ -e .gradle ]; then
+  echo "Gradle created project cache data in the checkout" >&2
+  exit 1
+fi
 second_matrix_run="$expected_root/runs/test-run-x86_64"
 matrix_output="$test_root/matrix-environment"
-: > "$matrix_output"
+: >"$matrix_output"
 TMPDIR="$test_root/base" scripts/resolve-project-temp.sh test-org test-run-x86_64 "$matrix_output"
-if [ "$expected_root/runs/$matrix_run_suffix" = "$second_matrix_run" ] || \
+if [ "$expected_root/runs/$matrix_run_suffix" = "$second_matrix_run" ] ||
   ! grep -Fxq -- "RUN_DIR=$second_matrix_run" "$matrix_output"; then
   echo "Resolver did not isolate matrix ABI run directories" >&2
   exit 1
@@ -92,7 +105,7 @@ for invalid_component in . ..; do
     exit 1
   fi
   invalid_idea="$test_root/invalid-idea.md"
-  printf 'internal_name: %s\n' "$invalid_component" > "$invalid_idea"
+  printf 'internal_name: %s\n' "$invalid_component" >"$invalid_idea"
   if IDEA_FILE="$invalid_idea" TMPDIR="$test_root/base" \
     scripts/resolve-project-temp.sh test-org test-run-arm64-v8a >/dev/null 2>&1; then
     echo "Resolver accepted an unsafe internal_name: $invalid_component" >&2
@@ -116,7 +129,7 @@ fi
 cleanup_root="$test_root/cleanup-project"
 cleanup_outside="$test_root/cleanup-outside"
 mkdir -p "$cleanup_root" "$cleanup_outside/target-run"
-printf 'keep\n' > "$cleanup_outside/target-run/sentinel"
+printf 'keep\n' >"$cleanup_outside/target-run/sentinel"
 ln -s "$cleanup_outside" "$cleanup_root/runs"
 if bash scripts/cleanup-project-temp-run.sh "$cleanup_root" "$cleanup_root/runs/target-run" >/dev/null 2>&1; then
   echo "Cleanup accepted a symlinked runs directory" >&2

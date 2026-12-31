@@ -81,9 +81,9 @@ class InlineProxyRouteMigrationTest {
         // SOCKS5 proxy mapping.
         val socksRouteId = connDao.getConnectionById(socks.id)?.routeId
         assertNotNull(socksRouteId)
-        val socksRoute = routeDao.getById(socksRouteId!!)
+        val socksRoute = routeDao.getById(socksRouteId)
         assertNotNull(socksRoute)
-        assertEquals(NetworkRouteType.PROXY_SOCKS5, socksRoute!!.routeType)
+        assertEquals(NetworkRouteType.PROXY_SOCKS5, socksRoute.routeType)
         assertEquals("proxy.example.com", socksRoute.host)
         assertEquals(1080, socksRoute.port)
         assertEquals("puser", socksRoute.username)
@@ -91,9 +91,9 @@ class InlineProxyRouteMigrationTest {
         // SSH jump mapping preserves auth type and key id.
         val jumpRouteId = connDao.getConnectionById(jump.id)?.routeId
         assertNotNull(jumpRouteId)
-        val jumpRoute = routeDao.getById(jumpRouteId!!)
+        val jumpRoute = routeDao.getById(jumpRouteId)
         assertNotNull(jumpRoute)
-        assertEquals(NetworkRouteType.JUMP_HOST, jumpRoute!!.routeType)
+        assertEquals(NetworkRouteType.JUMP_HOST, jumpRoute.routeType)
         assertEquals("bastion.example.com", jumpRoute.host)
         assertEquals(2222, jumpRoute.port)
         assertEquals("KEY", jumpRoute.authType)

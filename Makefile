@@ -49,9 +49,9 @@ CONTAINER_DEBUG_DIR := /project-tmp/android/build/app/outputs/apk/debug
 
 # Docker run command (AI.md PART 4 run pattern)
 # ANDROID_HOME is preset in the image; never mount over /opt/android-sdk.
-# Gradle cache is project-scoped via GRADLE_USER_HOME=/project-tmp/android/gradle so
-# concurrent projects never share caches; the wrapper dist is seeded from the
-# image's pre-warmed /root/.gradle so ./gradlew never re-downloads Gradle.
+# Gradle's dependency cache and project cache both live under project temp so
+# concurrent projects never share caches or write cache files into the checkout.
+# The wrapper dist is seeded from the image's pre-warmed /root/.gradle.
 # Recursively expanded (=) so the random container name regenerates on every
 # use; each container is --rm and named $(PROJECT)-XXXXXXXX per the naming rule.
 # --entrypoint "" skips the image's entrypoint script, which overwrites a passed
@@ -64,6 +64,7 @@ DOCKER_RUN = docker run --rm \
 	-v $(PROJECT_TMP_DIR):/project-tmp \
 	-w /workspace \
 	-e PROJECT_TMP_DIR=/project-tmp \
+	-e PROJECT_HOST_OWNER=$(shell id -u):$(shell id -g) \
 	-e GRADLE_USER_HOME=/project-tmp/android/gradle \
 	-e KEYSTORE_PATH -e KEYSTORE_PASSWORD -e KEY_PASSWORD -e KEYSTORE_ALIAS \
 	-e VERSION -e BUILD_EPOCH
@@ -72,10 +73,10 @@ DOCKER_RUN = docker run --rm \
 BUILD_MAX_MB ?= 20480
 
 # Seed the Gradle wrapper distribution from the image's pre-warmed cache, after trimming an oversized build tree
-GRADLE_SEED = bash scripts/trim-build.sh $(BUILD_MAX_MB); mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/
+GRADLE_SEED = trap 'status=\$$?; if [ -e /project-tmp/android ]; then chown -R "\$$PROJECT_HOST_OWNER" /project-tmp/android || status=\$$?; fi; exit "\$$status"' EXIT; bash scripts/trim-build.sh $(BUILD_MAX_MB); mkdir -p /project-tmp/android/gradle /project-tmp/android/project-cache /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/
 
 # Keeps the Kotlin plugin's session data out of the checkout as well
-GRADLE_ARGS = --no-daemon --no-problems-report --build-cache -Pkotlin.project.persistent.dir=/project-tmp/android/kotlin
+GRADLE_ARGS = --project-cache-dir /project-tmp/android/project-cache --no-daemon --no-problems-report --build-cache -Pkotlin.project.persistent.dir=/project-tmp/android/kotlin
 
 # Colors
 GREEN := \033[0;32m
@@ -93,7 +94,7 @@ help: ## Show available targets
 	@grep -E -- '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  $(BLUE)%-12s$(NC) %s\n", $$1, $$2}'
 
 check: _ensure-image fetch-robolectric ## Compile + lint + JVM unit tests in Docker (pre-commit gate)
-	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "set -e; $(GRADLE_SEED); ./gradlew kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest processDebugResources $(GRADLE_ARGS); bash scripts/test-project-temp.sh; bash scripts/test-release-notes.sh" \
+	@$(DOCKER_RUN) $(BUILD_IMAGE) sh -c "set -e; $(GRADLE_SEED); ./gradlew kspDebugKotlin compileDebugKotlin lintDebug ktlintCheck testDebugUnitTest processDebugResources $(GRADLE_ARGS); bash scripts/test-project-temp.sh; bash scripts/test-release-notes.sh; bash scripts/check-workflow-contexts.sh" \
 		&& echo -e "$(GREEN)✅ No errors$(NC)" \
 		|| { echo -e "$(YELLOW)❌ Errors found$(NC)" >&2; exit 1; }
 

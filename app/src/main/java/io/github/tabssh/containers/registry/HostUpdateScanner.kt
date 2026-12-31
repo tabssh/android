@@ -8,6 +8,7 @@ import io.github.tabssh.containers.transport.failureSummary
 import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 
@@ -19,6 +20,7 @@ import io.github.tabssh.utils.uiText
  * "Check now" so the scan logic exists once; notifying and applying stay with the caller.
  */
 class HostUpdateScanner(
+    private val strings: UiTextResolver,
     private val policyDao: ContainerAutoUpdatePolicyDao,
     private val checker: UpdateChecker,
     private val stackPruner: StackPruner? = null
@@ -224,7 +226,7 @@ class HostUpdateScanner(
         if (policy.pendingUpdateDigest != null) {
             policyDao.clearPendingForContainer(policy.containerHostId, policy.containerNameOrStackName)
         }
-        val reason = message ?: uiText(R.string.err_ct_check_failed)
+        val reason = message ?: strings.uiText(R.string.err_ct_check_failed)
         val suffix = if (policy.pendingUpdateDigest != null) " (update removed: could not be confirmed)" else ""
         failures?.add("${policy.containerNameOrStackName}: $reason$suffix")
     }

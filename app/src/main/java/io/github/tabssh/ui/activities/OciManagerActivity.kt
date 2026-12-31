@@ -185,7 +185,7 @@ class OciManagerActivity : TabSSHActivity() {
                 }
 
                 val km = withContext(Dispatchers.Default) {
-                    OciKeyMaterial.fromPem(pem, passphrase?.toCharArray())
+                    OciKeyMaterial.fromPem(pem, passphrase?.toCharArray(), app.uiTextResolver)
                 }
                 lateinit var client: OciApiClient
                 client = OciApiClient(
@@ -196,6 +196,7 @@ class OciManagerActivity : TabSSHActivity() {
                     keyMaterial = km,
                     verifySsl = profile.verifySsl,
                     pinnedCertSha256 = profile.pinnedCertSha256,
+                    uiTextResolver = app.uiTextResolver,
                     // Persist the instant a pin is captured — TOFU accept, silent
                     // system-CA accept, or an explicit user ACCEPT_AND_PIN on a
                     // changed cert — rather than only after this whole connect

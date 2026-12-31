@@ -227,7 +227,11 @@ class LinkHandlerActivity : AppCompatActivity() {
      */
     private fun handleDisplayUri(rawUrl: String, spice: Boolean) {
         val connection = try {
-            if (spice) SpiceUri.parse(rawUrl) else VncUri.parse(rawUrl)
+            if (spice) {
+                SpiceUri.parse(rawUrl, (application as TabSSHApplication).uiTextResolver)
+            } else {
+                VncUri.parse(rawUrl, (application as TabSSHApplication).uiTextResolver)
+            }
         } catch (e: VirtViewerParseException) {
             Logger.w(TAG, "Rejected display link: ${e.message}", e)
             showInvalidInput(R.string.virt_viewer_invalid_link)
@@ -263,7 +267,7 @@ class LinkHandlerActivity : AppCompatActivity() {
             }
 
             val connection = try {
-                VirtViewerFile.parse(content)
+                VirtViewerFile.parse(content, (application as TabSSHApplication).uiTextResolver)
             } catch (e: VirtViewerParseException) {
                 Logger.w(TAG, "Rejected .vv file: ${e.message}", e)
                 showInvalidInput(R.string.virt_viewer_invalid_link)
@@ -342,7 +346,7 @@ class LinkHandlerActivity : AppCompatActivity() {
             }
 
             val connection = try {
-                JnlpFile.parse(content)
+                JnlpFile.parse(content, (application as TabSSHApplication).uiTextResolver)
             } catch (e: JnlpParseException) {
                 Logger.w(TAG, "Rejected .jnlp file: ${e.message}", e)
                 showInvalidInput(R.string.jnlp_invalid_file)
@@ -456,7 +460,12 @@ class LinkHandlerActivity : AppCompatActivity() {
                 }
 
                 val (rfbClient, _) = withContext(Dispatchers.IO) {
-                    VncDirectConnector.connect(vncHost, password, context = this@LinkHandlerActivity)
+                    VncDirectConnector.connect(
+                        vncHost,
+                        password,
+                        context = applicationContext,
+                        uiTextResolver = app.uiTextResolver
+                    )
                 }
                 val tab = if (saveAsVncHost) {
                     app.tabManager.createVncTab(vncHost)
@@ -600,7 +609,7 @@ class LinkHandlerActivity : AppCompatActivity() {
             return
         }
 
-        tab.markSpice(SpiceClient(connection.toSpiceParams()))
+        tab.markSpice(SpiceClient(app, connection.toSpiceParams(), app.uiTextResolver))
         tab.setConnectionState(ConnectionState.CONNECTED)
         startActivity(
             Intent(this, TabTerminalActivity::class.java).apply {
@@ -737,7 +746,8 @@ class LinkHandlerActivity : AppCompatActivity() {
                         host,
                         password,
                         connection.username,
-                        this@LinkHandlerActivity
+                        applicationContext,
+                        app.uiTextResolver
                     )
                 }
                 val tab = if (saveAsVncHost) {

@@ -2,6 +2,7 @@ package io.github.tabssh.cloud
 
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.net.URLEncoder
@@ -26,7 +27,7 @@ import org.json.JSONObject
  * Pagination: `meta.links.next` is a cursor string; append as
  * `&cursor=<URLencoded>` to the next request. Empty string = last page.
  */
-class VultrClient : CloudProvider {
+class VultrClient(private val strings: UiTextResolver) : CloudProvider {
 
     override val type = CloudProviderType.VULTR
 
@@ -49,7 +50,7 @@ class VultrClient : CloudProvider {
                 if (cursor != null) append("&cursor=").append(URLEncoder.encode(cursor, "UTF-8"))
             }
             val root = doGet(url, bearerToken)
-            val instances = requireCloudArray(root, "instances")
+            val instances = requireCloudArray(root, "instances", strings)
             for (i in 0 until instances.length()) {
                 val inst = instances.optJSONObject(i) ?: continue
                 val label = inst.optString("label").ifBlank { inst.optString("hostname", "vultr-${inst.optString("id", "?")}") }
@@ -92,7 +93,7 @@ class VultrClient : CloudProvider {
                 if (cursor != null) append("&cursor=").append(URLEncoder.encode(cursor, "UTF-8"))
             }
             val root = doGet(url, bearerToken)
-            val instances = requireCloudArray(root, "instances")
+            val instances = requireCloudArray(root, "instances", strings)
             for (i in 0 until instances.length()) {
                 val inst = instances.optJSONObject(i) ?: continue
                 val rawStatus = inst.optString(
@@ -140,11 +141,11 @@ class VultrClient : CloudProvider {
         val body = http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_vultr_rejected, resp.code))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_vultr_rejected, resp.code))
                 }
-                throw IllegalStateException(uiText(R.string.err_cloud_vultr_http, resp.code, resp.message))
+                throw IllegalStateException(strings.uiText(R.string.err_cloud_vultr_http, resp.code, resp.message))
             }
-            readCloudResponseBody(resp.body)
+            readCloudResponseBody(resp.body, strings)
         }
         return JSONObject(body)
     }
@@ -159,7 +160,7 @@ class VultrClient : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException(uiText(R.string.err_cloud_vultr_rejected, resp.code))
+                throw CloudAuthException(strings.uiText(R.string.err_cloud_vultr_rejected, resp.code))
             }
             resp.code == 204 || resp.isSuccessful
         }

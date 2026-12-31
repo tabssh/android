@@ -5,6 +5,7 @@ import io.github.tabssh.containers.transport.ContainerResult
 import io.github.tabssh.containers.transport.ContainerTransport
 import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.flow
  * list. Nothing is re-checked afterwards to second-guess it.
  */
 class UpdateAllRunner(
+    private val strings: UiTextResolver,
     private val policyDao: ContainerAutoUpdatePolicyDao,
     private val hostName: suspend (Long) -> String,
     private val transportFor: suspend (Long) -> ContainerTransport?
@@ -118,7 +120,7 @@ class UpdateAllRunner(
         transport: ContainerTransport,
         line: suspend (String) -> kotlin.Unit
     ): Event.UnitDone {
-        val applier = UpdateApplier(policyDao)
+        val applier = UpdateApplier(strings, policyDao)
         val lead = unit.members.first()
         var completed = false
         var failure: UpdateApplier.ApplyEvent.Failed? = null
@@ -143,12 +145,12 @@ class UpdateAllRunner(
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "update of ${unit.label} threw", e)
-            return Event.UnitDone(unit.label, 0, unit.members.size, e.message ?: uiText(R.string.err_ct_update_failed_short))
+            return Event.UnitDone(unit.label, 0, unit.members.size, e.message ?: strings.uiText(R.string.err_ct_update_failed_short))
         }
         val f = failure
         if (!completed) {
             val detail = f?.let { "failed at ${it.step.name.lowercase().replace('_', ' ')}: ${it.message}" + if (it.rolledBack) " (rolled back)" else "" }
-            return Event.UnitDone(unit.label, 0, unit.members.size, detail ?: uiText(R.string.err_ct_update_failed_short))
+            return Event.UnitDone(unit.label, 0, unit.members.size, detail ?: strings.uiText(R.string.err_ct_update_failed_short))
         }
         // Exit 0 means the image was updated. Every container of the unit leaves the list (compose
         // updates the whole project, so its siblings are done too).

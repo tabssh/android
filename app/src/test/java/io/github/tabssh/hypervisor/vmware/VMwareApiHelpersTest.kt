@@ -1,5 +1,6 @@
 package io.github.tabssh.hypervisor.vmware
 
+import io.github.tabssh.utils.UiTextResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -12,6 +13,7 @@ import org.junit.Test
  * `/rest` vs `/api` envelope difference, and error-text sanitization.
  */
 class VMwareApiHelpersTest {
+    private val resolver = UiTextResolver { id, _ -> id.toString() }
 
     @Test
     fun `parseSessionId accepts a quoted opaque token`() {
@@ -38,22 +40,22 @@ class VMwareApiHelpersTest {
 
     @Test
     fun `requireValidMoRef accepts a normal reference`() {
-        assertEquals("vm-1042", VMwareApiClient.requireValidMoRef("vm-1042"))
+        assertEquals("vm-1042", VMwareApiClient.requireValidMoRef("vm-1042", resolver))
     }
 
     @Test
     fun `requireValidMoRef rejects path traversal and separators`() {
         assertThrows(IllegalArgumentException::class.java) {
-            VMwareApiClient.requireValidMoRef("../session")
+            VMwareApiClient.requireValidMoRef("../session", resolver)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            VMwareApiClient.requireValidMoRef("vm-1/power")
+            VMwareApiClient.requireValidMoRef("vm-1/power", resolver)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            VMwareApiClient.requireValidMoRef("vm-1?action=stop")
+            VMwareApiClient.requireValidMoRef("vm-1?action=stop", resolver)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            VMwareApiClient.requireValidMoRef("")
+            VMwareApiClient.requireValidMoRef("", resolver)
         }
     }
 

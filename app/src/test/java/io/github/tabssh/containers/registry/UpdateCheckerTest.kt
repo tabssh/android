@@ -23,6 +23,8 @@ import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.storage.database.dao.RegistryCredentialDao
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.RegistryCredential
+import io.github.tabssh.utils.UiTextResolver
+import io.github.tabssh.utils.createUiTextResolver
 import io.github.tabssh.utils.uiText
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -39,13 +41,21 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /**
  * Update-check decision logic: the pure [UpdateChecker.decide] table, inspect
  * normalization (API object vs CLI array), RepoDigests matching, and the full
  * [UpdateChecker.checkOne] pass over hand-rolled fakes.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class)
 class UpdateCheckerTest {
+
+    private val strings = RuntimeEnvironment.getApplication().createUiTextResolver()
 
     private companion object {
         const val OLD = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -190,14 +200,14 @@ class UpdateCheckerTest {
     @Test
     fun `registry failure is an error and persists nothing`() = runTest {
         val dao = FakePolicyDao(policy())
-        val failing = object : RegistryClient() {
+        val failing = object : RegistryClient(strings) {
             override suspend fun fetchManifestDigest(
                 ref: ImageRef,
                 credential: RegistryCredential?,
                 secret: String?
             ): ContainerResult<String> = ContainerResult.Error("Registry unreachable")
         }
-        val checker = UpdateChecker(dao, FakeCredentialDao(), failing) { null }
+        val checker = UpdateChecker(strings, dao, FakeCredentialDao(), failing) { null }
         val result = checker.checkOne(policy(), transport(runningDigest = OLD))
         assertEquals(UpdateChecker.Status.ERROR, result.status)
         assertTrue(dao.pendingWrites.isEmpty())
@@ -241,7 +251,7 @@ class UpdateCheckerTest {
         }
 
         val job = backgroundScope.launch {
-            UpdateApplier(dao).apply(1, transport).collect { }
+            UpdateApplier(strings, dao).apply(1, transport).collect { }
         }
         runCurrent()
         job.cancelAndJoin()
@@ -288,7 +298,7 @@ class UpdateCheckerTest {
             }
         }
 
-        val registry = object : RegistryClient() {
+        val registry = object : RegistryClient(strings) {
             override suspend fun fetchManifestDigest(
                 ref: ImageRef,
                 credential: RegistryCredential?,
@@ -305,7 +315,7 @@ class UpdateCheckerTest {
     @Test
     fun `many containers cost one container inspect, one image inspect and one lookup per distinct image`() = runTest {
         val host = CountingHost()
-        val checker = UpdateChecker(FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
+        val checker = UpdateChecker(strings, FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
 
         val results = checker.checkMany(policies("web", "api", "cache"), host.transport)
 
@@ -320,19 +330,19 @@ class UpdateCheckerTest {
     @Test
     fun `a container missing from the batch fails alone`() = runTest {
         val host = CountingHost()
-        val checker = UpdateChecker(FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
+        val checker = UpdateChecker(strings, FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
 
         val results = checker.checkMany(policies("web", "gone"), host.transport)
 
         assertEquals(UpdateChecker.Status.UPDATE_AVAILABLE, results[0].status)
         assertEquals(UpdateChecker.Status.ERROR, results[1].status)
-        assertEquals(uiText(R.string.err_ct_container_missing, "gone"), results[1].message)
+        assertEquals(strings.uiText(R.string.err_ct_container_missing, "gone"), results[1].message)
     }
 
     @Test
     fun `an answered lookup is shared with later checks of the same image`() = runTest {
         val host = CountingHost()
-        val checker = UpdateChecker(FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
+        val checker = UpdateChecker(strings, FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
 
         checker.checkMany(policies("web"), host.transport)
         checker.checkMany(policies("api"), host.transport)
@@ -343,7 +353,7 @@ class UpdateCheckerTest {
     @Test
     fun `progress reports each distinct lookup`() = runTest {
         val host = CountingHost()
-        val checker = UpdateChecker(FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
+        val checker = UpdateChecker(strings, FakePolicyDao(policy()), FakeCredentialDao(), host.registry) { null }
         val seen = mutableListOf<Pair<Int, Int>>()
 
         checker.checkMany(policies("web", "api", "cache"), host.transport) { done, total -> seen += done to total }
@@ -409,7 +419,7 @@ class UpdateCheckerTest {
     @Test
     fun `a registry failure is reported for every container sharing the image`() = runTest {
         val host = CountingHost()
-        val failing = object : RegistryClient() {
+        val failing = object : RegistryClient(strings) {
             override suspend fun fetchManifestDigest(
                 ref: ImageRef,
                 credential: RegistryCredential?,
@@ -419,7 +429,7 @@ class UpdateCheckerTest {
                 return ContainerResult.Error("Registry unreachable")
             }
         }
-        val checker = UpdateChecker(FakePolicyDao(policy()), FakeCredentialDao(), failing) { null }
+        val checker = UpdateChecker(strings, FakePolicyDao(policy()), FakeCredentialDao(), failing) { null }
 
         val results = checker.checkMany(policies("web", "api"), host.transport)
 
@@ -445,14 +455,14 @@ class UpdateCheckerTest {
     )
 
     private fun checker(dao: FakePolicyDao, registryDigest: String): UpdateChecker {
-        val canned = object : RegistryClient() {
+        val canned = object : RegistryClient(strings) {
             override suspend fun fetchManifestDigest(
                 ref: ImageRef,
                 credential: RegistryCredential?,
                 secret: String?
             ): ContainerResult<String> = ContainerResult.Success(registryDigest)
         }
-        return UpdateChecker(dao, FakeCredentialDao(), canned) { null }
+        return UpdateChecker(strings, dao, FakeCredentialDao(), canned) { null }
     }
 
     /** Transport whose container runs nginx:1.27 pulled at [runningDigest]. */
@@ -575,7 +585,7 @@ private open class FakeTransport : ContainerTransport {
     override suspend fun removeNetwork(id: String): ContainerResult<Unit> = unsupported()
     override suspend fun pruneNetworks(): ContainerResult<Unit> = unsupported()
     override suspend fun engineInfo(): ContainerResult<ContainerEngineInfo> = unsupported()
-    override suspend fun hostFreeBytes(): ContainerResult<Long> = ContainerResult.Success(Long.MAX_VALUE)
+    override suspend fun hostFreeBytes(strings: UiTextResolver): ContainerResult<Long> = ContainerResult.Success(Long.MAX_VALUE)
     override suspend fun engineVersion(): ContainerResult<ContainerEngineVersion> = unsupported()
     override suspend fun diskUsage(): ContainerResult<ContainerDiskUsage> = unsupported()
     override suspend fun composeUp(stackDir: String): ContainerResult<String> = unsupported()

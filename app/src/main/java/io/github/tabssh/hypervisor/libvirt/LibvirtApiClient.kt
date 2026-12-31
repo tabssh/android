@@ -1,6 +1,5 @@
 package io.github.tabssh.hypervisor.libvirt
 
-import android.content.Context
 import com.jcraft.jsch.ChannelDirectTCPIP
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.JSch
@@ -10,9 +9,11 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.crypto.storage.HypervisorPasswordStore
 import io.github.tabssh.hypervisor.spice.SpiceConnectionParams
 import io.github.tabssh.hypervisor.spice.SpiceLoader
+import io.github.tabssh.ssh.auth.setPasswordUtf8
 import io.github.tabssh.ssh.connection.HostKeyAction
 import io.github.tabssh.ssh.connection.HostKeyVerifier
 import io.github.tabssh.storage.database.entities.HypervisorProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.InputStream
@@ -34,18 +35,18 @@ import kotlinx.coroutines.withContext
  *
  * The JSch [Session] is kept alive as a field; callers must call [disconnect]
  * when the console session ends.
- */
-/**
+ *
  * @param passwordOverride password to authenticate with instead of the one
  *   stored for [profile]. Set by the "Test connection" flow, which drives an
  *   unsaved profile whose id has no Keystore entry yet; `null` everywhere
  *   else, so saved profiles always resolve through [HypervisorPasswordStore].
  */
 class LibvirtApiClient(
-    private val context: Context,
+    private val application: TabSSHApplication,
     private val profile: HypervisorProfile,
     private val passwordOverride: String? = null,
-    private val keyboardInteractivePrompt: ((Array<String>, BooleanArray, String) -> Array<String>?)? = null
+    private val keyboardInteractivePrompt: ((Array<String>, BooleanArray, String) -> Array<String>?)? = null,
+    private val uiTextResolver: UiTextResolver
 ) {
     internal companion object {
         private const val TAG = "LibvirtApiClient"
@@ -53,6 +54,10 @@ class LibvirtApiClient(
 
         /** Convert a libvirt VNC display number to a legal TCP port. */
         internal fun vncPortForDisplayNumber(displayNumber: Int): Int? = if (displayNumber in 0..(65535 - 5900)) 5900 + displayNumber else null
+
+        internal fun requireCompleteCommandOutput(truncated: Boolean, uiTextResolver: UiTextResolver) {
+            if (truncated) throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_output_too_large))
+        }
 
         // Silence limit for a virsh command, not a limit on its total time.
         private const val EXEC_TIMEOUT_MS = 30_000
@@ -208,15 +213,14 @@ class LibvirtApiClient(
      * otherwise from the Keystore via [HypervisorPasswordStore.retrieve].
      */
     suspend fun connect() = withContext(Dispatchers.IO) {
-        val app = context.applicationContext as TabSSHApplication
-        val password = passwordOverride ?: HypervisorPasswordStore.retrieve(context, profile)
+        val password = passwordOverride ?: HypervisorPasswordStore.retrieve(application, profile)
 
         val keyId = profile.sshIdentityId
         // Validate credentials before attempting the SSH handshake so the
         // user gets a clear message instead of an opaque "Auth fail" from JSch.
         if (password.isBlank() && keyId == null) {
             throw LibvirtNoCredentialsException(
-                uiText(R.string.err_hv_virt_no_credentials, profile.host)
+                uiTextResolver.uiText(R.string.err_hv_virt_no_credentials, profile.host)
             )
         }
 
@@ -231,7 +235,7 @@ class LibvirtApiClient(
         // interactive host-key prompt, so new hosts are auto-accepted (TOFU)
         // and changed keys are hard-rejected rather than surfacing a dialog —
         // matching the accept-new default documented on HypervisorProfile.
-        val hostKeyVerifier = HostKeyVerifier(context)
+        val hostKeyVerifier = HostKeyVerifier(application)
         hostKeyVerifier.setNewHostKeyCallback { HostKeyAction.ACCEPT_NEW_KEY }
         hostKeyVerifier.setHostKeyChangedCallback { HostKeyAction.REJECT_CONNECTION }
         jsch.hostKeyRepository = hostKeyVerifier
@@ -244,11 +248,11 @@ class LibvirtApiClient(
             // Load the SSH key. getJSchBytesWithFallback() returns JSch-native PEM bytes,
             // reconstructing them from stored PKCS#8 DER for generated keys that pre-date
             // the JSch bytes cache (and caching the result for future connects).
-            val jschBytes = app.keyStorage.getJSchBytesWithFallback(keyId)
+            val jschBytes = application.keyStorage.getJSchBytesWithFallback(keyId)
             if (jschBytes != null) {
                 // Prefer the byte-array addIdentity variant so we never write a
                 // temp file (avoids data leaks on unencrypted external storage).
-                val storedKey = app.database.keyDao().getKeyById(keyId)
+                val storedKey = application.database.keyDao().getKeyById(keyId)
                 val certBytes = storedKey?.certificate
                     ?.takeIf { it.isNotBlank() }
                     ?.toByteArray(Charsets.US_ASCII)
@@ -270,7 +274,7 @@ class LibvirtApiClient(
         }
 
         val sess = jsch.getSession(profile.username, profile.host, profile.port)
-        sess.setPassword(password)
+        sess.setPasswordUtf8(password)
         sess.setConfig(config)
         sess.setUserInfo(object : com.jcraft.jsch.UserInfo, com.jcraft.jsch.UIKeyboardInteractive {
             override fun getPassword(): String = password
@@ -307,10 +311,10 @@ class LibvirtApiClient(
      */
     private fun requireValidDomain(domain: String): String {
         if (domain.isBlank()) {
-            throw LibvirtException(uiText(R.string.err_hv_virt_domain_empty))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_domain_empty))
         }
         if (domain.any { it.isWhitespace() || it == '\u0000' }) {
-            throw LibvirtException(uiText(R.string.err_hv_virt_domain_chars))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_domain_chars))
         }
         return domain
     }
@@ -324,10 +328,10 @@ class LibvirtApiClient(
      */
     private fun requireValidSnapshotName(name: String): String {
         if (name.isBlank()) {
-            throw LibvirtException(uiText(R.string.err_hv_virt_snapshot_empty))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_snapshot_empty))
         }
         if (name.any { it.isWhitespace() || it == '\u0000' }) {
-            throw LibvirtException(uiText(R.string.err_hv_virt_snapshot_chars))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_snapshot_chars))
         }
         return name
     }
@@ -347,7 +351,7 @@ class LibvirtApiClient(
     suspend fun listDomains(): List<LibvirtVm> = withContext(Dispatchers.IO) {
         val output = runCommand("virsh list --all 2>&1")
         if (isVirshError(output)) {
-            throw LibvirtException(uiText(R.string.err_hv_virsh_list, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_list, sanitizeVirshText(output)))
         }
         val lines = output.lines()
         val result = mutableListOf<LibvirtVm>()
@@ -387,7 +391,7 @@ class LibvirtApiClient(
             // virsh exit code is not surfaced via JSch exec channel exit status
             // reliably on all distros; check stdout instead.
             if (isVirshError(output)) {
-                throw LibvirtException(uiText(R.string.err_hv_virsh_start, sanitizeVirshText(output)))
+                throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_start, sanitizeVirshText(output)))
             }
         }
         Logger.i(TAG, "startDomain($domain): ${sanitizeVirshText(output)}")
@@ -402,7 +406,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh destroy ${shQuote(domain)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException(uiText(R.string.err_hv_virsh_destroy, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_destroy, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "destroyDomain($domain): ${sanitizeVirshText(output)}")
     }
@@ -416,7 +420,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh shutdown ${shQuote(domain)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException(uiText(R.string.err_hv_virsh_shutdown, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_shutdown, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "shutdownDomain($domain): ${sanitizeVirshText(output)}")
     }
@@ -428,7 +432,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh reboot ${shQuote(domain)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException(uiText(R.string.err_hv_virsh_reboot, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_reboot, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "rebootDomain($domain): ${sanitizeVirshText(output)}")
     }
@@ -441,7 +445,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh reset ${shQuote(domain)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException(uiText(R.string.err_hv_virsh_reset, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_reset, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "resetDomain($domain): ${sanitizeVirshText(output)}")
     }
@@ -478,7 +482,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh vncdisplay ${shQuote(domain)} 2>/dev/null").trim()
         if (isVirshError(output)) {
-            throw LibvirtException(uiText(R.string.err_hv_virsh_vncdisplay, domain, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_vncdisplay, domain, sanitizeVirshText(output)))
         }
         // Expected formats: ":1", "localhost:1", "127.0.0.1:1". Anchored so a
         // stray banner or warning line cannot be mined for a bogus number: the
@@ -487,11 +491,11 @@ class LibvirtApiClient(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .firstNotNullOfOrNull { Regex("""^[A-Za-z0-9._\-\[\]:]*:(\d+)$""").find(it) }
-            ?: throw LibvirtVncNotConfiguredException(uiText(R.string.err_hv_virt_no_vnc, domain))
+            ?: throw LibvirtVncNotConfiguredException(uiTextResolver.uiText(R.string.err_hv_virt_no_vnc, domain))
         val displayNumber = match.groupValues[1].toIntOrNull()
-            ?: throw LibvirtException(uiText(R.string.err_hv_virt_vnc_number, sanitizeVirshText(output)))
+            ?: throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_vnc_number, sanitizeVirshText(output)))
         if (vncPortForDisplayNumber(displayNumber) == null) {
-            throw LibvirtException(uiText(R.string.err_hv_virt_vnc_number, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_vnc_number, sanitizeVirshText(output)))
         }
         displayNumber
     }
@@ -551,11 +555,11 @@ class LibvirtApiClient(
     suspend fun openVncChannel(domain: String): VncChannel = withContext(Dispatchers.IO) {
         val displayNumber = getVncDisplay(domain)
         val vncPort = vncPortForDisplayNumber(displayNumber)
-            ?: throw LibvirtException(uiText(R.string.err_hv_virt_vnc_number, displayNumber.toString()))
+            ?: throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_vnc_number, displayNumber.toString()))
         val vncPassword = getVncPassword(domain)
         Logger.d(TAG, "Opening direct-tcpip channel to 127.0.0.1:$vncPort for domain '$domain'")
 
-        val sess = session ?: throw LibvirtException(uiText(R.string.err_hv_virt_no_session))
+        val sess = session ?: throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_no_session))
         val ch = sess.openChannel("direct-tcpip") as ChannelDirectTCPIP
         try {
             ch.setHost("127.0.0.1")
@@ -609,7 +613,7 @@ class LibvirtApiClient(
      */
     suspend fun getSpiceDisplay(domain: String): SpiceDisplay? = withContext(Dispatchers.IO) {
         requireValidDomain(domain)
-        if (!SpiceLoader.isSpiceAvailable()) {
+        if (!SpiceLoader.isSpiceAvailable(application)) {
             Logger.i(TAG, "getSpiceDisplay($domain): native SPICE library not present — VNC fallback")
             return@withContext null
         }
@@ -638,7 +642,7 @@ class LibvirtApiClient(
             Logger.i(TAG, "getSpiceDisplay($domain): unparsable domdisplay URI — VNC fallback")
             return@withContext null
         }
-        val sess = session ?: throw LibvirtException(uiText(R.string.err_hv_virt_no_session))
+        val sess = session ?: throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_no_session))
         // Prefer the plaintext port: the SSH tunnel already encrypts and
         // authenticates the hop, so SPICE-level TLS adds only a certificate
         // that could never validate against the 127.0.0.1 tunnel endpoint.
@@ -712,7 +716,7 @@ class LibvirtApiClient(
         requireValidDomain(domain)
         val output = runCommand("virsh snapshot-list ${shQuote(domain)} 2>&1")
         if (isVirshError(output)) {
-            throw LibvirtException(uiText(R.string.err_hv_virsh_snap_list, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_snap_list, sanitizeVirshText(output)))
         }
         val result = mutableListOf<LibvirtSnapshot>()
         // Skip header lines (dashes separator and column header)
@@ -748,7 +752,7 @@ class LibvirtApiClient(
         requireValidSnapshotName(name)
         val output = runCommand("virsh snapshot-create-as ${shQuote(domain)} --name ${shQuote(name)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException(uiText(R.string.err_hv_virsh_snap_create, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_snap_create, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "createSnapshot($domain, $name): ${sanitizeVirshText(output)}")
     }
@@ -763,7 +767,7 @@ class LibvirtApiClient(
         requireValidSnapshotName(name)
         val output = runCommand("virsh snapshot-revert ${shQuote(domain)} --snapshotname ${shQuote(name)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException(uiText(R.string.err_hv_virsh_snap_revert, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_snap_revert, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "revertSnapshot($domain, $name): ${sanitizeVirshText(output)}")
     }
@@ -778,7 +782,7 @@ class LibvirtApiClient(
         requireValidSnapshotName(name)
         val output = runCommand("virsh snapshot-delete ${shQuote(domain)} --snapshotname ${shQuote(name)} 2>&1").trim()
         if (isVirshError(output)) {
-            throw LibvirtException(uiText(R.string.err_hv_virsh_snap_delete, sanitizeVirshText(output)))
+            throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virsh_snap_delete, sanitizeVirshText(output)))
         }
         Logger.i(TAG, "deleteSnapshot($domain, $name): ${sanitizeVirshText(output)}")
     }
@@ -804,7 +808,7 @@ class LibvirtApiClient(
      * if the channel cannot be opened.
      */
     private suspend fun runCommand(command: String): String {
-        val sess = session ?: throw LibvirtException(uiText(R.string.err_hv_virt_no_session))
+        val sess = session ?: throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_no_session))
         var ch: ChannelExec? = null
         return try {
             ch = sess.openChannel("exec") as ChannelExec
@@ -859,11 +863,12 @@ class LibvirtApiClient(
             if (truncated) {
                 Logger.w(TAG, "runCommand output exceeded $MAX_COMMAND_OUTPUT_BYTES bytes — truncated")
             }
+            requireCompleteCommandOutput(truncated, uiTextResolver)
             // A deadline exit means the command never finished. Callers parse this
             // string into domain/VM state, so returning the partial buffer would be
             // reported as a successful (but wrong) result instead of a failure.
             if (timedOut) {
-                throw LibvirtException(uiText(R.string.err_hv_virt_silent, EXEC_TIMEOUT_MS, command))
+                throw LibvirtException(uiTextResolver.uiText(R.string.err_hv_virt_silent, EXEC_TIMEOUT_MS, command))
             }
             Logger.d(TAG, "runCommand('$command') exit=${ch.exitStatus}")
             collected.toString(Charsets.UTF_8.name())

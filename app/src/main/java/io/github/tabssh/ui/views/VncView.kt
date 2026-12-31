@@ -21,6 +21,7 @@ import io.github.tabssh.hypervisor.console.rfb.RfbListener
 import io.github.tabssh.hypervisor.vnc.console.VncConsoleChannel
 import io.github.tabssh.terminal.PastePayload
 import io.github.tabssh.ui.dialogs.PastePreviewDialog
+import io.github.tabssh.ui.utils.showSoftInputExplicitly
 import io.github.tabssh.utils.logging.Logger
 import kotlin.math.max
 import kotlin.math.min
@@ -525,8 +526,7 @@ class VncView @JvmOverloads constructor(
         // anywhere in this process — that bookkeeping isn't scoped
         // per-window, so TerminalView's/TabTerminalActivity's own
         // hideSoftInputFromWindow() calls poison it for this view too.
-        // SHOW_FORCED bypasses that history.
-        imm?.showSoftInput(this, InputMethodManager.SHOW_FORCED)
+        imm?.showSoftInputExplicitly(this)
     }
 
     // ── Keyboard ──────────────────────────────────────────────────────────

@@ -257,6 +257,7 @@ class VMwareManagerActivity : TabSSHActivity() {
                     password = creds.password,
                     verifySsl = profile.verifySsl,
                     pinnedCertSha256 = profile.pinnedCertSha256,
+                    uiTextResolver = app.uiTextResolver,
                     // Persist the instant a pin is captured rather than only
                     // after authenticate() (or a later shared-client call)
                     // finishes without throwing — see OciManagerActivity /
@@ -569,12 +570,18 @@ class VMwareManagerActivity : TabSSHActivity() {
                     consoleInfo
                 }
                 val live = socket ?: return@launch
+                val appContext = applicationContext
                 val rfbClient = io.github.tabssh.hypervisor.console.rfb.RfbClient(
                     inputStream = live.getInputStream(),
                     outputStream = live.getOutputStream(),
                     vncPassword = info.password,
                     rawSocket = live,
-                    consoleMode = true
+                    consoleMode = true,
+                    uiTextResolver = app.uiTextResolver,
+                    errorMessageMapper = { error ->
+                        io.github.tabssh.hypervisor.console.ConsoleErrorClassifier
+                            .classify(appContext, "VNC", error).userMessage
+                    }
                 )
                 // Ephemeral hypervisor consoles never auto-relaunch on resize rejection
                 rfbClient.canRequestResize = false

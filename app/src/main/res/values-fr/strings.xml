@@ -42,6 +42,21 @@
     
     <!-- Settings -->
     <string name="settings_title">⚙️ Paramètres</string>
+    <string name="settings_preference_state_default">Par défaut</string>
+    <string name="settings_preference_state_custom">Personnalisé</string>
+    <string name="settings_reset_action">Réinitialiser</string>
+    <string name="settings_reset_preference_title_fmt">Rétablir la valeur par défaut de %1$s</string>
+    <string name="settings_reset_preference_summary">Rétablir la valeur par défaut actuelle de ce paramètre.</string>
+    <string name="connection_edit_setting_sources_title">Source des paramètres de connexion</string>
+    <string name="connection_edit_setting_sources_summary">Vérifiez quels paramètres suivent les réglages globaux et réinitialisez les valeurs personnalisées.</string>
+    <string name="connection_edit_setting_sources_action">Voir les paramètres</string>
+    <string name="connection_edit_setting_sources_count_fmt">Par défaut : %1$d · Personnalisé : %2$d</string>
+    <string name="connection_edit_setting_source_state_fmt">%1$s — %2$s</string>
+    <string name="connection_edit_setting_reset_fmt">Réinitialiser %1$s à la valeur globale par défaut</string>
+    <string name="settings_reset_section_title">Rétablir les valeurs par défaut de la section</string>
+    <string name="settings_reset_section_summary">Rétablit tous les paramètres de cette section. Les valeurs personnalisées seront effacées.</string>
+    <string name="settings_reset_section_confirm_title">Rétablir les paramètres de cette section ?</string>
+    <string name="settings_reset_section_confirm_message">Cette action supprime les valeurs personnalisées de cette section et rétablit les paramètres par défaut.</string>
     <string name="settings_general">🎛️ Général</string>
     <string name="settings_terminal">💻 Terminal</string>
     
@@ -4601,6 +4616,7 @@
     <string name="err_hv_virt_vnc_number">Numéro d’affichage VNC illisible dans : %1$s</string>
     <string name="err_hv_virt_no_session">Session SSH non établie ; connectez-vous d’abord</string>
     <string name="err_hv_virt_silent">La commande n’a rien produit pendant %1$s ms : %2$s</string>
+    <string name="err_hv_virt_output_too_large">L’hyperviseur a renvoyé trop de données pour un traitement sûr</string>
     <string name="err_hv_oci_ocid">OCID non valide</string>
     <string name="err_hv_oci_too_large">Réponse OCI trop volumineuse</string>
     <string name="err_hv_oci_bad_array">OCI %1$s : réponse de tableau JSON mal formée</string>
@@ -4701,6 +4717,9 @@
     <string name="err_xml_too_large">Réponse XML-RPC trop volumineuse</string>
     <string name="err_xml_call_failed">Échec de l’appel XML-RPC : %1$s %2$s</string>
     <string name="err_xml_bad_shape">Structure inattendue de la réponse XML-RPC : %1$s</string>
+    <string name="err_xml_bad_number">XCP-ng a renvoyé des données numériques invalides</string>
+    <string name="err_xml_bad_boolean">XCP-ng a renvoyé une valeur booléenne invalide</string>
+    <string name="err_xml_bad_array_shape">XCP-ng a renvoyé une valeur de tableau invalide</string>
     <string name="err_xml_xapi_failure">Échec XAPI : %1$s</string>
     <string name="err_xml_fault">Erreur XML-RPC : %1$s</string>
     <string name="err_xml_no_value">La réponse XML-RPC ne contient aucune valeur</string>

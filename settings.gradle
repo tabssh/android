@@ -4,25 +4,13 @@ pluginManagement {
         google()
         mavenCentral()
     }
-    buildscript {
-        repositories {
-            google()
-        }
-        dependencies {
-            // AGP 8.13.2 bundles R8 8.13.19, which predates the Kotlin 2.5
-            // metadata format and would fail on it during release
-            // minification. Keep AGP/Gradle pinned for the project toolchain
-            // while supplying the newest R8 release.
-            classpath 'com.android.tools:r8:9.6.3'
-        }
-    }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
         mavenCentral()
-        maven { url 'https://jitpack.io' }
+        maven { url = uri('https://jitpack.io') }
     }
 }
 

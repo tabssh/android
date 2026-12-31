@@ -24,6 +24,16 @@ if [ ! -f "$idea_file" ]; then
   exit 66
 fi
 
+if [ ! -d "$PWD" ]; then
+  echo "Current project directory is not a directory: $PWD" >&2
+  exit 66
+fi
+project_host_owner="$(stat -c '%u:%g' -- "$PWD")"
+if [[ ! "$project_host_owner" =~ ^[0-9]+:[0-9]+$ ]]; then
+  echo "Could not determine the mounted project directory owner" >&2
+  exit 65
+fi
+
 internal_name="$(awk -F: '/^internal_name:[[:space:]]*/ { sub(/^[[:space:]]+/, "", $2); sub(/[[:space:]]+#.*/, "", $2); print $2; exit }' "$idea_file")"
 if [[ ! "$internal_name" =~ ^[A-Za-z0-9._-]+$ || "$internal_name" == "." || "$internal_name" == ".." ]]; then
   echo "IDEA.md internal_name must be one path component" >&2
@@ -96,9 +106,9 @@ if [ -n "$env_file" ]; then
     echo "Environment file does not exist: $env_file" >&2
     exit 66
   fi
-  printf 'PROJECT_TMP_DIR=%s\nGRADLE_USER_HOME=%s\nRUN_DIR=%s\nRELEASE_DIR=%s\nNOTES_FILE=%s\nTMPDIR=%s\n' \
-    "$project_tmp_dir" "$gradle_user_home" "$run_dir" "$release_dir" "$notes_file" "$run_dir" >> "$env_file"
+  printf 'PROJECT_TMP_DIR=%s\nGRADLE_USER_HOME=%s\nRUN_DIR=%s\nRELEASE_DIR=%s\nNOTES_FILE=%s\nTMPDIR=%s\nPROJECT_HOST_OWNER=%s\n' \
+    "$project_tmp_dir" "$gradle_user_home" "$run_dir" "$release_dir" "$notes_file" "$run_dir" "$project_host_owner" >>"$env_file"
 else
-  printf 'export PROJECT_TMP_DIR=%q\nexport GRADLE_USER_HOME=%q\nexport RUN_DIR=%q\nexport RELEASE_DIR=%q\nexport NOTES_FILE=%q\nexport TMPDIR=%q\n' \
-    "$project_tmp_dir" "$gradle_user_home" "$run_dir" "$release_dir" "$notes_file" "$run_dir"
+  printf 'export PROJECT_TMP_DIR=%q\nexport GRADLE_USER_HOME=%q\nexport RUN_DIR=%q\nexport RELEASE_DIR=%q\nexport NOTES_FILE=%q\nexport TMPDIR=%q\nexport PROJECT_HOST_OWNER=%q\n' \
+    "$project_tmp_dir" "$gradle_user_home" "$run_dir" "$release_dir" "$notes_file" "$run_dir" "$project_host_owner"
 fi

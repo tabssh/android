@@ -13,7 +13,7 @@ object ContainerHostRemover {
         // Non-DB teardown stays outside the transaction —
         // session release and Keystore clears must not hold
         // the DB transaction open.
-        ContainerSessionManager.release(app, host.id)
+        app.containerSessionManager.release(host.id)
         // Custom-endpoint password lives only in the
         // Keystore — clear it so a future row id reuse
         // can't inherit this host's secret.

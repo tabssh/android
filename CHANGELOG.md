@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Live connection defaults.** Saved connections track which global values they still inherit; changing Settings updates inherited username, port, timeout, compression, theme and forwarding values. SSH config imports preserve explicit directives, including `no`, and Settings show Default/Custom state with per-setting and section reset actions.
+- **Status-bar safe content.** Shared app screens respect Android system bars and display cutouts when target SDK 37 enforces edge-to-edge layout.
 - **Terminal reverse-wrap mode follows DECSET 45.** The emulator preserves its prior enabled behavior by default; a host can disable backspace across soft-wrapped rows with DECSET 45 reset.
 - **Google Cloud graceful restart waits for shutdown to finish.** An instance still reporting a transitional state is polled instead of failing the restart early.
 - **Periodic background checks recover after reboot or app update.** Host monitoring, renewal reminders, container updates, app updates and sync are re-registered from saved settings.

@@ -1,6 +1,7 @@
 package io.github.tabssh.containers.transport
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
@@ -283,7 +284,7 @@ interface ContainerTransport {
     suspend fun engineInfo(): ContainerResult<ContainerEngineInfo>
 
     /** Available bytes on the host filesystem used as the container-storage baseline. */
-    suspend fun hostFreeBytes(): ContainerResult<Long> = ContainerResult.Error(uiText(R.string.err_ct_storage_verify))
+    suspend fun hostFreeBytes(strings: UiTextResolver): ContainerResult<Long> = ContainerResult.Error(strings.uiText(R.string.err_ct_storage_verify))
 
     suspend fun engineVersion(): ContainerResult<ContainerEngineVersion>
 

@@ -250,7 +250,13 @@ object HostContextActions {
                     }
                 }
                 val (rfbClient, _) = withContext(Dispatchers.IO) {
-                    io.github.tabssh.hypervisor.vnc.VncDirectConnector.connect(host, password, username, fragment.requireContext())
+                    io.github.tabssh.hypervisor.vnc.VncDirectConnector.connect(
+                        host,
+                        password,
+                        username,
+                        fragment.requireContext().applicationContext,
+                        app.uiTextResolver
+                    )
                 }
                 val tab = app.tabManager.createVncTab(host)
                 if (tab == null) {

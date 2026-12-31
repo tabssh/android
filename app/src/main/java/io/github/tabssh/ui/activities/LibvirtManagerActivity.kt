@@ -168,11 +168,12 @@ class LibvirtManagerActivity : TabSSHActivity() {
             supportActionBar?.title = profile.name
 
             val client = LibvirtApiClient(
-                this@LibvirtManagerActivity,
+                app,
                 profile,
                 keyboardInteractivePrompt = { prompts, echo, password ->
                     promptSshKeyboardInteractive(prompts, echo, password)
-                }
+                },
+                uiTextResolver = app.uiTextResolver
             )
             try {
                 withContext(Dispatchers.IO) { client.connect() }
@@ -379,13 +380,19 @@ class LibvirtManagerActivity : TabSSHActivity() {
                     return@launch
                 }
                 val vncChannel = withContext(Dispatchers.IO) { client.openVncChannel(vm.name) }
+                val appContext = applicationContext
                 val rfbClient = io.github.tabssh.hypervisor.console.rfb.RfbClient(
                     inputStream = vncChannel.input,
                     outputStream = vncChannel.output,
                     // Domains with <graphics type='vnc' passwd='…'/> fail VNC-Auth
                     // without this; null stays null for unauthenticated displays.
                     vncPassword = vncChannel.password,
-                    consoleMode = true
+                    consoleMode = true,
+                    uiTextResolver = app.uiTextResolver,
+                    errorMessageMapper = { error ->
+                        io.github.tabssh.hypervisor.console.ConsoleErrorClassifier
+                            .classify(appContext, "VNC", error).userMessage
+                    }
                 )
                 rfbClient.canRequestResize = false
                 val tab = app.tabManager.createVncTab(vncHost = null, ephemeralDisplayName = vm.name)
@@ -468,7 +475,7 @@ class LibvirtManagerActivity : TabSSHActivity() {
             showFeedback(getString(R.string.virt_viewer_max_tabs))
             return
         }
-        val spiceClient = io.github.tabssh.hypervisor.spice.SpiceClient(display.params)
+        val spiceClient = io.github.tabssh.hypervisor.spice.SpiceClient(app, display.params, app.uiTextResolver)
         tab.markSpice(spiceClient)
         tab.onCleanup = { client.stopSpiceForward(display.localPort) }
         tab.setConnectionState(io.github.tabssh.ssh.connection.ConnectionState.CONNECTED)

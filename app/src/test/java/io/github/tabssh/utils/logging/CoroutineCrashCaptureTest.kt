@@ -24,7 +24,7 @@ class CoroutineCrashCaptureTest {
     @Test
     fun `an exception thrown inside a coroutine reaches the crash log`() {
         val app = ApplicationProvider.getApplicationContext<TabSSHApplication>()
-        Logger.initialize(app, debugMode = true)
+        Logger.initialize(app, debugMode = true, preferencesManager = app.preferencesManager)
         val logFile = Logger.getLogFile()!!
         logFile.delete()
 

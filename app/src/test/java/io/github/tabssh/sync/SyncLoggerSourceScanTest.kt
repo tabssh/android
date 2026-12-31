@@ -33,7 +33,7 @@ class SyncLoggerSourceScanTest {
     )
 
     private fun findSyncSourceDir(): File {
-        var dir = File(System.getProperty("user.dir")).absoluteFile
+        var dir = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
         repeat(6) {
             val candidate = File(dir, "app/src/main/java/io/github/tabssh/sync")
             if (candidate.isDirectory) return candidate

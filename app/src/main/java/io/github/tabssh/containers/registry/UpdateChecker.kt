@@ -8,6 +8,7 @@ import io.github.tabssh.storage.database.dao.ContainerAutoUpdatePolicyDao
 import io.github.tabssh.storage.database.dao.RegistryCredentialDao
 import io.github.tabssh.storage.database.entities.ContainerAutoUpdatePolicy
 import io.github.tabssh.storage.database.entities.RegistryCredential
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.util.concurrent.ConcurrentHashMap
@@ -38,6 +39,7 @@ import org.json.JSONObject
  * class never touches Android APIs and never logs a secret.
  */
 class UpdateChecker(
+    private val strings: UiTextResolver,
     private val policyDao: ContainerAutoUpdatePolicyDao,
     private val credentialDao: RegistryCredentialDao,
     private val registry: RegistryClient,
@@ -254,7 +256,7 @@ class UpdateChecker(
         when (val batch = transport.inspectContainers(names)) {
             is ContainerResult.Success -> return names.associateWith { name ->
                 batch.value[name]?.let { normalizeInspect(it) }?.let { Located.Found(it) }
-                    ?: Located.Missing(uiText(R.string.err_ct_container_missing, name))
+                    ?: Located.Missing(strings.uiText(R.string.err_ct_container_missing, name))
             }
 
             is ContainerResult.TransportUnavailable -> {
@@ -267,9 +269,9 @@ class UpdateChecker(
         return names.associateWith { name ->
             when (val r = transport.inspectContainer(name)) {
                 is ContainerResult.Success -> normalizeInspect(r.value)?.let { Located.Found(it) }
-                    ?: Located.Missing(uiText(R.string.err_ct_inspect_bad))
+                    ?: Located.Missing(strings.uiText(R.string.err_ct_inspect_bad))
 
-                is ContainerResult.NotFound -> Located.Missing(uiText(R.string.err_ct_container_missing, name))
+                is ContainerResult.NotFound -> Located.Missing(strings.uiText(R.string.err_ct_container_missing, name))
 
                 else -> Located.Missing(failureMessage(r))
             }
@@ -316,9 +318,9 @@ class UpdateChecker(
         credentials: MutableMap<Long, Credential>
     ): Prepared {
         val imageRefRaw = inspect.optJSONObject("Config")?.optString("Image").orEmpty()
-        if (imageRefRaw.isEmpty()) return Prepared.Failed(error(policy, null, uiText(R.string.err_ct_no_image)))
+        if (imageRefRaw.isEmpty()) return Prepared.Failed(error(policy, null, strings.uiText(R.string.err_ct_no_image)))
         val ref = ImageRef.parse(imageRefRaw)
-            ?: return Prepared.Failed(error(policy, imageRefRaw, uiText(R.string.err_ct_bad_image_ref)))
+            ?: return Prepared.Failed(error(policy, imageRefRaw, strings.uiText(R.string.err_ct_bad_image_ref)))
 
         // RepoDigests record the digest the image was pulled from; a locally built image has none and
         // falls back to decide()'s lastDigestSeen baseline.
@@ -385,7 +387,7 @@ class UpdateChecker(
                 val result = lookupSlots.withPermit {
                     withTimeoutOrNull(LOOKUP_LIMIT_MS) {
                         registry.fetchManifestDigest(prepared.ref, prepared.credential, prepared.secret)
-                    } ?: ContainerResult.Error(uiText(R.string.err_ct_reg_timeout, prepared.ref.apiHost, LOOKUP_LIMIT_MS / 1000))
+                    } ?: ContainerResult.Error(strings.uiText(R.string.err_ct_reg_timeout, prepared.ref.apiHost, LOOKUP_LIMIT_MS / 1000))
                 }
                 mine.complete(result)
                 return result

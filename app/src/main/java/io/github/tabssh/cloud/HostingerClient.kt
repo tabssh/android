@@ -2,6 +2,7 @@ package io.github.tabssh.cloud
 
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.uiText
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -12,7 +13,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 
 /** Hostinger VPS inventory and power controls using its public REST API. */
-class HostingerClient : CloudProvider {
+class HostingerClient(private val strings: UiTextResolver) : CloudProvider {
 
     override val type = CloudProviderType.HOSTINGER
 
@@ -81,7 +82,7 @@ class HostingerClient : CloudProvider {
             .get()
             .build()
         return http.newCall(request).execute().use { response ->
-            val body = readCloudResponseBody(response.body)
+            val body = readCloudResponseBody(response.body, strings)
             if (!response.isSuccessful) throwApiError(response.code, response.message)
             JSONArray(body)
         }
@@ -90,7 +91,7 @@ class HostingerClient : CloudProvider {
     private suspend fun postAction(token: String, instanceId: String, action: String): Boolean = withContext(Dispatchers.IO) {
         val id = instanceId.toLongOrNull()
             ?.takeIf { it > 0 }
-            ?: throw IllegalArgumentException(uiText(R.string.err_cloud_hostinger_id))
+            ?: throw IllegalArgumentException(strings.uiText(R.string.err_cloud_hostinger_id))
         val request = Request.Builder()
             .url("$API_BASE_URL/api/vps/v1/virtual-machines/$id/$action")
             .header("Authorization", "Bearer ${token.trim()}")
@@ -99,7 +100,7 @@ class HostingerClient : CloudProvider {
             .build()
         http.newCall(request).execute().use { response ->
             if (response.code == 401 || response.code == 403) {
-                throw CloudAuthException(uiText(R.string.err_cloud_hostinger_rejected, response.code))
+                throw CloudAuthException(strings.uiText(R.string.err_cloud_hostinger_rejected, response.code))
             }
             response.isSuccessful
         }
@@ -107,9 +108,9 @@ class HostingerClient : CloudProvider {
 
     private fun throwApiError(code: Int, message: String): Nothing {
         if (code == 401 || code == 403) {
-            throw CloudAuthException(uiText(R.string.err_cloud_hostinger_rejected, code))
+            throw CloudAuthException(strings.uiText(R.string.err_cloud_hostinger_rejected, code))
         }
-        throw IllegalStateException(uiText(R.string.err_cloud_hostinger_http, code, message))
+        throw IllegalStateException(strings.uiText(R.string.err_cloud_hostinger_http, code, message))
     }
 
     private companion object {

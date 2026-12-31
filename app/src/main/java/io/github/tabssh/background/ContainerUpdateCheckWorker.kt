@@ -187,7 +187,8 @@ class ContainerUpdateCheckWorker(
         // No container hosts means nothing to check: not an error, no notification, and no need to
         // probe the network or battery state.
         val force = inputData.getBoolean(KEY_FORCE, false)
-        val hosts = TabSSHApplication.get().database.containerHostDao().getAllList()
+        val app = applicationContext.applicationContext as TabSSHApplication
+        val hosts = app.database.containerHostDao().getAllList()
         if (hosts.isEmpty()) {
             Logger.d(TAG, "Skipping run: no container hosts")
             return Result.success()
@@ -197,7 +198,7 @@ class ContainerUpdateCheckWorker(
         if (!isInternetAvailable()) {
             Logger.d(TAG, "Skipping run: no validated internet connection")
             val at = System.currentTimeMillis()
-            val dao = TabSSHApplication.get().database.containerAutoUpdatePolicyDao()
+            val dao = app.database.containerAutoUpdatePolicyDao()
             hosts.forEach {
                 // A check the user asked for that cannot reach anything confirms nothing, so the pending
                 // updates are removed and reported. A scheduled run offline leaves the list alone: it
@@ -213,7 +214,7 @@ class ContainerUpdateCheckWorker(
         UpdateCheckStatus.setRunning(true)
         try {
             return coroutineScope {
-                val cycle = async { runCycle(force, hosts) }
+                val cycle = async { runCycle(app, force, hosts) }
                 UpdateCheckStatus.onCancel { cycle.cancel() }
                 try {
                     cycle.await()
@@ -229,8 +230,7 @@ class ContainerUpdateCheckWorker(
         }
     }
 
-    private suspend fun runCycle(force: Boolean, hosts: List<ContainerHost>): Result {
-        val app = TabSSHApplication.get()
+    private suspend fun runCycle(app: TabSSHApplication, force: Boolean, hosts: List<ContainerHost>): Result {
         val preferencesManager = app.preferencesManager
 
         // Gate 1: battery saver mode (same opt-in pref as monitoring).
@@ -255,11 +255,12 @@ class ContainerUpdateCheckWorker(
         val allPolicies = db.containerAutoUpdatePolicyDao().getAllList().groupBy { it.containerHostId }
 
         val checker = UpdateChecker(
+            app.uiTextResolver,
             db.containerAutoUpdatePolicyDao(),
             db.registryCredentialDao(),
-            RegistryClient()
+            RegistryClient(app.uiTextResolver)
         ) { credentialId -> RegistryCredentialStore.retrieve(appContext, credentialId) }
-        val applier = UpdateApplier(db.containerAutoUpdatePolicyDao())
+        val applier = UpdateApplier(app.uiTextResolver, db.containerAutoUpdatePolicyDao())
 
         // Bounded fan-out: at most MAX_CONCURRENT_HOSTS hosts in flight at
         // once; each host is gated by its resolved enable/interval settings.
@@ -374,7 +375,7 @@ class ContainerUpdateCheckWorker(
         onOwnedConnection: (String) -> Unit,
         onOwnedTransport: (ContainerTransport) -> Unit
     ): ContainerTransport? {
-        ContainerSessionManager.cached(host.id)?.let { return it.transport }
+        app.containerSessionManager.cached(host.id)?.let { return it.transport }
 
         val sessionKey = host.linkedConnectionId
             ?: host.takeIf { it.usesCustomEndpoint() }?.ephemeralProfileId()
@@ -397,7 +398,7 @@ class ContainerUpdateCheckWorker(
             return null
         }
         val runner = SshExecRunner { connection.jschSession() }
-        val detector = TransportCapabilityDetector(app.database.containerHostDao())
+        val detector = TransportCapabilityDetector(app.uiTextResolver, app.database.containerHostDao())
         return when (val detected = detector.detect(host, runner)) {
             is ContainerResult.Success -> detected.value.transport.also(onOwnedTransport)
 
@@ -453,6 +454,7 @@ class ContainerUpdateCheckWorker(
         try {
             val failures = mutableListOf<String>()
             val found = HostUpdateScanner(
+                app.uiTextResolver,
                 app.database.containerAutoUpdatePolicyDao(),
                 checker,
                 StackPruner(app, app.database)
@@ -509,7 +511,7 @@ class ContainerUpdateCheckWorker(
             }
             ownedConnectionId?.let { id ->
                 val monitoringOnly = app.sshSessionManager.getConnection(id)?.isMonitoringOnly == true
-                if (mayCloseOwnedConnection(monitoringOnly, ContainerSessionManager.usesProfile(id))) {
+                if (mayCloseOwnedConnection(monitoringOnly, app.containerSessionManager.usesProfile(id))) {
                     app.sshSessionManager.closeConnection(id)
                 }
             }

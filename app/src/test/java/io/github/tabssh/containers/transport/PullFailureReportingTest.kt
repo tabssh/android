@@ -1,6 +1,7 @@
 package io.github.tabssh.containers.transport
 
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.testUiTextResolver
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -24,7 +25,7 @@ class PullFailureReportingTest {
     private fun transportStreaming(vararg lines: String): CliExecTransport {
         val runner: SshExecRunner = mock()
         whenever(runner.stream(any())).thenReturn(flowOf(*lines))
-        return CliExecTransport(host, runner)
+        return CliExecTransport(testUiTextResolver, host, runner)
     }
 
     @Test

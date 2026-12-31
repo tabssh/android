@@ -1,7 +1,9 @@
 package io.github.tabssh.hypervisor.spice
 
 import io.github.tabssh.R
+import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.hypervisor.console.ConsoleDisconnectReason
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,7 +39,9 @@ import kotlin.concurrent.write
  *   at any time; the latest value wins for every subsequent callback.
  */
 class SpiceClient(
+    private val application: TabSSHApplication,
     private val params: SpiceConnectionParams,
+    private val uiTextResolver: UiTextResolver,
     var listener: SpiceListener? = null
 ) {
     companion object {
@@ -94,9 +98,9 @@ class SpiceClient(
      * not be reused — construct a fresh [SpiceClient] to retry.
      */
     fun start(): Boolean {
-        if (!SpiceLoader.isSpiceAvailable()) {
+        if (!SpiceLoader.isSpiceAvailable(application)) {
             Logger.w(TAG, "start(): SPICE unavailable in this build")
-            listener?.onError(uiText(R.string.err_hv_spice_unavailable))
+            listener?.onError(uiTextResolver.uiText(R.string.err_hv_spice_unavailable))
             return false
         }
         if (!running.compareAndSet(false, true)) {
@@ -117,13 +121,8 @@ class SpiceClient(
         } catch (t: Throwable) {
             Logger.e(TAG, "nativeCreateSession threw", t)
             running.set(false)
-            // SpiceClient has no Context of its own; TabSSHApplication.get()
-            // is the documented last-resort accessor (see its companion
-            // object). ConsoleErrorClassifier gives this the same structured
-            // timeout/refused/TLS/auth classification as VNC and SSH (item 4)
-            // instead of splicing the raw exception message.
             val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                io.github.tabssh.TabSSHApplication.get(),
+                application,
                 "SPICE",
                 t
             ).userMessage
@@ -132,7 +131,7 @@ class SpiceClient(
         }
         if (handle == 0L) {
             running.set(false)
-            listener?.onError(uiText(R.string.err_hv_spice_alloc))
+            listener?.onError(uiTextResolver.uiText(R.string.err_hv_spice_alloc))
             return false
         }
         nativeHandle.set(handle)
@@ -143,7 +142,7 @@ class SpiceClient(
             destroyOwned(nativeHandle.getAndSet(0L))
             running.set(false)
             val friendly = io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(
-                io.github.tabssh.TabSSHApplication.get(),
+                application,
                 "SPICE",
                 t
             ).userMessage
@@ -153,7 +152,7 @@ class SpiceClient(
         if (!started) {
             destroyOwned(nativeHandle.getAndSet(0L))
             running.set(false)
-            listener?.onError(uiText(R.string.err_hv_spice_refused))
+            listener?.onError(uiTextResolver.uiText(R.string.err_hv_spice_refused))
             return false
         }
         Logger.i(TAG, "SPICE session started (handle=0x${handle.toString(16)})")
@@ -312,7 +311,7 @@ class SpiceClient(
                 "onNativeConnected: rejecting bad geometry ${width}x$height " +
                     "(framebuffer=${framebuffer.size})"
             )
-            listener?.onError(uiText(R.string.err_hv_spice_size))
+            listener?.onError(uiTextResolver.uiText(R.string.err_hv_spice_size))
             return
         }
         listener?.onConnected(width, height, name, framebuffer)

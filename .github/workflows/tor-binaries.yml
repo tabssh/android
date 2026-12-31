@@ -120,15 +120,19 @@ jobs:
           docker build -t local/tor-build:latest deps/prereqs/tor/
 
       - name: Cross-compile tor for ${{ matrix.abi }}
+        env:
+          BUILD_SOURCE: ${{ github.workspace }}/deps/prereqs/tor
+          TARGET_ABI: ${{ matrix.abi }}
         run: |
           build_dir="$PROJECT_TMP_DIR/android/build/native-prerequisites/tor/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           mkdir -p "$build_dir"
           docker run --rm --name "tabssh-$(openssl rand -hex 4)" \
-            -v "${{ github.workspace }}/deps/prereqs/tor:/work:ro" \
+            --user "$(id -u):$(id -g)" \
+            -v "$BUILD_SOURCE:/work:ro" \
             -v "$build_dir:/output" \
             -e OUT_DIR=/output \
             local/tor-build:latest \
-            /work/build-android.sh ${{ matrix.abi }}
+            /work/build-android.sh "$TARGET_ABI"
 
       - name: Verify binary
         run: |

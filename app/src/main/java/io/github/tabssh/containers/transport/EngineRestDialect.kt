@@ -3,6 +3,7 @@ package io.github.tabssh.containers.transport
 import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import okhttp3.OkHttpClient
@@ -25,6 +26,8 @@ interface EngineRestDialect {
 
     /** The engine this dialect speaks for. */
     val engine: ContainerEngine
+
+    val strings: UiTextResolver
 
     /**
      * True when `<cli> system dial-stdio` exists for this engine, i.e. whether
@@ -57,7 +60,7 @@ interface EngineRestDialect {
  * [DockerApiParsers] apply unchanged; only the engine identity differs, which
  * is what selects the right remediation text further up.
  */
-class DockerRestDialect(override val engine: ContainerEngine) : EngineRestDialect {
+class DockerRestDialect(override val engine: ContainerEngine, override val strings: UiTextResolver) : EngineRestDialect {
 
     private companion object {
         /** Cap on the probe's `GET /version` body (the real one is under 1 KiB). */
@@ -73,18 +76,18 @@ class DockerRestDialect(override val engine: ContainerEngine) : EngineRestDialec
         val request = Request.Builder().url("$baseUrl/version").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                ContainerResult.Error(uiText(R.string.err_ct_get_version), "HTTP ${response.code}")
+                ContainerResult.Error(strings.uiText(R.string.err_ct_get_version), "HTTP ${response.code}")
             } else {
                 // Bounded: whatever answers on the relay port decides this
                 // body's size, and /version is a small object.
                 DockerApiParsers.parseVersion(response.peekBody(MAX_VERSION_BODY_BYTES).string())
                     ?.let { ContainerResult.Success(it) }
-                    ?: ContainerResult.Error(uiText(R.string.err_ct_get_version_bad))
+                    ?: ContainerResult.Error(strings.uiText(R.string.err_ct_get_version_bad))
             }
         }
     } catch (e: java.io.IOException) {
         Logger.w("EngineRestDialect", "probeVersion failed: ${e.javaClass.simpleName}: ${e.message}")
-        ContainerResult.TransportUnavailable(uiText(R.string.err_ct_get_version), e.message)
+        ContainerResult.TransportUnavailable(strings.uiText(R.string.err_ct_get_version), e.message)
     }
 
     // The relay's resolver already probed this host's socket; reusing it keeps
@@ -94,7 +97,7 @@ class DockerRestDialect(override val engine: ContainerEngine) : EngineRestDialec
         host: ContainerHost,
         relay: SocketRelay,
         runner: SshExecRunner
-    ): ContainerTransport = EngineApiTransport(host, relay, runner, relay.resolver)
+    ): ContainerTransport = EngineApiTransport(strings, host, relay, runner, relay.resolver)
 }
 
 /**
@@ -106,7 +109,7 @@ class DockerRestDialect(override val engine: ContainerEngine) : EngineRestDialec
  * is false and the ladder skips the api_stdio tier for these engines instead of
  * attempting and failing it.
  */
-class IncusRestDialect(override val engine: ContainerEngine) : EngineRestDialect {
+class IncusRestDialect(override val engine: ContainerEngine, override val strings: UiTextResolver) : EngineRestDialect {
 
     private companion object {
         /** Cap on the probe's `GET /1.0` body (the real one is a few KiB). */
@@ -122,18 +125,18 @@ class IncusRestDialect(override val engine: ContainerEngine) : EngineRestDialect
         val request = Request.Builder().url("$baseUrl/1.0").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                ContainerResult.Error(uiText(R.string.err_ct_get_10), "HTTP ${response.code}")
+                ContainerResult.Error(strings.uiText(R.string.err_ct_get_10), "HTTP ${response.code}")
             } else {
                 // Bounded: whatever answers on the relay port decides this
                 // body's size, and /1.0 is a small object.
                 IncusApiParsers.parseServerVersion(response.peekBody(MAX_VERSION_BODY_BYTES).string())
                     ?.let { ContainerResult.Success(it) }
-                    ?: ContainerResult.Error(uiText(R.string.err_ct_get_10_bad))
+                    ?: ContainerResult.Error(strings.uiText(R.string.err_ct_get_10_bad))
             }
         }
     } catch (e: java.io.IOException) {
         Logger.w("EngineRestDialect", "probeVersion failed: ${e.javaClass.simpleName}: ${e.message}")
-        ContainerResult.TransportUnavailable(uiText(R.string.err_ct_get_10), e.message)
+        ContainerResult.TransportUnavailable(strings.uiText(R.string.err_ct_get_10), e.message)
     }
 
     // The relay's resolver already probed this host's socket; reusing it keeps
@@ -143,7 +146,7 @@ class IncusRestDialect(override val engine: ContainerEngine) : EngineRestDialect
         host: ContainerHost,
         relay: SocketRelay,
         runner: SshExecRunner
-    ): ContainerTransport = IncusApiTransport(host, relay, runner, relay.resolver)
+    ): ContainerTransport = IncusApiTransport(strings, host, relay, runner, relay.resolver)
 }
 
 /** Registry of the REST dialects this build can speak. */
@@ -153,5 +156,5 @@ object EngineRestDialects {
      * The dialect for [engine]. Every supported engine has one: the Docker
      * family speaks the Docker Engine API, Incus and LXC/LXD speak `/1.0`.
      */
-    fun forEngine(engine: ContainerEngine): EngineRestDialect = if (engine.speaksDockerApi) DockerRestDialect(engine) else IncusRestDialect(engine)
+    fun forEngine(engine: ContainerEngine, strings: UiTextResolver): EngineRestDialect = if (engine.speaksDockerApi) DockerRestDialect(engine, strings) else IncusRestDialect(engine, strings)
 }

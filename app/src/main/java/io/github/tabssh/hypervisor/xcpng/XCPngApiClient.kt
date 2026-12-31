@@ -2,6 +2,8 @@ package io.github.tabssh.hypervisor.xcpng
 
 import io.github.tabssh.R
 import io.github.tabssh.hypervisor.console.ConsoleProtocolException
+import io.github.tabssh.utils.UiTextResolver
+import io.github.tabssh.utils.isFalsey
 import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
@@ -10,6 +12,8 @@ import java.io.StringReader
 import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -35,7 +39,8 @@ class XCPngApiClient(
     private val verifySsl: Boolean = false,
     private val pinnedCertSha256: String? = null,
     /** Legacy compatibility callback; certificate pins are no longer captured. */
-    private val onPinCaptured: (() -> Unit)? = null
+    private val onPinCaptured: (() -> Unit)? = null,
+    private val uiTextResolver: UiTextResolver
 ) {
 
     internal companion object {
@@ -44,6 +49,32 @@ class XCPngApiClient(
          * anything past 8 MiB is a broken or hostile endpoint.
          */
         const val MAX_RESPONSE_BYTES = 8L * 1024 * 1024
+
+        /** Parse a nonnegative XAPI numeric result without silently coercing malformed data. */
+        internal fun parseNonNegativeLong(value: String): Long? = value.toLongOrNull()?.takeIf { it >= 0L }
+
+        /** Parse a nonnegative XAPI integer that fits in the VM's CPU-count field. */
+        internal fun parseNonNegativeInt(value: String): Int? = value.toIntOrNull()?.takeIf { it >= 0 }
+
+        /** Decode XAPI boolean values and reject unrecognized server data. */
+        internal fun parseBooleanValue(value: Any): Boolean? = when (value) {
+            is Boolean -> value
+
+            else -> value.toString().let { text ->
+                when {
+                    text.isTruthy() -> true
+                    text.isFalsey() -> false
+                    else -> null
+                }
+            }
+        }
+
+        /** Parse an XAPI array result, preserving a real empty array as empty. */
+        internal fun parseStringArray(value: Any): List<String>? {
+            val values = value as? List<*> ?: return null
+            if (values.any { it !is String || it.isBlank() }) return null
+            return values.filterIsInstance<String>()
+        }
 
         /**
          * Ensure an XAPI console URL carries the authenticated `session_id`.
@@ -172,7 +203,7 @@ class XCPngApiClient(
             if (response.trim().startsWith("<!DOCTYPE") || response.trim().startsWith("<html")) {
                 Logger.e("XCPngAPI", "Received HTML instead of XML-RPC - this is likely a Xen Orchestra instance")
                 Logger.d("XCPngAPI", "Response: ${response.take(200)}")
-                throw IllegalStateException(uiText(R.string.err_hv_xcp_html))
+                throw IllegalStateException(uiTextResolver.uiText(R.string.err_hv_xcp_html))
             }
 
             // XAPI wraps every result in a {Status, Value|ErrorDescription} struct;
@@ -202,6 +233,8 @@ class XCPngApiClient(
 
     suspend fun getAllVMs(): List<XenVM> = withContext(Dispatchers.IO) {
         try {
+            val coroutineContext = currentCoroutineContext()
+            coroutineContext.ensureActive()
             // Get all VM references
             val vmsXml = xmlRpcCall(buildXmlRequest("VM.get_all", emptyList()))
             val vmRefs = parseRequiredArrayResponse(vmsXml)
@@ -210,16 +243,22 @@ class XCPngApiClient(
 
             // Get details for each VM
             vmRefs.forEach { vmRef ->
+                coroutineContext.ensureActive()
                 val nameXml = xmlRpcCall(buildXmlRequest("VM.get_name_label", listOf(vmRef)))
+                coroutineContext.ensureActive()
                 val powerXml = xmlRpcCall(buildXmlRequest("VM.get_power_state", listOf(vmRef)))
+                coroutineContext.ensureActive()
                 val memoryXml = xmlRpcCall(buildXmlRequest("VM.get_memory_dynamic_max", listOf(vmRef)))
+                coroutineContext.ensureActive()
                 val vcpusXml = xmlRpcCall(buildXmlRequest("VM.get_VCPUs_max", listOf(vmRef)))
+                coroutineContext.ensureActive()
                 val templateXml = xmlRpcCall(buildXmlRequest("VM.get_is_a_template", listOf(vmRef)))
 
                 val name = parseStringResponse(nameXml)
                 val powerState = parseStringResponse(powerXml)
                 val memory = parseIntResponse(memoryXml)
-                val vcpus = parseIntResponse(vcpusXml).toInt()
+                val vcpus = parseNonNegativeInt(parseStringResponse(vcpusXml))
+                    ?: throw IOException(uiTextResolver.uiText(R.string.err_xml_bad_number))
                 val isTemplate = parseBooleanResponse(templateXml)
 
                 if (!isTemplate) {
@@ -367,14 +406,14 @@ class XCPngApiClient(
                     val truncated = source.buffer.size > MAX_RESPONSE_BYTES
                     if (truncated) {
                         Logger.w("XCPngAPI", "XML-RPC response exceeded ${MAX_RESPONSE_BYTES} bytes — rejecting")
-                        throw IOException(uiText(R.string.err_xml_too_large))
+                        throw IOException(uiTextResolver.uiText(R.string.err_xml_too_large))
                     }
                     source.readByteString().utf8()
                 }
                 if (response.isSuccessful && responseBody != null) {
                     responseBody
                 } else {
-                    val errorMsg = uiText(R.string.err_xml_call_failed, response.code, response.message)
+                    val errorMsg = uiTextResolver.uiText(R.string.err_xml_call_failed, response.code, response.message)
                     Logger.e("XCPngAPI", "$errorMsg - Body: ${responseBody?.take(200)}")
                     throw IOException(errorMsg)
                 }
@@ -398,14 +437,14 @@ class XCPngApiClient(
     private fun xapiValue(xml: String): Any {
         val root = parseMethodResponse(xml)
         if (root !is Map<*, *>) {
-            throw ConsoleProtocolException(uiText(R.string.err_xml_bad_shape, root.javaClass.simpleName))
+            throw ConsoleProtocolException(uiTextResolver.uiText(R.string.err_xml_bad_shape, root.javaClass.simpleName))
         }
         val status = root["Status"]
         if (status != "Success") {
             val error = (root["ErrorDescription"] as? List<*>)
                 ?.joinToString(" ") { it.toString() }
-                ?: uiText(R.string.err_hv_unknown_error_low)
-            throw IOException(uiText(R.string.err_xml_xapi_failure, error))
+                ?: uiTextResolver.uiText(R.string.err_hv_unknown_error_low)
+            throw IOException(uiTextResolver.uiText(R.string.err_xml_xapi_failure, error))
         }
         return root["Value"] ?: ""
     }
@@ -427,7 +466,7 @@ class XCPngApiClient(
                         val value = parseXmlRpcValue(parser)
                         if (inFault) {
                             val fault = value as? Map<*, *>
-                            throw IOException(uiText(R.string.err_xml_fault, fault?.get("faultString") ?: value))
+                            throw IOException(uiTextResolver.uiText(R.string.err_xml_fault, fault?.get("faultString") ?: value))
                         }
                         return value
                     }
@@ -435,7 +474,7 @@ class XCPngApiClient(
             }
             event = parser.next()
         }
-        throw IOException(uiText(R.string.err_xml_no_value))
+        throw IOException(uiTextResolver.uiText(R.string.err_xml_no_value))
     }
 
     // Parses the content of a <value> element the parser is currently on.
@@ -473,7 +512,7 @@ class XCPngApiClient(
                             return members
                         }
 
-                        else -> throw IOException(uiText(R.string.err_xml_bad_type, parser.name))
+                        else -> throw IOException(uiTextResolver.uiText(R.string.err_xml_bad_type, parser.name))
                     }
                 }
 
@@ -481,7 +520,7 @@ class XCPngApiClient(
                     if (parser.name == "value") return text.toString()
                 }
 
-                XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_value))
+                XmlPullParser.END_DOCUMENT -> throw IOException(uiTextResolver.uiText(R.string.err_xml_cut_value))
             }
         }
     }
@@ -499,7 +538,7 @@ class XCPngApiClient(
                     depth--
                 }
 
-                XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_value))
+                XmlPullParser.END_DOCUMENT -> throw IOException(uiTextResolver.uiText(R.string.err_xml_cut_value))
             }
         }
     }
@@ -516,7 +555,7 @@ class XCPngApiClient(
                     if (parser.name == "array") return items
                 }
 
-                XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_array))
+                XmlPullParser.END_DOCUMENT -> throw IOException(uiTextResolver.uiText(R.string.err_xml_cut_array))
             }
         }
     }
@@ -542,7 +581,7 @@ class XCPngApiClient(
                     if (parser.name == "struct") return members
                 }
 
-                XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_struct))
+                XmlPullParser.END_DOCUMENT -> throw IOException(uiTextResolver.uiText(R.string.err_xml_cut_struct))
             }
         }
     }
@@ -555,25 +594,25 @@ class XCPngApiClient(
             when (parser.next()) {
                 XmlPullParser.TEXT -> text.append(parser.text)
                 XmlPullParser.END_TAG -> return text.toString()
-                XmlPullParser.START_TAG -> throw ConsoleProtocolException(uiText(R.string.err_xml_bad_element, parser.name))
-                XmlPullParser.END_DOCUMENT -> throw IOException(uiText(R.string.err_xml_cut_element))
+                XmlPullParser.START_TAG -> throw ConsoleProtocolException(uiTextResolver.uiText(R.string.err_xml_bad_element, parser.name))
+                XmlPullParser.END_DOCUMENT -> throw IOException(uiTextResolver.uiText(R.string.err_xml_cut_element))
             }
         }
     }
 
     private fun parseStringResponse(xml: String): String = xapiValue(xml).toString()
 
-    private fun parseIntResponse(xml: String): Long = parseStringResponse(xml).toLongOrNull() ?: 0L
+    private fun parseIntResponse(xml: String): Long = parseNonNegativeLong(parseStringResponse(xml))
+        ?: throw IOException(uiTextResolver.uiText(R.string.err_xml_bad_number))
 
-    private fun parseBooleanResponse(xml: String): Boolean = when (val value = xapiValue(xml)) {
-        is Boolean -> value
-        else -> value.toString().isTruthy()
-    }
+    private fun parseBooleanResponse(xml: String): Boolean = parseBooleanValue(xapiValue(xml))
+        ?: throw IOException(uiTextResolver.uiText(R.string.err_xml_bad_boolean))
 
-    private fun parseArrayResponse(xml: String): List<String> = (xapiValue(xml) as? List<*>)?.map { it.toString() } ?: emptyList()
+    private fun parseArrayResponse(xml: String): List<String> = parseStringArray(xapiValue(xml))
+        ?: throw IOException(uiTextResolver.uiText(R.string.err_xml_bad_array_shape))
 
-    private fun parseRequiredArrayResponse(xml: String): List<String> = (xapiValue(xml) as? List<*>)?.map { it.toString() }
-        ?: throw IOException("XCP-ng returned an invalid VM reference list")
+    private fun parseRequiredArrayResponse(xml: String): List<String> = parseStringArray(xapiValue(xml))
+        ?: throw IOException(uiTextResolver.uiText(R.string.err_xml_bad_array_shape))
 
     /**
      * Get console URL for VM.
@@ -584,6 +623,8 @@ class XCPngApiClient(
      */
     suspend fun getConsoleUrl(vmRef: String): String? = withContext(Dispatchers.IO) {
         try {
+            val coroutineContext = currentCoroutineContext()
+            coroutineContext.ensureActive()
             Logger.d("XCPngAPI", "Getting console for VM: $vmRef")
 
             // Get console references for this VM
@@ -605,6 +646,7 @@ class XCPngApiClient(
             Logger.d("XCPngAPI", "Found console ref: $consoleRef")
 
             // Get console location (URL)
+            coroutineContext.ensureActive()
             val locationResponse = xmlRpcCall(buildXmlRequest("console.get_location", listOf(consoleRef)))
             val location = parseStringResponse(locationResponse)
 
@@ -661,14 +703,18 @@ class XCPngApiClient(
      */
     suspend fun getConsoleByProtocol(vmRef: String, protocol: String): ConsoleInfo? = withContext(Dispatchers.IO) {
         try {
+            val coroutineContext = currentCoroutineContext()
+            coroutineContext.ensureActive()
             val consolesResponse = xmlRpcCall(buildXmlRequest("VM.get_consoles", listOf(vmRef)))
             val consoleRefs = parseArrayResponse(consolesResponse)
                 .filter { it.startsWith("OpaqueRef:") }
             for (ref in consoleRefs) {
+                coroutineContext.ensureActive()
                 val proto = parseStringResponse(
                     xmlRpcCall(buildXmlRequest("console.get_protocol", listOf(ref)))
                 )
                 if (!proto.equals(protocol, ignoreCase = true)) continue
+                coroutineContext.ensureActive()
                 val location = parseStringResponse(
                     xmlRpcCall(buildXmlRequest("console.get_location", listOf(ref)))
                 )

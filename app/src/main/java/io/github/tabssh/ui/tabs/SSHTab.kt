@@ -1,14 +1,14 @@
 package io.github.tabssh.ui.tabs
 
 import android.content.Context
-import androidx.preference.PreferenceManager
 import com.jcraft.jsch.Channel
-import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.protocols.mosh.MoshNativeClient.Session
 import io.github.tabssh.ssh.connection.ConnectionState
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.ssh.connection.TelnetConnection
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.storage.database.entities.ConnectionSettingDefaults
+import io.github.tabssh.storage.database.entities.ConnectionSettingsResolver
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.terminal.TermuxBridgeListener
 import io.github.tabssh.terminal.recording.SessionRecorder
@@ -34,9 +34,13 @@ import kotlinx.coroutines.launch
  * Uses Termux terminal emulator for proper VT100/ANSI/xterm-256color support.
  */
 class SSHTab(
-    val profile: ConnectionProfile,
-    val termuxBridge: TermuxBridge
+    profile: ConnectionProfile,
+    val termuxBridge: TermuxBridge,
+    settingDefaults: ConnectionSettingDefaults? = null,
+    private val multiplexerTypeProvider: () -> String = { "tmux" },
+    private val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
+    val profile: ConnectionProfile = settingDefaults?.let { ConnectionSettingsResolver.resolve(profile, it) } ?: profile
     val tabId: String = UUID.randomUUID().toString()
 
     // Coroutine scope for managing tab lifecycle
@@ -267,10 +271,10 @@ class SSHTab(
         val defaultSessionName: String
     )
 
-    private val _multiplexerAskRequest =
+    private val _multiplexerAskRequestFlow =
         MutableStateFlow<MultiplexerAskRequest?>(null)
     val multiplexerAskRequestFlow: StateFlow<MultiplexerAskRequest?> =
-        _multiplexerAskRequest.asStateFlow()
+        _multiplexerAskRequestFlow.asStateFlow()
 
     init {
         Logger.d("SSHTab", "Created tab ${profile.getDisplayName()}")
@@ -866,7 +870,6 @@ class SSHTab(
      * so the disconnect survives connectionScope.cancel() in cleanup().
      */
     private fun disconnectBootstrapSession(bootstrap: SSHConnection) {
-        val appScope = (bootstrap.context.applicationContext as? TabSSHApplication)?.applicationScope
         val block: suspend () -> Unit = {
             try {
                 bootstrap.disconnect()
@@ -876,11 +879,7 @@ class SSHTab(
                 Logger.d("SSHTab", "mosh bootstrap disconnect suppressed: ${e.message}")
             }
         }
-        if (appScope != null) {
-            appScope.launch(Dispatchers.IO) { block() }
-        } else {
-            connectionScope.launch { block() }
-        }
+        applicationScope.launch(Dispatchers.IO) { block() }
     }
 
     /** Disconnect this tab and release its transport resources. */
@@ -1099,17 +1098,10 @@ class SSHTab(
         }
 
         if (profile.multiplexerMode != "OFF") {
-            val app = try {
-                TabSSHApplication.get()
-            } catch (_: Exception) {
-                null
-            }
             // A pinned per-connection type also drives auto-launch; "off"
             // only disables the PRE key, not the profile's auto-launch mode.
             val type = multiplexerOverride?.takeIf { it != "off" }
-                ?: app?.let {
-                    io.github.tabssh.storage.preferences.PreferenceManager.of(it).getGestureMultiplexerType()
-                } ?: "tmux"
+                ?: multiplexerTypeProvider()
             val name = profile.multiplexerSessionName?.takeIf { it.isNotBlank() } ?: "tabssh"
             if (profile.multiplexerMode == "ASK") {
                 // ASK defers the launch to a user pick: list the remote's
@@ -1121,7 +1113,7 @@ class SSHTab(
                     // channel doesn't race initial connection setup.
                     delay(1500)
                     val sessions = listMultiplexerSessions(type)
-                    _multiplexerAskRequest.value =
+                    _multiplexerAskRequestFlow.value =
                         MultiplexerAskRequest(type, sessions, name)
                 }
             } else {
@@ -1345,7 +1337,7 @@ class SSHTab(
      * [createMultiplexerSession].
      */
     private fun sendAskModeCommand(type: String, cmd: String) {
-        _multiplexerAskRequest.value = null
+        _multiplexerAskRequestFlow.value = null
         Logger.i("SSHTab", "Multiplexer ASK pick: $cmd")
         try {
             termuxBridge.write((cmd + "\n").toByteArray(Charsets.UTF_8))
@@ -1369,7 +1361,7 @@ class SSHTab(
 
     /** ASK-mode picker dismissed — keep the plain shell, clear the request. */
     fun dismissMultiplexerAsk() {
-        _multiplexerAskRequest.value = null
+        _multiplexerAskRequestFlow.value = null
     }
 
     // Companion-scoped and internal (not private on the instance) so the pure

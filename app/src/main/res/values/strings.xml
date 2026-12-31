@@ -79,6 +79,21 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
+    <string name="settings_preference_state_default">Default</string>
+    <string name="settings_preference_state_custom">Custom</string>
+    <string name="settings_reset_action">Reset</string>
+    <string name="settings_reset_preference_title_fmt">Reset %1$s to default</string>
+    <string name="settings_reset_preference_summary">Restore this setting’s current default.</string>
+    <string name="connection_edit_setting_sources_title">Connection setting sources</string>
+    <string name="connection_edit_setting_sources_summary">See which values follow global settings and reset custom values.</string>
+    <string name="connection_edit_setting_sources_action">Review settings</string>
+    <string name="connection_edit_setting_sources_count_fmt">Default: %1$d · Custom: %2$d</string>
+    <string name="connection_edit_setting_source_state_fmt">%1$s — %2$s</string>
+    <string name="connection_edit_setting_reset_fmt">Reset %1$s to the global default</string>
+    <string name="settings_reset_section_title">Reset section to defaults</string>
+    <string name="settings_reset_section_summary">Restore every setting in this section. Custom values will be cleared.</string>
+    <string name="settings_reset_section_confirm_title">Reset settings in this section?</string>
+    <string name="settings_reset_section_confirm_message">This removes custom values in this section and restores every setting to its default.</string>
     <string name="settings_general">General</string>
     <string name="settings_terminal">Terminal</string>
     
@@ -5005,6 +5020,7 @@
     <string name="err_hv_virt_vnc_number">Could not parse VNC display number from: %1$s</string>
     <string name="err_hv_virt_no_session">SSH session not established; call connect() first</string>
     <string name="err_hv_virt_silent">Command produced no output for %1$sms: %2$s</string>
+    <string name="err_hv_virt_output_too_large">The hypervisor command returned too much data to process safely</string>
     <string name="err_hv_oci_ocid">Invalid OCID</string>
     <string name="err_hv_oci_too_large">OCI response too large</string>
     <string name="err_hv_oci_bad_array">OCI %1$s: malformed JSON array response</string>
@@ -5105,6 +5121,9 @@
     <string name="err_xml_too_large">XML-RPC response too large</string>
     <string name="err_xml_call_failed">XML-RPC call failed: %1$s %2$s</string>
     <string name="err_xml_bad_shape">Unexpected XML-RPC response shape: %1$s</string>
+    <string name="err_xml_bad_number">XCP-ng returned invalid numeric data</string>
+    <string name="err_xml_bad_boolean">XCP-ng returned an invalid boolean value</string>
+    <string name="err_xml_bad_array_shape">XCP-ng returned an invalid array value</string>
     <string name="err_xml_xapi_failure">XAPI failure: %1$s</string>
     <string name="err_xml_fault">XML-RPC fault: %1$s</string>
     <string name="err_xml_no_value">XML-RPC response contains no value</string>

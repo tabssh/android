@@ -6,6 +6,7 @@ import android.view.*
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
 import androidx.core.view.MenuProvider
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -34,6 +35,69 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal sealed interface HypervisorsUiState {
+    data class Loading(val preserveResults: Boolean = false) : HypervisorsUiState
+    data object Empty : HypervisorsUiState
+    data class Success(val profiles: List<HypervisorProfile>) : HypervisorsUiState
+    data class Error(val message: String) : HypervisorsUiState
+}
+
+/** Renders the real hypervisor screen states so their view behavior can be tested directly. */
+internal class HypervisorsUiRenderer(
+    private val recyclerView: RecyclerView,
+    private val emptyState: View,
+    private val errorState: View,
+    private val textError: TextView,
+    private val progressBar: View,
+    private val fabAdd: View,
+    private val buttonAddFirst: View,
+    private val buttonRetry: View,
+    private val adapter: HypervisorAdapter
+) {
+    fun render(state: HypervisorsUiState) {
+        when (state) {
+            is HypervisorsUiState.Loading -> {
+                progressBar.visibility = View.VISIBLE
+                emptyState.visibility = View.GONE
+                errorState.visibility = View.GONE
+                if (!state.preserveResults) {
+                    recyclerView.visibility = View.GONE
+                    fabAdd.visibility = View.GONE
+                }
+            }
+
+            HypervisorsUiState.Empty -> {
+                adapter.updateList(emptyList())
+                progressBar.visibility = View.GONE
+                recyclerView.visibility = View.GONE
+                emptyState.visibility = View.VISIBLE
+                errorState.visibility = View.GONE
+                fabAdd.visibility = View.GONE
+            }
+
+            is HypervisorsUiState.Success -> {
+                adapter.updateList(state.profiles)
+                progressBar.visibility = View.GONE
+                recyclerView.visibility = View.VISIBLE
+                emptyState.visibility = View.GONE
+                errorState.visibility = View.GONE
+                fabAdd.visibility = View.VISIBLE
+            }
+
+            is HypervisorsUiState.Error -> {
+                progressBar.visibility = View.GONE
+                recyclerView.visibility = View.GONE
+                emptyState.visibility = View.GONE
+                errorState.visibility = View.VISIBLE
+                fabAdd.visibility = View.VISIBLE
+                textError.text = state.message
+            }
+        }
+        buttonAddFirst.isEnabled = state == HypervisorsUiState.Empty
+        buttonRetry.isEnabled = state is HypervisorsUiState.Error
+    }
+}
+
 /** Reachability probe budget for a single hypervisor endpoint. */
 private const val PROBE_TIMEOUT_MS = 5_000
 
@@ -52,9 +116,10 @@ class HypervisorsFragment : Fragment() {
     private lateinit var progressBar: ProgressBar
     private lateinit var fabAdd: FloatingActionButton
     private lateinit var buttonAddFirst: Button
+    private lateinit var buttonRetry: Button
 
     private lateinit var adapter: HypervisorAdapter
-    private val hypervisors = mutableListOf<HypervisorProfile>()
+    private lateinit var stateRenderer: HypervisorsUiRenderer
     private var probeInFlight = false
 
     override fun onCreateView(
@@ -85,7 +150,8 @@ class HypervisorsFragment : Fragment() {
         fabAdd = view.findViewById(R.id.fab_add)
         buttonAddFirst = view.findViewById(R.id.button_add_first)
 
-        view.findViewById<Button>(R.id.button_retry).setOnClickListener { loadHypervisors() }
+        buttonRetry = view.findViewById(R.id.button_retry)
+        buttonRetry.setOnClickListener { loadHypervisors() }
     }
 
     private fun setupToolbar() {
@@ -110,9 +176,20 @@ class HypervisorsFragment : Fragment() {
     }
 
     private fun setupRecyclerView() {
-        adapter = HypervisorAdapter(hypervisors)
+        adapter = HypervisorAdapter()
         recyclerView.layoutManager = LinearLayoutManager(requireContext())
         recyclerView.adapter = adapter
+        stateRenderer = HypervisorsUiRenderer(
+            recyclerView,
+            emptyState,
+            errorState,
+            textError,
+            progressBar,
+            fabAdd,
+            buttonAddFirst,
+            buttonRetry,
+            adapter
+        )
 
         adapter.setOnItemClickListener { hypervisor ->
             openHypervisorManager(hypervisor)
@@ -134,7 +211,7 @@ class HypervisorsFragment : Fragment() {
     }
 
     private fun loadHypervisors() {
-        progressBar.visibility = View.VISIBLE
+        stateRenderer.render(HypervisorsUiState.Loading(preserveResults = adapter.itemCount > 0))
 
         // viewLifecycleOwner: collect touches recyclerView/emptyState/progressBar
         // (view fields). Using lifecycleScope kept the Flow live after
@@ -145,37 +222,9 @@ class HypervisorsFragment : Fragment() {
                     // Check if fragment is still attached before updating UI
                     if (!isAdded) return@collect
 
-                    // Diff against the fresh Flow-emitted `list`, not the
-                    // Fragment's own `hypervisors` field — that field is the
-                    // exact same List instance the adapter stores internally
-                    // as its diff base. Clearing/re-filling it in place before
-                    // calling updateList() made the adapter's "old" and "new"
-                    // lists literally the same object by the time DiffUtil ran,
-                    // so it always computed zero differences and never issued
-                    // the notify calls needed to rebind stale ViewHolders —
-                    // rows kept showing a previous item's name/type/host
-                    // (looking like "wrong name" or duplicate entries) even
-                    // though the underlying data had changed.
-                    adapter.updateList(list)
-                    hypervisors.clear()
-                    hypervisors.addAll(list)
-
-                    // Update UI visibility
-                    errorState.visibility = View.GONE
-                    if (hypervisors.isEmpty()) {
-                        recyclerView.visibility = View.GONE
-                        emptyState.visibility = View.VISIBLE
-                        // The empty state carries its own "add your first
-                        // hypervisor" button — leaving the FAB up too puts two
-                        // add buttons on one screen for the same action.
-                        fabAdd.visibility = View.GONE
-                    } else {
-                        recyclerView.visibility = View.VISIBLE
-                        emptyState.visibility = View.GONE
-                        fabAdd.visibility = View.VISIBLE
-                    }
-
-                    progressBar.visibility = View.GONE
+                    stateRenderer.render(
+                        if (list.isEmpty()) HypervisorsUiState.Empty else HypervisorsUiState.Success(list)
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -183,7 +232,6 @@ class HypervisorsFragment : Fragment() {
                 // Check if fragment is still attached before showing feedback
                 if (!isAdded) return@launch
 
-                progressBar.visibility = View.GONE
                 val message = getString(
                     R.string.hypervisor_load_failed_fmt,
                     getString(R.string.error_mapper_generic)
@@ -192,13 +240,7 @@ class HypervisorsFragment : Fragment() {
 
                 // Distinct from the empty state — a failed load is not the
                 // same thing as "no hypervisors configured".
-                recyclerView.visibility = View.GONE
-                emptyState.visibility = View.GONE
-                errorState.visibility = View.VISIBLE
-                // The error state has no add button of its own, so the FAB
-                // stays available.
-                fabAdd.visibility = View.VISIBLE
-                textError.text = message
+                stateRenderer.render(HypervisorsUiState.Error(message))
             }
         }
     }
@@ -359,8 +401,9 @@ class HypervisorsFragment : Fragment() {
             if (hypervisor.type == HypervisorType.LIBVIRT) {
                 // SSH-based — attempt connect/disconnect using LibvirtApiClient
                 val client = io.github.tabssh.hypervisor.libvirt.LibvirtApiClient(
-                    ctx,
-                    hypervisor
+                    ctx.applicationContext as io.github.tabssh.TabSSHApplication,
+                    hypervisor,
+                    uiTextResolver = (ctx.applicationContext as io.github.tabssh.TabSSHApplication).uiTextResolver
                 )
                 client.connect()
                 client.disconnect()

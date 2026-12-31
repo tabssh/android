@@ -38,7 +38,8 @@ class MonitoringBootReceiver : BroadcastReceiver() {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                val monitoringOn = TabSSHApplication.get().preferencesManager.isMonitoringEnabled()
+                val app = context.applicationContext as TabSSHApplication
+                val monitoringOn = app.preferencesManager.isMonitoringEnabled()
                 if (monitoringOn) {
                     Logger.i(TAG, "Rescheduling host-availability worker after ${intent.action}")
                     HostAvailabilityWorker.schedule(context)
@@ -46,7 +47,7 @@ class MonitoringBootReceiver : BroadcastReceiver() {
                     Logger.d(TAG, "monitoring_enabled=false — not rescheduling")
                 }
 
-                val renewalRemindersOn = TabSSHApplication.get().preferencesManager.isRenewalRemindersEnabled()
+                val renewalRemindersOn = app.preferencesManager.isRenewalRemindersEnabled()
                 if (renewalRemindersOn) {
                     Logger.i(TAG, "Rescheduling renewal-reminder worker after ${intent.action}")
                     RenewalReminderWorker.schedule(context)

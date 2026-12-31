@@ -35,7 +35,7 @@ class DatabaseChangeObserverCoverageTest {
     )
 
     private fun projectRoot(): File {
-        var dir = File(System.getProperty("user.dir")).absoluteFile
+        var dir = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
         repeat(6) {
             if (File(dir, "app/src/main/java/io/github/tabssh/sync").isDirectory) return dir
             dir = dir.parentFile ?: return@repeat

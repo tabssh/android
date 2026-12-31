@@ -1,6 +1,7 @@
 package io.github.tabssh.hypervisor.viewer
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.isTruthy
 import io.github.tabssh.utils.uiText
 import java.net.URI
@@ -72,36 +73,36 @@ object VirtViewerFile {
      *   never contains a password value.
      */
     @JvmStatic
-    fun parse(content: String): VirtViewerConnection {
+    fun parse(content: String, uiTextResolver: UiTextResolver): VirtViewerConnection {
         if (content.length > MAX_CONTENT_LEN) {
-            throw VirtViewerParseException(uiText(R.string.err_viewer_too_large))
+            throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_too_large))
         }
 
-        val keys = readSection(content)
+        val keys = readSection(content, uiTextResolver)
         if (keys.isEmpty()) {
-            throw VirtViewerParseException(uiText(R.string.err_viewer_no_section, SECTION))
+            throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_no_section, SECTION))
         }
 
         val type = when (val raw = keys["type"]?.lowercase()) {
             "spice" -> VirtViewerType.SPICE
             "vnc" -> VirtViewerType.VNC
-            null -> throw VirtViewerParseException(uiText(R.string.err_viewer_no_type))
-            else -> throw VirtViewerParseException(uiText(R.string.err_viewer_bad_type, sanitize(raw)))
+            null -> throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_no_type))
+            else -> throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_bad_type, sanitize(raw)))
         }
 
         val host = keys["host"]?.trim().orEmpty()
-        if (host.isEmpty()) throw VirtViewerParseException(uiText(R.string.err_viewer_no_host_key))
-        if (host.length > MAX_HOST_LEN) throw VirtViewerParseException(uiText(R.string.err_viewer_host_key_long))
-        if (!isPlausibleHost(host)) throw VirtViewerParseException(uiText(R.string.err_viewer_host_key_invalid))
+        if (host.isEmpty()) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_no_host_key))
+        if (host.length > MAX_HOST_LEN) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_host_key_long))
+        if (!isPlausibleHost(host)) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_host_key_invalid))
 
-        val port = port(keys, "port")
-        val tlsPort = port(keys, "tls-port")
+        val port = port(keys, "port", uiTextResolver)
+        val tlsPort = port(keys, "tls-port", uiTextResolver)
         if (port == 0 && tlsPort == 0) {
-            throw VirtViewerParseException(uiText(R.string.err_viewer_no_ports))
+            throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_no_ports))
         }
 
         val ca = keys["ca"]?.takeIf { it.isNotBlank() }?.let { unescape(it) }
-        val proxy = keys["proxy"]?.takeIf { it.isNotBlank() }?.let(::httpProxy)
+        val proxy = keys["proxy"]?.takeIf { it.isNotBlank() }?.let { httpProxy(it, uiTextResolver) }
 
         return VirtViewerConnection(
             type = type,
@@ -128,8 +129,8 @@ object VirtViewerFile {
      * connection file.
      */
     @JvmStatic
-    fun parseOrNull(content: String): VirtViewerConnection? = try {
-        parse(content)
+    fun parseOrNull(content: String, uiTextResolver: UiTextResolver): VirtViewerConnection? = try {
+        parse(content, uiTextResolver)
     } catch (e: VirtViewerParseException) {
         null
     }
@@ -151,14 +152,14 @@ object VirtViewerFile {
      * ends, matching how virt-viewer's GKeyFile reader behaves. A repeated
      * key takes its last value.
      */
-    private fun readSection(content: String): Map<String, String> {
+    private fun readSection(content: String, uiTextResolver: UiTextResolver): Map<String, String> {
         val out = HashMap<String, String>()
         var inSection = false
         var lines = 0
 
         for (rawLine in content.lineSequence()) {
             if (++lines > MAX_LINES) {
-                throw VirtViewerParseException(uiText(R.string.err_viewer_many_lines))
+                throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_many_lines))
             }
 
             val line = rawLine.trim()
@@ -166,7 +167,7 @@ object VirtViewerFile {
 
             if (line.startsWith("[")) {
                 val close = line.indexOf(']')
-                if (close < 0) throw VirtViewerParseException(uiText(R.string.err_viewer_bad_section))
+                if (close < 0) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_bad_section))
                 inSection = line.substring(1, close).trim().equals(SECTION, ignoreCase = true)
                 continue
             }
@@ -182,7 +183,7 @@ object VirtViewerFile {
             val value = line.substring(eq + 1).trim()
             val limit = if (key == "ca") MAX_CA_LEN else MAX_VALUE_LEN
             if (value.length > limit) {
-                throw VirtViewerParseException(uiText(R.string.err_viewer_value_long, key))
+                throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_value_long, key))
             }
             out[key] = value
         }
@@ -196,12 +197,12 @@ object VirtViewerFile {
      * silently meaning "absent" — a file that explicitly says port 0 is
      * malformed, not a file without a port.
      */
-    private fun port(keys: Map<String, String>, name: String): Int {
+    private fun port(keys: Map<String, String>, name: String, uiTextResolver: UiTextResolver): Int {
         val raw = keys[name]?.trim()
         if (raw.isNullOrEmpty()) return 0
         val value = raw.toIntOrNull()
-            ?: throw VirtViewerParseException(uiText(R.string.err_viewer_not_number, name))
-        if (value !in 1..65535) throw VirtViewerParseException(uiText(R.string.err_viewer_out_of_range, name))
+            ?: throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_not_number, name))
+        if (value !in 1..65535) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_out_of_range, name))
         return value
     }
 
@@ -259,20 +260,20 @@ object VirtViewerFile {
             it == '/' || it == '\\' || it == '@' || it == '"'
     }
 
-    internal fun httpProxy(value: String): String {
-        if (value.length > MAX_VALUE_LEN) throw VirtViewerParseException(uiText(R.string.err_viewer_proxy_long))
+    internal fun httpProxy(value: String, uiTextResolver: UiTextResolver): String {
+        if (value.length > MAX_VALUE_LEN) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_proxy_long))
         val raw = value.trim()
         val uri = try {
             URI(if (raw.contains("://")) raw else "http://$raw")
         } catch (e: Exception) {
-            throw VirtViewerParseException(uiText(R.string.err_viewer_proxy_invalid))
+            throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_proxy_invalid))
         }
         val validPort = uri.port == -1 || uri.port in 1..65535
         if (!uri.scheme.equals("http", ignoreCase = true) || uri.host.isNullOrBlank() ||
             uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null ||
             uri.rawPath.orEmpty().let { it.isNotEmpty() && it != "/" } || !validPort
         ) {
-            throw VirtViewerParseException(uiText(R.string.err_viewer_proxy_invalid))
+            throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_proxy_invalid))
         }
         return "http://${uri.rawAuthority}"
     }

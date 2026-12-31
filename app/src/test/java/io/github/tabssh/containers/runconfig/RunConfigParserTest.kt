@@ -1,5 +1,6 @@
 package io.github.tabssh.containers.runconfig
 
+import io.github.tabssh.utils.createUiTextResolver
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -8,6 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 /**
  * Covers the strict run.yml → [RunConfig] parser: full-schema documents,
@@ -18,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class RunConfigParserTest {
+    private val strings = RuntimeEnvironment.getApplication().createUiTextResolver()
 
     // A run.yml exercising every schema key.
     private val fullYaml = """
@@ -58,7 +61,7 @@ class RunConfigParserTest {
 
     @Test
     fun `full document parses every field`() {
-        val config = RunConfigParser.parse(fullYaml)
+        val config = RunConfigParser.parse(fullYaml, strings)
         assertEquals("nginx:1.27", config.image)
         assertEquals("web", config.name)
         assertEquals("on-failure:3", config.restart)
@@ -84,7 +87,7 @@ class RunConfigParserTest {
 
     @Test
     fun `minimal document needs only image`() {
-        val config = RunConfigParser.parse("image: alpine\n")
+        val config = RunConfigParser.parse("image: alpine\n", strings)
         assertEquals("alpine", config.image)
         assertNull(config.name)
         assertTrue(config.ports.isEmpty())
@@ -96,15 +99,13 @@ class RunConfigParserTest {
     fun `unquoted port mapping keeps its raw text despite sexagesimal int resolution`() {
         // YAML 1.1 resolves 8080:80 as a base-60 integer; the parser must
         // still see the raw scalar text.
-        val config = RunConfigParser.parse("image: alpine\nports:\n  - 8080:80\n")
+        val config = RunConfigParser.parse("image: alpine\nports:\n  - 8080:80\n", strings)
         assertEquals(listOf("8080:80"), config.ports)
     }
 
     @Test
     fun `command as string splits shell-style honoring quotes`() {
-        val config = RunConfigParser.parse(
-            "image: nginx:1.27\ncommand: nginx -g 'daemon off;'\n"
-        )
+        val config = RunConfigParser.parse("image: nginx:1.27\ncommand: nginx -g 'daemon off;'\n", strings)
         assertEquals(listOf("nginx", "-g", "daemon off;"), config.command)
     }
 
@@ -112,18 +113,18 @@ class RunConfigParserTest {
     fun `command string double quotes and backslashes`() {
         assertEquals(
             listOf("sh", "-c", "echo \"hi there\""),
-            RunConfigParser.splitCommandString("""sh -c "echo \"hi there\"""" + '"')
+            RunConfigParser.splitCommandString("""sh -c "echo \"hi there\"""" + '"', strings)
         )
         assertEquals(
             listOf("a b", "", "c"),
-            RunConfigParser.splitCommandString("""a\ b '' c""")
+            RunConfigParser.splitCommandString("""a\ b '' c""", strings)
         )
     }
 
     @Test
     fun `command string with unterminated quote is rejected`() {
         val e = assertFailsWith<RunConfigException> {
-            RunConfigParser.parse("image: alpine\ncommand: sh -c 'oops\n")
+            RunConfigParser.parse("image: alpine\ncommand: sh -c 'oops\n", strings)
         }
         assertContains(e.message!!, "unterminated")
     }
@@ -131,7 +132,7 @@ class RunConfigParserTest {
     @Test
     fun `missing image is rejected`() {
         val e = assertFailsWith<RunConfigException> {
-            RunConfigParser.parse("name: web\n")
+            RunConfigParser.parse("name: web\n", strings)
         }
         assertContains(e.message!!, "image")
         assertEquals("image", e.field)
@@ -139,14 +140,14 @@ class RunConfigParserTest {
 
     @Test
     fun `empty document is rejected`() {
-        val e = assertFailsWith<RunConfigException> { RunConfigParser.parse("") }
+        val e = assertFailsWith<RunConfigException> { RunConfigParser.parse("", strings) }
         assertContains(e.message!!, "image")
     }
 
     @Test
     fun `unknown key is rejected with line number and extra_args hint`() {
         val e = assertFailsWith<RunConfigException> {
-            RunConfigParser.parse("image: alpine\nmemory_limit: 512m\n")
+            RunConfigParser.parse("image: alpine\nmemory_limit: 512m\n", strings)
         }
         assertContains(e.message!!, "unknown key `memory_limit`")
         assertContains(e.message!!, "extra_args")
@@ -158,7 +159,7 @@ class RunConfigParserTest {
     @Test
     fun `duplicate key is rejected`() {
         val e = assertFailsWith<RunConfigException> {
-            RunConfigParser.parse("image: alpine\nimage: nginx\n")
+            RunConfigParser.parse("image: alpine\nimage: nginx\n", strings)
         }
         assertContains(e.message!!, "duplicate key `image`")
         assertContains(e.message!!, "line 2")
@@ -167,7 +168,7 @@ class RunConfigParserTest {
     @Test
     fun `wrong value shape is rejected with line number`() {
         val e = assertFailsWith<RunConfigException> {
-            RunConfigParser.parse("image: alpine\nports: 8080\n")
+            RunConfigParser.parse("image: alpine\nports: 8080\n", strings)
         }
         assertContains(e.message!!, "`ports` must be a list")
         assertContains(e.message!!, "line 2")
@@ -176,7 +177,7 @@ class RunConfigParserTest {
     @Test
     fun `non-boolean privileged is rejected`() {
         val e = assertFailsWith<RunConfigException> {
-            RunConfigParser.parse("image: alpine\nprivileged: maybe\n")
+            RunConfigParser.parse("image: alpine\nprivileged: maybe\n", strings)
         }
         assertContains(e.message!!, "`privileged` must be true or false")
     }
@@ -184,23 +185,21 @@ class RunConfigParserTest {
     @Test
     fun `invalid yaml syntax reports a line`() {
         val e = assertFailsWith<RunConfigException> {
-            RunConfigParser.parse("image: alpine\nports:\n  - [unclosed\n")
+            RunConfigParser.parse("image: alpine\nports:\n  - [unclosed\n", strings)
         }
         assertContains(e.message!!, "invalid YAML")
     }
 
     @Test
     fun `explicit null value means absent`() {
-        val config = RunConfigParser.parse("image: alpine\nports:\nnetwork:\n")
+        val config = RunConfigParser.parse("image: alpine\nports:\nnetwork:\n", strings)
         assertTrue(config.ports.isEmpty())
         assertNull(config.network)
     }
 
     @Test
     fun `env values keep tricky characters`() {
-        val config = RunConfigParser.parse(
-            "image: alpine\nenv:\n  URL: \"https://a:b@h/p?q=1\"\n  EMPTY:\n  SPACES: has two words\n"
-        )
+        val config = RunConfigParser.parse("image: alpine\nenv:\n  URL: \"https://a:b@h/p?q=1\"\n  EMPTY:\n  SPACES: has two words\n", strings)
         assertEquals(
             mapOf("URL" to "https://a:b@h/p?q=1", "EMPTY" to "", "SPACES" to "has two words"),
             config.env
@@ -209,9 +208,9 @@ class RunConfigParserTest {
 
     @Test
     fun `full config round-trips through writer and parser`() {
-        val original = RunConfigParser.parse(fullYaml)
+        val original = RunConfigParser.parse(fullYaml, strings)
         val rewritten = RunConfigWriter.write(original)
-        assertEquals(original, RunConfigParser.parse(rewritten))
+        assertEquals(original, RunConfigParser.parse(rewritten, strings))
     }
 
     @Test
@@ -230,7 +229,7 @@ class RunConfigParserTest {
             extraArgs = listOf("--read-only", "--pids-limit", "100")
         )
         val yaml = RunConfigWriter.write(config)
-        assertEquals(config, RunConfigParser.parse(yaml))
+        assertEquals(config, RunConfigParser.parse(yaml, strings))
     }
 
     @Test

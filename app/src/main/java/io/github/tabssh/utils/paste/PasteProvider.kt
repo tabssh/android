@@ -1,7 +1,9 @@
 package io.github.tabssh.utils.paste
 
 import io.github.tabssh.R
+import io.github.tabssh.network.readAtMost
 import io.github.tabssh.network.readBoundedText
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.net.InetSocketAddress
@@ -62,7 +64,7 @@ internal val sharedHttpClient: OkHttpClient by lazy {
         .build()
 }
 
-class MicroBinProvider(private val baseUrl: String) : PasteProvider {
+class MicroBinProvider(private val baseUrl: String, private val uiTextResolver: UiTextResolver) : PasteProvider {
     override suspend fun upload(title: String, content: String): String = withContext(Dispatchers.IO) {
         val base = baseUrl.trimEnd('/')
         val textType = "text/plain".toMediaType()
@@ -91,15 +93,15 @@ class MicroBinProvider(private val baseUrl: String) : PasteProvider {
             .post(requestBody)
             .build()
         sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "MicroBin", response.code))
+            if (!response.isSuccessful) throw Exception(uiTextResolver.uiText(R.string.paste_error_http, "MicroBin", response.code))
             response.request.url.toString().also { url ->
-                if (!url.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "MicroBin", url))
+                if (!url.startsWith("http")) throw Exception(uiTextResolver.uiText(R.string.paste_error_unexpected, "MicroBin", url))
             }
         }
     }
 }
 
-class LenpasteProvider(private val baseUrl: String) : PasteProvider {
+class LenpasteProvider(private val baseUrl: String, private val uiTextResolver: UiTextResolver) : PasteProvider {
     override suspend fun upload(title: String, content: String): String = create(title, content).url
 
     override suspend fun create(title: String, content: String): PasteResult = withContext(Dispatchers.IO) {
@@ -117,13 +119,13 @@ class LenpasteProvider(private val baseUrl: String) : PasteProvider {
             .post(requestBody)
             .build()
         val responseBody = sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "Lenpaste", response.code))
-            response.body?.readBoundedText(1024 * 1024L) ?: throw Exception(uiText(R.string.paste_error_empty, "Lenpaste"))
+            if (!response.isSuccessful) throw Exception(uiTextResolver.uiText(R.string.paste_error_http, "Lenpaste", response.code))
+            response.body?.readBoundedText(1024 * 1024L) ?: throw Exception(uiTextResolver.uiText(R.string.paste_error_empty, "Lenpaste"))
         }
         val json = JSONObject(responseBody)
         val id = json.getString("id")
         val url = "$base/$id"
-        if (!url.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "Lenpaste", id))
+        if (!url.startsWith("http")) throw Exception(uiTextResolver.uiText(R.string.paste_error_unexpected, "Lenpaste", id))
         PasteResult(
             url = url,
             service = PasteServices.LENPASTE,
@@ -134,7 +136,7 @@ class LenpasteProvider(private val baseUrl: String) : PasteProvider {
     }
 }
 
-class StikkedProvider(private val baseUrl: String) : PasteProvider {
+class StikkedProvider(private val baseUrl: String, private val uiTextResolver: UiTextResolver) : PasteProvider {
     override suspend fun upload(title: String, content: String): String = withContext(Dispatchers.IO) {
         val base = baseUrl.trimEnd('/')
         val requestBody = FormBody.Builder()
@@ -148,15 +150,15 @@ class StikkedProvider(private val baseUrl: String) : PasteProvider {
             .post(requestBody)
             .build()
         sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "Stikked", response.code))
-            val url = response.body?.readBoundedText(1024 * 1024L)?.trim() ?: throw Exception(uiText(R.string.paste_error_empty, "Stikked"))
-            if (!url.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "Stikked", url))
+            if (!response.isSuccessful) throw Exception(uiTextResolver.uiText(R.string.paste_error_http, "Stikked", response.code))
+            val url = response.body?.readBoundedText(1024 * 1024L)?.trim() ?: throw Exception(uiTextResolver.uiText(R.string.paste_error_empty, "Stikked"))
+            if (!url.startsWith("http")) throw Exception(uiTextResolver.uiText(R.string.paste_error_unexpected, "Stikked", url))
             url
         }
     }
 }
 
-class PastebinProvider(private val apiKey: String, private val baseUrl: String) : PasteProvider {
+class PastebinProvider(private val apiKey: String, private val baseUrl: String, private val uiTextResolver: UiTextResolver) : PasteProvider {
     override suspend fun upload(title: String, content: String): String = withContext(Dispatchers.IO) {
         val base = baseUrl.trimEnd('/')
         val requestBody = FormBody.Builder()
@@ -172,8 +174,8 @@ class PastebinProvider(private val apiKey: String, private val baseUrl: String) 
             .post(requestBody)
             .build()
         val responseText = sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "Pastebin", response.code))
-            response.body?.readBoundedText(1024 * 1024L)?.trim() ?: throw Exception(uiText(R.string.paste_error_empty, "Pastebin"))
+            if (!response.isSuccessful) throw Exception(uiTextResolver.uiText(R.string.paste_error_http, "Pastebin", response.code))
+            response.body?.readBoundedText(1024 * 1024L)?.trim() ?: throw Exception(uiTextResolver.uiText(R.string.paste_error_empty, "Pastebin"))
         }
         if (responseText.startsWith("Bad API request")) throw Exception(responseText)
         responseText
@@ -195,7 +197,8 @@ interface CairnbinTokenStore {
 class CairnbinProvider(
     private val baseUrl: String,
     private val tokens: CairnbinTokenStore? = null,
-    private val client: OkHttpClient = sharedHttpClient
+    private val client: OkHttpClient = sharedHttpClient,
+    private val uiTextResolver: UiTextResolver
 ) : PasteProvider {
 
     override suspend fun upload(title: String, content: String): String = create(title, content).url
@@ -221,7 +224,7 @@ class CairnbinProvider(
         }
         val data = JSONObject(reply.body).optJSONObject("data")
         val link = data?.optString("link").orEmpty()
-        if (!link.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "Cairnbin", link.take(80)))
+        if (!link.startsWith("http")) throw Exception(uiTextResolver.uiText(R.string.paste_error_unexpected, "Cairnbin", link.take(80)))
         // Present only when the server issued a new token; a still-valid one is kept as is.
         data?.optString("owner_token")?.takeIf { it.isNotBlank() }?.let {
             tokens?.set(base, it)
@@ -303,7 +306,7 @@ class CairnbinProvider(
     }
 }
 
-class HastebinProvider(private val baseUrl: String) : PasteProvider {
+class HastebinProvider(private val baseUrl: String, private val uiTextResolver: UiTextResolver) : PasteProvider {
     override suspend fun upload(title: String, content: String): String = withContext(Dispatchers.IO) {
         val base = baseUrl.trimEnd('/')
         // haste-server: POST /documents with the raw body, answers {"key":"..."}
@@ -312,16 +315,16 @@ class HastebinProvider(private val baseUrl: String) : PasteProvider {
             .post(content.toRequestBody("text/plain".toMediaType()))
             .build()
         val body = sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "Hastebin", response.code))
-            response.body?.readBoundedText(1024 * 1024L) ?: throw Exception(uiText(R.string.paste_error_empty, "Hastebin"))
+            if (!response.isSuccessful) throw Exception(uiTextResolver.uiText(R.string.paste_error_http, "Hastebin", response.code))
+            response.body?.readBoundedText(1024 * 1024L) ?: throw Exception(uiTextResolver.uiText(R.string.paste_error_empty, "Hastebin"))
         }
         val key = JSONObject(body).optString("key")
-        if (key.isBlank()) throw Exception(uiText(R.string.paste_error_no_key))
+        if (key.isBlank()) throw Exception(uiTextResolver.uiText(R.string.paste_error_no_key))
         "$base/$key"
     }
 }
 
-class DpasteProvider(private val baseUrl: String) : PasteProvider {
+class DpasteProvider(private val baseUrl: String, private val uiTextResolver: UiTextResolver) : PasteProvider {
     override suspend fun upload(title: String, content: String): String = withContext(Dispatchers.IO) {
         val base = baseUrl.trimEnd('/')
         val requestBody = FormBody.Builder()
@@ -332,17 +335,17 @@ class DpasteProvider(private val baseUrl: String) : PasteProvider {
             .build()
         val request = Request.Builder().url("$base/api/").post(requestBody).build()
         sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception(uiText(R.string.paste_error_http, "dpaste", response.code))
+            if (!response.isSuccessful) throw Exception(uiTextResolver.uiText(R.string.paste_error_http, "dpaste", response.code))
             // The v2 API answers the bare URL, sometimes JSON-quoted
             val url = response.body?.readBoundedText(1024 * 1024L)?.trim()?.trim('"')
-                ?: throw Exception(uiText(R.string.paste_error_empty, "dpaste"))
-            if (!url.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "dpaste", url))
+                ?: throw Exception(uiTextResolver.uiText(R.string.paste_error_empty, "dpaste"))
+            if (!url.startsWith("http")) throw Exception(uiTextResolver.uiText(R.string.paste_error_unexpected, "dpaste", url))
             url
         }
     }
 }
 
-class NullPointerProvider(private val baseUrl: String) : PasteProvider {
+class NullPointerProvider(private val baseUrl: String, private val uiTextResolver: UiTextResolver) : PasteProvider {
     override suspend fun upload(title: String, content: String): String = withContext(Dispatchers.IO) {
         val base = baseUrl.trimEnd('/')
         // 0x0.st style: multipart "file" part, answers the bare URL. 0x0.st rejects
@@ -357,16 +360,16 @@ class NullPointerProvider(private val baseUrl: String) : PasteProvider {
             .post(requestBody)
             .build()
         sharedHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("0x0.st upload failed: HTTP ${response.code}")
+            if (!response.isSuccessful) throw Exception(uiTextResolver.uiText(R.string.paste_error_http, "0x0.st", response.code))
             val url = response.body?.readBoundedText(1024 * 1024L)?.trim()
-                ?: throw Exception("0x0.st returned empty response")
-            if (!url.startsWith("http")) throw Exception("0x0.st returned unexpected response: $url")
+                ?: throw Exception(uiTextResolver.uiText(R.string.paste_error_empty, "0x0.st"))
+            if (!url.startsWith("http")) throw Exception(uiTextResolver.uiText(R.string.paste_error_unexpected, "0x0.st", url))
             url
         }
     }
 }
 
-class TermbinProvider(private val hostPort: String) : PasteProvider {
+class TermbinProvider(private val hostPort: String, private val uiTextResolver: UiTextResolver) : PasteProvider {
     override suspend fun upload(title: String, content: String): String = withContext(Dispatchers.IO) {
         val (host, port) = parseHostPort(hostPort)
         Socket().use { socket ->
@@ -378,9 +381,9 @@ class TermbinProvider(private val hostPort: String) : PasteProvider {
                 flush()
             }
             socket.shutdownOutput()
-            val reply = socket.getInputStream().readNBytes(4096).toString(Charsets.UTF_8)
+            val reply = socket.getInputStream().readAtMost(4096).toString(Charsets.UTF_8)
                 .trim().trim('\u0000')
-            if (!reply.startsWith("http")) throw Exception(uiText(R.string.paste_error_unexpected, "termbin", reply))
+            if (!reply.startsWith("http")) throw Exception(uiTextResolver.uiText(R.string.paste_error_unexpected, "termbin", reply))
             reply
         }
     }
@@ -401,11 +404,12 @@ class TermbinProvider(private val hostPort: String) : PasteProvider {
 /** Picks the real provider per upload by probing the server (see [PasteDetector]). */
 class AutoPasteProvider(
     private val baseUrl: String,
+    private val uiTextResolver: UiTextResolver,
     private val providerFor: (String) -> PasteProvider
 ) : PasteProvider {
-    override suspend fun upload(title: String, content: String): String = providerFor(PasteDetector.detect(baseUrl)).upload(title, content)
+    override suspend fun upload(title: String, content: String): String = providerFor(PasteDetector.detect(baseUrl, uiTextResolver)).upload(title, content)
 
-    override suspend fun create(title: String, content: String): PasteResult = providerFor(PasteDetector.detect(baseUrl)).create(title, content)
+    override suspend fun create(title: String, content: String): PasteResult = providerFor(PasteDetector.detect(baseUrl, uiTextResolver)).create(title, content)
 }
 
 /** Keystore-backed token store; one owner token per server URL. */
@@ -445,7 +449,7 @@ class FallbackPasteProvider(
 }
 
 object PasteProviderFactory {
-    fun create(prefs: io.github.tabssh.storage.preferences.PreferenceManager): PasteProvider = createForService(prefs.getPasteService(), prefs)
+    fun create(prefs: io.github.tabssh.storage.preferences.PreferenceManager, uiTextResolver: UiTextResolver): PasteProvider = createForService(prefs.getPasteService(), prefs, uiTextResolver)
 
     /**
      * Build a provider for [serviceId] (any id in [PasteServices.ALL]). A specific type
@@ -454,14 +458,15 @@ object PasteProviderFactory {
      */
     fun createForService(
         serviceId: String,
-        prefs: io.github.tabssh.storage.preferences.PreferenceManager
+        prefs: io.github.tabssh.storage.preferences.PreferenceManager,
+        uiTextResolver: UiTextResolver
     ): PasteProvider {
         val id = PasteServices.normalise(serviceId)
         val url = prefs.getPasteUrl(id)
         val primary = if (id == PasteServices.AUTO) {
-            AutoPasteProvider(url) { detected -> build(detected, url, prefs) }
+            AutoPasteProvider(url, uiTextResolver) { detected -> build(detected, url, prefs, uiTextResolver) }
         } else {
-            build(id, url, prefs)
+            build(id, url, prefs, uiTextResolver)
         }
         val fallbackUrl = prefs.getPasteFallbackUrl() ?: return primary
         // An untouched fallback only serves the built-in public servers, so a server the user configured
@@ -470,30 +475,32 @@ object PasteProviderFactory {
         if (!prefs.isPasteFallbackExplicit() && !isDefaultServer) return primary
         // Nothing to fall back to when the chosen server already is the fallback server.
         if (PasteDetector.hostOf(url).equals(PasteDetector.hostOf(fallbackUrl), ignoreCase = true)) return primary
-        return FallbackPasteProvider(primary, CairnbinProvider(fallbackUrl, PreferenceCairnbinTokens(prefs)))
+        return FallbackPasteProvider(primary, CairnbinProvider(fallbackUrl, PreferenceCairnbinTokens(prefs), uiTextResolver = uiTextResolver))
     }
 
     internal fun build(
         type: String,
         url: String,
-        prefs: io.github.tabssh.storage.preferences.PreferenceManager
-    ): PasteProvider = LabelledPasteProvider(buildRaw(type, url, prefs), type, url)
+        prefs: io.github.tabssh.storage.preferences.PreferenceManager,
+        uiTextResolver: UiTextResolver
+    ): PasteProvider = LabelledPasteProvider(buildRaw(type, url, prefs, uiTextResolver), type, url)
 
     private fun buildRaw(
         type: String,
         url: String,
-        prefs: io.github.tabssh.storage.preferences.PreferenceManager
+        prefs: io.github.tabssh.storage.preferences.PreferenceManager,
+        uiTextResolver: UiTextResolver
     ): PasteProvider = when (type) {
-        PasteServices.CAIRNBIN -> CairnbinProvider(url, PreferenceCairnbinTokens(prefs))
-        PasteServices.MICROBIN -> MicroBinProvider(url)
-        PasteServices.LENPASTE -> LenpasteProvider(url)
-        PasteServices.STIKKED -> StikkedProvider(url)
-        PasteServices.PASTEBIN -> PastebinProvider(prefs.getPastebinApiKey().ifBlank { "anonymous" }, url)
-        PasteServices.HASTEBIN -> HastebinProvider(url)
-        PasteServices.DPASTE -> DpasteProvider(url)
-        PasteServices.NULLPOINTER -> NullPointerProvider(url)
-        PasteServices.TERMBIN -> TermbinProvider(url)
-        else -> throw IllegalArgumentException(uiText(R.string.paste_error_service, type))
+        PasteServices.CAIRNBIN -> CairnbinProvider(url, PreferenceCairnbinTokens(prefs), uiTextResolver = uiTextResolver)
+        PasteServices.MICROBIN -> MicroBinProvider(url, uiTextResolver)
+        PasteServices.LENPASTE -> LenpasteProvider(url, uiTextResolver)
+        PasteServices.STIKKED -> StikkedProvider(url, uiTextResolver)
+        PasteServices.PASTEBIN -> PastebinProvider(prefs.getPastebinApiKey().ifBlank { "anonymous" }, url, uiTextResolver)
+        PasteServices.HASTEBIN -> HastebinProvider(url, uiTextResolver)
+        PasteServices.DPASTE -> DpasteProvider(url, uiTextResolver)
+        PasteServices.NULLPOINTER -> NullPointerProvider(url, uiTextResolver)
+        PasteServices.TERMBIN -> TermbinProvider(url, uiTextResolver)
+        else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.paste_error_service, type))
     }
 
     /** Human-readable label shown in the service picker. */

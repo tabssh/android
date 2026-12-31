@@ -1,11 +1,14 @@
 package io.github.tabssh.hypervisor.oci
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -37,7 +40,8 @@ class OciApiClient(
     private val keyMaterial: OciKeyMaterial,
     private val verifySsl: Boolean = true,
     @Suppress("unused") private val pinnedCertSha256: String? = null,
-    @Suppress("unused") private val onPinCaptured: (() -> Unit)? = null
+    @Suppress("unused") private val onPinCaptured: (() -> Unit)? = null,
+    private val uiTextResolver: UiTextResolver
 ) {
 
     internal companion object {
@@ -63,19 +67,26 @@ class OciApiClient(
          * value carrying `/` or `?` would retarget the request at another
          * resource or endpoint.
          */
-        internal fun requireValidOcid(value: String): String {
+        internal fun requireValidOcid(value: String, uiTextResolver: UiTextResolver): String {
             require(
                 value.startsWith("ocid1.") && value.length <= 255 &&
                     value.all { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }
             ) {
-                uiText(R.string.err_hv_oci_ocid)
+                uiTextResolver.uiText(R.string.err_hv_oci_ocid)
             }
             return value
         }
 
-        internal fun requireSuccessfulListStatus(code: Int) {
+        internal fun requireSuccessfulListStatus(code: Int, uiTextResolver: UiTextResolver) {
             if (code !in 200..299) {
-                throw java.io.IOException(uiText(R.string.err_hv_oci_list_http_fmt, code))
+                throw java.io.IOException(uiTextResolver.uiText(R.string.err_hv_oci_list_http_fmt, code))
+            }
+        }
+
+        /** Treat a missing resource as absent, but propagate other HTTP failures. */
+        internal fun requireResourceStatus(code: Int, uiTextResolver: UiTextResolver) {
+            if (code !in 200..299 && code != 404) {
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, code))
             }
         }
 
@@ -84,17 +95,18 @@ class OciApiClient(
             nextPageToken: String?,
             seenTokens: MutableSet<String>,
             pageCount: Int,
-            maxPages: Int = MAX_PAGES
+            maxPages: Int = MAX_PAGES,
+            uiTextResolver: UiTextResolver
         ) {
             if (nextPageToken == null) return
             if (nextPageToken.isBlank()) {
-                throw IOException(uiText(R.string.err_hv_oci_pagination_invalid))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_oci_pagination_invalid))
             }
             if (!seenTokens.add(nextPageToken)) {
-                throw IOException(uiText(R.string.err_hv_oci_pagination_repeated))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_oci_pagination_repeated))
             }
             if (pageCount >= maxPages) {
-                throw IOException(uiText(R.string.err_hv_oci_pagination_limit, maxPages))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_oci_pagination_limit, maxPages))
             }
         }
     }
@@ -173,7 +185,7 @@ class OciApiClient(
         source.request(MAX_RESPONSE_BYTES + 1L)
         if (source.buffer.size > MAX_RESPONSE_BYTES) {
             Logger.w("OciAPI", "Response exceeded $MAX_RESPONSE_BYTES bytes — rejecting")
-            throw java.io.IOException(uiText(R.string.err_hv_oci_too_large))
+            throw java.io.IOException(uiTextResolver.uiText(R.string.err_hv_oci_too_large))
         }
         return source.readByteString().utf8()
     }
@@ -197,14 +209,14 @@ class OciApiClient(
     private fun jsonArrayOf(raw: String, what: String): JSONArray = try {
         JSONArray(raw)
     } catch (e: org.json.JSONException) {
-        throw java.io.IOException(uiText(R.string.err_hv_oci_bad_array, what), e)
+        throw java.io.IOException(uiTextResolver.uiText(R.string.err_hv_oci_bad_array, what), e)
     }
 
     /** Parse [raw] as a JSON object, reporting a malformed reply as an [java.io.IOException]. */
     private fun jsonObjectOf(raw: String, what: String): JSONObject = try {
         JSONObject(raw)
     } catch (e: org.json.JSONException) {
-        throw java.io.IOException(uiText(R.string.err_hv_oci_bad_object, what), e)
+        throw java.io.IOException(uiTextResolver.uiText(R.string.err_hv_oci_bad_object, what), e)
     }
 
     /**
@@ -216,7 +228,7 @@ class OciApiClient(
     suspend fun validateCredentials(): Boolean = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
-                .url("$identityBaseUrl/users/${requireValidOcid(userOcid)}".toHttpUrl())
+                .url("$identityBaseUrl/users/${requireValidOcid(userOcid, uiTextResolver)}".toHttpUrl())
                 .get()
                 .build()
             identityClient.newCall(request).execute().use { resp ->
@@ -239,23 +251,23 @@ class OciApiClient(
      * pagination until the header is absent. Each page requests up to 100
      * items (OCI's documented maximum per page for this endpoint). Pages are
      * accumulated in memory; most tenancies have < 1 000 instances per
-     * compartment so memory pressure is negligible. Following stops early on
-     * a repeated page token or after [MAX_PAGES] pages, so a server that
-     * never drops the header cannot spin this loop forever; a repeated or
-     * over-limit token fails the request instead of returning incomplete data.
+     * compartment so memory pressure is negligible. A repeated page token or
+     * an additional page beyond [MAX_PAGES] fails the request instead of
+     * returning incomplete data.
      *
      * HTTP errors throw so the manager can show its retryable error state;
      * returning a partial or empty list would misreport an API failure as a
      * successful refresh with no instances.
      */
     suspend fun listInstances(compartmentOcid: String): List<OciInstance> = withContext(Dispatchers.IO) {
-        val validatedCompartmentOcid = requireValidOcid(compartmentOcid)
+        val validatedCompartmentOcid = requireValidOcid(compartmentOcid, uiTextResolver)
         val accumulated = mutableListOf<OciInstance>()
         var pageToken: String? = null
         val seenTokens = mutableSetOf<String>()
         var pages = 0
 
         do {
+            currentCoroutineContext().ensureActive()
             pages++
             val urlBuilder = "$iaasBaseUrl/instances".toHttpUrl().newBuilder()
                 .addQueryParameter("compartmentId", validatedCompartmentOcid)
@@ -267,13 +279,13 @@ class OciApiClient(
             val nextPage: String? = iaasClient.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     Logger.e("OciAPI", "listInstances HTTP ${resp.code}: ${errorBodySummary(resp)}")
-                    requireSuccessfulListStatus(resp.code)
+                    requireSuccessfulListStatus(resp.code, uiTextResolver)
                 }
                 accumulated.addAll(parseInstances(jsonArrayOf(readBounded(resp), "listInstances")))
                 resp.header("opc-next-page")
             }
             // Never present a partial page sequence as a complete inventory.
-            validateNextPageToken(nextPage, seenTokens, pages)
+            validateNextPageToken(nextPage, seenTokens, pages, uiTextResolver = uiTextResolver)
             pageToken = nextPage
         } while (pageToken != null)
 
@@ -282,11 +294,12 @@ class OciApiClient(
 
     suspend fun getInstance(instanceOcid: String): OciInstance? = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url("$iaasBaseUrl/instances/${requireValidOcid(instanceOcid)}".toHttpUrl())
+            .url("$iaasBaseUrl/instances/${requireValidOcid(instanceOcid, uiTextResolver)}".toHttpUrl())
             .get().build()
         iaasClient.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) {
                 Logger.w("OciAPI", "getInstance HTTP ${resp.code}")
+                requireResourceStatus(resp.code, uiTextResolver)
                 return@withContext null
             }
             parseInstance(jsonObjectOf(readBounded(resp), "getInstance"))
@@ -302,7 +315,7 @@ class OciApiClient(
         instanceOcid: String,
         action: OciInstanceAction
     ): Boolean = withContext(Dispatchers.IO) {
-        val url = "$iaasBaseUrl/instances/${requireValidOcid(instanceOcid)}".toHttpUrl().newBuilder()
+        val url = "$iaasBaseUrl/instances/${requireValidOcid(instanceOcid, uiTextResolver)}".toHttpUrl().newBuilder()
             .addQueryParameter("action", action.wireValue)
             .build()
         // OCI's InstanceAction API takes NO request body — sending the literal
@@ -340,38 +353,49 @@ class OciApiClient(
         instanceOcid: String,
         compartmentOcid: String
     ): Pair<String?, String?> = withContext(Dispatchers.IO) {
-        val validatedInstanceOcid = requireValidOcid(instanceOcid)
-        val validatedCompartmentOcid = requireValidOcid(compartmentOcid)
+        val validatedInstanceOcid = requireValidOcid(instanceOcid, uiTextResolver)
+        val validatedCompartmentOcid = requireValidOcid(compartmentOcid, uiTextResolver)
         try {
-            // 1. List VNIC attachments for this instance
-            val vaUrl = "$iaasBaseUrl/vnicAttachments".toHttpUrl().newBuilder()
-                .addQueryParameter("compartmentId", validatedCompartmentOcid)
-                .addQueryParameter("instanceId", validatedInstanceOcid)
-                .build()
-            val attachments = iaasClient.newCall(Request.Builder().url(vaUrl).get().build())
-                .execute().use { r ->
-                    if (!r.isSuccessful) {
-                        throw IOException(uiText(R.string.err_hv_api_failed, r.code))
-                    }
-                    jsonArrayOf(readBounded(r), "vnicAttachments")
-                }
-
-            // 2. Walk attachments, fetch each VNIC, return the first primary's IPs
-            for (i in 0 until attachments.length()) {
-                val att = attachments.optJSONObject(i) ?: continue
-                val vnicId = att.optString("vnicId").takeIf { it.isNotEmpty() } ?: continue
-                val vnicUrl = "$iaasBaseUrl/vnics/${requireValidOcid(vnicId)}".toHttpUrl()
-                val vnic = iaasClient.newCall(Request.Builder().url(vnicUrl).get().build())
+            var pageToken: String? = null
+            var pageCount = 0
+            val seenTokens = mutableSetOf<String>()
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                pageCount++
+                val vaUrlBuilder = "$iaasBaseUrl/vnicAttachments".toHttpUrl().newBuilder()
+                    .addQueryParameter("compartmentId", validatedCompartmentOcid)
+                    .addQueryParameter("instanceId", validatedInstanceOcid)
+                    .addQueryParameter("limit", "100")
+                if (pageToken != null) vaUrlBuilder.addQueryParameter("page", pageToken)
+                val vaUrl = vaUrlBuilder.build()
+                val (attachments, nextPage) = iaasClient.newCall(Request.Builder().url(vaUrl).get().build())
                     .execute().use { r ->
                         if (!r.isSuccessful) {
-                            throw IOException(uiText(R.string.err_hv_api_failed, r.code))
+                            throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, r.code))
                         }
-                        jsonObjectOf(readBounded(r), "vnic")
+                        jsonArrayOf(readBounded(r), "vnicAttachments") to r.header("opc-next-page")
                     }
-                if (!vnic.optBoolean("isPrimary", false)) continue
-                val pub = vnic.optString("publicIp").takeIf { it.isNotEmpty() }
-                val priv = vnic.optString("privateIp").takeIf { it.isNotEmpty() }
-                return@withContext pub to priv
+
+                // 2. Walk every attachment page; a primary VNIC can follow secondary VNICs.
+                for (i in 0 until attachments.length()) {
+                    currentCoroutineContext().ensureActive()
+                    val att = attachments.optJSONObject(i) ?: continue
+                    val vnicId = att.optString("vnicId").takeIf { it.isNotEmpty() } ?: continue
+                    val vnicUrl = "$iaasBaseUrl/vnics/${requireValidOcid(vnicId, uiTextResolver)}".toHttpUrl()
+                    val vnic = iaasClient.newCall(Request.Builder().url(vnicUrl).get().build())
+                        .execute().use { r ->
+                            if (!r.isSuccessful) {
+                                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, r.code))
+                            }
+                            jsonObjectOf(readBounded(r), "vnic")
+                        }
+                    if (!vnic.optBoolean("isPrimary", false)) continue
+                    val pub = vnic.optString("publicIp").takeIf { it.isNotEmpty() }
+                    val priv = vnic.optString("privateIp").takeIf { it.isNotEmpty() }
+                    return@withContext pub to priv
+                }
+                validateNextPageToken(nextPage, seenTokens, pageCount, uiTextResolver = uiTextResolver)
+                pageToken = nextPage ?: break
             }
             null to null
         } catch (e: CancellationException) {

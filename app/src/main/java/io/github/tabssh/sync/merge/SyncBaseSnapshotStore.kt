@@ -7,6 +7,7 @@ import io.github.tabssh.storage.database.entities.StoredKey
 import io.github.tabssh.storage.database.entities.ThemeDefinition
 import io.github.tabssh.sync.encryption.SyncEncryptor
 import io.github.tabssh.utils.BoundedTextReader
+import io.github.tabssh.utils.createUiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -60,7 +61,7 @@ class SyncBaseSnapshotStore(private val context: Context) {
         private const val MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
     }
 
-    private val encryptor = SyncEncryptor(reuseKeys = true)
+    private val encryptor = SyncEncryptor(context.createUiTextResolver(), reuseKeys = true)
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun snapshotFile(): File = File(context.filesDir, FILE_NAME)

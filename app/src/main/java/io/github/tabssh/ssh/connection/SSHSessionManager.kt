@@ -3,17 +3,32 @@ package io.github.tabssh.ssh.connection
 import android.content.Context
 import io.github.tabssh.services.SSHConnectionService
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.storage.database.entities.ConnectionSettingDefaults
+import io.github.tabssh.storage.database.entities.ConnectionSettingsResolver
 import io.github.tabssh.utils.logging.Logger
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Manages multiple SSH connections and sessions
  */
-class SSHSessionManager(private val context: Context) {
+class SSHSessionManager(
+    private val context: Context,
+    private val settingDefaultsProvider: () -> ConnectionSettingDefaults? = { null }
+) {
 
     private companion object {
         // Upper bound on the blocking wait in cleanup().
@@ -65,6 +80,7 @@ class SSHSessionManager(private val context: Context) {
      * Create a new SSH connection
      */
     suspend fun createConnection(profile: ConnectionProfile): SSHConnection {
+        val resolvedProfile = resolveProfileSettings(profile)
         Logger.d("SSHSessionManager", "Creating connection for ${profile.getDisplayName()}")
 
         // Check if connection already exists in pool. Verify the JSch session
@@ -115,7 +131,7 @@ class SSHSessionManager(private val context: Context) {
         }
 
         // Create new connection
-        val connection = SSHConnection(profile, scope, context)
+        val connection = SSHConnection(resolvedProfile, scope, context)
 
         // Set host key verification callbacks
         connection.hostKeyChangedCallback = hostKeyChangedCallback
@@ -168,6 +184,8 @@ class SSHSessionManager(private val context: Context) {
         Logger.i("SSHSessionManager", "Created new connection for ${profile.getDisplayName()}")
         return connection
     }
+
+    internal fun resolveProfileSettings(profile: ConnectionProfile): ConnectionProfile = settingDefaultsProvider()?.let { ConnectionSettingsResolver.resolve(profile, it) } ?: profile
 
     /**
      * Connect to a server using the profile — for interactive terminal sessions.

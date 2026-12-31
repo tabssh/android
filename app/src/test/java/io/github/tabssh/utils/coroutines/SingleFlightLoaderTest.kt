@@ -2,6 +2,7 @@ package io.github.tabssh.utils.coroutines
 
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -16,6 +17,7 @@ import org.junit.Test
  */
 class SingleFlightLoaderTest {
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `a superseded load cannot overwrite a newer one`() = runTest {
         val loader = SingleFlightLoader()
@@ -39,6 +41,7 @@ class SingleFlightLoaderTest {
         assertEquals("fresh", applied)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `starting a new load cancels the previous job`() = runTest {
         val loader = SingleFlightLoader()

@@ -1,6 +1,7 @@
 package io.github.tabssh.ui.views
 
 import android.app.Application
+import android.util.Xml
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -9,11 +10,11 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.R
+import java.io.StringReader
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -44,9 +45,18 @@ class ContentWidthViewsTest {
         layoutParams = LinearLayout.LayoutParams(width, height)
     }
 
-    private fun attrs(vararg pairs: Pair<Int, String>) = Robolectric.buildAttributeSet().apply {
-        pairs.forEach { (attr, value) -> addAttribute(attr, value) }
-    }.build()
+    private fun attrs(vararg pairs: Pair<Int, String>): android.util.AttributeSet {
+        val attributes = pairs.joinToString(" ") { (attr, value) ->
+            val name = context.resources.getResourceEntryName(attr)
+            val escapedValue = value.replace("&", "&amp;").replace("\"", "&quot;")
+            "app:$name=\"$escapedValue\""
+        }
+        val parser = Xml.newPullParser().apply {
+            setInput(StringReader("<view xmlns:app=\"http://schemas.android.com/apk/res-auto\" $attributes />"))
+            nextTag()
+        }
+        return Xml.asAttributeSet(parser)
+    }
 
     @Test
     fun `content is limited to its width and centered in a wider window`() {

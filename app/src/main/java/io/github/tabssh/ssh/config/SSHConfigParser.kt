@@ -78,7 +78,8 @@ class SSHConfigParser {
         var remoteCommand: String? = null,
         var sendEnv: MutableList<String> = mutableListOf(),
         var groupName: String? = null,
-        var additionalOptions: MutableMap<String, String> = mutableMapOf()
+        var additionalOptions: MutableMap<String, String> = mutableMapOf(),
+        val explicitSettings: MutableSet<String> = mutableSetOf()
     )
 
     /**
@@ -176,9 +177,15 @@ class SSHConfigParser {
 
                     "hostname" -> currentHost?.hostname = value
 
-                    "user" -> currentHost?.user = value
+                    "user" -> currentHost?.apply {
+                        user = value
+                        explicitSettings.add("username")
+                    }
 
-                    "port" -> currentHost?.port = parsePort(value)
+                    "port" -> currentHost?.apply {
+                        port = parsePort(value)
+                        explicitSettings.add("port")
+                    }
 
                     "identityfile" -> currentHost?.identityFileStr = expandPath(value)
 
@@ -186,15 +193,21 @@ class SSHConfigParser {
 
                     "proxycommand" -> currentHost?.proxyCommand = value
 
-                    "compression" -> configBoolean(directive, value)?.let { currentHost?.compression = it }
+                    "compression" -> configBoolean(directive, value)?.let { parsed ->
+                        currentHost?.apply {
+                            compression = parsed
+                            explicitSettings.add("compression")
+                        }
+                    }
 
                     "serveraliveinterval" ->
                         currentHost?.serverAliveInterval =
                             parseSeconds(value, 0, MAX_SERVER_ALIVE_INTERVAL_SEC)
 
-                    "connecttimeout" ->
-                        currentHost?.connectTimeout =
-                            parseSeconds(value, 15, MAX_CONNECT_TIMEOUT_SEC)
+                    "connecttimeout" -> currentHost?.apply {
+                        connectTimeout = parseSeconds(value, 15, MAX_CONNECT_TIMEOUT_SEC)
+                        explicitSettings.add("connectTimeout")
+                    }
 
                     "passwordauthentication" -> configBoolean(directive, value)?.let { currentHost?.passwordAuthentication = it }
 
@@ -208,9 +221,19 @@ class SSHConfigParser {
 
                     "dynamicforward" -> currentHost?.dynamicForwards?.add(value)
 
-                    "forwardagent" -> configBoolean(directive, value)?.let { currentHost?.forwardAgent = it }
+                    "forwardagent" -> configBoolean(directive, value)?.let { parsed ->
+                        currentHost?.apply {
+                            forwardAgent = parsed
+                            explicitSettings.add("agentForwarding")
+                        }
+                    }
 
-                    "forwardx11" -> configBoolean(directive, value)?.let { currentHost?.forwardX11 = it }
+                    "forwardx11" -> configBoolean(directive, value)?.let { parsed ->
+                        currentHost?.apply {
+                            forwardX11 = parsed
+                            explicitSettings.add("x11Forwarding")
+                        }
+                    }
 
                     "requesttty" -> currentHost?.requestTTY = value
 
@@ -258,6 +281,7 @@ class SSHConfigParser {
      * Apply wildcard defaults to a host
      */
     private fun applyDefaults(host: SSHHost, defaults: SSHHost) {
+        host.explicitSettings.addAll(defaults.explicitSettings)
         if (host.hostname == null) host.hostname = defaults.hostname
         if (host.user == null) host.user = defaults.user
         if (host.port == DEFAULT_PORT && defaults.port != DEFAULT_PORT) host.port = defaults.port
@@ -291,7 +315,7 @@ class SSHConfigParser {
         val id = generateConnectionId(host)
         val name = pattern
         val hostname = host.hostname ?: pattern
-        val username = host.user ?: System.getProperty("user.name") ?: DEFAULT_USERNAME
+        val username = host.user ?: DEFAULT_USERNAME
 
         // Determine auth type based on configuration; store as AuthType enum name.
         val authType = when {
@@ -371,7 +395,8 @@ class SSHConfigParser {
             createdAt = System.currentTimeMillis(),
             lastConnected = 0,
             connectionCount = 0,
-            advancedSettings = advancedSettings
+            advancedSettings = advancedSettings,
+            settingOverrides = host.explicitSettings.toList().sorted()
         )
     }
 

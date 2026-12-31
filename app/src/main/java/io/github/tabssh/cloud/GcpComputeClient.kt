@@ -3,6 +3,7 @@ package io.github.tabssh.cloud
 import android.util.Base64
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.security.KeyFactory
@@ -36,7 +37,7 @@ import org.json.JSONObject
  *
  * Zone is stored in cachedInstances metadata["zone"] for power actions.
  */
-class GcpComputeClient : CloudProvider {
+class GcpComputeClient(private val strings: UiTextResolver) : CloudProvider {
 
     override val type = CloudProviderType.GCP
 
@@ -69,16 +70,16 @@ class GcpComputeClient : CloudProvider {
         val sa = try {
             JSONObject(bearerToken)
         } catch (_: Exception) {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_need_json))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_need_json))
         }
         val clientEmail = sa.optString("client_email").ifBlank {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_email))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_no_email))
         }
         val privateKeyPem = sa.optString("private_key").ifBlank {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_key))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_no_key))
         }
         val projectId = sa.optString("project_id").ifBlank {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_project))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_no_project))
         }
 
         val accessToken = exchangeJwtForAccessToken(
@@ -100,7 +101,7 @@ class GcpComputeClient : CloudProvider {
                 .get()
                 .build()
             val body = http.newCall(req).execute().use { resp ->
-                val raw = readCloudResponseBody(resp.body)
+                val raw = readCloudResponseBody(resp.body, strings)
                 if (!resp.isSuccessful) {
                     val msg = try {
                         JSONObject(raw).optJSONObject("error")?.optString("message") ?: resp.message
@@ -109,9 +110,9 @@ class GcpComputeClient : CloudProvider {
                         resp.message
                     }
                     if (resp.code == 401 || resp.code == 403) {
-                        throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected_detail, resp.code, msg))
+                        throw CloudAuthException(strings.uiText(R.string.err_cloud_gcp_rejected_detail, resp.code, msg))
                     }
-                    throw IllegalStateException(uiText(R.string.err_cloud_gcp_http, resp.code, msg))
+                    throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_http, resp.code, msg))
                 }
                 raw
             }
@@ -127,16 +128,16 @@ class GcpComputeClient : CloudProvider {
         val sa = try {
             JSONObject(bearerToken)
         } catch (_: Exception) {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_need_json))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_need_json))
         }
         val clientEmail = sa.optString("client_email").ifBlank {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_email))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_no_email))
         }
         val privateKeyPem = sa.optString("private_key").ifBlank {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_key))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_no_key))
         }
         val projectId = sa.optString("project_id").ifBlank {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_project))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_no_project))
         }
 
         val accessToken = exchangeJwtForAccessToken(
@@ -158,7 +159,7 @@ class GcpComputeClient : CloudProvider {
                 .get()
                 .build()
             val rawBody = http.newCall(req).execute().use { resp ->
-                val raw = readCloudResponseBody(resp.body)
+                val raw = readCloudResponseBody(resp.body, strings)
                 if (!resp.isSuccessful) {
                     val msg = try {
                         JSONObject(raw).optJSONObject("error")?.optString("message") ?: resp.message
@@ -167,9 +168,9 @@ class GcpComputeClient : CloudProvider {
                         resp.message
                     }
                     if (resp.code == 401 || resp.code == 403) {
-                        throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected_detail, resp.code, msg))
+                        throw CloudAuthException(strings.uiText(R.string.err_cloud_gcp_rejected_detail, resp.code, msg))
                     }
-                    throw IllegalStateException(uiText(R.string.err_cloud_gcp_http, resp.code, msg))
+                    throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_http, resp.code, msg))
                 }
                 raw
             }
@@ -272,12 +273,12 @@ class GcpComputeClient : CloudProvider {
                 .build()
             val status = http.newCall(req).execute().use { resp ->
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_gcp_rejected, resp.code))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_gcp_rejected, resp.code))
                 }
                 if (!resp.isSuccessful) {
-                    throw IllegalStateException(uiText(R.string.err_cloud_gcp_http, resp.code, resp.message))
+                    throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_http, resp.code, resp.message))
                 }
-                JSONObject(readCloudResponseBody(resp.body)).optString("status")
+                JSONObject(readCloudResponseBody(resp.body, strings)).optString("status")
             }
             if (isGcpStopComplete(status)) return@withContext true
             delay(RESTART_POLL_INTERVAL_MS)
@@ -309,22 +310,22 @@ class GcpComputeClient : CloudProvider {
         val sa = try {
             JSONObject(bearerToken)
         } catch (_: Exception) {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_need_json))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_need_json))
         }
         val clientEmail = sa.optString("client_email").ifBlank {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_email))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_no_email))
         }
         val privateKeyPem = sa.optString("private_key").ifBlank {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_key))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_no_key))
         }
         val projectId = sa.optString("project_id").ifBlank {
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_project))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_no_project))
         }
 
         // instanceId is "zone/name" (see fetchLiveInstances); the URL needs both
         // parts separately. Prefer the cache, fall back to splitting the id.
         val zone = resolveZone(instanceId)
-            ?: throw IllegalStateException(uiText(R.string.err_cloud_gcp_instance_id, instanceId))
+            ?: throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_instance_id, instanceId))
         val instanceName = instanceId.substringAfterLast('/')
 
         val accessToken = exchangeJwtForAccessToken(
@@ -342,7 +343,7 @@ class GcpComputeClient : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException(uiText(R.string.err_cloud_gcp_power, resp.code))
+                throw CloudAuthException(strings.uiText(R.string.err_cloud_gcp_power, resp.code))
             }
             resp.isSuccessful
         }
@@ -379,22 +380,22 @@ class GcpComputeClient : CloudProvider {
             .build()
 
         val raw = http.newCall(req).execute().use { resp ->
-            val r = readCloudResponseBody(resp.body)
+            val r = readCloudResponseBody(resp.body, strings)
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_gcp_oauth_rejected, resp.code))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_gcp_oauth_rejected, resp.code))
                 }
                 // Log only the OAuth error field, never the raw body: a token-endpoint
                 // response could carry credential material.
                 Logger.d("GcpComputeClient", "GCP OAuth2 exchange HTTP ${resp.code}: ${oauthError(r)}")
-                throw IllegalStateException(uiText(R.string.err_cloud_gcp_oauth_http, resp.code, resp.message))
+                throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_oauth_http, resp.code, resp.message))
             }
             r
         }
         val token = JSONObject(raw).optString("access_token")
         if (token.isBlank()) {
             Logger.d("GcpComputeClient", "GCP token exchange returned no access_token: ${oauthError(raw)}")
-            throw IllegalStateException(uiText(R.string.err_cloud_gcp_no_token))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_gcp_no_token))
         }
         return token
     }
@@ -461,7 +462,7 @@ class GcpComputeClient : CloudProvider {
         val out = mutableListOf<ImportCandidate>()
         val root = JSONObject(json)
         val items = root.optJSONObject("items")
-            ?: throw java.io.IOException(uiText(R.string.err_cloud_invalid_response))
+            ?: throw java.io.IOException(strings.uiText(R.string.err_cloud_invalid_response))
         // items is { "zones/us-central1-a": { "instances": [...] }, ... }
         val zoneKeys = items.keys()
         while (zoneKeys.hasNext()) {

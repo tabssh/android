@@ -12,7 +12,7 @@ import org.junit.Test
 class PreferenceScreenKeysTest {
 
     private fun appDir(): File {
-        var dir = File(System.getProperty("user.dir")).absoluteFile
+        var dir = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
         repeat(6) {
             if (File(dir, "src/main/res/xml").isDirectory) return dir
             if (File(dir, "app/src/main/res/xml").isDirectory) return File(dir, "app")

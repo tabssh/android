@@ -2,12 +2,19 @@ package io.github.tabssh.crypto
 
 import android.util.Base64
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.uiText
 import java.io.StringWriter
 import java.math.BigInteger
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
-import java.security.*
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.security.PublicKey
+import java.security.SecureRandom
+import java.security.Security
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.ECGenParameterSpec
@@ -21,7 +28,7 @@ import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8EncryptorBuilder
  * SSH key generator supporting all major key types
  * Supports: RSA (2048, 3072, 4096), ECDSA (P-256, P-384, P-521), Ed25519
  */
-object SSHKeyGenerator {
+class SSHKeyGenerator(private val uiTextResolver: UiTextResolver) {
 
     data class GeneratedKeyPair(
         val privateKey: PrivateKey,
@@ -175,7 +182,7 @@ object SSHKeyGenerator {
                     256 -> "ecdsa-sha2-nistp256"
                     384 -> "ecdsa-sha2-nistp384"
                     521 -> "ecdsa-sha2-nistp521"
-                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
+                    else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve_unknown))
                 }
             }
 
@@ -183,7 +190,7 @@ object SSHKeyGenerator {
                 if (publicKey.algorithm == "Ed25519") {
                     "ssh-ed25519"
                 } else {
-                    throw IllegalArgumentException(uiText(R.string.key_error_type, publicKey.algorithm))
+                    throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_type, publicKey.algorithm))
                 }
             }
         }
@@ -207,7 +214,7 @@ object SSHKeyGenerator {
                     256 -> "nistp256"
                     384 -> "nistp384"
                     521 -> "nistp521"
-                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
+                    else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve_unknown))
                 }
 
                 // Write curve name
@@ -231,7 +238,7 @@ object SSHKeyGenerator {
                     buffer.write(ByteBuffer.allocate(4).putInt(keyBytes.size).array())
                     buffer.write(keyBytes)
                 } else {
-                    throw IllegalArgumentException(uiText(R.string.key_error_type, publicKey.algorithm))
+                    throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_type, publicKey.algorithm))
                 }
             }
         }
@@ -310,14 +317,14 @@ object SSHKeyGenerator {
                     256 -> "ecdsa-sha2-nistp256"
                     384 -> "ecdsa-sha2-nistp384"
                     521 -> "ecdsa-sha2-nistp521"
-                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
+                    else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve_unknown))
                 }
             }
 
             else -> if (publicKey.algorithm == "Ed25519") {
                 "ssh-ed25519"
             } else {
-                throw IllegalArgumentException(uiText(R.string.key_error_type_unknown))
+                throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_type_unknown))
             }
         }
 
@@ -334,7 +341,7 @@ object SSHKeyGenerator {
                     256 -> "nistp256"
                     384 -> "nistp384"
                     521 -> "nistp521"
-                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
+                    else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve_unknown))
                 }
                 writeString(buffer, curveNameSSH.toByteArray(StandardCharsets.UTF_8))
                 val pointBytes = encodeECPoint(publicKey.w, publicKey.params.order.bitLength())
@@ -374,14 +381,14 @@ object SSHKeyGenerator {
                     256 -> "ecdsa-sha2-nistp256"
                     384 -> "ecdsa-sha2-nistp384"
                     521 -> "ecdsa-sha2-nistp521"
-                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
+                    else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve_unknown))
                 }
             }
 
             else -> if (publicKey.algorithm == "Ed25519") {
                 "ssh-ed25519"
             } else {
-                throw IllegalArgumentException(uiText(R.string.key_error_type_unknown))
+                throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_type_unknown))
             }
         }
         writeString(buffer, keyType.toByteArray(StandardCharsets.UTF_8))
@@ -414,7 +421,7 @@ object SSHKeyGenerator {
                     256 -> "nistp256"
                     384 -> "nistp384"
                     521 -> "nistp521"
-                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
+                    else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve_unknown))
                 }
                 writeString(buffer, curveNameSSH.toByteArray(StandardCharsets.UTF_8))
                 val pointBytes = encodeECPoint(publicKey.w, publicKey.params.order.bitLength())
@@ -440,7 +447,7 @@ object SSHKeyGenerator {
             }
 
             else -> throw IllegalArgumentException(
-                uiText(R.string.key_error_type, publicKey.algorithm)
+                uiTextResolver.uiText(R.string.key_error_type, publicKey.algorithm)
             )
         }
 

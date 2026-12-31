@@ -5,6 +5,7 @@ import io.github.tabssh.R
 import io.github.tabssh.containers.ContainerEngine
 import io.github.tabssh.containers.EngineCapability
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.flow
  * command". The remote file primitives are engine-independent and ungated.
  */
 class RemoteExecOps(
+    private val strings: UiTextResolver,
     private val runner: SshExecRunner,
     private val host: ContainerHost,
     private val cliContext: EngineCliContext =
@@ -90,7 +92,7 @@ class RemoteExecOps(
                 )
                 if (!result.isSuccess) {
                     return DockerCliParsers.classifyFailure(
-                        uiText(R.string.err_ct_resolve_home),
+                        strings.uiText(R.string.err_ct_resolve_home),
                         result.stderr,
                         result.stdout,
                         engine
@@ -113,7 +115,7 @@ class RemoteExecOps(
             throw e
         } catch (e: Exception) {
             Logger.w("RemoteExecOps", "expandRemotePath failed: ${e.javaClass.simpleName}: ${e.message}")
-            return ContainerResult.Error(uiText(R.string.err_ct_expand_path), e.message)
+            return ContainerResult.Error(strings.uiText(R.string.err_ct_expand_path), e.message)
         }
     }
 
@@ -127,7 +129,7 @@ class RemoteExecOps(
         val result = runner.run("base64 ${SshExecRunner.shQuote(real)}", FILE_TIMEOUT_MS)
         if (!result.isSuccess) {
             return@withExpanded DockerCliParsers.classifyFailure(
-                uiText(R.string.err_ct_read_file),
+                strings.uiText(R.string.err_ct_read_file),
                 result.stderr,
                 result.stdout,
                 engine
@@ -138,7 +140,7 @@ class RemoteExecOps(
             Base64.decode(result.stdout, Base64.DEFAULT)
         } catch (e: IllegalArgumentException) {
             Logger.w("RemoteExecOps", "readRemoteFile failed: ${e.javaClass.simpleName}: ${e.message}")
-            return@withExpanded ContainerResult.Error(uiText(R.string.err_ct_file_corrupt), e.message)
+            return@withExpanded ContainerResult.Error(strings.uiText(R.string.err_ct_file_corrupt), e.message)
         }
         ContainerResult.Success(String(decoded, Charsets.UTF_8))
     }
@@ -158,7 +160,7 @@ class RemoteExecOps(
         val result = runner.run(cmd, FILE_TIMEOUT_MS)
         if (!result.isSuccess) {
             return@withExpanded DockerCliParsers.classifyFailure(
-                uiText(R.string.err_ct_write_file),
+                strings.uiText(R.string.err_ct_write_file),
                 result.stderr,
                 result.stdout,
                 engine
@@ -175,7 +177,7 @@ class RemoteExecOps(
         val result = runner.run("ls -1Ap ${SshExecRunner.shQuote(real)}", FILE_TIMEOUT_MS)
         if (!result.isSuccess) {
             return@withExpanded DockerCliParsers.classifyFailure(
-                uiText(R.string.err_ct_list_dir),
+                strings.uiText(R.string.err_ct_list_dir),
                 result.stderr,
                 result.stdout,
                 engine
@@ -225,7 +227,7 @@ class RemoteExecOps(
             throw e
         } catch (e: Exception) {
             Logger.w("RemoteExecOps", "detectComposeInvocation failed: ${e.javaClass.simpleName}: ${e.message}")
-            ContainerResult.Error(uiText(R.string.err_ct_compose_detect), e.message)
+            ContainerResult.Error(strings.uiText(R.string.err_ct_compose_detect), e.message)
         }
     }
 
@@ -275,11 +277,11 @@ class RemoteExecOps(
     suspend fun hostFreeBytes(): ContainerResult<Long> = try {
         val result = runner.run("df -Pk / | awk 'END { if (NR > 1) printf \"%.0f\\n\", $4 * 1024 }'", FILE_TIMEOUT_MS)
         if (!result.isSuccess) {
-            failureWithOutput(uiText(R.string.err_ct_storage_check), result)
+            failureWithOutput(strings.uiText(R.string.err_ct_storage_check), result)
         } else {
             val bytes = result.stdout.trim().toLongOrNull()
             if (bytes == null) {
-                ContainerResult.Error(uiText(R.string.err_ct_storage_parse))
+                ContainerResult.Error(strings.uiText(R.string.err_ct_storage_parse))
             } else {
                 ContainerResult.Success(bytes)
             }
@@ -287,7 +289,7 @@ class RemoteExecOps(
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
-        ContainerResult.Error(uiText(R.string.err_ct_storage_check), e.message)
+        ContainerResult.Error(strings.uiText(R.string.err_ct_storage_check), e.message)
     }
 
     /** Show the exact shell command before its output in stack-action results. */
@@ -350,7 +352,7 @@ class RemoteExecOps(
             if (result.isSuccess) {
                 ContainerResult.Success(commandOutput(cmd, result))
             } else {
-                failureWithOutput(uiText(R.string.err_ct_composemgr_failed, mgrVerb), result, cmd)
+                failureWithOutput(strings.uiText(R.string.err_ct_composemgr_failed, mgrVerb), result, cmd)
             }
         }
     }
@@ -400,11 +402,11 @@ class RemoteExecOps(
         return withExpanded(stackDir) { real ->
             val dir = real.trimEnd('/')
             if (!dir.startsWith("/") || dir.split('/').any { it == ".." || it == "." }) {
-                return@withExpanded ContainerResult.Error(uiText(R.string.err_ct_unsafe_stack_path), dir)
+                return@withExpanded ContainerResult.Error(strings.uiText(R.string.err_ct_unsafe_stack_path), dir)
             }
             val quoted = SshExecRunner.shQuote(dir)
             if (!runner.run("[ -d $quoted ]", FILE_TIMEOUT_MS).isSuccess) {
-                return@withExpanded ContainerResult.Success(uiText(R.string.err_ct_stack_dir_gone, dir))
+                return@withExpanded ContainerResult.Success(strings.uiText(R.string.err_ct_stack_dir_gone, dir))
             }
             val log = StringBuilder()
             if (runDown) {
@@ -423,13 +425,13 @@ class RemoteExecOps(
             }
             val result = runner.run(command, FILE_TIMEOUT_MS)
             if (!result.isSuccess) {
-                return@withExpanded failureWithOutput(uiText(R.string.err_ct_stack_delete_failed), result)
+                return@withExpanded failureWithOutput(strings.uiText(R.string.err_ct_stack_delete_failed), result)
             }
             log.append(
                 if (wholeDir) {
-                    uiText(R.string.err_ct_deleted_dir, dir)
+                    strings.uiText(R.string.err_ct_deleted_dir, dir)
                 } else {
-                    uiText(R.string.err_ct_deleted_compose, dir, base)
+                    strings.uiText(R.string.err_ct_deleted_compose, dir, base)
                 }
             )
             ContainerResult.Success(log.toString())
@@ -473,7 +475,7 @@ class RemoteExecOps(
             val result = runner.run("$prefix ls --all --format json", COMPOSE_TIMEOUT_MS)
             if (!result.isSuccess) {
                 return DockerCliParsers.classifyFailure(
-                    uiText(R.string.err_ct_compose_ls_failed),
+                    strings.uiText(R.string.err_ct_compose_ls_failed),
                     result.stderr,
                     result.stdout,
                     engine
@@ -487,7 +489,7 @@ class RemoteExecOps(
             throw e
         } catch (e: Exception) {
             Logger.w("RemoteExecOps", "composeLs failed: ${e.javaClass.simpleName}: ${e.message}")
-            ContainerResult.Error(uiText(R.string.err_ct_compose_ls_failed), e.message)
+            ContainerResult.Error(strings.uiText(R.string.err_ct_compose_ls_failed), e.message)
         }
     }
 
@@ -602,7 +604,7 @@ class RemoteExecOps(
             }
             if (!result.isSuccess) {
                 return@withExpanded failureWithOutput(
-                    uiText(R.string.err_ct_compose_failed, args),
+                    strings.uiText(R.string.err_ct_compose_failed, args),
                     result,
                     cmd.takeIf { showCommand }
                 )
@@ -638,10 +640,10 @@ class RemoteExecOps(
             val result = runner.run(cmd, COMPOSE_TIMEOUT_MS)
             if (!result.isSuccess) {
                 if (showCommand) {
-                    return@withExpanded failureWithOutput(uiText(R.string.err_ct_compose_failed, args), result, cmd)
+                    return@withExpanded failureWithOutput(strings.uiText(R.string.err_ct_compose_failed, args), result, cmd)
                 }
                 return@withExpanded DockerCliParsers.classifyFailure(
-                    uiText(R.string.err_ct_compose_failed, args),
+                    strings.uiText(R.string.err_ct_compose_failed, args),
                     result.stderr,
                     result.stdout,
                     engine
@@ -699,7 +701,7 @@ class RemoteExecOps(
             throw e
         } catch (e: Exception) {
             Logger.w("RemoteExecOps", "withExpanded failed: ${e.javaClass.simpleName}: ${e.message}")
-            ContainerResult.Error(uiText(R.string.err_ct_remote_failed), e.message)
+            ContainerResult.Error(strings.uiText(R.string.err_ct_remote_failed), e.message)
         }
     }
 }

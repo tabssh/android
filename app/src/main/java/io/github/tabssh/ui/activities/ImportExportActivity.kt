@@ -9,6 +9,7 @@ import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.backup.BackupManager
 import io.github.tabssh.ssh.auth.AuthType
+import io.github.tabssh.storage.database.entities.ConnectionSettingsResolver
 import io.github.tabssh.ui.utils.showSecurely
 import io.github.tabssh.utils.ThrowableMapper
 import io.github.tabssh.utils.logging.Logger
@@ -76,7 +77,7 @@ class ImportExportActivity : TabSSHActivity() {
         val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
 
-        // BackupManager's constructor calls SyncEncryptor() which seeds BouncyCastle's
+        // BackupManager's constructor creates SyncEncryptor, which seeds BouncyCastle's
         // DRBG — a potentially blocking operation. Initialise on IO so onCreate returns
         // immediately; all usages are inside coroutines triggered by user actions.
         lifecycleScope.launch(Dispatchers.IO) {
@@ -359,7 +360,9 @@ class ImportExportActivity : TabSSHActivity() {
                         emptyList()
                     }
                 }
-                val text = io.github.tabssh.ssh.config.SSHConfigExporter.export(connections, groups)
+                val defaults = ConnectionSettingsResolver.defaults(app.preferencesManager)
+                val effectiveConnections = connections.map { ConnectionSettingsResolver.resolve(it, defaults) }
+                val text = io.github.tabssh.ssh.config.SSHConfigExporter.export(effectiveConnections, groups)
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                         ?: throw java.io.IOException(getString(R.string.import_export_could_not_open_output))
@@ -392,7 +395,9 @@ class ImportExportActivity : TabSSHActivity() {
                         emptyList()
                     }
                 }
-                val text = io.github.tabssh.ssh.config.SSHConfigExporter.export(connections, groups)
+                val defaults = ConnectionSettingsResolver.defaults(app.preferencesManager)
+                val effectiveConnections = connections.map { ConnectionSettingsResolver.resolve(it, defaults) }
+                val text = io.github.tabssh.ssh.config.SSHConfigExporter.export(effectiveConnections, groups)
                 io.github.tabssh.ui.dialogs.TextExportDialog.show(
                     this@ImportExportActivity,
                     getString(R.string.import_export_export_ssh_config_title),
@@ -438,7 +443,7 @@ class ImportExportActivity : TabSSHActivity() {
     private fun bulkImportText(text: String) {
         lifecycleScope.launch {
             try {
-                val result = io.github.tabssh.ssh.config.BulkImportParser.parse(text)
+                val result = io.github.tabssh.ssh.config.BulkImportParser.parse(this@ImportExportActivity, text)
 
                 if (result.hosts.isEmpty()) {
                     val msg = buildString {

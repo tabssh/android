@@ -1,6 +1,7 @@
 package io.github.tabssh.hypervisor.viewer
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.uiText
 
 /**
@@ -70,24 +71,24 @@ object SpiceUri {
      *   password value.
      */
     @JvmStatic
-    fun parse(uri: String): VirtViewerConnection {
-        val (scheme, authority, rawQuery) = UriParsing.splitUri(uri, SCHEMES)
+    fun parse(uri: String, uiTextResolver: UiTextResolver): VirtViewerConnection {
+        val (scheme, authority, rawQuery) = UriParsing.splitUri(uri, SCHEMES, uiTextResolver)
         if (authority.contains('@')) {
-            throw VirtViewerParseException(uiText(R.string.err_viewer_userinfo))
+            throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_userinfo))
         }
 
-        val (rawHost, authorityPort) = UriParsing.splitHostPort(authority)
-        val host = UriParsing.host(rawHost)
-        val params = UriParsing.query(rawQuery)
+        val (rawHost, authorityPort) = UriParsing.splitHostPort(authority, uiTextResolver)
+        val host = UriParsing.host(rawHost, uiTextResolver)
+        val params = UriParsing.query(rawQuery, uiTextResolver)
 
         val tlsScheme = scheme == SCHEME_TLS
         var port = if (tlsScheme) 0 else authorityPort
         var tlsPort = if (tlsScheme) authorityPort else 0
 
-        params["port"]?.let { port = UriParsing.port("port", it) }
-        params["tls-port"]?.let { tlsPort = UriParsing.port("tls-port", it) }
+        params["port"]?.let { port = UriParsing.port("port", it, uiTextResolver) }
+        params["tls-port"]?.let { tlsPort = UriParsing.port("tls-port", it, uiTextResolver) }
 
-        if (port == 0 && tlsPort == 0) throw VirtViewerParseException(uiText(R.string.err_viewer_no_port))
+        if (port == 0 && tlsPort == 0) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_no_port))
 
         return VirtViewerConnection(
             type = VirtViewerType.SPICE,
@@ -97,7 +98,7 @@ object SpiceUri {
             password = params["password"]?.takeIf { it.isNotEmpty() },
             caCert = params["ca"]?.takeIf { it.isNotBlank() },
             hostSubject = params["host-subject"]?.takeIf { it.isNotBlank() },
-            proxy = params["proxy"]?.takeIf { it.isNotBlank() }?.let(VirtViewerFile::httpProxy),
+            proxy = params["proxy"]?.takeIf { it.isNotBlank() }?.let({ value -> VirtViewerFile.httpProxy(value, uiTextResolver) }),
             title = params["title"]?.takeIf { it.isNotBlank() }
         )
     }
@@ -106,8 +107,8 @@ object SpiceUri {
      * Parse `uri`, returning null instead of throwing.
      */
     @JvmStatic
-    fun parseOrNull(uri: String): VirtViewerConnection? = try {
-        parse(uri)
+    fun parseOrNull(uri: String, uiTextResolver: UiTextResolver): VirtViewerConnection? = try {
+        parse(uri, uiTextResolver)
     } catch (e: VirtViewerParseException) {
         null
     }

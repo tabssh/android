@@ -4,6 +4,7 @@ import io.github.tabssh.hypervisor.oci.OciApiClient
 import io.github.tabssh.hypervisor.oci.OciInstanceAction
 import io.github.tabssh.hypervisor.oci.OciKeyMaterial
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
@@ -34,7 +35,7 @@ import org.json.JSONObject
  * helpers remain temporarily for stored credential compatibility and return no
  * newly captured pins.
  */
-class OciCloudClient : CloudProvider {
+class OciCloudClient(private val strings: UiTextResolver) : CloudProvider {
 
     companion object {
         private const val TAG = "OciCloudClient"
@@ -59,7 +60,7 @@ class OciCloudClient : CloudProvider {
         val pem = creds.getString("pem")
         val passphrase = creds.optString("passphrase").takeIf { it.isNotBlank() }
         val pinnedSha = creds.optString("tls_pin").takeIf { it.isNotBlank() }
-        val keyMaterial = OciKeyMaterial.fromPem(pem, passphrase?.toCharArray())
+        val keyMaterial = OciKeyMaterial.fromPem(pem, passphrase?.toCharArray(), strings)
         return OciApiClient(
             tenancyOcid = tenancy,
             userOcid = user,
@@ -67,6 +68,7 @@ class OciCloudClient : CloudProvider {
             region = region,
             keyMaterial = keyMaterial,
             pinnedCertSha256 = pinnedSha,
+            uiTextResolver = strings,
             onPinCaptured = { onPinCaptured?.invoke() }
         ).also { lastApiClient = it }
     }

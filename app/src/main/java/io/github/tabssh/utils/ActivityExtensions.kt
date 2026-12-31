@@ -3,16 +3,13 @@ package io.github.tabssh.utils
 import android.app.Activity
 import android.app.Service
 import android.text.Html
-import android.view.accessibility.AccessibilityManager
 import androidx.fragment.app.Fragment
 import com.google.android.material.snackbar.Snackbar
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 
-/**
- * Activity and Fragment extension functions for consistent error handling
- * All error messages will have a copy button for easy debugging
- */
+// Activity and Fragment extension functions for consistent error handling.
+// Error messages include a copy button for easier debugging.
 
 /**
  * Typed accessor for the app-wide [TabSSHApplication] instance, replacing the
@@ -135,24 +132,11 @@ fun Activity.showCopyable(title: String, message: String) {
     )
 }
 
-/**
- * Speak a state-transition message to TalkBack/screen readers.
- *
- * Use for async-operation outcomes with no dialog of their own (connect
- * succeeded/failed, transfer finished, import finished) — anything already
- * shown in a dialog or Snackbar reaches TalkBack on its own and does not
- * need this. No-ops when no accessibility service is enabled, so callers
- * never need their own guard.
- *
- * @param message Announcement text; must be final, human-readable copy
- */
-fun Activity.announceAccessibility(message: String) {
-    val accessibilityManager =
-        getSystemService(Activity.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-    if (accessibilityManager?.isEnabled != true) {
-        return
-    }
-    window?.decorView?.rootView?.announceForAccessibility(sanitizeAccessibilityText(message))
+/** Show a transient status message that is visible and announced by accessibility services. */
+fun Activity.showAccessibleSnackbar(message: String) {
+    if (isFinishing || isDestroyed) return
+    val root = window?.decorView?.rootView ?: return
+    Snackbar.make(root, sanitizeAccessibilityText(message), Snackbar.LENGTH_SHORT).show()
 }
 
 /** Remove markup before text reaches a screen reader announcement. */

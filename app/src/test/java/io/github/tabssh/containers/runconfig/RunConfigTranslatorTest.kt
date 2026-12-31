@@ -1,5 +1,6 @@
 package io.github.tabssh.containers.runconfig
 
+import io.github.tabssh.utils.createUiTextResolver
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -8,6 +9,7 @@ import kotlin.test.assertTrue
 import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 /**
  * Covers both translator directions: golden `docker run` argv output for a
@@ -17,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class RunConfigTranslatorTest {
+    private val strings = RuntimeEnvironment.getApplication().createUiTextResolver()
 
     @Test
     fun `full config produces the golden argv`() {
@@ -103,7 +106,7 @@ class RunConfigTranslatorTest {
 
     @Test
     fun `inspect fixture maps to the expected config`() {
-        val config = RunConfigTranslator.fromInspect(InspectFixtures.nginx())
+        val config = RunConfigTranslator.fromInspect(InspectFixtures.nginx(), strings)
         assertEquals("nginx:1.27", config.image)
         assertEquals("web", config.name)
         assertEquals("on-failure:3", config.restart)
@@ -151,7 +154,7 @@ class RunConfigTranslatorTest {
         // Engine sets hostname = short container id when none was requested.
         inspect.getJSONObject("Config").put("Hostname", "3f4a9c1b2d5e")
         inspect.getJSONObject("HostConfig").put("NetworkMode", "default")
-        val config = RunConfigTranslator.fromInspect(inspect)
+        val config = RunConfigTranslator.fromInspect(inspect, strings)
         assertNull(config.hostname)
         assertNull(config.network)
     }
@@ -163,20 +166,20 @@ class RunConfigTranslatorTest {
             .getJSONObject("RestartPolicy")
             .put("Name", "no")
             .put("MaximumRetryCount", 0)
-        assertNull(RunConfigTranslator.fromInspect(inspect).restart)
+        assertNull(RunConfigTranslator.fromInspect(inspect, strings).restart)
     }
 
     @Test
     fun `inspect without Config Image is rejected`() {
         val e = assertFailsWith<RunConfigException> {
-            RunConfigTranslator.fromInspect(org.json.JSONObject("{}"))
+            RunConfigTranslator.fromInspect(org.json.JSONObject("{}"), strings)
         }
         assertTrue(e.message!!.contains("Config.Image"))
     }
 
     @Test
     fun `fixture round-trips inspect to config to argv to same flags`() {
-        val config = RunConfigTranslator.fromInspect(InspectFixtures.nginx())
+        val config = RunConfigTranslator.fromInspect(InspectFixtures.nginx(), strings)
         val argv = RunConfigTranslator.toRunArgv(config)
         assertEquals("run", argv[0])
         assertEquals("-d", argv[1])
@@ -193,7 +196,7 @@ class RunConfigTranslatorTest {
     fun `tty and open stdin survive the reverse translation`() {
         val inspect = InspectFixtures.nginx()
         inspect.getJSONObject("Config").put("Tty", true).put("OpenStdin", true)
-        val argv = RunConfigTranslator.toRunArgv(RunConfigTranslator.fromInspect(inspect))
+        val argv = RunConfigTranslator.toRunArgv(RunConfigTranslator.fromInspect(inspect, strings))
         assertTrue("-t" in argv)
         assertTrue("-i" in argv)
         assertTrue(argv.indexOf("-t") < argv.indexOf("--"))
@@ -209,7 +212,7 @@ class RunConfigTranslatorTest {
                     "Interval":30000000000,"Timeout":5000000000,"StartPeriod":60000000000,"Retries":4}"""
             )
         )
-        val extra = RunConfigTranslator.fromInspect(inspect).extraArgs
+        val extra = RunConfigTranslator.fromInspect(inspect, strings).extraArgs
         assertEquals(
             listOf(
                 "--health-cmd", "curl -f http://localhost/ || exit 1",
@@ -231,7 +234,7 @@ class RunConfigTranslatorTest {
         )
         assertEquals(
             listOf("--health-cmd", "pg_isready -U 'app user'"),
-            RunConfigTranslator.fromInspect(inspect).extraArgs
+            RunConfigTranslator.fromInspect(inspect, strings).extraArgs
         )
     }
 
@@ -242,6 +245,6 @@ class RunConfigTranslatorTest {
             "Healthcheck",
             JSONObject("""{"Test":["NONE"],"Interval":30000000000}""")
         )
-        assertEquals(listOf("--no-healthcheck"), RunConfigTranslator.fromInspect(inspect).extraArgs)
+        assertEquals(listOf("--no-healthcheck"), RunConfigTranslator.fromInspect(inspect, strings).extraArgs)
     }
 }

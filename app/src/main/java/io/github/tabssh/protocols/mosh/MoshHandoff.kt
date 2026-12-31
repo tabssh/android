@@ -4,6 +4,7 @@ import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.Session
 import io.github.tabssh.R
 import io.github.tabssh.ssh.connection.SSHConnection
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
@@ -73,12 +74,14 @@ object MoshHandoff {
      */
     suspend fun bootstrap(
         ssh: SSHConnection,
+        context: android.content.Context,
+        uiTextResolver: UiTextResolver,
         username: String,
         host: String,
         commandOverride: String? = null,
         networkTimeoutSeconds: Int = DEFAULT_NETWORK_TMOUT_SECONDS
     ): Result = withContext(Dispatchers.IO) {
-        val session = grabSession(ssh) ?: return@withContext Result.Error(uiText(R.string.mosh_error_ssh))
+        val session = grabSession(ssh) ?: return@withContext Result.Error(uiTextResolver.uiText(R.string.mosh_error_ssh))
         // Do NOT use -s here. The -s flag tells mosh-server to read its
         // session key from stdin; since we never write to the exec channel's
         // stdin, mosh-server blocks indefinitely and the 8-second deadline
@@ -148,7 +151,7 @@ object MoshHandoff {
                 // The error stream can trail the end of the output stream
                 val errorDeadline = System.currentTimeMillis() + ERROR_GRACE_MS
                 while (!ch.isClosed && System.currentTimeMillis() < errorDeadline) Thread.sleep(20L)
-                return@withContext Result.Error(bootstrapFailureMessage(raw, errors.text()))
+                return@withContext Result.Error(bootstrapFailureMessage(raw, errors.text(), uiTextResolver))
             }
             val (portStr, key) = match.destructured
             // Everything past this point is remote-controlled. Validate before
@@ -157,10 +160,10 @@ object MoshHandoff {
             // violation, not something to pass through.
             val parsedPort = portStr.toIntOrNull()
             if (parsedPort == null || parsedPort !in 1..65535) {
-                return@withContext Result.Error(uiText(R.string.mosh_error_port))
+                return@withContext Result.Error(uiTextResolver.uiText(R.string.mosh_error_port))
             }
             if (!isValidMoshKey(key)) {
-                return@withContext Result.Error(uiText(R.string.mosh_error_key))
+                return@withContext Result.Error(uiTextResolver.uiText(R.string.mosh_error_key))
             }
             return@withContext Result.Success(
                 MoshHandoffInfo(
@@ -174,18 +177,13 @@ object MoshHandoff {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // MoshHandoff has no Context of its own; TabSSHApplication.get() is
-            // the documented last-resort accessor (see its companion object)
-            // rather than threading a Context through this object solely for
-            // error-message mapping. ThrowableMapper.map() logs the throwable
-            // itself, so no separate Logger.e call.
             val friendly = io.github.tabssh.utils.ThrowableMapper.map(
-                io.github.tabssh.TabSSHApplication.get(),
+                context,
                 TAG,
                 e,
                 "Mosh handoff failed"
             ).message
-            return@withContext Result.Error(uiText(R.string.mosh_error_bootstrap, friendly))
+            return@withContext Result.Error(uiTextResolver.uiText(R.string.mosh_error_bootstrap, friendly))
         } finally {
             try {
                 ch?.disconnect()
@@ -196,17 +194,17 @@ object MoshHandoff {
     }
 
     /** Why no `MOSH CONNECT` line arrived, from what mosh-server printed. */
-    internal fun bootstrapFailureMessage(stdout: String, stderr: String): String {
+    internal fun bootstrapFailureMessage(stdout: String, stderr: String, uiTextResolver: UiTextResolver): String {
         val all = "$stdout\n$stderr"
         val firstError = stderr.lineSequence()
             .map { line -> line.filterNot { it.isISOControl() }.trim() }
             .firstOrNull { it.isNotEmpty() }
         return when {
-            all.contains("not found", ignoreCase = true) -> uiText(R.string.mosh_error_not_installed)
-            all.contains("UTF-8", ignoreCase = true) -> uiText(R.string.mosh_error_locale)
-            firstError != null -> uiText(R.string.mosh_error_failed, firstError.take(MAX_SHOWN_ERROR_CHARS))
-            stdout.isBlank() -> uiText(R.string.mosh_error_no_output)
-            else -> uiText(R.string.mosh_error_unparsed)
+            all.contains("not found", ignoreCase = true) -> uiTextResolver.uiText(R.string.mosh_error_not_installed)
+            all.contains("UTF-8", ignoreCase = true) -> uiTextResolver.uiText(R.string.mosh_error_locale)
+            firstError != null -> uiTextResolver.uiText(R.string.mosh_error_failed, firstError.take(MAX_SHOWN_ERROR_CHARS))
+            stdout.isBlank() -> uiTextResolver.uiText(R.string.mosh_error_no_output)
+            else -> uiTextResolver.uiText(R.string.mosh_error_unparsed)
         }
     }
 

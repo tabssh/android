@@ -2,17 +2,20 @@ package io.github.tabssh.hypervisor.xcpng
 
 import io.github.tabssh.R
 import io.github.tabssh.network.readBoundedText
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.IOException
-import javax.net.ssl.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,7 +37,8 @@ class XenOrchestraApiClient(
     private val pinnedCertSha256: String? = null,
     /** Legacy compatibility callback; certificate pins are no longer captured. */
     private val onPinCaptured: (() -> Unit)? = null,
-    private val authType: String = "password"
+    private val authType: String = "password",
+    private val uiTextResolver: UiTextResolver
 ) {
 
     private val baseUrl = "https://$host:$port"
@@ -49,11 +53,6 @@ class XenOrchestraApiClient(
     @Volatile private var authToken: String? = null
 
     @Volatile private var userId: String? = null
-
-    @Volatile private var tokenExpiresAt: Long? = null
-
-    // OAuth2 state (if supported by XO)
-    @Volatile private var refreshToken: String? = null
 
     // API version (auto-detected)
     @Volatile private var apiPrefix: String = "/rest/v0"
@@ -92,12 +91,6 @@ class XenOrchestraApiClient(
     /**
      * Data Models
      */
-
-    data class XoAuthToken(
-        val token: String,
-        val userId: String,
-        val expiresAt: Long? = null
-    )
 
     data class XoVM(
         val id: String,
@@ -160,9 +153,7 @@ class XenOrchestraApiClient(
         val result: String? = null
     )
 
-    /**
-     * Initialize OkHttpClient with optional SSL verification bypass
-     */
+    // Initialize OkHttpClient with optional SSL verification bypass.
     init {
         val builder = io.github.tabssh.network.SharedHttpClient.isolatedBuilder()
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
@@ -382,7 +373,7 @@ class XenOrchestraApiClient(
                 // was just closed above, so every caller's response.body?.readBoundedText()
                 // threw IllegalStateException("closed") and the real cause — an
                 // authentication failure — was lost.
-                throw IOException(uiText(R.string.err_hv_xo_401))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_xo_401))
             }
 
             response
@@ -400,7 +391,7 @@ class XenOrchestraApiClient(
         try {
             if (errorBody != null) {
                 val errorJson = JSONObject(errorBody)
-                val message = errorJson.optString("message", uiText(R.string.err_hv_unknown_error))
+                val message = errorJson.optString("message", uiTextResolver.uiText(R.string.err_hv_unknown_error))
                 val code = errorJson.optString("code", "UNKNOWN")
                 Logger.e(TAG, "API Error [$code]: $message")
             } else {
@@ -414,14 +405,18 @@ class XenOrchestraApiClient(
         }
     }
 
+    /** Inspect a status-only response and always release its connection. */
+    private fun responseSucceeded(response: Response): Boolean = response.use { current ->
+        if (!current.isSuccessful) handleApiError(current)
+        current.isSuccessful
+    }
+
     /**
      * Logout and clear authentication
      */
     fun logout() {
         authToken = null
         userId = null
-        tokenExpiresAt = null
-        refreshToken = null
         Logger.d(TAG, "Logged out, tokens cleared")
     }
 
@@ -482,11 +477,11 @@ class XenOrchestraApiClient(
                     vms
                 } else {
                     Logger.e(TAG, "Empty response body when listing VMs")
-                    throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                    throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
                 }
             } else {
                 handleApiError(response)
-                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
@@ -558,11 +553,10 @@ class XenOrchestraApiClient(
             )
             val response = executeRequest(request)
 
-            if (response.isSuccessful) {
+            if (responseSucceeded(response)) {
                 Logger.i(TAG, "VM $vmId start command sent successfully")
                 true
             } else {
-                handleApiError(response)
                 false
             }
         } catch (e: CancellationException) {
@@ -590,11 +584,10 @@ class XenOrchestraApiClient(
             )
             val response = executeRequest(request)
 
-            if (response.isSuccessful) {
+            if (responseSucceeded(response)) {
                 Logger.i(TAG, "VM $vmId $action command sent successfully")
                 true
             } else {
-                handleApiError(response)
                 false
             }
         } catch (e: CancellationException) {
@@ -620,11 +613,10 @@ class XenOrchestraApiClient(
             )
             val response = executeRequest(request)
 
-            if (response.isSuccessful) {
+            if (responseSucceeded(response)) {
                 Logger.i(TAG, "VM $vmId restart command sent successfully")
                 true
             } else {
-                handleApiError(response)
                 false
             }
         } catch (e: CancellationException) {
@@ -651,11 +643,10 @@ class XenOrchestraApiClient(
             )
             val response = executeRequest(request)
 
-            if (response.isSuccessful) {
+            if (responseSucceeded(response)) {
                 Logger.i(TAG, "VM $vmId reset command sent successfully")
                 true
             } else {
-                handleApiError(response)
                 false
             }
         } catch (e: CancellationException) {
@@ -681,11 +672,10 @@ class XenOrchestraApiClient(
             )
             val response = executeRequest(request)
 
-            if (response.isSuccessful) {
+            if (responseSucceeded(response)) {
                 Logger.i(TAG, "VM $vmId suspend command sent successfully")
                 true
             } else {
-                handleApiError(response)
                 false
             }
         } catch (e: CancellationException) {
@@ -711,11 +701,10 @@ class XenOrchestraApiClient(
             )
             val response = executeRequest(request)
 
-            if (response.isSuccessful) {
+            if (responseSucceeded(response)) {
                 Logger.i(TAG, "VM $vmId resume command sent successfully")
                 true
             } else {
-                handleApiError(response)
                 false
             }
         } catch (e: CancellationException) {
@@ -808,11 +797,11 @@ class XenOrchestraApiClient(
                     Logger.i(TAG, "Retrieved ${snapshots.size} snapshots for VM $vmId")
                     snapshots
                 } else {
-                    throw IOException(uiText(R.string.err_hv_api_failed, "empty response"))
+                    throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, "empty response"))
                 }
             } else {
                 handleApiError(response)
-                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
@@ -851,11 +840,10 @@ class XenOrchestraApiClient(
             )
             val response = executeRequest(request)
 
-            if (response.isSuccessful) {
+            if (responseSucceeded(response)) {
                 Logger.i(TAG, "Snapshot '$name' created successfully for VM $vmId")
                 true
             } else {
-                handleApiError(response)
                 false
             }
         } catch (e: CancellationException) {
@@ -881,11 +869,10 @@ class XenOrchestraApiClient(
             )
             val response = executeRequest(request)
 
-            if (response.isSuccessful) {
+            if (responseSucceeded(response)) {
                 Logger.i(TAG, "Snapshot $snapshotId deleted successfully")
                 true
             } else {
-                handleApiError(response)
                 false
             }
         } catch (e: CancellationException) {
@@ -911,11 +898,10 @@ class XenOrchestraApiClient(
             )
             val response = executeRequest(request)
 
-            if (response.isSuccessful) {
+            if (responseSucceeded(response)) {
                 Logger.i(TAG, "VM $vmId reverted to snapshot $snapshotId successfully")
                 true
             } else {
-                handleApiError(response)
                 false
             }
         } catch (e: CancellationException) {
@@ -969,11 +955,11 @@ class XenOrchestraApiClient(
                     jobs
                 } else {
                     Logger.e(TAG, "Empty response when listing backup jobs")
-                    throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                    throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
                 }
             } else {
                 handleApiError(response)
-                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
@@ -1038,11 +1024,10 @@ class XenOrchestraApiClient(
             )
             val response = executeRequest(request)
 
-            if (response.isSuccessful) {
+            if (responseSucceeded(response)) {
                 Logger.i(TAG, "Backup job $jobId triggered successfully")
                 true
             } else {
-                handleApiError(response)
                 false
             }
         } catch (e: CancellationException) {
@@ -1094,11 +1079,11 @@ class XenOrchestraApiClient(
                     runs
                 } else {
                     Logger.e(TAG, "Empty response when listing backup runs")
-                    throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                    throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
                 }
             } else {
                 handleApiError(response)
-                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
@@ -1152,11 +1137,11 @@ class XenOrchestraApiClient(
                     pools
                 } else {
                     Logger.e(TAG, "Empty response when listing pools")
-                    throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                    throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
                 }
             } else {
                 handleApiError(response)
-                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e
@@ -1258,11 +1243,11 @@ class XenOrchestraApiClient(
                     hosts
                 } else {
                     Logger.e(TAG, "Empty response when listing hosts")
-                    throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                    throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
                 }
             } else {
                 handleApiError(response)
-                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
             }
         } catch (e: CancellationException) {
             throw e

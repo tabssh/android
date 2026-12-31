@@ -149,7 +149,8 @@ class HostAvailabilityWorker(
             return Result.success()
         }
 
-        val preferencesManager = TabSSHApplication.get().preferencesManager
+        val app = applicationContext.applicationContext as TabSSHApplication
+        val preferencesManager = app.preferencesManager
 
         // Gate 1: battery saver mode.
         val pm = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -183,7 +184,6 @@ class HostAvailabilityWorker(
         // so connectivity is restored and the stale row should disappear.
         NotificationHelper.cancelNetworkDownNotification(appContext)
 
-        val app = TabSSHApplication.get()
         val db = app.database
         val allSlots = db.monitorSlotDao().getEnabledSlots()
 

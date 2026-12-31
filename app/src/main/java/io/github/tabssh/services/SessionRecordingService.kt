@@ -235,7 +235,7 @@ class SessionRecordingService : Service() {
 
             val (width, height, densityDpi) = displayMetrics()
 
-            val recorder = MediaRecorder()
+            val recorder = createMediaRecorder()
             mediaRecorder = recorder
             recorder.apply {
                 setVideoSource(MediaRecorder.VideoSource.SURFACE)
@@ -287,6 +287,15 @@ class SessionRecordingService : Service() {
         "high" -> 16_000_000
         else -> 8_000_000
     }
+
+    private fun createMediaRecorder(): MediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        MediaRecorder(this)
+    } else {
+        createLegacyMediaRecorder()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun createLegacyMediaRecorder(): MediaRecorder = MediaRecorder()
 
     private data class Metrics(val width: Int, val height: Int, val densityDpi: Int)
 

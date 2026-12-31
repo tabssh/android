@@ -1,6 +1,7 @@
 package io.github.tabssh.hypervisor.viewer
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.StringReader
@@ -84,15 +85,15 @@ object JnlpFile {
      *   contains a ticket value.
      */
     @JvmStatic
-    fun parse(content: String): JnlpConnection {
+    fun parse(content: String, uiTextResolver: UiTextResolver): JnlpConnection {
         if (content.length > MAX_CONTENT_LEN) {
-            throw JnlpParseException(uiText(R.string.err_viewer_too_large))
+            throw JnlpParseException(uiTextResolver.uiText(R.string.err_viewer_too_large))
         }
         if (!content.contains("<jnlp", ignoreCase = true)) {
-            throw JnlpParseException(uiText(R.string.err_viewer_not_jnlp))
+            throw JnlpParseException(uiTextResolver.uiText(R.string.err_viewer_not_jnlp))
         }
 
-        val root = parseDocument(content)
+        val root = parseDocument(content, uiTextResolver)
 
         val codebase = root.getAttribute("codebase").trim().takeIf { it.isNotEmpty() }
         val href = root.getAttribute("href").trim().takeIf { it.isNotEmpty() }
@@ -100,13 +101,13 @@ object JnlpFile {
 
         val title = firstElementText(root, "information", "title")
 
-        val arguments = collectArguments(root)
+        val arguments = collectArguments(root, uiTextResolver)
 
         val host = codebaseHost
             ?: arguments.firstOrNull { isPlausibleHost(it) && !it.all { c -> c.isDigit() } }
-            ?: throw JnlpParseException(uiText(R.string.err_viewer_no_usable_host))
-        if (host.length > MAX_HOST_LEN) throw JnlpParseException(uiText(R.string.err_viewer_host_long))
-        if (!isPlausibleHost(host)) throw JnlpParseException(uiText(R.string.err_viewer_host_invalid))
+            ?: throw JnlpParseException(uiTextResolver.uiText(R.string.err_viewer_no_usable_host))
+        if (host.length > MAX_HOST_LEN) throw JnlpParseException(uiTextResolver.uiText(R.string.err_viewer_host_long))
+        if (!isPlausibleHost(host)) throw JnlpParseException(uiTextResolver.uiText(R.string.err_viewer_host_invalid))
 
         val port = arguments
             .mapNotNull { it.toIntOrNull() }
@@ -130,8 +131,8 @@ object JnlpFile {
      * call sites that only need to know whether the payload was usable.
      */
     @JvmStatic
-    fun parseOrNull(content: String): JnlpConnection? = try {
-        parse(content)
+    fun parseOrNull(content: String, uiTextResolver: UiTextResolver): JnlpConnection? = try {
+        parse(content, uiTextResolver)
     } catch (e: JnlpParseException) {
         null
     }
@@ -160,7 +161,7 @@ object JnlpFile {
      * declaration is refused outright, so no external entity/DTD can be
      * referenced) rather than failing every `.jnlp` file on that device.
      */
-    private fun parseDocument(content: String): Element {
+    private fun parseDocument(content: String, uiTextResolver: UiTextResolver): Element {
         val factory = DocumentBuilderFactory.newInstance()
         val doctypeDeclDisallowed = try {
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
@@ -170,7 +171,7 @@ object JnlpFile {
             false
         }
         if (!doctypeDeclDisallowed && content.contains("<!DOCTYPE", ignoreCase = true)) {
-            throw JnlpParseException(uiText(R.string.err_viewer_doctype))
+            throw JnlpParseException(uiTextResolver.uiText(R.string.err_viewer_doctype))
         }
         factory.isExpandEntityReferences = false
         factory.isXIncludeAware = false
@@ -181,13 +182,13 @@ object JnlpFile {
                 org.xml.sax.InputSource(StringReader(content))
             )
         } catch (e: Exception) {
-            throw JnlpParseException(uiText(R.string.err_viewer_bad_xml, e.message?.take(120)), e)
+            throw JnlpParseException(uiTextResolver.uiText(R.string.err_viewer_bad_xml, e.message?.take(120)), e)
         }
 
         val root = document.documentElement
-            ?: throw JnlpParseException(uiText(R.string.err_viewer_empty_doc))
+            ?: throw JnlpParseException(uiTextResolver.uiText(R.string.err_viewer_empty_doc))
         if (!root.tagName.equals("jnlp", ignoreCase = true)) {
-            throw JnlpParseException(uiText(R.string.err_viewer_root_not_jnlp))
+            throw JnlpParseException(uiTextResolver.uiText(R.string.err_viewer_root_not_jnlp))
         }
         return root
     }
@@ -197,7 +198,7 @@ object JnlpFile {
      * or `<applet-desc>`, in document order, bounded by [MAX_ARGUMENTS] and
      * [MAX_ARG_LEN].
      */
-    private fun collectArguments(root: Element): List<String> {
+    private fun collectArguments(root: Element, uiTextResolver: UiTextResolver): List<String> {
         val descTags = listOf("application-desc", "applet-desc")
         val out = ArrayList<String>()
 
@@ -211,7 +212,7 @@ object JnlpFile {
                     val text = argNodes.item(j).textContent?.trim().orEmpty()
                     if (text.isEmpty()) continue
                     if (text.length > MAX_ARG_LEN) {
-                        throw JnlpParseException(uiText(R.string.err_viewer_arg_long))
+                        throw JnlpParseException(uiTextResolver.uiText(R.string.err_viewer_arg_long))
                     }
                     out.add(text)
                 }

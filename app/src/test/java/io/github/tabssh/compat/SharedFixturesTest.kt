@@ -9,6 +9,7 @@ import io.github.tabssh.pairing.PairingResult
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.sync.encryption.SyncEncryptor
 import io.github.tabssh.sync.models.SyncDataPackage
+import io.github.tabssh.utils.createUiTextResolver
 import java.io.File
 import java.util.zip.GZIPInputStream
 import kotlin.test.assertEquals
@@ -26,7 +27,9 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class SharedFixturesTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
     private val password = "Fixture-Password-1!"
+    private val json = Json { ignoreUnknownKeys = true }
 
     private fun fixture(name: String): ByteArray {
         val stream = javaClass.classLoader?.getResourceAsStream("fixtures/$name")
@@ -35,9 +38,9 @@ class SharedFixturesTest {
 
     @Test
     fun syncFileDecodes() {
-        val plain = SyncEncryptor().decrypt(fixture("sync-v3.tabssh"), password)
+        val plain = SyncEncryptor(context.createUiTextResolver()).decrypt(fixture("sync-v3.tabssh"), password)
         val text = GZIPInputStream(plain.inputStream()).use { it.readBytes() }.toString(Charsets.UTF_8)
-        val payload = Json { ignoreUnknownKeys = true }.decodeFromString(SyncDataPackage.serializer(), text)
+        val payload = json.decodeFromString(SyncDataPackage.serializer(), text)
         val connection = payload.connections.single()
         assertEquals("Web server ü", connection.name)
         assertEquals(2222, connection.port)
@@ -52,7 +55,6 @@ class SharedFixturesTest {
 
     @Test
     fun backupArchiveRestores(): Unit = runBlocking {
-        val context: Context = ApplicationProvider.getApplicationContext()
         val archive = File(context.cacheDir, "fixture.tabssh").apply { writeBytes(fixture("backup-v4.tabssh")) }
         val result = BackupManager(context).restoreBackup(Uri.fromFile(archive), password = password)
         assertTrue(result.success, result.message)

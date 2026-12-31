@@ -18,7 +18,7 @@ class VncUriTest {
 
     @Test
     fun `host only uses the default port`() {
-        val c = VncUri.parse("vnc://console.example.com")
+        val c = VncUri.parse("vnc://console.example.com", testUiTextResolver)
         assertEquals(VirtViewerType.VNC, c.type)
         assertEquals("console.example.com", c.host)
         assertEquals(VncUri.DEFAULT_PORT, c.port)
@@ -29,14 +29,14 @@ class VncUriTest {
 
     @Test
     fun `explicit port wins over the default`() {
-        val c = VncUri.parse("vnc://10.0.0.5:5901")
+        val c = VncUri.parse("vnc://10.0.0.5:5901", testUiTextResolver)
         assertEquals("10.0.0.5", c.host)
         assertEquals(5901, c.port)
     }
 
     @Test
     fun `userinfo without a password yields a username only`() {
-        val c = VncUri.parse("vnc://operator@host.example:5902")
+        val c = VncUri.parse("vnc://operator@host.example:5902", testUiTextResolver)
         assertEquals("operator", c.username)
         assertNull(c.password)
         assertEquals(5902, c.port)
@@ -45,7 +45,7 @@ class VncUriTest {
 
     @Test
     fun `userinfo with a password yields both`() {
-        val c = VncUri.parse("vnc://operator:s3cret@host.example:5902")
+        val c = VncUri.parse("vnc://operator:s3cret@host.example:5902", testUiTextResolver)
         assertEquals("operator", c.username)
         assertEquals("s3cret", c.password)
         assertEquals("host.example", c.host)
@@ -53,7 +53,7 @@ class VncUriTest {
 
     @Test
     fun `password only userinfo has no username`() {
-        val c = VncUri.parse("vnc://:s3cret@host.example")
+        val c = VncUri.parse("vnc://:s3cret@host.example", testUiTextResolver)
         assertNull(c.username)
         assertEquals("s3cret", c.password)
         assertEquals(VncUri.DEFAULT_PORT, c.port)
@@ -61,34 +61,34 @@ class VncUriTest {
 
     @Test
     fun `password query parameter is accepted`() {
-        val c = VncUri.parse("vnc://host.example:5901?password=s3cret")
+        val c = VncUri.parse("vnc://host.example:5901?password=s3cret", testUiTextResolver)
         assertEquals("s3cret", c.password)
         assertEquals(5901, c.port)
     }
 
     @Test
     fun `username query parameter is accepted`() {
-        val c = VncUri.parse("vnc://host.example?username=operator&password=s3cret")
+        val c = VncUri.parse("vnc://host.example?username=operator&password=s3cret", testUiTextResolver)
         assertEquals("operator", c.username)
         assertEquals("s3cret", c.password)
     }
 
     @Test
     fun `userinfo wins over the query parameters`() {
-        val c = VncUri.parse("vnc://fromuserinfo:frominfo@host.example?username=fromquery&password=fromquery")
+        val c = VncUri.parse("vnc://fromuserinfo:frominfo@host.example?username=fromquery&password=fromquery", testUiTextResolver)
         assertEquals("fromuserinfo", c.username)
         assertEquals("frominfo", c.password)
     }
 
     @Test
     fun `port query parameter overrides the authority port`() {
-        val c = VncUri.parse("vnc://host.example:5901?port=5906")
+        val c = VncUri.parse("vnc://host.example:5901?port=5906", testUiTextResolver)
         assertEquals(5906, c.port)
     }
 
     @Test
     fun `percent encoded userinfo is decoded`() {
-        val c = VncUri.parse("vnc://dom%5Cuser:p%40ss%20word@host.example")
+        val c = VncUri.parse("vnc://dom%5Cuser:p%40ss%20word@host.example", testUiTextResolver)
         assertEquals("dom\\user", c.username)
         assertEquals("p@ss word", c.password)
         assertEquals("host.example", c.host)
@@ -96,7 +96,7 @@ class VncUriTest {
 
     @Test
     fun `host boundary is the last at sign`() {
-        val c = VncUri.parse("vnc://user@name:pw@host.example:5903")
+        val c = VncUri.parse("vnc://user@name:pw@host.example:5903", testUiTextResolver)
         assertEquals("user@name", c.username)
         assertEquals("pw", c.password)
         assertEquals("host.example", c.host)
@@ -105,21 +105,21 @@ class VncUriTest {
 
     @Test
     fun `ipv6 literal is unwrapped`() {
-        val c = VncUri.parse("vnc://[fe80::1]:5901")
+        val c = VncUri.parse("vnc://[fe80::1]:5901", testUiTextResolver)
         assertEquals("fe80::1", c.host)
         assertEquals(5901, c.port)
     }
 
     @Test
     fun `ipv6 literal without a port uses the default`() {
-        val c = VncUri.parse("vnc://[::1]")
+        val c = VncUri.parse("vnc://[::1]", testUiTextResolver)
         assertEquals("::1", c.host)
         assertEquals(VncUri.DEFAULT_PORT, c.port)
     }
 
     @Test
     fun `path and fragment are ignored`() {
-        val c = VncUri.parse("vnc://host.example:5901/some/path?title=Web#frag")
+        val c = VncUri.parse("vnc://host.example:5901/some/path?title=Web#frag", testUiTextResolver)
         assertEquals("host.example", c.host)
         assertEquals(5901, c.port)
         assertEquals("Web", c.title)
@@ -127,14 +127,14 @@ class VncUriTest {
 
     @Test
     fun `title parameter is carried through`() {
-        val c = VncUri.parse("vnc://host.example?title=Build%20Server")
+        val c = VncUri.parse("vnc://host.example?title=Build%20Server", testUiTextResolver)
         assertEquals("Build Server", c.title)
     }
 
     @Test
     fun `scheme detection is case insensitive`() {
         assertTrue(VncUri.isVncUri("VNC://host.example"))
-        assertEquals("host.example", VncUri.parse("VNC://host.example").host)
+        assertEquals("host.example", VncUri.parse("VNC://host.example", testUiTextResolver).host)
     }
 
     @Test
@@ -229,13 +229,13 @@ class VncUriTest {
 
     @Test
     fun `parseOrNull returns null for a bad uri`() {
-        assertNull(VncUri.parseOrNull("vnc://host.example:0"))
-        assertNotNull(VncUri.parseOrNull("vnc://host.example"))
+        assertNull(VncUri.parseOrNull("vnc://host.example:0", testUiTextResolver))
+        assertNotNull(VncUri.parseOrNull("vnc://host.example", testUiTextResolver))
     }
 
     @Test
     fun `toString redacts the password`() {
-        val text = VncUri.parse("vnc://operator:s3cret@host.example").toString()
+        val text = VncUri.parse("vnc://operator:s3cret@host.example", testUiTextResolver).toString()
         assertFalse(text.contains("s3cret"))
         assertTrue(text.contains("xxxxx"))
     }
@@ -243,7 +243,7 @@ class VncUriTest {
     @Test
     fun `parse error message never contains the password`() {
         val message = try {
-            VncUri.parse("vnc://operator:s3cret@host.example:70000")
+            VncUri.parse("vnc://operator:s3cret@host.example:70000", testUiTextResolver)
             ""
         } catch (e: VirtViewerParseException) {
             e.message.orEmpty()
@@ -253,7 +253,7 @@ class VncUriTest {
 
     private fun assertThrows(uri: String) {
         try {
-            VncUri.parse(uri)
+            VncUri.parse(uri, testUiTextResolver)
             throw AssertionError("expected a parse failure for: $uri")
         } catch (e: VirtViewerParseException) {
             assertNotNull(e.message)

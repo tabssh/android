@@ -327,10 +327,11 @@ class UpdatesOverviewActivity : TabSSHActivity() {
             val hostNames = db.containerHostDao().getAllList().associate { it.id to it.name }
             val dao = db.containerAutoUpdatePolicyDao()
             val runner = UpdateAllRunner(
+                tabSSHApp.uiTextResolver,
                 dao,
                 hostName = { ContainerText.display(hostNames[it]) },
                 transportFor = { hostId ->
-                    (ContainerSessionManager.acquire(tabSSHApp, hostId) as? ContainerResult.Success)?.value?.transport
+                    (tabSSHApp.containerSessionManager.acquire(hostId) as? ContainerResult.Success)?.value?.transport
                 }
             )
             var summary: UpdateAllRunner.Event.Finished? = null
@@ -409,7 +410,7 @@ class UpdatesOverviewActivity : TabSSHActivity() {
         button.setText(R.string.container_updates_overview_connecting)
         lifecycleScope.launch {
             val result = try {
-                ContainerSessionManager.acquire(tabSSHApp, hostId)
+                tabSSHApp.containerSessionManager.acquire(hostId)
             } finally {
                 button.isEnabled = true
                 button.text = label

@@ -77,7 +77,7 @@ class ScreenLayoutBySizeClassTest {
             fontScale = env.fontScale
             uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
                 (if (env.night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
-            setLayoutDirection(if (env.rtl) java.util.Locale("ar") else java.util.Locale.US)
+            setLayoutDirection(if (env.rtl) java.util.Locale.forLanguageTag("ar") else java.util.Locale.US)
         }
         ContextThemeWrapper(base.createConfigurationContext(config), R.style.Theme_TabSSH)
     }

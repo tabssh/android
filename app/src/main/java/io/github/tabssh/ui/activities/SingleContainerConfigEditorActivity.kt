@@ -133,7 +133,7 @@ class SingleContainerConfigEditorActivity :
     private fun acquireSession() {
         progressBar.visibility = View.VISIBLE
         lifecycleScope.launch {
-            val result = ContainerSessionManager.acquire(app, hostId)
+            val result = app.containerSessionManager.acquire(hostId)
             // acquire() suspends — the activity may be gone by the time it returns.
             if (!isAlive()) return@launch
             when (result) {
@@ -179,7 +179,7 @@ class SingleContainerConfigEditorActivity :
             if (text != null) {
                 editRaw.setText(text)
                 try {
-                    fillForm(RunConfigParser.parse(text))
+                    fillForm(RunConfigParser.parse(text, app.uiTextResolver))
                 } catch (_: RunConfigException) {
                     // Unparseable remote file — fall back to the raw editor.
                     switchAdvanced.isChecked = true
@@ -213,7 +213,7 @@ class SingleContainerConfigEditorActivity :
             val text = editRaw.text?.toString().orEmpty()
             if (text.isNotBlank()) {
                 try {
-                    fillForm(RunConfigParser.parse(text))
+                    fillForm(RunConfigParser.parse(text, app.uiTextResolver))
                 } catch (e: RunConfigException) {
                     showError(
                         getString(R.string.container_run_parse_error, getString(R.string.error_mapper_generic)),
@@ -261,7 +261,7 @@ class SingleContainerConfigEditorActivity :
     private fun currentYaml(): String? = if (switchAdvanced.isChecked) {
         val text = editRaw.text?.toString().orEmpty()
         try {
-            RunConfigParser.parse(text)
+            RunConfigParser.parse(text, app.uiTextResolver)
             text
         } catch (e: RunConfigException) {
             showError(
@@ -421,7 +421,7 @@ class SingleContainerConfigEditorActivity :
         val current = session ?: return
         val yaml = currentYaml() ?: return
         val parsed = try {
-            RunConfigParser.parse(yaml)
+            RunConfigParser.parse(yaml, app.uiTextResolver)
         } catch (e: RunConfigException) {
             showError(
                 getString(R.string.container_run_parse_error, getString(R.string.error_mapper_generic)),

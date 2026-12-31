@@ -2,6 +2,7 @@ package io.github.tabssh.protocols.mosh
 
 import android.content.Context
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.File
@@ -85,12 +86,13 @@ object MoshNativeClient {
      */
     fun spawn(
         context: Context,
+        uiTextResolver: UiTextResolver,
         host: String,
         port: Int,
         moshKeyBase64: String
     ): Session {
         val binary = resolveBinary(context)
-            ?: throw IllegalStateException(uiText(R.string.mosh_error_no_binary))
+            ?: throw IllegalStateException(uiTextResolver.uiText(R.string.mosh_error_no_binary))
         // ProcessBuilder takes an argv array, so there is no shell to inject
         // into — but a host beginning with '-' would be consumed by
         // mosh-client's own option parser, and the key lands in the child's

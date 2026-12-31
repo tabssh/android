@@ -1,9 +1,11 @@
 package io.github.tabssh.utils.logging
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
 import io.github.tabssh.BuildConfig
+import io.github.tabssh.storage.preferences.PreferenceManager
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileWriter
@@ -64,6 +66,7 @@ object Logger {
     // Always-on sanitized log for bug reports
     private var appLogFile: File? = null
     private var appContext: Context? = null
+    private var preferencesManager: PreferenceManager? = null
 
     // Bounded, drop-oldest queue — an unbounded queue (the Executors.
     // newSingleThreadExecutor() default) lets a chatty session (VNC/mosh
@@ -101,6 +104,11 @@ object Logger {
      * thread-safe, and a fresh formatter also observes runtime locale changes.
      */
     private fun formatTimestamp(date: Date = Date()): String = SimpleDateFormat(TIMESTAMP_PATTERN, Locale.getDefault()).format(date)
+
+    private fun threadIdForLog(thread: Thread): Long = if (Build.VERSION.SDK_INT >= 36) thread.threadId() else thread.legacyId()
+
+    @Suppress("DEPRECATION")
+    private fun Thread.legacyId(): Long = id
 
     private const val TAG_PREFIX = "TabSSH"
     private const val LOG_FILE_NAME = "tabssh_debug.log"
@@ -270,15 +278,16 @@ object Logger {
      *
      * Note: Crash handling is done by TabSSHApplication which calls writeCrashSync()
      */
-    fun initialize(context: Context, debugMode: Boolean) {
+    fun initialize(context: Context, debugMode: Boolean, preferencesManager: PreferenceManager) {
         appContext = context.applicationContext
+        this.preferencesManager = preferencesManager
         this.debugMode = debugMode
         this.logToFile = debugMode
 
         // Read user-selected verbosity from `debug_log_level` ListPreference;
         // re-read on every log call would be wasteful, so we cache and let
         // updateMinLevelFromPrefs() refresh when SettingsActivity changes it.
-        minLevel = levelFromPref(io.github.tabssh.TabSSHApplication.get().preferencesManager.getDebugLogLevel())
+        minLevel = levelFromPref(preferencesManager.getDebugLogLevel())
 
         // Always enable app log (sanitized for public sharing)
         appLogFile = File(context.filesDir, APP_LOG_FILE_NAME)
@@ -325,8 +334,8 @@ object Logger {
      * new threshold takes effect immediately without restarting the app.
      */
     fun updateMinLevelFromPrefs() {
-        appContext ?: return
-        minLevel = levelFromPref(io.github.tabssh.TabSSHApplication.get().preferencesManager.getDebugLogLevel())
+        val prefs = preferencesManager ?: return
+        minLevel = levelFromPref(prefs.getDebugLogLevel())
     }
 
     // logcat itself is only sanitized in release builds — debug builds keep
@@ -908,7 +917,7 @@ object Logger {
                     writer.append("\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: ════════════════════════════════════════\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: UNCAUGHT EXCEPTION - APP CRASHED\n")
-                    writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Thread: $threadName (id=${thread.id})\n")
+                    writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Thread: $threadName (id=${threadIdForLog(thread)})\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Exception: ${throwable.javaClass.name}\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: Message: $sanitizedCrashMsg\n")
                     writer.append("$timestamp WTF/$TAG_PREFIX:CRASH: ════════════════════════════════════════\n")
@@ -1131,13 +1140,14 @@ object Logger {
     /**
      * Force enable debug mode (for troubleshooting without going to settings)
      */
-    fun forceEnableDebugMode(context: Context) {
+    fun forceEnableDebugMode(context: Context, preferencesManager: PreferenceManager) {
         // Already enabled
         if (debugMode) return
 
         debugMode = true
         logToFile = true
         appContext = context.applicationContext
+        this.preferencesManager = preferencesManager
         logFile = File(context.filesDir, LOG_FILE_NAME)
 
         i("Logger", "=== Debug Log Force-Enabled ===")
@@ -1204,8 +1214,7 @@ object Logger {
     private const val ONE_MB_BYTES = 1024L * 1024L
 
     private fun resolveHostLogMaxSize(): Long {
-        val mb = io.github.tabssh.TabSSHApplication.get().preferencesManager.getHostLogMaxSizeMb()
-            .coerceIn(1, 10)
+        val mb = (preferencesManager?.getHostLogMaxSizeMb() ?: 1).coerceIn(1, 10)
         return mb * ONE_MB_BYTES
     }
 
@@ -1224,7 +1233,7 @@ object Logger {
      */
     fun logHostEvent(connectionId: String, username: String, host: String, port: Int, level: String, message: String) {
         val ctx = appContext ?: return
-        if (!io.github.tabssh.TabSSHApplication.get().preferencesManager.isHostLoggingEnabled()) return
+        if (preferencesManager?.isHostLoggingEnabled() != true) return
         val maxBytes = resolveHostLogMaxSize()
         executor.execute {
             try {

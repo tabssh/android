@@ -1,6 +1,5 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
     // kotlinx.serialization compiler plugin. Without this, @Serializable
     // is just an annotation — no companion serializer is generated, and
     // Json.encodeToString blows up at runtime with "Serializer for class
@@ -114,20 +113,32 @@ def licenseAsset = tasks.register('licenseAsset', LicenseAssetTask) {
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.sources.assets.addGeneratedSourceDirectory(licenseAsset) { it.outputDir }
+        variant.outputs.each { output ->
+            def abiName = output.filters.find {
+                it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI
+            }?.identifier ?: "universal"
+            def archTag = [
+                'arm64-v8a'  : 'arm64',
+                'armeabi-v7a': 'arm',
+                'x86_64'     : 'amd64',
+                'x86'        : 'x86',
+            ][abiName] ?: abiName
+            output.outputFileName.set("tabssh-android-${archTag}.apk")
+        }
     }
 }
 
 android {
-    namespace 'io.github.tabssh'
-    compileSdk 37
-    compileSdkMinor 2
-    ndkVersion '27.3.13750724'
+    namespace = 'io.github.tabssh'
+    compileSdk = 37
+    compileSdkMinor = 2
+    ndkVersion = '30.0.16248370'
 
     // Pinned to a version baked into the toolchain image (AI.md PART 4):
     // leaving it to the AGP default lets a Gradle/AGP bump silently trigger a
     // mid-build sdkmanager download, which is nondeterministic and a known CI
     // flake. Bump this when the toolchain image's baked-in build-tools bumps.
-    buildToolsVersion '35.0.0'
+    buildToolsVersion '37.0.0'
 
     externalNativeBuild {
         ndkBuild {
@@ -221,19 +232,19 @@ android {
         debug {
             // No applicationIdSuffix: debug builds must be able to update an
             // installed release build (they share the release signing config).
-            debuggable true
-            minifyEnabled false
+            debuggable = true
+            minifyEnabled = false
             buildConfigField "boolean", "DEBUG_LOG", "true"
             buildConfigField "String", "BUILD_TYPE", '"debug"'
 
             // Use the same keystore as release for consistent signing
-            signingConfig signingConfigs.release
+            signingConfig = signingConfigs.release
         }
         
         release {
-            minifyEnabled true
-            shrinkResources true
-            debuggable false
+            minifyEnabled = true
+            shrinkResources = true
+            debuggable = false
             // AI.md PART 4/13: `devel` is the variant that enables the Debug
             // Log. Shipped release builds always have it off.
             buildConfigField "boolean", "DEBUG_LOG", "false"
@@ -241,7 +252,7 @@ android {
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
-            signingConfig signingConfigs.release
+            signingConfig = signingConfigs.release
         }
         
         devel {
@@ -254,7 +265,7 @@ android {
             buildConfigField "boolean", "DEBUG_LOG", "true"
             buildConfigField "String", "BUILD_TYPE", '"devel"'
             matchingFallbacks = ['release']
-            signingConfig signingConfigs.release
+            signingConfig = signingConfigs.release
         }
 
         fdroidRelease {
@@ -267,9 +278,9 @@ android {
             applicationIdSuffix ""
             
             // F-Droid specific optimizations
-            minifyEnabled true
-            shrinkResources true
-            debuggable false
+            minifyEnabled = true
+            shrinkResources = true
+            debuggable = false
             
             // Use deterministic build settings for reproducible builds
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', fdroidProguardRules
@@ -277,7 +288,7 @@ android {
             // On the F-Droid builder there is no keystore.jks — produce an
             // unsigned APK and let F-Droid sign with its own key. Local/CI
             // smoke builds (no fdroidBuild property) keep the release keystore.
-            signingConfig isFdroidBuild ? null : signingConfigs.release
+            signingConfig = isFdroidBuild ? null : signingConfigs.release
         }
     }
     
@@ -286,11 +297,11 @@ android {
     // so the fdroid build emits a single universal APK instead.
     splits {
         abi {
-            enable !isFdroidBuild
+            enable = !isFdroidBuild
             reset()
             include 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
             // Also create a universal APK
-            universalApk true
+            universalApk = true
         }
     }
 
@@ -298,7 +309,7 @@ android {
         jniLibs {
             // The mosh client ships as a generated native library under PROJECT_TMP_DIR.
             // and is exec()'d from applicationInfo.nativeLibraryDir at runtime
-            // (MoshNativeClient.resolveBinary). With AGP 8 + minSdk 24,
+            // (MoshNativeClient.resolveBinary). With minSdk 24,
             // android:extractNativeLibs defaults to false, so .so files stay
             // mmap'd inside the APK and never land on disk as executable files
             // — resolveBinary() then returns null and we fall back to the
@@ -366,10 +377,6 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     
-    kotlinOptions {
-        jvmTarget = '17'
-    }
-
     // Existing violations live in the baseline, so only new ones fail the check
     ktlint {
         version = "1.8.0"
@@ -381,14 +388,14 @@ android {
     }
     
     buildFeatures {
-        viewBinding true
-        buildConfig true
+        viewBinding = true
+        buildConfig = true
     }
     
     // Lint configuration
     lint {
-        abortOnError true
-        checkReleaseBuilds true
+        abortOnError = true
+        checkReleaseBuilds = true
         disable 'InvalidPackage'
 
         // AI.md PART 7: every shipped locale (de, es, fr) carries every base string, so a missing
@@ -456,21 +463,6 @@ android {
     //   x86         → x86
     //   (universal) → universal  (no ABI filter)
     //
-    // The CI dev workflow appends "-dev" before .apk; the stable workflow
-    // appends "-${VERSION}".
-    applicationVariants.all { variant ->
-        variant.outputs.all { output ->
-            def abiName = output.getFilter(com.android.build.OutputFile.ABI) ?: "universal"
-            def archTag = [
-                'arm64-v8a'  : 'arm64',
-                'armeabi-v7a': 'arm',
-                'x86_64'     : 'amd64',
-                'x86'        : 'x86',
-            ][abiName] ?: abiName
-            outputFileName = "tabssh-android-${archTag}.apk"
-        }
-    }
-
 }
 
 // Fail fast — before any packaging task runs — when a variant that signs
@@ -621,7 +613,7 @@ dependencies {
     // test file uses the kotlin.test API, so without this the whole test source
     // set fails to compile ("unresolved reference kotlin.test"). Pinned to the
     // project Kotlin version so the assertion API matches the compiler.
-    testImplementation "org.jetbrains.kotlin:kotlin-test-junit:$kotlin_version"
+    testImplementation "org.jetbrains.kotlin:kotlin-test-junit:${rootProject.ext.kotlin_version}"
     // Real org.json for local JVM unit tests — the mockable android.jar stubs
     // JSONObject/JSONArray (returnDefaultValues), which would silently break
     // the Docker transport parser tests. The real jar wins on the classpath.
@@ -736,10 +728,8 @@ tasks.register('jacocoTestCoverageVerification', JacocoCoverageVerification) {
 
 
 // Disable unit test tasks for fdroidRelease build variant (incompatible with APK splits)
-afterEvaluate {
-    tasks.findAll { task ->
-        task.name.contains('FdroidRelease') && task.name.contains('UnitTest')
-    }.each { task ->
+tasks.configureEach { task ->
+    if (task.name.contains('FdroidRelease') && task.name.contains('UnitTest')) {
         task.enabled = false
     }
 }

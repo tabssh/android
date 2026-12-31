@@ -5,6 +5,7 @@ import io.github.tabssh.R
 import io.github.tabssh.hypervisor.console.ConsoleWebSocketClient
 import io.github.tabssh.hypervisor.console.rfb.RfbClient
 import io.github.tabssh.storage.database.entities.VncHost
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.net.InetSocketAddress
@@ -41,6 +42,7 @@ object VncDirectConnector {
         password: String?,
         username: String? = null,
         context: Context,
+        uiTextResolver: UiTextResolver,
         consoleMode: Boolean = true
     ): Pair<RfbClient, Socket> = withContext(Dispatchers.IO) {
         val effectivePort = host.effectivePort
@@ -65,7 +67,11 @@ object VncDirectConnector {
                 tlsVerify = host.tlsVerify,
                 vncUsername = username,
                 securityType = host.securityType,
-                consoleMode = consoleMode
+                consoleMode = consoleMode,
+                uiTextResolver = uiTextResolver,
+                errorMessageMapper = { error ->
+                    io.github.tabssh.hypervisor.console.ConsoleErrorClassifier.classify(context, "VNC", error).userMessage
+                }
             )
             Logger.d(TAG, "Socket connected; RfbClient constructed for ${host.name}")
             Pair(rfbClient, socket)
@@ -120,7 +126,9 @@ object VncDirectConnector {
         // possibly fire, so that callback can reliably read the right
         // client's captured pin instead of racing this function's return.
         onClientReady: ((ConsoleWebSocketClient) -> Unit)? = null,
-        listener: io.github.tabssh.hypervisor.console.ConsoleConnectionListener? = null
+        listener: io.github.tabssh.hypervisor.console.ConsoleConnectionListener? = null,
+        uiTextResolver: UiTextResolver,
+        errorMessageMapper: (Throwable) -> String
     ): Pair<RfbClient, ConsoleWebSocketClient> = withContext(Dispatchers.IO) {
         Logger.d(TAG, "Connecting RFB-over-WSS to $displayHost:$displayPort consoleMode=$consoleMode")
         val ws = ConsoleWebSocketClient(
@@ -129,7 +137,8 @@ object VncDirectConnector {
             pinnedCertSha256 = pinnedCertSha256,
             displayHost = displayHost,
             displayPort = displayPort,
-            onPinCaptured = onPinCaptured
+            onPinCaptured = onPinCaptured,
+            uiTextResolver = uiTextResolver
         )
         onClientReady?.invoke(ws)
         // Without a listener OkHttp's onFailure/onClosed are discarded: a TLS
@@ -139,7 +148,7 @@ object VncDirectConnector {
         val ok = ws.connect(url = url, headers = headers, listener = listener)
         if (!ok) {
             ws.disconnect()
-            throw IllegalStateException(uiText(R.string.err_ws_connect_false, displayHost, displayPort))
+            throw IllegalStateException(uiTextResolver.uiText(R.string.err_ws_connect_false, displayHost, displayPort))
         }
         // ConsoleWebSocketClient creates the piped streams synchronously inside
         // connect() (before returning), so getInputStream / getOutputStream are
@@ -148,12 +157,12 @@ object VncDirectConnector {
         val input = ws.getInputStream()
             ?: run {
                 ws.disconnect()
-                throw IllegalStateException(uiText(R.string.err_ws_no_input))
+                throw IllegalStateException(uiTextResolver.uiText(R.string.err_ws_no_input))
             }
         val output = ws.getOutputStream()
             ?: run {
                 ws.disconnect()
-                throw IllegalStateException(uiText(R.string.err_ws_no_output))
+                throw IllegalStateException(uiTextResolver.uiText(R.string.err_ws_no_output))
             }
         val rfb = RfbClient(
             inputStream = input,
@@ -165,7 +174,9 @@ object VncDirectConnector {
             tlsPort = displayPort,
             tlsVerify = verifySsl,
             vncUsername = username,
-            consoleMode = consoleMode
+            consoleMode = consoleMode,
+            uiTextResolver = uiTextResolver,
+            errorMessageMapper = errorMessageMapper
         )
         Logger.d(TAG, "RFB-over-WSS established to $displayHost:$displayPort")
         Pair(rfb, ws)

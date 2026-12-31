@@ -43,18 +43,20 @@ import kotlinx.coroutines.withContext
  * and dead sessions are evicted (relays closed) instead of lingering.
  * Eviction decisions live in [ContainerSessionPolicy] for unit testability.
  */
-object ContainerSessionManager {
+class ContainerSessionManager(private val app: TabSSHApplication) {
 
-    private const val TAG = "ContainerSessionManager"
+    companion object {
+        private const val TAG = "ContainerSessionManager"
 
-    /** Max concurrently open docker sessions; least-recently-used live sessions beyond this are evicted. */
-    const val MAX_OPEN_SESSIONS = 16
+        /** Max concurrently open docker sessions; least-recently-used live sessions beyond this are evicted. */
+        const val MAX_OPEN_SESSIONS = 16
 
-    /** A cached session unused this long is closed (its monitoring-only SSH connection too). */
-    const val IDLE_TIMEOUT_MS = 10 * 60 * 1000L
+        /** A cached session unused this long is closed (its monitoring-only SSH connection too). */
+        const val IDLE_TIMEOUT_MS = 10 * 60 * 1000L
 
-    /** How often the background sweep re-checks the cache while sessions exist. */
-    private const val SWEEP_INTERVAL_MS = 60 * 1000L
+        /** How often the background sweep re-checks the cache while sessions exist. */
+        private const val SWEEP_INTERVAL_MS = 60 * 1000L
+    }
 
     /** Everything a Docker UI screen needs for one host. */
     data class ContainerSession(
@@ -79,11 +81,6 @@ object ContainerSessionManager {
     private val sweepScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var sweepJob: Job? = null
 
-    // Held only for eviction cleanup (closing monitoring SSH connections);
-    // set on every acquire, never used before one.
-    @Volatile
-    private var appRef: TabSSHApplication? = null
-
     /** Per-host acquire lock — two screens racing on one host share one connect. */
     private fun hostLock(hostId: Long): Mutex = synchronized(lock) {
         hostLocks.getOrPut(hostId) { Mutex() }
@@ -107,13 +104,11 @@ object ContainerSessionManager {
      * SSHSessionManager when one exists.
      */
     suspend fun acquire(
-        app: TabSSHApplication,
         hostId: Long,
         force: Boolean = false
     ): ContainerResult<ContainerSession> = hostLock(hostId).withLock {
         withContext(Dispatchers.IO) {
-            appRef = app
-            evictStale(app, keepHostId = hostId)
+            evictStale(keepHostId = hostId)
 
             val existing = synchronized(lock) { sessions[hostId] }
             if (existing != null && !force && existing.connection.isConnected()) {
@@ -126,7 +121,7 @@ object ContainerSessionManager {
                     sessions.remove(hostId)
                     lastUsed.remove(hostId)
                 }
-                closeSession(app, existing, reason = if (force) "forced re-detect" else "dead session")
+                closeSession(existing, reason = if (force) "forced re-detect" else "dead session")
             }
 
             Logger.i(TAG, "acquiring docker session for host $hostId (force=$force)")
@@ -134,24 +129,24 @@ object ContainerSessionManager {
             val host = dao.getById(hostId)
                 ?: run {
                     Logger.w(TAG, "acquire failed: docker host $hostId not in database")
-                    return@withContext ContainerResult.NotFound(uiText(R.string.err_ct_host_not_found), "id=$hostId")
+                    return@withContext ContainerResult.NotFound(app.uiTextResolver.uiText(R.string.err_ct_host_not_found), "id=$hostId")
                 }
             val linkedId = host.linkedConnectionId
             val profile = if (linkedId != null) {
-                resolveLinkedProfile(app, linkedId)
+                resolveLinkedProfile(linkedId)
                     ?: run {
                         Logger.w(TAG, "acquire failed: linked connection missing for host $hostId")
                         return@withContext ContainerResult.NotFound(
-                            uiText(R.string.err_ct_link_gone),
+                            app.uiTextResolver.uiText(R.string.err_ct_link_gone),
                             linkedId
                         )
                     }
             } else {
-                resolveCustomProfile(app, host)
+                resolveCustomProfile(host)
                     ?: run {
                         Logger.w(TAG, "acquire failed: host $hostId has no linked connection or custom endpoint")
                         return@withContext ContainerResult.Error(
-                            uiText(R.string.err_ct_no_link)
+                            app.uiTextResolver.uiText(R.string.err_ct_no_link)
                         )
                     }
             }
@@ -168,13 +163,13 @@ object ContainerSessionManager {
                 ?: run {
                     Logger.w(TAG, "acquire failed: SSH connection could not be opened for host $hostId")
                     return@withContext ContainerResult.TransportUnavailable(
-                        uiText(R.string.err_ct_ssh_open_failed),
+                        app.uiTextResolver.uiText(R.string.err_ct_ssh_open_failed),
                         profile.name
                     )
                 }
 
             val runner = SshExecRunner { connection.jschSession() }
-            val detector = TransportCapabilityDetector(dao)
+            val detector = TransportCapabilityDetector(app.uiTextResolver, dao)
             Logger.d(TAG, "detecting docker transport for host $hostId (force=$force)")
             val outcome = when (val detected = detector.detect(host, runner, force)) {
                 is ContainerResult.Success -> {
@@ -254,7 +249,7 @@ object ContainerSessionManager {
      * profile for a live Cloud Account instance, resolved through the same
      * [ConnectableHostResolver] every other connectable-host picker uses.
      */
-    private suspend fun resolveLinkedProfile(app: TabSSHApplication, linkedId: String): ConnectionProfile? {
+    private suspend fun resolveLinkedProfile(linkedId: String): ConnectionProfile? {
         val cloudParts = ConnectableHost.parseCloudInstanceId(linkedId)
         if (cloudParts != null) {
             val (accountId, instanceId) = cloudParts
@@ -286,7 +281,6 @@ object ContainerSessionManager {
      * custom endpoint is incomplete.
      */
     suspend fun resolveCustomProfile(
-        app: TabSSHApplication,
         host: ContainerHost
     ): ConnectionProfile? {
         val endpoint = host.customHost?.takeIf { it.isNotBlank() } ?: return null
@@ -315,13 +309,13 @@ object ContainerSessionManager {
     }
 
     /** Close and forget the session for [hostId]; docker-owned monitoring SSH connections close too. */
-    suspend fun release(app: TabSSHApplication, hostId: Long) {
+    suspend fun release(hostId: Long) {
         hostLock(hostId).withLock {
             val removed = synchronized(lock) {
                 lastUsed.remove(hostId)
                 sessions.remove(hostId)
             }
-            removed?.let { closeSession(app, it, reason = "released") }
+            removed?.let { closeSession(it, reason = "released") }
         }
     }
 
@@ -330,7 +324,7 @@ object ContainerSessionManager {
      * beyond [MAX_OPEN_SESSIONS]. Victims are closed outside the monitor
      * lock; [keepHostId] is exempt from capacity eviction only.
      */
-    private suspend fun evictStale(app: TabSSHApplication, keepHostId: Long? = null) {
+    private suspend fun evictStale(keepHostId: Long? = null) {
         val victims = synchronized(lock) {
             val entries = sessions.map { (id, session) ->
                 ContainerSessionPolicy.CacheEntry(
@@ -353,7 +347,7 @@ object ContainerSessionManager {
         }
         for (session in victims) {
             Logger.i(TAG, "evicting docker session for host ${session.host.id} (dead/idle/LRU)")
-            closeSession(app, session, reason = "evicted")
+            closeSession(session, reason = "evicted")
         }
     }
 
@@ -365,8 +359,7 @@ object ContainerSessionManager {
                 Logger.d(TAG, "session sweep started")
                 while (isActive) {
                     delay(SWEEP_INTERVAL_MS)
-                    val app = appRef ?: continue
-                    evictStale(app)
+                    evictStale()
                     val empty = synchronized(lock) { sessions.isEmpty() }
                     if (empty) break
                 }
@@ -380,7 +373,7 @@ object ContainerSessionManager {
      * connection when docker owns it — monitoring-only and not shared with
      * any other cached session. User terminal connections are never touched.
      */
-    private suspend fun closeSession(app: TabSSHApplication, session: ContainerSession, reason: String) {
+    private suspend fun closeSession(session: ContainerSession, reason: String) {
         try {
             session.transport.close()
         } catch (e: CancellationException) {

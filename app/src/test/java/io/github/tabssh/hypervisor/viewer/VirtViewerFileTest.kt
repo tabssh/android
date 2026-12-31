@@ -19,7 +19,7 @@ class VirtViewerFileTest {
 
     private fun parseFails(content: String) {
         try {
-            VirtViewerFile.parse(content)
+            VirtViewerFile.parse(content, testUiTextResolver)
             throw AssertionError("expected parse to fail")
         } catch (e: VirtViewerParseException) {
             assertNotNull(e.message)
@@ -47,7 +47,8 @@ class VirtViewerFileTest {
             release-cursor=shift+f12
             secure-attention=ctrl+alt+end
             toggle-fullscreen=shift+f11
-            """.trimIndent()
+            """.trimIndent(),
+            testUiTextResolver
         )
 
         assertEquals(VirtViewerType.SPICE, vv.type)
@@ -77,7 +78,8 @@ class VirtViewerFileTest {
             type=vnc
             host=vnc.example.org
             port=5901
-            """.trimIndent()
+            """.trimIndent(),
+            testUiTextResolver
         )
 
         assertEquals(VirtViewerType.VNC, vv.type)
@@ -97,7 +99,8 @@ class VirtViewerFileTest {
             type=spice
             host=h
             tls-port=5901
-            """.trimIndent()
+            """.trimIndent(),
+            testUiTextResolver
         )
 
         assertEquals(0, vv.port)
@@ -110,7 +113,8 @@ class VirtViewerFileTest {
     fun `unescapes the inlined ca pem`() {
         val vv = VirtViewerFile.parse(
             "[virt-viewer]\ntype=spice\nhost=h\nport=1\n" +
-                "ca=-----BEGIN CERTIFICATE-----\\nQUJD\\n-----END CERTIFICATE-----\\n"
+                "ca=-----BEGIN CERTIFICATE-----\\nQUJD\\n-----END CERTIFICATE-----\\n",
+            testUiTextResolver
         )
 
         assertEquals(
@@ -133,7 +137,8 @@ class VirtViewerFileTest {
             host=real.example.org
             port=5900
             versions=some-future-key
-            """.trimIndent()
+            """.trimIndent(),
+            testUiTextResolver
         )
 
         assertEquals("real.example.org", vv.host)
@@ -142,9 +147,7 @@ class VirtViewerFileTest {
 
     @Test
     fun `key lookup is case insensitive and values are trimmed`() {
-        val vv = VirtViewerFile.parse(
-            "[Virt-Viewer]\nType = SPICE \n Host = h.example.org \nPort= 5900 "
-        )
+        val vv = VirtViewerFile.parse("[Virt-Viewer]\nType = SPICE \n Host = h.example.org \nPort= 5900 ", testUiTextResolver)
 
         assertEquals(VirtViewerType.SPICE, vv.type)
         assertEquals("h.example.org", vv.host)
@@ -153,9 +156,7 @@ class VirtViewerFileTest {
 
     @Test
     fun `a repeated key takes the last value`() {
-        val vv = VirtViewerFile.parse(
-            "[virt-viewer]\ntype=spice\nhost=first\nhost=second\nport=5900"
-        )
+        val vv = VirtViewerFile.parse("[virt-viewer]\ntype=spice\nhost=first\nhost=second\nport=5900", testUiTextResolver)
 
         assertEquals("second", vv.host)
     }
@@ -164,7 +165,8 @@ class VirtViewerFileTest {
     fun `boolean keys accept the true spellings hypervisors emit`() {
         val vv = VirtViewerFile.parse(
             "[virt-viewer]\ntype=spice\nhost=h\nport=1\n" +
-                "delete-this-file=true\nfullscreen=yes\nenable-usbredir=0"
+                "delete-this-file=true\nfullscreen=yes\nenable-usbredir=0",
+            testUiTextResolver
         )
 
         assertTrue(vv.deleteThisFile)
@@ -262,9 +264,7 @@ class VirtViewerFileTest {
 
     @Test
     fun `toString redacts the password`() {
-        val vv = VirtViewerFile.parse(
-            "[virt-viewer]\ntype=spice\nhost=h\nport=1\npassword=hunter2"
-        )
+        val vv = VirtViewerFile.parse("[virt-viewer]\ntype=spice\nhost=h\nport=1\npassword=hunter2", testUiTextResolver)
 
         val rendered = vv.toString()
         assertFalse(rendered.contains("hunter2"))
@@ -273,9 +273,7 @@ class VirtViewerFileTest {
 
     @Test
     fun `toSpiceParams carries ticket proxy and CA without enabling certificate checks`() {
-        val withoutCa = VirtViewerFile.parse(
-            "[virt-viewer]\ntype=spice\nhost=h\nport=5900\npassword=t\nproxy=http://proxy.example.org:3128"
-        ).toSpiceParams()
+        val withoutCa = VirtViewerFile.parse("[virt-viewer]\ntype=spice\nhost=h\nport=5900\npassword=t\nproxy=http://proxy.example.org:3128", testUiTextResolver).toSpiceParams()
         assertEquals("h", withoutCa.host)
         assertEquals(5900, withoutCa.port)
         assertEquals("t", withoutCa.password)
@@ -283,9 +281,7 @@ class VirtViewerFileTest {
         assertNull(withoutCa.caCert)
         assertFalse(withoutCa.tlsVerify)
 
-        val withCa = VirtViewerFile.parse(
-            "[virt-viewer]\ntype=spice\nhost=h\ntls-port=5901\nca=PEM"
-        ).toSpiceParams()
+        val withCa = VirtViewerFile.parse("[virt-viewer]\ntype=spice\nhost=h\ntls-port=5901\nca=PEM", testUiTextResolver).toSpiceParams()
         assertEquals(5901, withCa.tlsPort)
         assertNotNull(withCa.caCert)
         assertFalse(withCa.tlsVerify)
@@ -293,7 +289,7 @@ class VirtViewerFileTest {
 
     @Test
     fun `toSpiceParams refuses a vnc descriptor`() {
-        val vv = VirtViewerFile.parse("[virt-viewer]\ntype=vnc\nhost=h\nport=5901")
+        val vv = VirtViewerFile.parse("[virt-viewer]\ntype=vnc\nhost=h\nport=5901", testUiTextResolver)
         try {
             vv.toSpiceParams()
             throw AssertionError("expected toSpiceParams to reject a VNC descriptor")
@@ -304,8 +300,8 @@ class VirtViewerFileTest {
 
     @Test
     fun `parseOrNull returns null instead of throwing`() {
-        assertNull(VirtViewerFile.parseOrNull("not a connection file"))
-        assertNotNull(VirtViewerFile.parseOrNull("[virt-viewer]\ntype=spice\nhost=h\nport=1"))
+        assertNull(VirtViewerFile.parseOrNull("not a connection file", testUiTextResolver))
+        assertNotNull(VirtViewerFile.parseOrNull("[virt-viewer]\ntype=spice\nhost=h\nport=1", testUiTextResolver))
     }
 
     @Test

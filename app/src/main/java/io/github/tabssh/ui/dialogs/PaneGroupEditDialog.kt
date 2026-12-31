@@ -1,6 +1,7 @@
 package io.github.tabssh.ui.dialogs
 
 import android.content.Context
+import android.os.Build
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -10,6 +11,7 @@ import android.widget.ArrayAdapter
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
@@ -134,9 +136,7 @@ object PaneGroupEditDialog {
         dialog.window?.let { window ->
             attachExplicitKeyboardShow(nameInput) { window }
         }
-        dialog.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        )
+        dialog.window?.let { configureDialogImeInsets(it, dialogView) }
 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val name = nameInput.text.toString().trim()
@@ -259,9 +259,7 @@ object PaneGroupEditDialog {
         dialog.show()
         // The Step 2 list is clipped to 440dp; without adjust-resize the IME
         // covers the lower rows entirely once it appears.
-        dialog.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        )
+        dialog.window?.let { configureDialogImeInsets(it, dialogView) }
         // The editors live in RecyclerView rows, which are attached after the
         // dialog window is first shown. Dialog's initial focusability scan can
         // classify this window as having no text editor and set
@@ -397,6 +395,36 @@ object PaneGroupEditDialog {
                 slots[row] = slots[row].copy(customTitle = text?.toString()?.trim().takeUnless { it.isNullOrBlank() })
             }
         }
+    }
+
+    private fun configureDialogImeInsets(window: Window, content: View) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            configureLegacyDialogImeResize(window)
+            return
+        }
+
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val left = content.paddingLeft
+        val top = content.paddingTop
+        val right = content.paddingRight
+        val bottom = content.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(
+                left + systemBars.left,
+                top + systemBars.top,
+                right + systemBars.right,
+                bottom + maxOf(systemBars.bottom, ime.bottom)
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(content)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configureLegacyDialogImeResize(window: Window) {
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     /** Install click/focus IME handling once per editable view, including recycled rows. */

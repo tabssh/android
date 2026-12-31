@@ -1,13 +1,26 @@
 package io.github.tabssh.ssh.connection
 
-import com.jcraft.jsch.*
+import com.jcraft.jsch.Channel
+import com.jcraft.jsch.ChannelExec
+import com.jcraft.jsch.ChannelSftp
+import com.jcraft.jsch.ChannelShell
+import com.jcraft.jsch.HostKeyRepository
+import com.jcraft.jsch.JSch
+import com.jcraft.jsch.JSchException
+import com.jcraft.jsch.ProxyHTTP
+import com.jcraft.jsch.ProxySOCKS4
+import com.jcraft.jsch.ProxySOCKS5
+import com.jcraft.jsch.Session
+import com.jcraft.jsch.UserInfo
 import io.github.tabssh.R
 import io.github.tabssh.containers.transport.SshExecRunner
 import io.github.tabssh.network.NetworkAwareReconnector
 import io.github.tabssh.ssh.auth.AuthType
+import io.github.tabssh.ssh.auth.setPasswordUtf8
 import io.github.tabssh.ssh.forwarding.X11NoServerException
 import io.github.tabssh.ssh.forwarding.X11Proxy
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.storage.database.entities.ConnectionSettingsResolver
 import io.github.tabssh.storage.database.entities.NetworkRoute
 import io.github.tabssh.storage.database.entities.NetworkRouteType
 import io.github.tabssh.utils.isFalsey
@@ -17,7 +30,17 @@ import io.github.tabssh.utils.logging.Logger
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.UnknownHostException
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,15 +49,29 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Represents a single SSH connection with its session and channels
  */
 class SSHConnection(
-    val profile: ConnectionProfile,
+    profile: ConnectionProfile,
     private val scope: CoroutineScope,
     internal val context: android.content.Context
 ) {
+    val profile: ConnectionProfile = (context.applicationContext as? io.github.tabssh.TabSSHApplication)
+        ?.let { app ->
+            ConnectionSettingsResolver.resolve(
+                profile,
+                ConnectionSettingsResolver.defaults(app.preferencesManager)
+            )
+        }
+        ?: profile
+
     /**
      * True when this connection was created by [SSHSessionManager.connectForMonitoring]
      * rather than [SSHSessionManager.connectToServer].
@@ -1000,15 +1037,8 @@ class SSHConnection(
      * dispatch on the concrete subclass here too.
      */
     private fun applyForwardingFlags(session: Session, channel: Channel) {
-        val prefs = (context.applicationContext as? io.github.tabssh.TabSSHApplication)
-            ?.preferencesManager
-        // Per-host boolean fields default to false. When false, fall back to the
-        // global preference so the user's default applies to all connections that
-        // haven't been explicitly overridden in the per-host editor.
-        val effectiveAgentForwarding = profile.agentForwarding ||
-            (prefs?.isAgentForwardingDefault() == true)
-        val effectiveX11Forwarding = profile.x11Forwarding ||
-            (prefs?.isX11ForwardingDefault() == true)
+        val effectiveAgentForwarding = profile.agentForwarding
+        val effectiveX11Forwarding = profile.x11Forwarding
 
         if (effectiveAgentForwarding) {
             try {
@@ -1062,10 +1092,7 @@ class SSHConnection(
      * decision (SSHTab.connectMosh) can check without duplicating the
      * private eligibility computation inside [applyForwardingFlags].
      */
-    fun wantsX11Forwarding(): Boolean {
-        val prefs = (context.applicationContext as? io.github.tabssh.TabSSHApplication)?.preferencesManager
-        return profile.x11Forwarding || (prefs?.isX11ForwardingDefault() == true)
-    }
+    fun wantsX11Forwarding(): Boolean = profile.x11Forwarding
 
     /**
      * Open a throwaway exec channel purely to carry an `x11-req` channel
@@ -1517,7 +1544,7 @@ class SSHConnection(
                     // Use same password as main connection for jump host
                     val password = getPasswordForAuthentication()
                     if (password != null) {
-                        jumpSession.setPassword(password)
+                        jumpSession.setPasswordUtf8(password)
                     }
                 }
 
@@ -1525,7 +1552,7 @@ class SSHConnection(
                     Logger.w("SSHConnection", "Jump host: Unsupported auth type $effectiveProxyAuthType, using password")
                     val password = getPasswordForAuthentication()
                     if (password != null) {
-                        jumpSession.setPassword(password)
+                        jumpSession.setPasswordUtf8(password)
                     }
                 }
             }
@@ -1640,8 +1667,7 @@ class SSHConnection(
         // per-connection key path so the connection's own key gets added
         // on top (and a second addIdentity for the same name is a no-op).
         val appForAgent = context.applicationContext as? io.github.tabssh.TabSSHApplication
-        val effectiveAgentForwardingForAuth = profile.agentForwarding ||
-            (appForAgent?.preferencesManager?.isAgentForwardingDefault() == true)
+        val effectiveAgentForwardingForAuth = profile.agentForwarding
         if (effectiveAgentForwardingForAuth && appForAgent != null) {
             populateAgentIdentities(jsch, appForAgent)
         }
@@ -1668,7 +1694,7 @@ class SSHConnection(
         // ALWAYS cache password first so it's available for fallback if key auth fails
         if (effectivePassword != null) {
             cachedPassword = effectivePassword
-            session.setPassword(effectivePassword)
+            session.setPasswordUtf8(effectivePassword)
             // Never log anything derived from the password — the length alone
             // narrows a brute-force search and belongs to the credential.
             Logger.d("SSHConnection", "Auth: Password cached for fallback")
@@ -1758,7 +1784,7 @@ class SSHConnection(
         if (effectivePassword != null) {
             // Cache for UserInfo callbacks
             cachedPassword = effectivePassword
-            session.setPassword(effectivePassword)
+            session.setPasswordUtf8(effectivePassword)
             Logger.i("SSHConnection", "Auth: password set on session")
             return@withContext
         }

@@ -1,6 +1,7 @@
 package io.github.tabssh.utils.logging
 
 import androidx.test.core.app.ApplicationProvider
+import io.github.tabssh.storage.preferences.PreferenceManager
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,7 +20,8 @@ class LoggerCrashSyncTest {
 
     @Test
     fun `writeCrashSync persists a crash block to the debug log`() {
-        Logger.initialize(ApplicationProvider.getApplicationContext(), debugMode = true)
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Logger.initialize(context, debugMode = true, preferencesManager = PreferenceManager(context))
         val logFile = Logger.getLogFile()!!
         logFile.delete()
 
@@ -34,7 +36,8 @@ class LoggerCrashSyncTest {
 
     @Test
     fun `writeCrashSync writes to the app log even when debug mode is off`() {
-        Logger.initialize(ApplicationProvider.getApplicationContext(), debugMode = false)
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Logger.initialize(context, debugMode = false, preferencesManager = PreferenceManager(context))
         val appLog = Logger.getAppLogFile()!!
         appLog.delete()
 
@@ -47,7 +50,8 @@ class LoggerCrashSyncTest {
 
     @Test
     fun `writeCrashSync masks credentials in a thread name`() {
-        Logger.initialize(ApplicationProvider.getApplicationContext(), debugMode = true)
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Logger.initialize(context, debugMode = true, preferencesManager = PreferenceManager(context))
         val logFile = Logger.getLogFile()!!
         logFile.delete()
 

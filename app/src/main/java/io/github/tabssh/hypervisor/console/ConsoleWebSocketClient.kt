@@ -1,6 +1,7 @@
 package io.github.tabssh.hypervisor.console
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.IOException
@@ -37,7 +38,8 @@ class ConsoleWebSocketClient(
     private val displayHost: String = "",
     private val displayPort: Int = 0,
     /** Legacy compatibility callback; certificate pins are no longer captured. */
-    private val onPinCaptured: (() -> Unit)? = null
+    private val onPinCaptured: (() -> Unit)? = null,
+    private val uiTextResolver: UiTextResolver
 ) {
     companion object {
         private const val TAG = "ConsoleWebSocket"
@@ -234,7 +236,7 @@ class ConsoleWebSocketClient(
         isConnected = false
         try {
             connectionListener?.onError(
-                java.io.IOException(uiText(R.string.err_ws_rejected_send, label))
+                java.io.IOException(uiTextResolver.uiText(R.string.err_ws_rejected_send, label))
             )
         } catch (e: Exception) {
             Logger.w(TAG, "Listener.onError threw", e)
@@ -263,7 +265,7 @@ class ConsoleWebSocketClient(
         isConnected = false
         try {
             connectionListener?.onError(
-                java.io.IOException(uiText(R.string.err_ws_overflow), cause)
+                java.io.IOException(uiTextResolver.uiText(R.string.err_ws_overflow), cause)
             )
         } catch (e: Exception) {
             Logger.w(TAG, "Listener.onError threw", e)
@@ -498,7 +500,7 @@ class ConsoleWebSocketClient(
                     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                         Logger.w(TAG, "Console WebSocket closed: code=$code reason='$reason'")
                         isConnected = false
-                        val closeError = IOException(uiText(R.string.err_ws_closed_code, code))
+                        val closeError = IOException(uiTextResolver.uiText(R.string.err_ws_closed_code, code))
                         val closedBeforeOpen = connectionReady.completeExceptionally(closeError)
                         if (userInitiatedClose) {
                             // We initiated this — don't fire onDisconnected; the
@@ -507,7 +509,7 @@ class ConsoleWebSocketClient(
                             return
                         }
                         // Notify with detailed reason
-                        val detailedReason = if (reason.isBlank()) uiText(R.string.err_ws_closed_code, code) else reason
+                        val detailedReason = if (reason.isBlank()) uiTextResolver.uiText(R.string.err_ws_closed_code, code) else reason
                         if (closedBeforeOpen) {
                             connectionListener?.onError(closeError)
                         } else {
@@ -526,7 +528,7 @@ class ConsoleWebSocketClient(
                             cleanup()
                             return
                         }
-                        val errorMsg = uiText(R.string.err_ws_failure, t.message) +
+                        val errorMsg = uiTextResolver.uiText(R.string.err_ws_failure, t.message) +
                             if (response != null) " (HTTP ${response.code})" else ""
                         Logger.e(TAG, errorMsg, t)
                         connectionListener?.onError(t)
@@ -564,7 +566,7 @@ class ConsoleWebSocketClient(
         withTimeout(timeoutMillis) { connectionReady.await() }
         true
     } catch (e: TimeoutCancellationException) {
-        connectionListener?.onError(SocketTimeoutException(uiText(R.string.err_hv_ws_connect)))
+        connectionListener?.onError(SocketTimeoutException(uiTextResolver.uiText(R.string.err_hv_ws_connect)))
         disconnect()
         false
     } catch (e: CancellationException) {

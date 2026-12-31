@@ -314,7 +314,7 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
                         io.github.tabssh.utils.paste.PasteText.defaultTitle(io.github.tabssh.BuildConfig.VERSION_NAME)
                     }
                     val url = withContext(Dispatchers.IO) {
-                        val provider = PasteProviderFactory.createForService(selectedServiceId, prefs)
+                        val provider = PasteProviderFactory.createForService(selectedServiceId, prefs, app.uiTextResolver)
                         var limit = MAX_UPLOAD_BYTES
                         var result: io.github.tabssh.utils.paste.PasteResult
                         while (true) {

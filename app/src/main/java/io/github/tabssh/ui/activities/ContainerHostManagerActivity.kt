@@ -158,7 +158,7 @@ class ContainerHostManagerActivity :
         viewPager.visibility = View.GONE
         lifecycleScope.launch {
             try {
-                val result = ContainerSessionManager.acquire(app, hostId, force)
+                val result = app.containerSessionManager.acquire(hostId, force)
                 if (!isAlive) return@launch
                 when (result) {
                     is ContainerResult.Success -> showTabs(result.value)

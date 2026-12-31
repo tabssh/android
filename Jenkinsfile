@@ -32,7 +32,7 @@ gw() {
   log="$(mktemp "$RUN_DIR/gradle-retry.XXXXXX")"
   for attempt in 1 2 3; do
     bash scripts/gradle-bootstrap.sh || { rc=$?; rm -f -- "$log"; return "$rc"; }
-    { ./gradlew --no-problems-report "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}; } || true
+    { ./gradlew --project-cache-dir "$PROJECT_TMP_DIR/android/project-cache" --no-problems-report "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}; } || true
     if [ "$rc" -eq 0 ]; then
       rm -f "$log"
       return 0

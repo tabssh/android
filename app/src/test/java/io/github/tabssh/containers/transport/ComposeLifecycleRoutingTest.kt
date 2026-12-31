@@ -1,6 +1,7 @@
 package io.github.tabssh.containers.transport
 
 import io.github.tabssh.storage.database.entities.ContainerHost
+import io.github.tabssh.testUiTextResolver
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -69,7 +70,7 @@ class ComposeLifecycleRoutingTest {
     private fun ops(rec: Recorder): RemoteExecOps {
         val ctx: EngineCliContext = mock()
         runBlocking { whenever(ctx.envPrefix()).thenReturn("") }
-        return RemoteExecOps(rec.runner, host, ctx)
+        return RemoteExecOps(testUiTextResolver, rec.runner, host, ctx)
     }
 
     @Test
@@ -110,7 +111,7 @@ class ComposeLifecycleRoutingTest {
         val standaloneHost = host.copy(composeInvocation = "standalone")
         val ctx: EngineCliContext = mock()
         whenever(ctx.envPrefix()).thenReturn("")
-        val result = RemoteExecOps(rec.runner, standaloneHost, ctx)
+        val result = RemoteExecOps(testUiTextResolver, rec.runner, standaloneHost, ctx)
             .composeUp("/srv/me/compose/web") as ContainerResult.Success
         assertTrue(result.value.startsWith("\$ cd '/srv/me/compose/web' && docker-compose up -d\n"))
     }

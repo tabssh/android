@@ -2,6 +2,7 @@ package io.github.tabssh.utils.paste
 
 import io.github.tabssh.R
 import io.github.tabssh.network.readBoundedText
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.uiText
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +81,7 @@ object PasteDetector {
     private fun isCairnbinHelp(page: String): Boolean = page.contains("Cairnbin") && page.contains("Create a paste") && page.contains("/server/healthz")
 
     /** Detects the service type at [baseUrl]; result is remembered per URL. */
-    suspend fun detect(baseUrl: String): String {
+    suspend fun detect(baseUrl: String, uiTextResolver: UiTextResolver): String {
         val base = baseUrl.trim().trimEnd('/')
         cache[base]?.let { return it }
         val host = hostOf(base)
@@ -93,7 +94,7 @@ object PasteDetector {
                 serverInfo = fetch("$base/api/v1/getServerInfo"),
                 homePage = fetch("$base/")
             )
-        } ?: throw Exception(uiText(R.string.paste_error_detect, base))
+        } ?: throw Exception(uiTextResolver.uiText(R.string.paste_error_detect, base))
         cache[base] = type
         return type
     }

@@ -369,7 +369,7 @@ class HostDetailActivity : TabSSHActivity() {
         val owned = pumpOwnedSession
         pumpOwnedSession = null
         if (owned != null) {
-            TabSSHApplication.get().applicationScope.launch(Dispatchers.IO) {
+            app.applicationScope.launch(Dispatchers.IO) {
                 try {
                     owned.disconnect()
                 } catch (e: Exception) {

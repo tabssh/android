@@ -1,6 +1,7 @@
 package io.github.tabssh.hypervisor.proxmox
 import io.github.tabssh.R
 import io.github.tabssh.hypervisor.spice.SpiceConnectionParams
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.IOException
@@ -41,7 +42,8 @@ class ProxmoxApiClient(
     private val pinnedCertSha256: String? = null,
     /** Legacy compatibility callback; certificate pins are no longer captured. */
     private val onPinCaptured: (() -> Unit)? = null,
-    private val authType: String = "password"
+    private val authType: String = "password",
+    private val uiTextResolver: UiTextResolver
 ) {
 
     private val baseUrl = "https://$host:$port/api2/json"
@@ -239,7 +241,7 @@ class ProxmoxApiClient(
             if (firstData.optBoolean("NeedTFA")) {
                 val challengeTicket = firstData.optString("ticket").takeIf { it.isNotBlank() }
                     ?: return@withContext false
-                if (isPasskeyOnlyChallenge(challengeTicket)) throw PasskeyNotSupportedException()
+                if (isPasskeyOnlyChallenge(challengeTicket)) throw PasskeyNotSupportedException(uiTextResolver)
                 val response = requestSecondFactor() ?: return@withContext false
                 val kind = response.substringBefore(':')
                 val code = response.substringAfter(':', "")
@@ -717,7 +719,7 @@ class ProxmoxApiClient(
                 ).takeIf { it.isNotBlank() }
                     // Null data with no error text still means no serial device —
                     // use a message that triggers the friendly hint downstream.
-                    ?: uiText(R.string.err_hv_termproxy_no_serial)
+                    ?: uiTextResolver.uiText(R.string.err_hv_termproxy_no_serial)
                 throw IOException(errMsg)
             }
         } catch (e: CancellationException) {
@@ -991,13 +993,13 @@ class ProxmoxApiClient(
         source.request(MAX_RESPONSE_BYTES + 1L)
         if (source.buffer.size > MAX_RESPONSE_BYTES) {
             Logger.w("ProxmoxAPI", "Response exceeded $MAX_RESPONSE_BYTES bytes — rejecting")
-            throw IOException(uiText(R.string.err_hv_pve_too_large))
+            throw IOException(uiTextResolver.uiText(R.string.err_hv_pve_too_large))
         }
         source.readByteString().utf8()
     }
 
     private fun requireSnapshotTaskId(response: JSONObject): String = taskIdFromResponse(response)
-        ?: throw IOException(uiText(R.string.err_hv_pve_task_id))
+        ?: throw IOException(uiTextResolver.uiText(R.string.err_hv_pve_task_id))
 
     /** Poll a Proxmox UPID until it succeeds, fails, or reaches the deadline. */
     private suspend fun waitForSnapshotTask(node: String, taskId: String) {
@@ -1008,14 +1010,14 @@ class ProxmoxApiClient(
             val remainingMs = SNAPSHOT_TASK_TIMEOUT_MS - elapsedMs
             if (remainingMs <= 0) {
                 throw java.net.SocketTimeoutException(
-                    uiText(R.string.err_hv_pve_task_timeout, SNAPSHOT_TASK_TIMEOUT_MS / 60_000L)
+                    uiTextResolver.uiText(R.string.err_hv_pve_task_timeout, SNAPSHOT_TASK_TIMEOUT_MS / 60_000L)
                 )
             }
 
             val task = apiGet(
                 endpoint,
                 callTimeoutMs = minOf(SNAPSHOT_TASK_POLL_CALL_TIMEOUT_MS, remainingMs)
-            ).optJSONObject("data") ?: throw IOException(uiText(R.string.err_hv_pve_task_status))
+            ).optJSONObject("data") ?: throw IOException(uiTextResolver.uiText(R.string.err_hv_pve_task_status))
             val status = task.optString("status").takeIf { it.isNotBlank() }
             val exitStatus = task.optString("exitstatus").takeIf { it.isNotBlank() }
             when (snapshotTaskState(status, exitStatus)) {
@@ -1025,10 +1027,10 @@ class ProxmoxApiClient(
 
                 SnapshotTaskState.FAILED -> {
                     val detail = sanitizeServerText(exitStatus).ifBlank { "unknown status" }
-                    throw IOException(uiText(R.string.err_hv_pve_task_failed, detail))
+                    throw IOException(uiTextResolver.uiText(R.string.err_hv_pve_task_failed, detail))
                 }
 
-                SnapshotTaskState.UNKNOWN -> throw IOException(uiText(R.string.err_hv_pve_task_status))
+                SnapshotTaskState.UNKNOWN -> throw IOException(uiTextResolver.uiText(R.string.err_hv_pve_task_status))
             }
         }
     }
@@ -1045,7 +1047,7 @@ class ProxmoxApiClient(
             if (response.isSuccessful && responseBody != null) {
                 JSONObject(responseBody)
             } else {
-                throw IOException(uiText(R.string.err_hv_api_failed, response.code))
+                throw IOException(uiTextResolver.uiText(R.string.err_hv_api_failed, response.code))
             }
         }
     }
@@ -1089,7 +1091,7 @@ class ProxmoxApiClient(
                 JSONObject(responseBody)
             } else {
                 val errorDetail = proxmoxErrorDetail(responseBody)
-                throw IOException(if (errorDetail.isBlank()) uiText(R.string.err_hv_api_failed, response.code) else errorDetail)
+                throw IOException(if (errorDetail.isBlank()) uiTextResolver.uiText(R.string.err_hv_api_failed, response.code) else errorDetail)
             }
         }
     }
@@ -1137,11 +1139,11 @@ class ProxmoxApiClient(
                 JSONObject(responseBody)
             } else {
                 val errorDetail = proxmoxErrorDetail(responseBody)
-                throw IOException(if (errorDetail.isBlank()) uiText(R.string.err_hv_api_failed, response.code) else errorDetail)
+                throw IOException(if (errorDetail.isBlank()) uiTextResolver.uiText(R.string.err_hv_api_failed, response.code) else errorDetail)
             }
         }
     }
 }
 
 /** Thrown by [ProxmoxApiClient.authenticate] when the account's only second factor is a passkey. */
-class PasskeyNotSupportedException : Exception(uiText(R.string.err_hv_pve_passkey))
+class PasskeyNotSupportedException(uiTextResolver: UiTextResolver) : Exception(uiTextResolver.uiText(R.string.err_hv_pve_passkey))

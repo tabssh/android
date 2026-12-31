@@ -11,10 +11,22 @@ import androidx.preference.PreferenceFragmentCompat
  */
 internal class WrapperPreferenceDataStore(private val wrapper: PreferenceManager) : PreferenceDataStore() {
 
-    override fun getString(key: String, defValue: String?): String? = if (PreferenceRegistry.contains(key)) wrapper.readString(key) else defValue
+    override fun getString(key: String, defValue: String?): String? = when {
+        key == PreferenceManager.KEY_PASTEBIN_API_KEY -> wrapper.getPastebinApiKey()
+        PreferenceRegistry.contains(key) -> wrapper.readString(key)
+        else -> defValue
+    }
 
     override fun putString(key: String, value: String?) {
-        if (value == null) wrapper.remove(key) else wrapper.setString(key, value)
+        when {
+            key == PreferenceManager.KEY_PASTEBIN_API_KEY -> {
+                if (value == null) wrapper.resetToDefault(key) else wrapper.setPastebinApiKey(value)
+            }
+
+            value == null -> wrapper.remove(key)
+
+            else -> wrapper.setString(key, value)
+        }
     }
 
     override fun getStringSet(key: String, defValues: Set<String>?): Set<String>? = if (PreferenceRegistry.contains(key)) wrapper.getStringSet(key) else defValues

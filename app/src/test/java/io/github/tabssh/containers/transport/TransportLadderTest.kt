@@ -1,6 +1,7 @@
 package io.github.tabssh.containers.transport
 
 import io.github.tabssh.containers.ContainerEngine
+import io.github.tabssh.testUiTextResolver
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -17,7 +18,7 @@ class TransportLadderTest {
 
     @Test
     fun `docker over a unix socket tries streamlocal, then dial-stdio, then cli`() {
-        val ladder = TransportCapabilityDetector.ladderFor(
+        val ladder = ladderFor(
             ContainerEngine.DOCKER,
             ContainerEndpointKind.UNIX
         )
@@ -35,11 +36,11 @@ class TransportLadderTest {
     @Test
     fun `podman gets the same ladder as docker`() {
         assertEquals(
-            TransportCapabilityDetector.ladderFor(
+            ladderFor(
                 ContainerEngine.DOCKER,
                 ContainerEndpointKind.UNIX
             ),
-            TransportCapabilityDetector.ladderFor(
+            ladderFor(
                 ContainerEngine.PODMAN,
                 ContainerEndpointKind.UNIX
             )
@@ -48,7 +49,7 @@ class TransportLadderTest {
 
     @Test
     fun `incus skips the dial-stdio tier entirely`() {
-        val ladder = TransportCapabilityDetector.ladderFor(
+        val ladder = ladderFor(
             ContainerEngine.INCUS,
             ContainerEndpointKind.UNIX
         )
@@ -65,7 +66,7 @@ class TransportLadderTest {
 
     @Test
     fun `lxd skips the dial-stdio tier entirely`() {
-        val ladder = TransportCapabilityDetector.ladderFor(
+        val ladder = ladderFor(
             ContainerEngine.LXD,
             ContainerEndpointKind.UNIX
         )
@@ -76,7 +77,7 @@ class TransportLadderTest {
 
     @Test
     fun `a tcp endpoint forwards with direct-tcpip, never streamlocal`() {
-        val ladder = TransportCapabilityDetector.ladderFor(
+        val ladder = ladderFor(
             ContainerEngine.DOCKER,
             ContainerEndpointKind.TCP
         )
@@ -92,7 +93,7 @@ class TransportLadderTest {
 
     @Test
     fun `a nested ssh endpoint is reachable only through the remote cli`() {
-        val ladder = TransportCapabilityDetector.ladderFor(
+        val ladder = ladderFor(
             ContainerEngine.DOCKER,
             ContainerEndpointKind.SSH
         )
@@ -110,7 +111,7 @@ class TransportLadderTest {
     fun `every ladder ends at the cli tier`() {
         for (engine in ContainerEngine.entries) {
             for (kind in ContainerEndpointKind.entries) {
-                val ladder = TransportCapabilityDetector.ladderFor(engine, kind)
+                val ladder = ladderFor(engine, kind)
                 assertTrue(ladder.isNotEmpty(), "$engine/$kind produced an empty ladder")
                 assertEquals(
                     TransportCapabilityDetector.MODE_CLI_EXEC,
@@ -133,4 +134,6 @@ class TransportLadderTest {
             TransportCapabilityDetector.MODE_API_TCP in TransportCapabilityDetector.PINNABLE_MODES
         )
     }
+
+    private fun ladderFor(engine: ContainerEngine, kind: ContainerEndpointKind): List<String> = TransportCapabilityDetector.ladderFor(engine, kind, testUiTextResolver)
 }

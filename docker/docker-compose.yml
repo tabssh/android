@@ -31,10 +31,10 @@ services:
         find app/src/main/res -name '*.xml' | wc -l | xargs echo '   Resource files:';
         echo '';
         echo '🔧 Running build validation...';
-        ./gradlew tasks --console=plain;
+        ./gradlew --project-cache-dir /project-tmp/android/project-cache tasks --console=plain;
         echo '';
         echo '✅ TabSSH Docker environment ready!';
-        echo 'Run: docker compose run tabssh-builder ./gradlew build';
+        echo 'Run: docker compose run tabssh-builder ./gradlew --project-cache-dir /project-tmp/android/project-cache build';
       "
 
   tabssh-test:
@@ -51,8 +51,8 @@ services:
         mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/;
         echo '🧪 TabSSH - Test Suite';
         echo '======================';
-        ./gradlew test --console=plain;
-        ./gradlew lintDebug --console=plain;
+        ./gradlew --project-cache-dir /project-tmp/android/project-cache test --console=plain;
+        ./gradlew --project-cache-dir /project-tmp/android/project-cache lintDebug --console=plain;
         echo '';
         echo '📊 Test Results Summary:';
         find /project-tmp/android/build/app/test-results -name '*.xml' -exec grep -l 'testsuite' {} \; | wc -l | xargs echo '   Test suites:';
@@ -78,7 +78,7 @@ services:
         mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/;
         echo '📱 TabSSH - APK Build';
         echo '=====================';
-        ./gradlew assembleDebug --console=plain;
+        ./gradlew --project-cache-dir /project-tmp/android/project-cache assembleDebug --console=plain;
         ls -la /project-tmp/android/build/app/outputs/apk/debug/;
         echo '';
         echo '✅ APK build complete!';

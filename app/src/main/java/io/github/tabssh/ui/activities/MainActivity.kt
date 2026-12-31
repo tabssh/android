@@ -408,7 +408,12 @@ class MainActivity : TabSSHActivity() {
                                     )
                                 }
                                 val (rfbClient, _) = withContext(Dispatchers.IO) {
-                                    VncDirectConnector.connect(vncHost, password.takeIf { it.isNotEmpty() }, context = this@MainActivity)
+                                    VncDirectConnector.connect(
+                                        vncHost,
+                                        password.takeIf { it.isNotEmpty() },
+                                        context = applicationContext,
+                                        uiTextResolver = app.uiTextResolver
+                                    )
                                 }
                                 val tab = app.tabManager.createVncTab(vncHost)
                                 if (tab == null) {
@@ -448,7 +453,8 @@ class MainActivity : TabSSHActivity() {
                                     VncDirectConnector.connect(
                                         transientHost,
                                         password.takeIf { it.isNotEmpty() },
-                                        context = this@MainActivity
+                                        context = applicationContext,
+                                        uiTextResolver = app.uiTextResolver
                                     )
                                 }
                                 val tab = app.tabManager.createVncTab(null, ephemeralDisplayName = transientHost.name)
@@ -523,6 +529,9 @@ class MainActivity : TabSSHActivity() {
     ) {
         lifecycleScope.launch {
             // A typed password wins; otherwise the chosen key; otherwise the server asks.
+            val defaults = io.github.tabssh.storage.database.entities.ConnectionSettingsResolver.defaults(
+                app.preferencesManager
+            )
             val profile = ConnectionProfile(
                 id = java.util.UUID.randomUUID().toString(),
                 name = name,
@@ -534,8 +543,16 @@ class MainActivity : TabSSHActivity() {
                 savePassword = password != null,
                 groupId = null,
                 compression = app.preferencesManager.isCompressionEnabled(),
-                connectTimeout = app.preferencesManager.getConnectTimeout().coerceIn(1, 600)
-            )
+                connectTimeout = app.preferencesManager.getConnectTimeout().coerceIn(1, 600),
+                theme = defaults.theme,
+                x11Forwarding = defaults.x11Forwarding,
+                agentForwarding = defaults.agentForwarding
+            ).let { entered ->
+                entered.copy(
+                    settingOverrides = io.github.tabssh.storage.database.entities.ConnectionSettingsResolver
+                        .overridesForSave(entered, defaults, previous = null)
+                )
+            }
             try {
                 app.database.connectionDao().insertConnection(profile)
                 if (password != null) {
@@ -585,6 +602,9 @@ class MainActivity : TabSSHActivity() {
      * Quick connect to SSH server without saving profile
      */
     private fun quickConnect(username: String, hostname: String, port: Int, password: String? = null, keyId: String? = null) {
+        val defaults = io.github.tabssh.storage.database.entities.ConnectionSettingsResolver.defaults(
+            app.preferencesManager
+        )
         val quickProfile = ConnectionProfile(
             id = java.util.UUID.randomUUID().toString(),
             name = getString(R.string.main_quick_connect_profile_name, username, hostname),
@@ -595,8 +615,16 @@ class MainActivity : TabSSHActivity() {
             keyId = if (password == null) keyId else null,
             groupId = null,
             compression = app.preferencesManager.isCompressionEnabled(),
-            connectTimeout = app.preferencesManager.getConnectTimeout().coerceIn(1, 600)
-        )
+            connectTimeout = app.preferencesManager.getConnectTimeout().coerceIn(1, 600),
+            theme = defaults.theme,
+            x11Forwarding = defaults.x11Forwarding,
+            agentForwarding = defaults.agentForwarding
+        ).let { entered ->
+            entered.copy(
+                settingOverrides = io.github.tabssh.storage.database.entities.ConnectionSettingsResolver
+                    .overridesForSave(entered, defaults, previous = null)
+            )
+        }
 
         // Store password for this session only — cleared when app restarts
         if (password != null) {

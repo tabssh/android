@@ -6,6 +6,7 @@ import io.github.tabssh.ssh.connection.ConnectionState
 import io.github.tabssh.ssh.connection.SSHConnection
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.storage.database.entities.ConnectionSettingDefaults
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +49,10 @@ private const val DEFAULT_MAX_TABS = 10
 class TabManager(
     private val database: TabSSHDatabase,
     // Read on every limit check, so a change to the Max Tabs setting applies without a restart.
-    private val maxTabsProvider: () -> Int = { DEFAULT_MAX_TABS }
+    private val maxTabsProvider: () -> Int = { DEFAULT_MAX_TABS },
+    private val settingDefaultsProvider: () -> ConnectionSettingDefaults? = { null },
+    private val multiplexerTypeProvider: () -> String = { "tmux" },
+    private val applicationScopeProvider: (() -> CoroutineScope)? = null
 ) {
 
     private val maxTabs: Int get() = maxTabsProvider().coerceAtLeast(1)
@@ -128,7 +132,12 @@ class TabManager(
      *   `PreferenceManager.getTranscriptRows()`; the default is only for
      *   callers with no access to preferences
      */
-    fun createTab(profile: ConnectionProfile, cursorStyle: Int = 2, transcriptRows: Int = 2000): SSHTab? = synchronized(tabsLock) {
+    fun createTab(
+        profile: ConnectionProfile,
+        cursorStyle: Int = 2,
+        transcriptRows: Int = 2000,
+        settingDefaults: ConnectionSettingDefaults? = null
+    ): SSHTab? = synchronized(tabsLock) {
         if (tabs.size >= maxTabs) {
             // Tabs restored from a saved session come back without a connection, so enough of them
             // used to fill the limit and lock the user out of every new connection until they were
@@ -160,7 +169,10 @@ class TabManager(
 
         val tab = SSHTab(
             profile = profile,
-            termuxBridge = termuxBridge
+            termuxBridge = termuxBridge,
+            settingDefaults = settingDefaults ?: settingDefaultsProvider(),
+            multiplexerTypeProvider = multiplexerTypeProvider,
+            applicationScope = applicationScopeProvider?.invoke() ?: tabObserverScope
         )
 
         tabs.add(Tab.Ssh(tab))

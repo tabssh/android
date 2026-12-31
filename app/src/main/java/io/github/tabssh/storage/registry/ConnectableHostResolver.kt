@@ -3,7 +3,6 @@ package io.github.tabssh.storage.registry
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.cloud.CloudProviderType
 import io.github.tabssh.cloud.newClient
-import io.github.tabssh.containers.ContainerSessionManager
 import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.storage.database.entities.ConnectableHost
 import io.github.tabssh.storage.database.entities.ConnectionProfile
@@ -31,7 +30,7 @@ import org.json.JSONObject
  * - container-host rows SSH to the machine running the container engine —
  *   the linked connection profile when one is set, otherwise the container
  *   feature's own ephemeral custom-endpoint profile
- *   ([ContainerSessionManager.resolveCustomProfile]).
+ *   (`TabSSHApplication.containerSessionManager.resolveCustomProfile`).
  *
  * Invariant: every resolved profile satisfies `profile.id == host.id`
  * (saved/telnet rows share ids with their registry rows by construction,
@@ -115,7 +114,7 @@ object ConnectableHostResolver {
             return null
         }
         val liveInstance = try {
-            withContext(Dispatchers.IO) { providerType.newClient().fetchLiveInstances(token) }
+            withContext(Dispatchers.IO) { providerType.newClient(app.uiTextResolver).fetchLiveInstances(token) }
                 .firstOrNull { it.id == instanceId }
         } catch (e: CancellationException) {
             throw e
@@ -175,7 +174,7 @@ object ConnectableHostResolver {
             Logger.w(TAG, "resolveProfile: container host $rowId not found")
             return null
         }
-        // Same precedence as ContainerSessionManager.acquire: a linked saved
+        // Same precedence as the app-scoped ContainerSessionManager: a linked saved
         // connection or cloud instance wins; otherwise the custom endpoint's
         // ephemeral profile.
         val linkedId = containerHost.linkedConnectionId
@@ -200,7 +199,7 @@ object ConnectableHostResolver {
             Logger.w(TAG, "resolveProfile: linked connection $linkedId for container host $rowId not found")
             return null
         }
-        return withContext(Dispatchers.IO) { ContainerSessionManager.resolveCustomProfile(app, containerHost) }
+        return withContext(Dispatchers.IO) { app.containerSessionManager.resolveCustomProfile(containerHost) }
             ?: run {
                 Logger.w(TAG, "resolveProfile: container host $rowId has no usable SSH endpoint")
                 null

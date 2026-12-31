@@ -120,8 +120,7 @@ Fixes #
 ### Build & CI
 
 - [ ] My code compiles without errors
-- [ ] `./gradlew test` passes
-- [ ] `./gradlew lint` passes with no new warnings
+- [ ] `make check` passes (compilation, ktlint, Android Lint and JVM tests)
 - [ ] CI/CD pipeline passes
 
 ## Breaking Changes

@@ -83,7 +83,7 @@ jobs:
         trap 'rm -f "$log"' EXIT
         for attempt in 1 2 3; do
           bash scripts/gradle-bootstrap.sh || exit $?
-          ./gradlew --no-problems-report "$@" 2>&1 | tee "$log"
+          ./gradlew --project-cache-dir "$PROJECT_TMP_DIR/android/project-cache" --no-problems-report "$@" 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
           [ "$rc" -eq 0 ] && exit 0
           if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
@@ -287,19 +287,9 @@ jobs:
         echo ""
         echo "Ready for production deployment!"
 
-    # Gradle creates .gradle/configuration-cache and daemon dirs mode 700.
-    # This job runs as root inside the toolchain container, so those dirs
-    # end up root-owned on the host runner — the host-side post-step
-    # hashFiles() walk for the Gradle cache key then fails with EACCES
-    # ("Fail to hash files") and marks the job failed even when every
-    # build step passed. Make the tree world-readable before post steps.
     - name: Remove run-scoped temporary files
       if: always()
       run: |
         if [ -n "${RUN_DIR:-}" ]; then
           bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
         fi
-
-    - name: Fix workspace permissions for host post-steps
-      if: always()
-      run: chmod -R a+rX "$GITHUB_WORKSPACE"

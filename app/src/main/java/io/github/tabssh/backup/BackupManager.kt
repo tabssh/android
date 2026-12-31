@@ -14,6 +14,7 @@ import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.preferences.PreferenceManager
 import io.github.tabssh.sync.encryption.SyncEncryptor
 import io.github.tabssh.utils.BoundedTextReader
+import io.github.tabssh.utils.createUiTextResolver
 import io.github.tabssh.utils.localized
 import io.github.tabssh.utils.localizedQuantity
 import io.github.tabssh.utils.logging.Logger
@@ -100,7 +101,7 @@ class BackupManager(private val context: Context) {
     // Credential encryption reuses the sync subsystem's SyncEncryptor
     // (AES-256-GCM + Argon2id key derivation, see SyncEncryptor.kt) so the
     // backup format never grows its own crypto.
-    private val encryptor = SyncEncryptor()
+    private val encryptor = SyncEncryptor(context.createUiTextResolver())
 
     data class BackupMetadata(
         val version: Int = BACKUP_VERSION,

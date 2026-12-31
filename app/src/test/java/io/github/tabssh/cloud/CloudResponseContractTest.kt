@@ -1,5 +1,6 @@
 package io.github.tabssh.cloud
 
+import io.github.tabssh.testUiTextResolver
 import java.io.File
 import java.io.IOException
 import org.json.JSONObject
@@ -13,13 +14,13 @@ class CloudResponseContractTest {
 
     @Test
     fun `valid empty collection remains a successful empty result`() {
-        assertEquals("[]", requireCloudArray(JSONObject("{\"servers\":[]}"), "servers").toString())
+        assertEquals("[]", requireCloudArray(JSONObject("{\"servers\":[]}"), "servers", testUiTextResolver).toString())
     }
 
     @Test
     fun `missing provider collection is an error instead of an empty result`() {
         assertThrows(IOException::class.java) {
-            requireCloudArray(JSONObject("{\"message\":\"temporary provider failure\"}"), "servers")
+            requireCloudArray(JSONObject("{\"message\":\"temporary provider failure\"}"), "servers", testUiTextResolver)
         }
     }
 
@@ -27,10 +28,10 @@ class CloudResponseContractTest {
     fun `empty UpCloud collection is accepted but missing wrapped collection fails`() {
         assertEquals(
             "[]",
-            requireCloudNestedArray(JSONObject("{\"servers\":{\"server\":[]}}"), "servers", "server").toString()
+            requireCloudNestedArray(JSONObject("{\"servers\":{\"server\":[]}}"), "servers", "server", testUiTextResolver).toString()
         )
         assertThrows(IOException::class.java) {
-            requireCloudNestedArray(JSONObject("{\"servers\":{}}"), "servers", "server")
+            requireCloudNestedArray(JSONObject("{\"servers\":{}}"), "servers", "server", testUiTextResolver)
         }
     }
 
@@ -51,13 +52,13 @@ class CloudResponseContractTest {
     fun `cloud pagination stays on the same HTTPS provider origin`() {
         assertEquals(
             "https://api.example.test/v2/servers?page=2",
-            cloudPaginationUrl("https://api.example.test/v2/servers?page=1", "?page=2")
+            cloudPaginationUrl("https://api.example.test/v2/servers?page=1", "?page=2", testUiTextResolver)
         )
         assertThrows(IOException::class.java) {
-            cloudPaginationUrl("https://api.example.test/v2/servers", "https://attacker.example/steal")
+            cloudPaginationUrl("https://api.example.test/v2/servers", "https://attacker.example/steal", testUiTextResolver)
         }
         assertThrows(IOException::class.java) {
-            cloudPaginationUrl("https://api.example.test/v2/servers", "http://api.example.test/v2/servers")
+            cloudPaginationUrl("https://api.example.test/v2/servers", "http://api.example.test/v2/servers", testUiTextResolver)
         }
     }
 
@@ -123,7 +124,8 @@ class CloudResponseContractTest {
 
         assertTrue(source.contains("snapshots.getForAccount(acct.id).map { it.toCloudInstanceState() }"))
         assertTrue(source.contains("snapshots.replaceForAccount(acct.id, fetched.mapIndexed { index, instance -> instance.toSnapshot(acct.id, position = index) })"))
-        assertTrue(source.contains("showErrorSnackbar(retry = { loadInstances(acct) }, message = message)"))
+        assertTrue(source.contains("screen.showFailure(message, cached)"))
+        assertTrue(source.contains("onCachedLoadFailure = { message ->"))
         assertFalse(source.contains("adapter.submitList(fetched)"))
     }
 }

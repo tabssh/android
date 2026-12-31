@@ -3,6 +3,7 @@ import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.SftpException
 import io.github.tabssh.R
 import io.github.tabssh.ssh.connection.SSHConnection
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.File
@@ -14,8 +15,12 @@ import java.util.UUID
 import java.util.Vector
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,12 +29,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 /**
  * Manages SFTP operations for file transfer and browsing
  * Provides high-level interface for file operations with progress tracking
  */
-class SFTPManager(private val sshConnection: SSHConnection) {
+class SFTPManager(
+    private val sshConnection: SSHConnection,
+    private val uiTextResolver: UiTextResolver
+) {
 
     private var sftpChannel: ChannelSftp? = null
     private val transferScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -172,7 +182,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             // skip() returned 0: fall back to reading, and treat EOF as fatal
             // rather than silently resuming from the wrong position.
             if (stream.read() < 0) {
-                throw IOException(uiText(R.string.sftp_error_resume, remaining, count))
+                throw IOException(uiTextResolver.uiText(R.string.sftp_error_resume, remaining, count))
             }
             remaining--
         }
@@ -361,7 +371,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         // transfer must not block or corrupt the shared metadata channel.
         val channel = sshConnection.openDedicatedSftpChannel()
         if (channel == null) {
-            task.complete(TransferResult.Error(uiText(R.string.sftp_error_not_connected)))
+            task.complete(TransferResult.Error(uiTextResolver.uiText(R.string.sftp_error_not_connected)))
             return@withContext
         }
 
@@ -369,7 +379,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             task.updateState(TransferState.ACTIVE)
 
             if (!localDir.isDirectory) {
-                task.complete(TransferResult.Error(uiText(R.string.sftp_error_no_local_dir)))
+                task.complete(TransferResult.Error(uiTextResolver.uiText(R.string.sftp_error_no_local_dir)))
                 return@withContext
             }
 
@@ -410,7 +420,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             throw e
         } catch (e: Exception) {
             Logger.e("SFTPManager", "Directory upload failed: ${task.localPath}", e)
-            task.complete(TransferResult.Error(e.message ?: uiText(R.string.transfer_error_dir_upload)))
+            task.complete(TransferResult.Error(e.message ?: uiTextResolver.uiText(R.string.transfer_error_dir_upload)))
         } finally {
             // The dedicated channel is owned by this transfer — always release it.
             try {
@@ -440,7 +450,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         depth: Int
     ) {
         if (depth >= MAX_DIRECTORY_DEPTH) {
-            throw IOException(uiText(R.string.transfer_error_depth))
+            throw IOException(uiTextResolver.uiText(R.string.transfer_error_depth))
         }
         try {
             channel.mkdir(remoteDir)
@@ -460,7 +470,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
 
             val canonicalChild = child.canonicalFile
             if (!isStrictDescendant(localRoot, canonicalChild)) {
-                throw IOException(uiText(R.string.transfer_error_escape))
+                throw IOException(uiTextResolver.uiText(R.string.transfer_error_escape))
             }
 
             val remoteChildPath = if (remoteDir.endsWith("/")) {
@@ -627,7 +637,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         // transfer must not block or corrupt the shared metadata channel.
         val channel = sshConnection.openDedicatedSftpChannel()
         if (channel == null) {
-            task.complete(TransferResult.Error(uiText(R.string.sftp_error_not_connected)))
+            task.complete(TransferResult.Error(uiTextResolver.uiText(R.string.sftp_error_not_connected)))
             return@withContext
         }
 
@@ -669,7 +679,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             throw e
         } catch (e: Exception) {
             Logger.e("SFTPManager", "Directory download failed: ${task.remotePath}", e)
-            task.complete(TransferResult.Error(e.message ?: uiText(R.string.transfer_error_dir_download)))
+            task.complete(TransferResult.Error(e.message ?: uiTextResolver.uiText(R.string.transfer_error_dir_download)))
         } finally {
             // The dedicated channel is owned by this transfer — always release it.
             try {
@@ -696,13 +706,13 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         depth: Int
     ) {
         if (depth >= MAX_DIRECTORY_DEPTH) {
-            throw IOException(uiText(R.string.transfer_error_depth))
+            throw IOException(uiTextResolver.uiText(R.string.transfer_error_depth))
         }
         if (localDir.canonicalFile != localRoot && !isStrictDescendant(localRoot, localDir.canonicalFile)) {
-            throw IOException(uiText(R.string.transfer_error_escape))
+            throw IOException(uiTextResolver.uiText(R.string.transfer_error_escape))
         }
         if (!localDir.exists() && !localDir.mkdirs()) {
-            throw IOException(uiText(R.string.sftp_error_create_dir, localDir.absolutePath))
+            throw IOException(uiTextResolver.uiText(R.string.sftp_error_create_dir, localDir.absolutePath))
         }
 
         @Suppress("UNCHECKED_CAST")
@@ -730,7 +740,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             }
 
             if (!isStrictDescendant(localRoot, childLocalFile.canonicalFile)) {
-                throw IOException(uiText(R.string.transfer_error_escape))
+                throw IOException(uiTextResolver.uiText(R.string.transfer_error_escape))
             }
 
             channel.get(childRemotePath).use { inputStream ->
@@ -763,7 +773,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         // the shared cached metadata channel used by listRemoteFiles/stat/etc.
         val channel = sshConnection.openDedicatedSftpChannel()
         if (channel == null) {
-            task.complete(TransferResult.Error(uiText(R.string.sftp_error_not_connected)))
+            task.complete(TransferResult.Error(uiTextResolver.uiText(R.string.sftp_error_not_connected)))
             return@withContext
         }
 
@@ -772,7 +782,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             val localFile = File(task.localPath)
 
             if (!localFile.exists()) {
-                task.complete(TransferResult.Error(uiText(R.string.sftp_error_no_local_file)))
+                task.complete(TransferResult.Error(uiTextResolver.uiText(R.string.sftp_error_no_local_file)))
                 return@withContext
             }
 
@@ -877,7 +887,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             throw e
         } catch (e: Exception) {
             Logger.e("SFTPManager", "Upload failed: ${task.localPath}", e)
-            task.complete(TransferResult.Error(e.message ?: uiText(R.string.transfer_error_upload)))
+            task.complete(TransferResult.Error(e.message ?: uiTextResolver.uiText(R.string.transfer_error_upload)))
         } finally {
             // The dedicated channel is owned by this transfer — always release it.
             try {
@@ -893,7 +903,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
         // Dedicated per-transfer channel — see performUpload for the rationale.
         val channel = sshConnection.openDedicatedSftpChannel()
         if (channel == null) {
-            task.complete(TransferResult.Error(uiText(R.string.sftp_error_not_connected)))
+            task.complete(TransferResult.Error(uiTextResolver.uiText(R.string.sftp_error_not_connected)))
             return@withContext
         }
 
@@ -993,7 +1003,7 @@ class SFTPManager(private val sshConnection: SSHConnection) {
             throw e
         } catch (e: Exception) {
             Logger.e("SFTPManager", "Download failed: ${task.remotePath}", e)
-            task.complete(TransferResult.Error(e.message ?: uiText(R.string.transfer_error_download)))
+            task.complete(TransferResult.Error(e.message ?: uiTextResolver.uiText(R.string.transfer_error_download)))
         } finally {
             // The dedicated channel is owned by this transfer — always release it.
             try {

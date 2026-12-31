@@ -2,13 +2,25 @@ package io.github.tabssh.crypto
 
 import android.util.Base64
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.StringReader
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
-import java.security.*
-import java.security.interfaces.*
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.security.PublicKey
+import java.security.Security
+import java.security.interfaces.DSAPrivateKey
+import java.security.interfaces.DSAPublicKey
+import java.security.interfaces.ECPrivateKey
+import java.security.interfaces.ECPublicKey
+import java.security.interfaces.RSAPrivateCrtKey
+import java.security.interfaces.RSAPrivateKey
+import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.Cipher
@@ -29,7 +41,7 @@ import org.bouncycastle.openssl.jcajce.JcePEMDecryptorProviderBuilder
  * Supports: RSA, ECDSA (P-256, P-384, P-521), Ed25519, DSA
  * Formats: OpenSSH, PEM (PKCS#1, PKCS#8), PuTTY
  */
-object SSHKeyParser {
+class SSHKeyParser(private val uiTextResolver: UiTextResolver) {
 
     data class ParsedKey(
         val privateKey: PrivateKey?,
@@ -83,7 +95,7 @@ object SSHKeyParser {
             }
 
             else -> {
-                throw IllegalArgumentException(uiText(R.string.key_error_format))
+                throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_format))
             }
         }
     }
@@ -104,7 +116,7 @@ object SSHKeyParser {
         val magic = ByteArray(15)
         buffer.get(magic)
         if (!String(magic, StandardCharsets.UTF_8).equals("openssh-key-v1\u0000")) {
-            throw IllegalArgumentException(uiText(R.string.key_error_openssh_format))
+            throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_openssh_format))
         }
 
         // Read cipher name
@@ -119,7 +131,7 @@ object SSHKeyParser {
         // Read number of keys
         val numKeys = buffer.int
         if (numKeys != 1) {
-            throw IllegalArgumentException(uiText(R.string.key_error_multiple))
+            throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_multiple))
         }
 
         // Read public key
@@ -134,7 +146,7 @@ object SSHKeyParser {
         // Decrypt if encrypted
         if (cipherName != "none") {
             if (passphrase == null) {
-                throw KeyPassphraseException(uiText(R.string.key_error_passphrase_required), missing = true)
+                throw KeyPassphraseException(uiTextResolver.uiText(R.string.key_error_passphrase_required), missing = true)
             }
             privateKeyBytes = decryptOpenSSHPrivateKey(privateKeyBytes, cipherName, kdfName, kdfOptions, passphrase)
         }
@@ -145,7 +157,7 @@ object SSHKeyParser {
         val check1 = privateBuffer.int
         val check2 = privateBuffer.int
         if (check1 != check2) {
-            throw KeyPassphraseException(uiText(R.string.key_error_passphrase_wrong), missing = false)
+            throw KeyPassphraseException(uiTextResolver.uiText(R.string.key_error_passphrase_wrong), missing = false)
         }
 
         // Re-read key type from private section
@@ -156,7 +168,7 @@ object SSHKeyParser {
             keyTypeName.startsWith("ecdsa-") -> parseOpenSSHECDSAKey(keyTypeName, publicKeyBuffer, privateBuffer)
             keyTypeName.startsWith("ssh-ed25519") -> parseOpenSSHEd25519Key(publicKeyBuffer, privateBuffer)
             keyTypeName.startsWith("ssh-dss") -> parseOpenSSHDSAKey(publicKeyBuffer, privateBuffer)
-            else -> throw IllegalArgumentException(uiText(R.string.key_error_type, keyTypeName))
+            else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_type, keyTypeName))
         }
 
         // OpenSSH v1 binary format: after each key's material in the private
@@ -196,7 +208,7 @@ object SSHKeyParser {
             // Handle legacy encrypted PEM (DEK-Info header)
             if (obj is org.bouncycastle.openssl.PEMEncryptedKeyPair) {
                 if (passphrase == null) {
-                    throw KeyPassphraseException(uiText(R.string.key_error_passphrase_required), missing = true)
+                    throw KeyPassphraseException(uiTextResolver.uiText(R.string.key_error_passphrase_required), missing = true)
                 }
                 val decryptor = JcePEMDecryptorProviderBuilder().build(passphrase.toCharArray())
                 val decryptedKeyPair = obj.decryptKeyPair(decryptor)
@@ -208,7 +220,7 @@ object SSHKeyParser {
             // produces, and what modern OpenSSL emits by default
             if (obj is org.bouncycastle.pkcs.PKCS8EncryptedPrivateKeyInfo) {
                 if (passphrase == null) {
-                    throw KeyPassphraseException(uiText(R.string.key_error_passphrase_required), missing = true)
+                    throw KeyPassphraseException(uiTextResolver.uiText(R.string.key_error_passphrase_required), missing = true)
                 }
                 val decryptor = JceOpenSSLPKCS8DecryptorProviderBuilder()
                     .setProvider("BC")
@@ -220,7 +232,7 @@ object SSHKeyParser {
                 is PEMKeyPair -> converter.getKeyPair(obj)
                 is PrivateKeyInfo -> KeyPair(null, converter.getPrivateKey(obj))
                 is SubjectPublicKeyInfo -> KeyPair(converter.getPublicKey(obj), null)
-                else -> throw IllegalArgumentException(uiText(R.string.key_error_pem_object, obj?.javaClass))
+                else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_pem_object, obj?.javaClass))
             }
 
             val privateKey = keyPair.private
@@ -247,7 +259,7 @@ object SSHKeyParser {
     private fun parseOpenSSHPublicKey(keyContent: String): ParsedKey {
         val parts = keyContent.trim().split("\\s+".toRegex())
         if (parts.size < 2) {
-            throw IllegalArgumentException(uiText(R.string.key_error_public_format))
+            throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_public_format))
         }
 
         val keyTypeName = parts[0]
@@ -261,7 +273,7 @@ object SSHKeyParser {
         val typeFromDataBytes = readString(buffer)
         val typeFromData = String(typeFromDataBytes, StandardCharsets.UTF_8)
         if (typeFromData != keyTypeName) {
-            throw IllegalArgumentException(uiText(R.string.key_error_type_mismatch, keyTypeName, typeFromData))
+            throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_type_mismatch, keyTypeName, typeFromData))
         }
 
         val (publicKey, type) = when {
@@ -281,7 +293,7 @@ object SSHKeyParser {
                     "nistp256" -> KeyType.ECDSA_P256
                     "nistp384" -> KeyType.ECDSA_P384
                     "nistp521" -> KeyType.ECDSA_P521
-                    else -> throw IllegalArgumentException(uiText(R.string.key_error_curve, curveName))
+                    else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve, curveName))
                 }
                 val publicKey = parseECPoint(point, curveName)
                 Pair(publicKey, type)
@@ -312,7 +324,7 @@ object SSHKeyParser {
                 Pair(keyFactory.generatePublic(pubSpec), KeyType.DSA)
             }
 
-            else -> throw IllegalArgumentException(uiText(R.string.key_error_type, keyTypeName))
+            else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_type, keyTypeName))
         }
 
         return ParsedKey(
@@ -342,11 +354,11 @@ object SSHKeyParser {
                     currentSection = key.trim()
                 }
 
-                currentSection == "Public-Lines" || currentSection.isEmpty() && publicLines.isNotEmpty() -> {
+                currentSection == "Public-Lines" || (currentSection.isEmpty() && publicLines.isNotEmpty()) -> {
                     if (line.isNotBlank()) publicLines.add(line.trim())
                 }
 
-                currentSection == "Private-Lines" || currentSection.isEmpty() && privateLines.isNotEmpty() -> {
+                currentSection == "Private-Lines" || (currentSection.isEmpty() && privateLines.isNotEmpty()) -> {
                     if (line.isNotBlank()) privateLines.add(line.trim())
                 }
             }
@@ -370,27 +382,27 @@ object SSHKeyParser {
                 puttyVersion = 3
             }
 
-            else -> throw IllegalArgumentException(uiText(R.string.key_error_putty_header))
+            else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_putty_header))
         }
 
         val encryption = headers["Encryption"] ?: "none"
         val comment = headers["Comment"] ?: ""
         val storedMac = headers["Private-MAC"]
-            ?: throw IllegalArgumentException(uiText(R.string.key_error_putty_no_mac))
+            ?: throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_putty_no_mac))
 
         val publicBlob = Base64.decode(publicLines.joinToString(""), Base64.DEFAULT)
         val privateBlob = Base64.decode(privateLines.joinToString(""), Base64.DEFAULT)
 
         if (puttyVersion == 3 && encryption != "none") {
             throw IllegalArgumentException(
-                uiText(R.string.key_error_putty_v3)
+                uiTextResolver.uiText(R.string.key_error_putty_v3)
             )
         }
 
         // Decrypt private blob if needed (v2 only — v3 encrypted is rejected above).
         val decryptedPrivateBlob = if (encryption != "none") {
             if (passphrase == null) {
-                throw KeyPassphraseException(uiText(R.string.key_error_passphrase_required), missing = true)
+                throw KeyPassphraseException(uiTextResolver.uiText(R.string.key_error_passphrase_required), missing = true)
             }
             decryptPuTTYPrivateBlob(privateBlob, passphrase, encryption)
         } else {
@@ -410,7 +422,7 @@ object SSHKeyParser {
             )
             val expected = hmacHex("HmacSHA1", macKey, macInput)
             if (!constantTimeEquals(expected.lowercase(), storedMac.lowercase())) {
-                throw KeyPassphraseException(uiText(R.string.key_error_putty_mac), missing = false)
+                throw KeyPassphraseException(uiTextResolver.uiText(R.string.key_error_putty_mac), missing = false)
             }
         } else {
             // v3 unencrypted: MAC key = SHA-256(empty), HMAC-SHA-256 over the same input layout.
@@ -418,7 +430,7 @@ object SSHKeyParser {
             val macKey = java.security.MessageDigest.getInstance("SHA-256").digest(ByteArray(0))
             val expected = hmacHex("HmacSHA256", macKey, macInput)
             if (!constantTimeEquals(expected.lowercase(), storedMac.lowercase())) {
-                throw KeyPassphraseException(uiText(R.string.key_error_putty_mac), missing = false)
+                throw KeyPassphraseException(uiTextResolver.uiText(R.string.key_error_putty_mac), missing = false)
             }
         }
 
@@ -426,7 +438,7 @@ object SSHKeyParser {
         return when (keyType) {
             "ssh-rsa" -> parsePuTTYRSA(publicBlob, decryptedPrivateBlob, comment)
             "ssh-dss" -> parsePuTTYDSA(publicBlob, decryptedPrivateBlob, comment)
-            else -> throw IllegalArgumentException(uiText(R.string.key_error_putty_type, keyType))
+            else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_putty_type, keyType))
         }
     }
 
@@ -481,7 +493,7 @@ object SSHKeyParser {
             "nistp256" -> KeyType.ECDSA_P256
             "nistp384" -> KeyType.ECDSA_P384
             "nistp521" -> KeyType.ECDSA_P521
-            else -> throw IllegalArgumentException(uiText(R.string.key_error_curve, curveName))
+            else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve, curveName))
         }
 
         // Map SSH curve name to Java standard curve name
@@ -489,7 +501,7 @@ object SSHKeyParser {
             "nistp256" -> "secp256r1"
             "nistp384" -> "secp384r1"
             "nistp521" -> "secp521r1"
-            else -> throw IllegalArgumentException(uiText(R.string.key_error_curve, curveName))
+            else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve, curveName))
         }
 
         // Parse public key
@@ -510,7 +522,7 @@ object SSHKeyParser {
             )
         } catch (e: Exception) {
             Logger.e("SSHKeyParser", "Failed to construct EC private key", e)
-            throw IllegalArgumentException(uiText(R.string.key_error_parse, e.message), e)
+            throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_parse, e.message), e)
         }
     }
 
@@ -675,7 +687,7 @@ object SSHKeyParser {
             "nistp256" -> "secp256r1"
             "nistp384" -> "secp384r1"
             "nistp521" -> "secp521r1"
-            else -> throw IllegalArgumentException(uiText(R.string.key_error_curve, curveName))
+            else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve, curveName))
         }
 
         try {
@@ -687,7 +699,7 @@ object SSHKeyParser {
             return keyFactory.generatePublic(pubKeySpec)
         } catch (e: Exception) {
             Logger.e("SSHKeyParser", "Failed to parse EC point for curve $curveName", e)
-            throw IllegalArgumentException(uiText(R.string.key_error_parse, e.message), e)
+            throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_parse, e.message), e)
         }
     }
 
@@ -704,14 +716,14 @@ object SSHKeyParser {
             return when {
                 cipherName.contains("cbc") -> cbc
                 cipherName.contains("ctr") -> ctr
-                else -> throw IllegalArgumentException(uiText(R.string.key_error_encryption, cipherName))
+                else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_encryption, cipherName))
             }
         }
 
         try {
             // openssh-key-v1 defines exactly one KDF for encrypted keys
             if (kdfName != "bcrypt") {
-                throw IllegalArgumentException(uiText(R.string.key_error_encryption, kdfName))
+                throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_encryption, kdfName))
             }
 
             // Parse KDF options to get salt and rounds
@@ -727,7 +739,7 @@ object SSHKeyParser {
                 // 256-bit key + 128-bit IV
                 "aes256-cbc", "aes256-ctr" -> 32 + 16
 
-                else -> throw IllegalArgumentException(uiText(R.string.key_error_encryption, cipherName))
+                else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_encryption, cipherName))
             }
 
             // Use BCrypt KDF (OpenSSH uses bcrypt_pbkdf)
@@ -755,7 +767,7 @@ object SSHKeyParser {
             throw e
         } catch (e: Exception) {
             Logger.e("SSHKeyParser", "Failed to decrypt OpenSSH private key", e)
-            throw KeyPassphraseException(uiText(R.string.key_error_decrypt, e.message), missing = false, cause = e)
+            throw KeyPassphraseException(uiTextResolver.uiText(R.string.key_error_decrypt, e.message), missing = false, cause = e)
         }
     }
 
@@ -808,13 +820,13 @@ object SSHKeyParser {
 
                 "none" -> return blob
 
-                else -> throw IllegalArgumentException(uiText(R.string.key_error_encryption, encryption))
+                else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_encryption, encryption))
             }
         } catch (e: IllegalArgumentException) {
             throw e
         } catch (e: Exception) {
             Logger.e("SSHKeyParser", "Failed to decrypt PuTTY private key", e)
-            throw KeyPassphraseException(uiText(R.string.key_error_decrypt, e.message), missing = false, cause = e)
+            throw KeyPassphraseException(uiTextResolver.uiText(R.string.key_error_decrypt, e.message), missing = false, cause = e)
         }
     }
 
@@ -891,11 +903,11 @@ object SSHKeyParser {
                 keyFactory.generatePublic(pubKeySpec)
             } catch (e: Exception) {
                 Logger.e("SSHKeyParser", "Failed to derive EC public key", e)
-                throw IllegalArgumentException(uiText(R.string.key_error_parse, e.message), e)
+                throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_parse, e.message), e)
             }
         }
 
-        else -> throw IllegalArgumentException(uiText(R.string.key_error_type, privateKey.javaClass.simpleName))
+        else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_type, privateKey.javaClass.simpleName))
     }
 
     private fun detectKeyType(publicKey: PublicKey): KeyType = when (publicKey) {
@@ -909,7 +921,7 @@ object SSHKeyParser {
                 256 -> KeyType.ECDSA_P256
                 384 -> KeyType.ECDSA_P384
                 521 -> KeyType.ECDSA_P521
-                else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
+                else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve_unknown))
             }
         }
 
@@ -917,7 +929,7 @@ object SSHKeyParser {
             if (publicKey.algorithm == "Ed25519") {
                 KeyType.ED25519
             } else {
-                throw IllegalArgumentException(uiText(R.string.key_error_type, publicKey.algorithm))
+                throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_type, publicKey.algorithm))
             }
         }
     }
@@ -939,7 +951,7 @@ object SSHKeyParser {
                 256 -> "ecdsa-sha2-nistp256"
                 384 -> "ecdsa-sha2-nistp384"
                 521 -> "ecdsa-sha2-nistp521"
-                else -> throw IllegalArgumentException(uiText(R.string.key_error_curve_unknown))
+                else -> throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_curve_unknown))
             }
         }
 
@@ -947,7 +959,7 @@ object SSHKeyParser {
             if (publicKey.algorithm == "Ed25519") {
                 "ssh-ed25519"
             } else {
-                throw IllegalArgumentException(uiText(R.string.key_error_type_unknown))
+                throw IllegalArgumentException(uiTextResolver.uiText(R.string.key_error_type_unknown))
             }
         }
     }

@@ -186,8 +186,8 @@ make logs
 ```bash
 ./scripts/dev-shell.sh
 # Now in container:
-./gradlew --no-problems-report tasks
-./gradlew --no-problems-report assembleDebug
+./gradlew --project-cache-dir "$PROJECT_TMP_DIR/android/project-cache" --no-problems-report tasks
+./gradlew --project-cache-dir "$PROJECT_TMP_DIR/android/project-cache" --no-problems-report assembleDebug
 exit
 ```
 

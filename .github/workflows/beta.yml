@@ -118,7 +118,7 @@ jobs:
         extra=()
         for attempt in 1 2 3; do
           bash scripts/gradle-bootstrap.sh || exit $?
-          ./gradlew --no-problems-report "$@" "${extra[@]}" 2>&1 | tee "$log"
+          ./gradlew --project-cache-dir "$PROJECT_TMP_DIR/android/project-cache" --no-problems-report "$@" "${extra[@]}" 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
           [ "$rc" -eq 0 ] && exit 0
           if [ "$attempt" -lt 3 ] && grep -qE "Plugin \[id: .*was not found|Could not resolve|Could not GET|Could not HEAD|Read timed out|Connection (reset|refused)|Unable to tunnel|Received status code 5" "$log"; then
@@ -182,28 +182,31 @@ jobs:
     - name: Fetch latest mosh-client binaries
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TABSSH_REPO: ${{ github.repository }}
       run: |
         # Pulls latest mosh-X.Y.Z release assets from this repo and drops
         # them into $PROJECT_TMP_DIR/android/build/generated/nativeLibs/<abi>/libmosh-client.so. Won't fail
         # the build if no release exists yet (workflow `mosh-binaries.yml`
         # publishes them on a monthly cadence).
         chmod +x scripts/fetch-mosh-binaries.sh
-        TABSSH_REPO="${{ github.repository }}" scripts/fetch-mosh-binaries.sh
+        scripts/fetch-mosh-binaries.sh
 
     - name: Fetch latest SPICE native libraries
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TABSSH_REPO: ${{ github.repository }}
       run: |
         # Pulls latest spice-libs-X.Y.Z release assets and drops them into
         # $PROJECT_TMP_DIR/android/build/generated/nativeLibs/<abi>/libtabssh_native.so. Won't fail the build
         # if no release exists yet — SpiceLoader gates on load and falls back
         # to VNC (workflow `spice-libs.yml` publishes these manually).
         chmod +x scripts/fetch-spice-libs.sh
-        TABSSH_REPO="${{ github.repository }}" scripts/fetch-spice-libs.sh
+        scripts/fetch-spice-libs.sh
 
     - name: Fetch latest tor binaries
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TABSSH_REPO: ${{ github.repository }}
       run: |
         # Pulls latest tor-X.Y.Z.W release assets and drops them into
         # $PROJECT_TMP_DIR/android/build/generated/nativeLibs/<abi>/libtor.so. Won't fail the build if no
@@ -211,7 +214,7 @@ jobs:
         # Tor route out at runtime (workflow `tor-binaries.yml` publishes them
         # on a monthly cadence).
         chmod +x scripts/fetch-tor-binaries.sh
-        TABSSH_REPO="${{ github.repository }}" scripts/fetch-tor-binaries.sh
+        scripts/fetch-tor-binaries.sh
 
     - name: Fetch Nerd Fonts
       run: |
@@ -334,9 +337,12 @@ jobs:
         done
 
     - name: Append changelog section
+      env:
+        TAG_NAME: ${{ steps.version.outputs.TAG_NAME }}
+        GITHUB_SERVER_URL: ${{ github.server_url }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
       run: |
-        TAG_NAME="${{ steps.version.outputs.TAG_NAME }}"
-        bash scripts/append-release-changelog.sh "$NOTES_FILE" unreleased "" "$TAG_NAME" "${{ github.server_url }}/${{ github.repository }}/blob/$TAG_NAME/CHANGELOG.md"
+        bash scripts/append-release-changelog.sh "$NOTES_FILE" unreleased "" "$TAG_NAME" "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/$TAG_NAME/CHANGELOG.md"
 
     - name: Create beta release
       env:
@@ -365,19 +371,9 @@ jobs:
         echo "##[error]Release creation failed after 3 attempts"
         exit 1
 
-    # Gradle creates .gradle/configuration-cache and daemon dirs mode 700.
-    # This job runs as root inside the toolchain container, so those dirs
-    # end up root-owned on the host runner — the host-side post-step
-    # hashFiles() walk for the Gradle cache key then fails with EACCES
-    # ("Fail to hash files") and marks the job failed even when every
-    # build step passed. Make the tree world-readable before post steps.
     - name: Remove run-scoped release files
       if: always()
       run: |
         if [ -n "${RUN_DIR:-}" ]; then
           bash scripts/cleanup-project-temp-run.sh "$PROJECT_TMP_DIR" "$RUN_DIR"
         fi
-
-    - name: Fix workspace permissions for host post-steps
-      if: always()
-      run: chmod -R a+rX "$GITHUB_WORKSPACE"

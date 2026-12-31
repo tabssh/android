@@ -345,7 +345,7 @@ class ContainerHostsFragment : Fragment() {
         progressBar.visibility = View.VISIBLE
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val result = ContainerSessionManager.acquire(app, host.id, force = true)
+                val result = app.containerSessionManager.acquire(host.id, force = true)
                 if (!isAdded) return@launch
                 progressBar.visibility = View.GONE
                 when (result) {

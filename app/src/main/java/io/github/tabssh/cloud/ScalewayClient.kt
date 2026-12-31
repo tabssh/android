@@ -2,6 +2,7 @@ package io.github.tabssh.cloud
 
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.util.UUID
@@ -30,7 +31,7 @@ import org.json.JSONObject
  * Pagination is plain `?page=N&per_page=100`; the response has no `next`
  * cursor, so we stop when a page returns fewer than `per_page` entries.
  */
-class ScalewayClient : CloudProvider {
+class ScalewayClient(private val strings: UiTextResolver) : CloudProvider {
 
     override val type = CloudProviderType.SCALEWAY
 
@@ -53,7 +54,7 @@ class ScalewayClient : CloudProvider {
                     "https://api.scaleway.com/instance/v1/zones/$zone/servers?per_page=100&page=$page",
                     bearerToken
                 ) ?: break
-                val servers = requireCloudArray(root, "servers")
+                val servers = requireCloudArray(root, "servers", strings)
                 for (i in 0 until servers.length()) {
                     val s = servers.optJSONObject(i) ?: continue
                     val name = s.optString("name", "scaleway-${s.optString("id", "?")}")
@@ -96,7 +97,7 @@ class ScalewayClient : CloudProvider {
                     "https://api.scaleway.com/instance/v1/zones/$zone/servers?per_page=100&page=$page",
                     bearerToken
                 ) ?: break
-                val servers = requireCloudArray(root, "servers")
+                val servers = requireCloudArray(root, "servers", strings)
                 for (i in 0 until servers.length()) {
                     val s = servers.optJSONObject(i) ?: continue
                     val rawStatus = s.optString("state", "unknown")
@@ -140,12 +141,6 @@ class ScalewayClient : CloudProvider {
     override suspend fun forceRestartInstance(bearerToken: String, instanceId: String): Boolean = postAction(bearerToken, instanceId, "reboot")
 
     /**
-     * Returns null when the zone is simply empty/unavailable (404), which is
-     * normal — a token rarely has servers in every zone. Throws on auth and
-     * hard failures so the caller can surface them.
-     */
-
-    /**
      * First public IPv4 on the Instance, preferring the `public_ips` array
      * (`family` "inet") and falling back to the deprecated singular
      * `public_ip` object that older Instances still carry.
@@ -175,11 +170,11 @@ class ScalewayClient : CloudProvider {
             if (resp.code == 404) return null
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_scaleway_rejected, resp.code))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_scaleway_rejected, resp.code))
                 }
-                throw IllegalStateException(uiText(R.string.err_cloud_scaleway_http, resp.code, resp.message))
+                throw IllegalStateException(strings.uiText(R.string.err_cloud_scaleway_http, resp.code, resp.message))
             }
-            readCloudResponseBody(resp.body)
+            readCloudResponseBody(resp.body, strings)
         }
         return JSONObject(body)
     }
@@ -213,7 +208,7 @@ class ScalewayClient : CloudProvider {
                 .build()
             http.newCall(req).execute().use { resp ->
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_scaleway_rejected, resp.code))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_scaleway_rejected, resp.code))
                 }
                 if (resp.code == 404) return@use
                 if (resp.isSuccessful) return@withContext true

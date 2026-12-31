@@ -184,7 +184,7 @@ class ContainerDetailActivity :
     private fun acquireSession() {
         progressBar.visibility = View.VISIBLE
         lifecycleScope.launch {
-            val result = ContainerSessionManager.acquire(app, hostId)
+            val result = app.containerSessionManager.acquire(hostId)
             // Acquisition suspends for the whole SSH/API handshake — the user
             // can leave the screen in that window, and present() would then
             // attach a dialog to a dead window token.

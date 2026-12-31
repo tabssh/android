@@ -1,6 +1,7 @@
 package io.github.tabssh.hypervisor.viewer
 
 import io.github.tabssh.R
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.UnsupportedEncodingException
@@ -40,21 +41,21 @@ internal object UriParsing {
      * @throws VirtViewerParseException when the URI is oversized, carries no
      *   scheme separator, or has an empty authority.
      */
-    fun splitUri(uri: String, expectedSchemes: Set<String>): Triple<String, String, String> {
-        if (uri.length > MAX_URI_LEN) throw VirtViewerParseException(uiText(R.string.err_viewer_uri_long))
+    fun splitUri(uri: String, expectedSchemes: Set<String>, uiTextResolver: UiTextResolver): Triple<String, String, String> {
+        if (uri.length > MAX_URI_LEN) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_uri_long))
 
         val schemeEnd = uri.indexOf("://")
-        if (schemeEnd <= 0) throw VirtViewerParseException(uiText(R.string.err_viewer_not_display_uri))
+        if (schemeEnd <= 0) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_not_display_uri))
 
         val scheme = uri.substring(0, schemeEnd).lowercase()
         if (scheme !in expectedSchemes) {
-            throw VirtViewerParseException(uiText(R.string.err_viewer_scheme, sanitize(scheme)))
+            throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_scheme, sanitize(scheme)))
         }
 
         val rest = uri.substring(schemeEnd + 3)
         val withoutFragment = rest.substringBefore('#')
         val authority = withoutFragment.substringBefore('?').substringBefore('/')
-        if (authority.isEmpty()) throw VirtViewerParseException(uiText(R.string.err_viewer_no_host))
+        if (authority.isEmpty()) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_no_host))
 
         val query = withoutFragment.substringAfter('?', missingDelimiterValue = "")
         return Triple(scheme, authority, query)
@@ -66,20 +67,20 @@ internal object UriParsing {
      * than a silent fallback, because guessing a port for a URI the user
      * tapped is how a connection ends up somewhere unintended.
      */
-    fun splitHostPort(authority: String): Pair<String, Int> {
+    fun splitHostPort(authority: String, uiTextResolver: UiTextResolver): Pair<String, Int> {
         if (authority.startsWith("[")) {
             val close = authority.indexOf(']')
-            if (close < 0) throw VirtViewerParseException(uiText(R.string.err_viewer_ipv6))
+            if (close < 0) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_ipv6))
             val host = authority.substring(1, close)
             val tail = authority.substring(close + 1)
             if (tail.isEmpty()) return host to 0
-            if (!tail.startsWith(":")) throw VirtViewerParseException(uiText(R.string.err_viewer_ipv6))
-            return host to port("port", tail.substring(1))
+            if (!tail.startsWith(":")) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_ipv6))
+            return host to port("port", tail.substring(1), uiTextResolver)
         }
 
         val colon = authority.lastIndexOf(':')
         if (colon < 0) return authority to 0
-        return authority.substring(0, colon) to port("port", authority.substring(colon + 1))
+        return authority.substring(0, colon) to port("port", authority.substring(colon + 1), uiTextResolver)
     }
 
     /**
@@ -87,15 +88,15 @@ internal object UriParsing {
      * Decoding happens before validation so an encoded control character or
      * separator cannot slip past as literal "%00" text.
      */
-    fun host(raw: String): String {
+    fun host(raw: String, uiTextResolver: UiTextResolver): String {
         val host = decode(raw)
-        if (host.isEmpty()) throw VirtViewerParseException(uiText(R.string.err_viewer_no_host))
-        if (host.length > MAX_HOST_LEN) throw VirtViewerParseException(uiText(R.string.err_viewer_host_long))
+        if (host.isEmpty()) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_no_host))
+        if (host.length > MAX_HOST_LEN) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_host_long))
         val plausible = host.none {
             it.isWhitespace() || it.isISOControl() ||
                 it == '/' || it == '\\' || it == '@' || it == '"'
         }
-        if (!plausible) throw VirtViewerParseException(uiText(R.string.err_viewer_host_invalid))
+        if (!plausible) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_host_invalid))
         return host
     }
 
@@ -104,7 +105,7 @@ internal object UriParsing {
      * parameter takes its last value, matching how GLib option parsing
      * behaves.
      */
-    fun query(query: String): Map<String, String> {
+    fun query(query: String, uiTextResolver: UiTextResolver): Map<String, String> {
         if (query.isEmpty()) return emptyMap()
         val out = HashMap<String, String>()
         for (pair in query.split('&')) {
@@ -115,7 +116,7 @@ internal object UriParsing {
             if (name.isEmpty()) continue
             val value = decode(pair.substring(eq + 1))
             if (value.length > MAX_PARAM_LEN) {
-                throw VirtViewerParseException(uiText(R.string.err_viewer_value_long, name))
+                throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_value_long, name))
             }
             out[name] = value
         }
@@ -125,12 +126,12 @@ internal object UriParsing {
     /**
      * Parse and range-check a port. An empty value yields 0 ("not given").
      */
-    fun port(name: String, raw: String): Int {
+    fun port(name: String, raw: String, uiTextResolver: UiTextResolver): Int {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return 0
         val value = trimmed.toIntOrNull()
-            ?: throw VirtViewerParseException(uiText(R.string.err_viewer_not_number, name))
-        if (value !in 1..65535) throw VirtViewerParseException(uiText(R.string.err_viewer_out_of_range, name))
+            ?: throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_not_number, name))
+        if (value !in 1..65535) throw VirtViewerParseException(uiTextResolver.uiText(R.string.err_viewer_out_of_range, name))
         return value
     }
 

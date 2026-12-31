@@ -168,7 +168,7 @@ object ConnectableHostRegistry {
                 Logger.w(TAG, "refreshCloudInstances: unknown provider tag=${account.provider}")
                 return
             }
-            val client = providerType.newClient()
+            val client = providerType.newClient(app.uiTextResolver)
             val instances = try {
                 client.fetchLiveInstances(token)
                     .filter { it.ip != null || it.privateIp != null }

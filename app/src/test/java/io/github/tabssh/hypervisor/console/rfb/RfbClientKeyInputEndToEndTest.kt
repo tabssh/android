@@ -2,6 +2,7 @@ package io.github.tabssh.hypervisor.console.rfb
 
 import io.github.tabssh.hypervisor.console.ByteStreamPipe
 import io.github.tabssh.hypervisor.vnc.console.VncConsoleChannel
+import io.github.tabssh.utils.UiTextResolver
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -196,7 +197,9 @@ class RfbClientKeyInputEndToEndTest {
         val rfb = RfbClient(
             inputStream = s2c.source,
             outputStream = c2s.sink,
-            vncPassword = "vncticket"
+            vncPassword = "vncticket",
+            uiTextResolver = UiTextResolver { id, _ -> id.toString() },
+            errorMessageMapper = { error -> error.message.orEmpty() }
         )
         client = rfb
         rfb.start()
@@ -266,7 +269,9 @@ class RfbClientKeyInputEndToEndTest {
         val rfb = RfbClient(
             inputStream = ByteStreamPipe().source,
             outputStream = pipeOut.sink,
-            vncPassword = "vncticket"
+            vncPassword = "vncticket",
+            uiTextResolver = UiTextResolver { id, _ -> id.toString() },
+            errorMessageMapper = { error -> error.message.orEmpty() }
         )
         rfb.sendKeyEvent(0x61L, true)
         rfb.sendClipboardText("blocked")

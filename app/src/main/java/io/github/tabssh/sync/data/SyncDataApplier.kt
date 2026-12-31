@@ -25,11 +25,13 @@ import io.github.tabssh.sync.models.SyncDataPackage
 import io.github.tabssh.sync.models.SyncMetadata
 import io.github.tabssh.sync.tombstone.TombstoneRecorder
 import io.github.tabssh.utils.SharedPrefsCodec
+import io.github.tabssh.utils.createUiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -102,11 +104,36 @@ class SyncDataApplier {
         internal fun shouldApplyScope(forceSelectedRemote: Boolean, scopeEnabled: Boolean): Boolean = forceSelectedRemote || scopeEnabled
 
         internal fun <T> needsWrite(existing: T?, incoming: T): Boolean = existing != incoming
+
+        internal data class PreferenceCategoryPayload(
+            val values: Map<String, Any>,
+            val defaultKeys: Set<String>
+        )
+
+        internal fun decodePreferenceCategory(
+            category: String,
+            value: JsonElement?
+        ): PreferenceCategoryPayload? {
+            val obj = value as? JsonObject ?: return null
+            val fields = (obj["_defaultFields"] as? JsonArray)
+                ?.mapNotNull { item -> (item as? JsonPrimitive)?.takeIf { it.isString }?.content }
+                .orEmpty()
+            val values = obj.filterKeys { it != "_defaultFields" }.mapValues { (_, item) ->
+                when (item) {
+                    is JsonPrimitive -> item.booleanOrNull ?: item.intOrNull ?: item.doubleOrNull ?: item.content
+                    is JsonObject -> item.toString()
+                    else -> item.toString()
+                }
+            }
+            val keys = SyncDataCollector.SYNC_PREFERENCE_KEYS[category].orEmpty()
+            return PreferenceCategoryPayload(values, fields.mapNotNull(keys::get).toSet())
+        }
     }
 
     private val context: Context
     private val database: TabSSHDatabase
     private val preferenceManager: PreferenceManager
+    private val uiTextResolver by lazy { context.createUiTextResolver() }
 
     /**
      * Avoid Room invalidations when a peer re-sends a row already applied here.
@@ -883,7 +910,7 @@ class SyncDataApplier {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to apply sync data", e)
-            ApplyResult.Error(uiText(R.string.sync_error_apply, e.message))
+            ApplyResult.Error(uiTextResolver.uiText(R.string.sync_error_apply, e.message))
         }
     }
 
@@ -1506,7 +1533,7 @@ class SyncDataApplier {
             throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to apply sync data", e)
-            ApplyResult.Error(uiText(R.string.sync_error_apply, e.message))
+            ApplyResult.Error(uiTextResolver.uiText(R.string.sync_error_apply, e.message))
         }
     }
 
@@ -1750,84 +1777,41 @@ class SyncDataApplier {
     private suspend fun applyPreferences(preferences: Map<String, JsonElement>): Int {
         var count = 0
 
+        suspend fun applyCategory(
+            category: String,
+            wireName: String = category,
+            apply: suspend (Map<String, Any>) -> Int
+        ) {
+            val payload = decodePreferenceCategory(category, preferences[wireName]) ?: return
+            count += apply(payload.values)
+            payload.defaultKeys.forEach { key ->
+                preferenceManager.resetToDefault(key)
+                count++
+            }
+        }
+
         try {
-            val general = (preferences["general"] as? JsonObject)?.toAnyMap()
-            general?.let {
-                count += applyGeneralPreferences(it)
-            }
-
-            val security = (preferences["security"] as? JsonObject)?.toAnyMap()
-            security?.let {
-                count += applySecurityPreferences(it)
-            }
-
-            val terminal = (preferences["terminal"] as? JsonObject)?.toAnyMap()
-            terminal?.let {
-                count += applyTerminalPreferences(it)
-            }
-
-            val ui = (preferences["ui"] as? JsonObject)?.toAnyMap()
-            ui?.let {
-                count += applyUIPreferences(it)
-            }
-
-            val connection = (preferences["connection"] as? JsonObject)?.toAnyMap()
-            connection?.let {
-                count += applyConnectionPreferences(it)
-            }
-
-            val keyboard = (preferences["keyboard"] as? JsonObject)?.toAnyMap()
-            keyboard?.let {
-                count += applyKeyboardPreferences(it)
-            }
-
-            val notifications = (preferences["notifications"] as? JsonObject)?.toAnyMap()
-            notifications?.let {
-                count += applyNotificationPreferences(it)
-            }
-
-            val monitoring = (preferences["monitoring"] as? JsonObject)?.toAnyMap()
-            monitoring?.let {
-                count += applyMonitoringPreferences(it)
-            }
-
-            // Apply sync configuration (frequency, wifi-only, what-to-sync toggles).
-            // Device-specific state (enabled flag, file URI, password) is intentionally
-            // excluded — each device manages its own sync location independently.
-            val sync = (preferences["sync"] as? JsonObject)?.toAnyMap()
-            sync?.let {
-                count += applySyncPreferences(it)
-            }
-            val multiplexer = (preferences["multiplexer"] as? JsonObject)?.toAnyMap()
-            multiplexer?.let {
-                count += applyMultiplexerPreferences(it)
-            }
-            val accessibility = (preferences["accessibility"] as? JsonObject)?.toAnyMap()
-            accessibility?.let {
-                count += applyAccessibilityPreferences(it)
-            }
-            val paste = (preferences["paste"] as? JsonObject)?.toAnyMap()
-            paste?.let {
-                count += applyPastePreferences(it)
-            }
-            val audit = (preferences["audit"] as? JsonObject)?.toAnyMap()
-            audit?.let {
-                count += applyAuditPreferences(it)
-            }
-            val tasker = (preferences["tasker"] as? JsonObject)?.toAnyMap()
-            tasker?.let {
-                count += applyTaskerPreferences(it)
-            }
-            val logging = (preferences["logging"] as? JsonObject)?.toAnyMap()
-            logging?.let {
-                count += applyLoggingPreferences(it)
-            }
-            // "docker" is the group name the development build wrote; the
-            // collector only ever emits "containers" now.
-            val containers = (preferences["containers"] as? JsonObject)?.toAnyMap()
-                ?: (preferences["docker"] as? JsonObject)?.toAnyMap()
-            containers?.let {
-                count += applyContainerPreferences(it)
+            applyCategory("general") { applyGeneralPreferences(it) }
+            applyCategory("security") { applySecurityPreferences(it) }
+            applyCategory("terminal") { applyTerminalPreferences(it) }
+            applyCategory("ui") { applyUIPreferences(it) }
+            applyCategory("connection") { applyConnectionPreferences(it) }
+            applyCategory("keyboard") { applyKeyboardPreferences(it) }
+            applyCategory("notifications") { applyNotificationPreferences(it) }
+            applyCategory("monitoring") { applyMonitoringPreferences(it) }
+            // Device-specific state (enabled flag, file URI, password) is intentionally excluded.
+            applyCategory("sync") { applySyncPreferences(it) }
+            applyCategory("multiplexer") { applyMultiplexerPreferences(it) }
+            applyCategory("accessibility") { applyAccessibilityPreferences(it) }
+            applyCategory("paste") { applyPastePreferences(it) }
+            applyCategory("audit") { applyAuditPreferences(it) }
+            applyCategory("tasker") { applyTaskerPreferences(it) }
+            applyCategory("logging") { applyLoggingPreferences(it) }
+            // Development-build read compatibility: older payloads used `docker`.
+            if (preferences["containers"] !is JsonObject) {
+                applyCategory("containers", "docker") { applyContainerPreferences(it) }
+            } else {
+                applyCategory("containers") { applyContainerPreferences(it) }
             }
         } catch (e: CancellationException) {
             throw e
@@ -2442,6 +2426,7 @@ class SyncDataApplier {
             try {
                 when (key) {
                     "monitoring_enabled",
+                    "monitoring_notifications_enabled",
                     "monitoring_run_in_battery_saver",
                     "monitoring_notify_down",
                     "monitoring_notify_recovery" -> editor.putBoolean(io.github.tabssh.storage.preferences.PreferenceKeys.current(key), value as Boolean)

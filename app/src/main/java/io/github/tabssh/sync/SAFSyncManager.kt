@@ -8,6 +8,8 @@ import io.github.tabssh.R
 import io.github.tabssh.sync.encryption.SyncEncryptor
 import io.github.tabssh.sync.models.SyncDataPackage
 import io.github.tabssh.utils.BoundedTextReader
+import io.github.tabssh.utils.UiTextResolver
+import io.github.tabssh.utils.createUiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.io.ByteArrayOutputStream
@@ -33,7 +35,10 @@ import kotlinx.serialization.json.Json
  *
  * No OAuth configuration required - uses Android's built-in file picker.
  */
-class SAFSyncManager(private val context: Context) {
+class SAFSyncManager(
+    private val context: Context,
+    private val uiTextResolver: UiTextResolver = context.createUiTextResolver()
+) {
 
     companion object {
         private const val TAG = "SAFSyncManager"
@@ -55,7 +60,7 @@ class SAFSyncManager(private val context: Context) {
     }
 
     private val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(context, PREF_NAME)
-    private val encryptor = SyncEncryptor(reuseKeys = true)
+    private val encryptor = SyncEncryptor(uiTextResolver, reuseKeys = true)
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = false
@@ -261,7 +266,7 @@ class SAFSyncManager(private val context: Context) {
 
         val uri = getSyncUri()
         if (uri == null) {
-            val msg = uiText(R.string.sync_error_no_location)
+            val msg = uiTextResolver.uiText(R.string.sync_error_no_location)
             lastError = msg
             Logger.e(TAG, msg)
             return@withContext false
@@ -269,7 +274,7 @@ class SAFSyncManager(private val context: Context) {
 
         val password = getSyncPassword()
         if (password == null) {
-            val msg = uiText(R.string.sync_error_no_password)
+            val msg = uiTextResolver.uiText(R.string.sync_error_no_password)
             lastError = msg
             Logger.e(TAG, msg)
             return@withContext false
@@ -290,7 +295,7 @@ class SAFSyncManager(private val context: Context) {
             Logger.d(TAG, "upload: starting AES-GCM encrypt (Argon2id key derivation)")
             val encrypted = encryptor.encrypt(compressed, password)
             if (encrypted.size > MAX_SYNC_FILE_BYTES) {
-                throw IOException(uiText(R.string.sync_error_too_large))
+                throw IOException(uiTextResolver.uiText(R.string.sync_error_too_large))
             }
             Logger.d(TAG, "upload: encrypted to ${encrypted.size} bytes")
 
@@ -308,7 +313,7 @@ class SAFSyncManager(private val context: Context) {
             context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
                 output.write(encrypted)
                 output.flush()
-            } ?: throw Exception(uiText(R.string.sync_error_open_write))
+            } ?: throw Exception(uiTextResolver.uiText(R.string.sync_error_open_write))
 
             // Remote write completed — the journal is no longer needed
             pendingUploadFile().delete()
@@ -322,7 +327,7 @@ class SAFSyncManager(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            lastError = uiText(R.string.sync_error_upload, e.message)
+            lastError = uiTextResolver.uiText(R.string.sync_error_upload, e.message)
             Logger.e(TAG, "Upload failed", e)
             false
         }
@@ -344,7 +349,7 @@ class SAFSyncManager(private val context: Context) {
 
         val uri = getSyncUri()
         if (uri == null) {
-            val msg = uiText(R.string.sync_error_no_location)
+            val msg = uiTextResolver.uiText(R.string.sync_error_no_location)
             lastError = msg
             Logger.e(TAG, msg)
             return@withContext SyncDownload.Failed(msg)
@@ -352,7 +357,7 @@ class SAFSyncManager(private val context: Context) {
 
         val password = getSyncPassword()
         if (password == null) {
-            val msg = uiText(R.string.sync_error_no_password)
+            val msg = uiTextResolver.uiText(R.string.sync_error_no_password)
             lastError = msg
             Logger.e(TAG, msg)
             return@withContext SyncDownload.Failed(msg)
@@ -362,7 +367,7 @@ class SAFSyncManager(private val context: Context) {
             // Read from URI
             val encrypted = context.contentResolver.openInputStream(uri)?.use { input ->
                 BoundedTextReader.readBytes(input, MAX_SYNC_FILE_BYTES)
-            } ?: throw Exception(uiText(R.string.sync_error_open_read))
+            } ?: throw Exception(uiTextResolver.uiText(R.string.sync_error_open_read))
 
             Logger.d(TAG, "Read ${encrypted.size} bytes from sync file")
 
@@ -380,7 +385,7 @@ class SAFSyncManager(private val context: Context) {
                     encryptor.decrypt(encrypted, password)
                 } catch (e: Exception) {
                     recoverFromPendingUpload(uri, password) ?: run {
-                        val msg = uiText(R.string.sync_error_decrypt)
+                        val msg = uiTextResolver.uiText(R.string.sync_error_decrypt)
                         lastError = msg
                         Logger.e(TAG, "Decryption failed", e)
                         return@withContext SyncDownload.Failed(msg)
@@ -416,7 +421,7 @@ class SAFSyncManager(private val context: Context) {
                 Logger.d(TAG, "Sync file does not exist yet - treating as first sync")
                 return@withContext SyncDownload.Empty
             }
-            val msg = uiText(R.string.sync_error_download, e.message)
+            val msg = uiTextResolver.uiText(R.string.sync_error_download, e.message)
             lastError = msg
             Logger.e(TAG, "Download failed", e)
             SyncDownload.Failed(msg)
@@ -437,7 +442,7 @@ class SAFSyncManager(private val context: Context) {
         if (!tmp.renameTo(pending)) {
             pending.delete()
             if (!tmp.renameTo(pending)) {
-                throw java.io.IOException(uiText(R.string.sync_error_journal))
+                throw java.io.IOException(uiTextResolver.uiText(R.string.sync_error_journal))
             }
         }
     }

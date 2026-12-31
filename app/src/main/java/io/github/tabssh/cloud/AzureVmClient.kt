@@ -2,6 +2,7 @@ package io.github.tabssh.cloud
 
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.uiText
 import java.util.UUID
@@ -44,7 +45,7 @@ import org.json.JSONObject
  *  - Reserved IPs not bound to a NIC are ignored — there is no VM to
  *    attach them to.
  */
-class AzureVmClient : CloudProvider {
+class AzureVmClient(private val strings: UiTextResolver) : CloudProvider {
 
     override val type = CloudProviderType.AZURE
 
@@ -70,7 +71,7 @@ class AzureVmClient : CloudProvider {
     ): List<ImportCandidate> = withContext(Dispatchers.IO) {
         val parts = bearerToken.split(":", limit = 4)
         if (parts.size != 4) {
-            throw IllegalStateException(uiText(R.string.err_cloud_azure_token_format))
+            throw IllegalStateException(strings.uiText(R.string.err_cloud_azure_token_format))
         }
         val (tenant, clientId, clientSecret, subscriptionId) = parts
 
@@ -136,7 +137,7 @@ class AzureVmClient : CloudProvider {
 
     override suspend fun fetchLiveInstances(bearerToken: String): List<CloudInstanceState> = withContext(Dispatchers.IO) {
         val parts = bearerToken.split(":", limit = 4)
-        if (parts.size != 4) throw IllegalStateException(uiText(R.string.err_cloud_azure_token_format))
+        if (parts.size != 4) throw IllegalStateException(strings.uiText(R.string.err_cloud_azure_token_format))
         val (tenant, clientId, clientSecret, subscriptionId) = parts
 
         val accessToken = exchangeForAccessToken(tenant, clientId, clientSecret)
@@ -284,7 +285,7 @@ class AzureVmClient : CloudProvider {
             .build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw CloudAuthException(uiText(R.string.err_cloud_azure_power, resp.code))
+                throw CloudAuthException(strings.uiText(R.string.err_cloud_azure_power, resp.code))
             }
             resp.isSuccessful
         }
@@ -302,17 +303,17 @@ class AzureVmClient : CloudProvider {
             .post(body)
             .build()
         val raw = http.newCall(req).execute().use { resp ->
-            val r = readCloudResponseBody(resp.body)
+            val r = readCloudResponseBody(resp.body, strings)
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_azure_oauth_rejected, resp.code))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_azure_oauth_rejected, resp.code))
                 }
-                throw IllegalStateException(uiText(R.string.err_cloud_azure_oauth_http, resp.code, r))
+                throw IllegalStateException(strings.uiText(R.string.err_cloud_azure_oauth_http, resp.code, r))
             }
             r
         }
         val token = JSONObject(raw).optString("access_token")
-        if (token.isBlank()) throw IllegalStateException(uiText(R.string.err_cloud_azure_no_token))
+        if (token.isBlank()) throw IllegalStateException(strings.uiText(R.string.err_cloud_azure_no_token))
         return token
     }
 
@@ -390,12 +391,12 @@ class AzureVmClient : CloudProvider {
         var nextUrl: String? = url
         while (nextUrl != null) {
             val page = jsonGet(nextUrl, token)
-            val arr = requireCloudArray(page, "value")
+            val arr = requireCloudArray(page, "value", strings)
             for (i in 0 until arr.length()) {
                 arr.optJSONObject(i)?.let { items += it }
             }
             nextUrl = page.optString("nextLink").takeIf { it.isNotBlank() }
-                ?.let { cloudPaginationUrl(url, it) }
+                ?.let { cloudPaginationUrl(url, it, strings) }
         }
         return items
     }
@@ -408,12 +409,12 @@ class AzureVmClient : CloudProvider {
             .get()
             .build()
         val raw = http.newCall(req).execute().use { resp ->
-            val r = readCloudResponseBody(resp.body)
+            val r = readCloudResponseBody(resp.body, strings)
             if (!resp.isSuccessful) {
                 if (resp.code == 401 || resp.code == 403) {
-                    throw CloudAuthException(uiText(R.string.err_cloud_azure_rejected, resp.code, tryAzureError(r) ?: resp.message))
+                    throw CloudAuthException(strings.uiText(R.string.err_cloud_azure_rejected, resp.code, tryAzureError(r) ?: resp.message))
                 }
-                throw IllegalStateException(uiText(R.string.err_cloud_azure_http, resp.code, tryAzureError(r) ?: resp.message))
+                throw IllegalStateException(strings.uiText(R.string.err_cloud_azure_http, resp.code, tryAzureError(r) ?: resp.message))
             }
             r
         }

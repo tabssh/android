@@ -298,7 +298,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             existing: MonitorSlot?,
             onSaved: (MonitorSlot) -> Unit = {}
         ) {
-            val app = TabSSHApplication.get()
+            val app = context.applicationContext as TabSSHApplication
             val slot = existing ?: MonitorSlot(connectionId = profile.id)
             val form = inflateMonitorForm(
                 context,
@@ -507,7 +507,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         // of blocking the main thread until every session disconnects.
         val sessionsToClose = ownedSessions.values.toList()
         ownedSessions.clear()
-        TabSSHApplication.get().applicationScope.launch(Dispatchers.IO) {
+        app.applicationScope.launch(Dispatchers.IO) {
             sessionsToClose.forEach {
                 try {
                     it.disconnect()
@@ -778,7 +778,7 @@ class MultiHostDashboardActivity : TabSSHActivity() {
             return
         }
 
-        val app = TabSSHApplication.get()
+        val app = tabSSHApp
 
         // Use first available slot as defaults; fall back to blank if none yet.
         val firstSlot = hostIds.firstOrNull()?.let { monitorSlots[it] }
@@ -1143,14 +1143,14 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         val pos = adapter.items.indexOfFirst {
             it is DashboardItem.Host && it.profile.id == connectionId
         }
-        if (pos >= 0) adapter.notifyItemChanged(pos, PAYLOAD_METRICS)
+        if (pos >= 0) adapter.notifyItemChanged(pos, payloadMetrics)
 
         // Also refresh the group header so its aggregate metrics stay current.
         val groupId = groupHosts.entries.find { it.value.contains(connectionId) }?.key ?: return
         val headerPos = adapter.items.indexOfFirst {
             (it is DashboardItem.GroupHeader && it.group.id == groupId)
         }
-        if (headerPos >= 0) adapter.notifyItemChanged(headerPos, PAYLOAD_GROUP_METRICS)
+        if (headerPos >= 0) adapter.notifyItemChanged(headerPos, payloadGroupMetrics)
     }
 
     // ── RecyclerView list builder ─────────────────────────────────────────────
@@ -1431,9 +1431,10 @@ class MultiHostDashboardActivity : TabSSHActivity() {
         }
 
         fun updateMetrics(connectionId: String) {
-            val metrics = metricsMap[connectionId]
-            val error = errorMap[connectionId]
+            renderMetricState(metricsMap[connectionId], errorMap[connectionId])
+        }
 
+        fun renderMetricState(metrics: PerformanceMetrics?, error: String?) {
             val ctx = b.root.context
             if (error != null) {
                 b.tvOsIcon.text = ctx.getString(R.string.dashboard_error_icon)
@@ -1583,8 +1584,8 @@ class MultiHostDashboardActivity : TabSSHActivity() {
 
     // ── DiffUtil callback ─────────────────────────────────────────────────────
 
-    private val PAYLOAD_METRICS = Any()
-    private val PAYLOAD_GROUP_METRICS = Any()
+    private val payloadMetrics = Any()
+    private val payloadGroupMetrics = Any()
 
     private class ItemDiffCallback(
         private val old: List<DashboardItem>,
