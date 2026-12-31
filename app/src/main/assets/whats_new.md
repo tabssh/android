@@ -1,5 +1,7 @@
 # What's New
 
+- **Breaking one-time data reset.** Existing app data, including profiles, preferences, databases, audit history, credentials and Keystore entries, is cleared once. Recreate your profiles, identities, keys, accounts, settings and credentials. `ssl/`, `tor/` and `i2p/` are kept; exports and SAF-selected files are untouched. Older backups and sync packages cannot restore this data; use backup v5 and sync V4 for new data.
+- Saved connections now follow changed global defaults until you customize a field. Settings show Default or Custom and provide reset actions.
 - Terminal reverse-wrap follows DECSET 45 while preserving the existing enabled default; hosts can disable it with DECSET 45 reset.
 - Google Cloud restart waits for shutdown to complete instead of failing while the instance is still transitioning.
 - Periodic host checks, renewal reminders, container updates, app updates and sync recover after a reboot or app update.

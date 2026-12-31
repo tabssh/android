@@ -88,8 +88,8 @@ Host key emoji table: the Matrix specification's SAS verification emoji (Apache-
 - Link detection reads each pane on its own in a full-screen program: a link the program wraps at its pane edge (the row reaches the pane's right edge and the next row resumes at its left edge) is one link, underlined on every row and tappable from any, and a pane border beside it is never part of it
 - SSH authentication: password, SSH key (RSA, ECDSA, Ed25519, legacy DSA; OpenSSH, PEM, and PuTTY .ppk formats), keyboard-interactive
 - SSH key management: import (file / paste), generate (RSA, ECDSA, Ed25519), fingerprint display, passphrase protection, OpenSSH certificate attachment
-- Reusable credential identities (username + auth method) that can be attached to multiple connections; passwords live only in the Android Keystore under the identity alias, while the Room password column remains an empty string for schema compatibility; legacy database, backup, and sync values are migrated into the Keystore before use. When a connection links an identity, the identity's username is the one the server logs in as and the connection's own User field is not used, which that field says whenever the two differ
-- Setting precedence is app/model default, then the current global setting, then an explicit saved-connection override. Saved connections inherit global username, port, connection timeout, compression, theme, X11 forwarding, and agent forwarding until that field is explicitly customized; existing nullable route, server-alive interval, font size, port-knocking, and multiplexer values keep their current inherit behavior. An inherited value follows each later global change. A custom value stays fixed until reset to the global default. Settings show Default or Custom and provide a reset action without an inherit checkbox for each setting. Older saved connections equal to their historical model defaults migrate as inherited; differing values remain custom.
+- Reusable credential identities (username + auth method) that can be attached to multiple connections; passwords live only in the Android Keystore under the identity alias and are never part of the Room entity. When a connection links an identity, the identity's username is the one the server logs in as and the connection's own User field is not used, which that field says whenever the two differ
+- Setting precedence is app/model default, then the current global setting, then an explicit saved-connection override. Saved connections inherit global username, port, connection timeout, compression, theme, X11 forwarding, and agent forwarding until that field is explicitly customized; existing nullable route, server-alive interval, font size, port-knocking, and multiplexer values keep their current inherit behavior. An inherited value follows each later global change. A custom value stays fixed until reset to the global default. Settings show Default or Custom and provide a reset action without an inherit checkbox for each setting.
 - Jump host (ProxyJump) support
 - Port forwarding: local, remote, dynamic (SOCKS5)
 - Port knocking before connect
@@ -121,7 +121,7 @@ Host key emoji table: the Matrix specification's SAS verification emoji (Apache-
 - Per-session status notifications — every open tab gets its own shade entry (even when tabs share one host), tapping jumps to that exact tab, a Disconnect action closes just that session, and entries clear as soon as their tab closes
 
 ### Security requirements
-- All passwords and private key passphrases must never be stored in plaintext or in the database. Migration-only exception: pre-v14 hypervisor passwords are staged in a dedicated carryover table until startup moves them into Android Keystore; no new credential is written there, and successfully migrated rows are deleted.
+- All passwords and private key passphrases must never be stored in plaintext or in the database. Passwords and private key passphrases are stored in Android Keystore-backed storage.
 - Credential storage with tiered access levels: never / session-only / encrypted / biometric — encrypted tiers are backed by hardware-backed device key storage
 - Security Lock: after the app has been in the background longer than the chosen timeout, the device biometric or screen lock is required to continue (skipped when the device has neither); Biometric Authentication is off until the user turns it on, and then also offers fingerprint/face on the PIN screen; the PIN always remains available
 - Biometric unlock for stored passwords — re-authentication gates every read; encrypted credentials persist until the user removes them, never expiring on a timer (no TTL)
@@ -149,9 +149,9 @@ Host key emoji table: the Matrix specification's SAS verification emoji (Apache-
 - A paste uploaded without a title is named `TabSSH {version} {date}`, and runs of empty lines in it are reduced to one
 - Restoring a backup in merge mode keeps the passwords and key material already on the device; every secret that cannot be restored is reported
 - Backup and restore intentionally leave out the paste records (see the matrix); everything else the app stores is covered
-- Encrypted sync files and backups carry a version tag (the `TABSSH_SYNC_V3` magic; the backup archive has its own manifest version), a key-derivation tag (Argon2id) and a cipher tag (AES-256-GCM, 256-bit key, byte 24 of the header), so an algorithm can change later without breaking an old file; files written before the cipher tag existed read as AES-256-GCM, and an unknown tag is refused, never guessed
+- Encrypted sync files and backups carry a version tag (`TABSSH_SYNC_V4` with payload `formatVersion` 3; backup archive version 5), a key-derivation tag (Argon2id) and a cipher tag (AES-256-GCM, 256-bit key, byte 24 of the header). Unsupported versions and algorithm tags are refused.
 - End-to-end encrypted sync — a user passphrase is required, there are no server-side keys, and sync data is never readable by the storage provider
-- Backup and restore as a portable archive covering everything the app stores — encrypted when the user sets a password, plaintext when they do not; backups made by older app versions must always import into newer versions
+- Backup and restore as a portable archive covering everything the app stores — encrypted when the user sets a password, plaintext when they do not. Backup version 5 is the only accepted version; older archives are rejected.
 - Stored secrets (SSH private keys and passphrases, connection, identity, hypervisor, VNC, telnet, container host and registry credentials, cloud API tokens, OCI private keys) are exported only in a password-encrypted backup, as a separate encrypted section; a backup made without a password contains no credentials at all, and choosing one shows a warning naming what is left out
 
 #### Sync coverage matrix
@@ -270,17 +270,16 @@ Android is authoritative for every shared format below — Desktop and Web must
 track it, never fork it. A PR that changes one of these without a matching
 compatibility note here (and a heads-up to the sibling repos) is incomplete:
 
-- `TABSSH_SYNC_V3` sync wire format — AES-256-GCM + Argon2id key derivation
+- `TABSSH_SYNC_V4` sync wire format with payload `formatVersion` 3 — AES-256-GCM + Argon2id key derivation
   with a self-describing KDF-parameter header; Desktop and Web read/write the
   same encrypted blob so a device can sync against any storage provider
   regardless of which app last wrote to it
 - QR pairing payload — CBOR + AES-256-GCM + Argon2id; a QR generated by
   Desktop or Web must decode here unmodified, and vice versa
-- Backup archive format — version 4, a ZIP whose first entry is
-  `manifest.json`, then one `{"v":4,"items":[...]}` file per entity (version 3
-  single-JSON archives still restore); a backup made by any sibling must
-  restore cleanly on the others
-- Room schema (currently v34) — Desktop's SQLite and Web's schema track
+- Backup archive format — version 5, a ZIP whose first entry is
+  `manifest.json`, then one `{"v":5,"items":[...]}` file per entity; older
+  archive versions are rejected
+- Room schema (currently v1) — Desktop's SQLite and Web's schema track
   Android's entity shapes and field set; schema version numbers are
   independent per platform but the fields must line up. Android v33 adds the
   device-local `paste_records` entity; paste records remain excluded from sync
@@ -298,15 +297,18 @@ compatibility note here (and a heads-up to the sibling repos) is incomplete:
 
 Compatibility notes:
 
-- Sync wire format bumped V2 → V3 (2026-08): V3 adds a self-describing
-  Argon2id KDF-parameter header. The legacy PBKDF2 V2 reader was deliberately
-  removed pre-release ("legacy purge"); readers on all platforms accept V3
-  only, and a V2 blob must be re-seeded by a current build
-- Password TTL removed (2026-08): the security settings block in backup
-  archives and sync blobs no longer carries a password-TTL value — encrypted
-  credentials never expire (no TTL). Importers on all platforms must
-  read-and-ignore the old TTL key from archives/blobs written before the
-  removal; nothing may reintroduce an expiry timer on stored credentials
+- One-time reset (this release): Room starts at schema v1 with no historical
+  migrations. Startup resets stale app data once, before WorkManager or Room
+  reads it. It clears databases (including audit history), settings, Keystore
+  entries, scheduled work, app-private and app-specific external files, and
+  device-protected data; it preserves `ssl/`, `tor/` and `i2p/`. SAF exports
+  and shared storage remain untouched. Users recreate their data and
+  credentials. Backup v5 and sync `TABSSH_SYNC_V4` with payload `formatVersion`
+  3 are the only accepted formats. No older format readers remain.
+
+- While the project is under the AI.md No Migrations rule, schema changes
+  require a reset cutoff update; numbered additive migrations resume only
+  after the user declares a migration era at a named specification version.
 
 ### Notification channels
 All channels are created in one `NotificationHelper`; ids are versioned and never change once shipped.
@@ -469,7 +471,7 @@ Screen kinds ("Layouts by size class"): content width tokens `content_xs` 448 dp
 
 ### Preferences
 
-One row per preference key. The wrapper keeps each key's type and default once, in `PreferenceRegistry`; the typed getters of `PreferenceManager` and the `WrapperPreferenceDataStore` adapter that every settings screen is bound to (`SettingsActivity.kt`, set before `setPreferencesFromResource`) read from it, and the preference XML (`res/xml/preferences_*.xml`) carries no `android:defaultValue`. The wrapper test (`PreferenceDefaultsTest`) asserts that the registry holds exactly the keys listed here with the listed type and default, that every wrapper getter returns the default listed here on a fresh install, that the preference XML has no `android:defaultValue`, and that no screen has a key that is missing here. Every key follows the `{section}.{key}` scheme. One versioned migration (`PreferenceKeyMigration`, stamp `app.key_scheme`) moved the flat keys of earlier releases to it; `PreferenceKeyMigrationTest` covers it with a fixture of the old keys. From here on a shipped key is never renamed (AI.md PART 5).
+One row per preference key. The wrapper keeps each key's type and default once, in `PreferenceRegistry`; the typed getters of `PreferenceManager` and the `WrapperPreferenceDataStore` adapter that every settings screen is bound to (`SettingsActivity.kt`, set before `setPreferencesFromResource`) read from it, and the preference XML (`res/xml/preferences_*.xml`) carries no `android:defaultValue`. The wrapper test (`PreferenceDefaultsTest`) asserts that the registry holds exactly the keys listed here with the listed type and default, that every wrapper getter returns the default listed here on a fresh install, that the preference XML has no `android:defaultValue`, and that no screen has a key that is missing here. Every key follows the `{section}.{key}` scheme. `app.spec_version` records the current AI.md title version as required by PART 5, using `BuildConfig.TABSSH_SPEC_VERSION`; a reached SPEC reset cutoff is applied at first run and reset. Unknown keys are removed from the settings store when the wrapper loads it. From here on a shipped key is never renamed (AI.md PART 5).
 
 | Key | Type | Default | Wrapper getter | Description |
 |-----|------|---------|----------------|-------------|
@@ -477,6 +479,7 @@ One row per preference key. The wrapper keeps each key's type and default once, 
 | `a11y.large_touch_targets` | Boolean | `false` | `isLargeTouchTargets` | large touch targets |
 | `a11y.screen_reader` | Boolean | `false` | `isScreenReaderEnabled` | screen reader enabled |
 | `app.last_modified` | Long | `0` | `getPreferencesLastModified` | time the preferences last changed, used by sync |
+| `app.spec_version` | String | `BuildConfig.TABSSH_SPEC_VERSION` | - | AI.md specification version used by the startup reset check |
 | `asciinema.server_url` | String | `https://asciinema.org` | `getAsciinemaServerUrl` | Asciinema Server |
 | `audit.commands` | Boolean | `true` | `isAuditLogCommandsEnabled` | audit log commands enabled |
 | `audit.enabled` | Boolean | `false` | `isAuditLogEnabled` | audit log enabled |

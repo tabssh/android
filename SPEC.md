@@ -132,3 +132,62 @@ happens and the run exited 0 in the current session, use
 `TEST_LINT_GATE_OVERRIDE=1 gitcommit --dir … all` without asking. It never skips
 a failing or not-yet-run gate. Full text: `.claude/memory/gitcommit_gate_override.md`.
 
+---
+
+## 6. One-time hard reset and breaking backup/sync formats
+
+**Overrides:** AI.md PART 5 → Schema changes and No Migrations, for this
+breaking reset baseline; AI.md PART 10 → Backup/export, which requires reading
+a prior backup version; AI.md PART 5's requirement to keep `ssl/`, `tor/`,
+`i2p/` and the audit log during reset; and IDEA.md's shared-format compatibility
+promise for older TabSSH sibling clients. This SPEC explicitly deletes the
+Room database, so the database-backed audit log is deleted with it.
+
+**Project behavior:** `app_reset` is enabled and the reset cutoff is
+`202701010400`. BuildConfig derives `APP_RESET`, `APP_RESET_CUTOFF` and
+`TABSSH_SPEC_VERSION` from this section and the current AI.md. Startup checks
+`app.spec_version` in
+`Application.onCreate()` before WorkManager, Room or another preference reader
+is initialized. An install with no record and no database is fresh: it is not
+wiped and records the current specification version whether reset is enabled
+or not. An older record or a missing record with an existing database triggers
+the reset once when enabled; with reset disabled, an existing install's record
+is left unchanged. An in-progress marker kept in no-backup storage makes an
+interrupted reset repeat safely; the record store is replaced last, atomically,
+with the current version.
+
+The reset deletes app Keystore entries, app databases including WorkManager,
+all settings and other preference files, app-private files, no-backup data,
+cache, code cache, app-specific external files/cache/media and device-protected
+storage. It preserves existing `ssl/`, `tor/` and `i2p/` directories. The audit
+log is part of Room and is deleted with the database under this SPEC override.
+Exports and files selected through SAF or shared storage are untouched. Users
+must recreate profiles, identities, keys, accounts, settings and credentials;
+there is no backup to restore after this reset.
+
+The Room database starts at schema version 1 with no historical migration
+chain. AI.md's No Migrations rule remains in force until the user declares a
+migration era at a named specification version; incompatible schema changes
+move the reset cutoff while reset remains enabled. Backup version 5 is the only
+readable archive version; versions 3 and 4 are rejected. Encrypted SAF sync
+uses `TABSSH_SYNC_V4` and payload `formatVersion` 3; earlier encryption and
+payload versions are rejected. Older Android, Desktop and Web clients cannot
+exchange backups or sync packages with this version. Current-format clients
+remain compatible with these new versions.
+
+**Why the override holds:** active settings, profile fields, storage records,
+credential handling, backups and sync contracts are changing together during
+development. Preserving the previous database or accepting old wire formats
+would retain incompatible state and semantics. This is an explicit breaking
+change; release notes and the UI must state what is deleted, what remains, and
+that previous backups and sync files cannot restore the erased data.
+
+**Reconsider if:** a later product decision requires preserving user data or
+cross-version backup/sync compatibility. The applicable AI.md requirements
+must be restored and a versioned migration era declared before migration work.
+
+## App reset
+
+app_reset: true
+reset_cutoff: 202701010400
+set_by: specification

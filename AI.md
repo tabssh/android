@@ -1,4 +1,4 @@
-# {PROJECT_NAME} Android Application Specification - 0.0.202612310625
+# {PROJECT_NAME} Android Application Specification - 0.0.202612311429
 
 **Name**: {project_name}
 
@@ -221,7 +221,7 @@ Load PARTs on demand with `grep -n "^# PART N" AI.md` — never read this file e
 - Order of work: read the spec sections, make ALL the related changes together with the tests that assert what the spec says, then run the gate ONCE over the whole change set; never a test, build or lint run after each file or edit. A test asserts the new behavior, so it would fail on the old code
 - A test asserts the behavior the spec defines, never whatever the code currently does; a test copied from the code's current output freezes its bugs in place
 - When code and a test disagree, the spec decides: fix the code to match the spec; change a test only when the spec changed
-- Every ordered sequence, checklist item and MUST/NEVER rule in this spec with observable behavior has a test that fails when it is violated. Example: the spec orders the Room migration before the first screen reads the database; a start that reads first fails the test
+- Every ordered sequence, checklist item and MUST/NEVER rule in this spec with observable behavior has a test that fails when it is violated. Example: the spec orders the reset check before the first screen reads the database; a start that reads first fails the test
 - Details: "Spec-Driven Tests" in the testing PART
 
 ## Attribution
@@ -344,7 +344,7 @@ Update these when their subject changes:
 - **ALWAYS check the IDEA.md `### Applicability` matrix before applying a conditional PART** (5 database, 8 notifications/services/background/media, 9 network, 10 backup/sync) — an app that doesn't use the capability skips the conditional part of the PART (for PART 5 only the Room/database sections: its Preferences and Files sections apply to every app)
 - **ALWAYS treat `{app_id}` as immutable** — never change `applicationId` in an app that has shipped (a fork is a different app: it resets `{app_id}` at first setup)
 - **ALWAYS build inside Docker** using the selected project toolchain image (PART 4; `casjaysdev/android:latest` by default) — never install the Android SDK, Gradle, or a JDK on the host
-- **ALWAYS ship a Room migration with any schema change** (PART 5) — never destructive-migrate
+- **ALWAYS follow "Schema changes" for any Room schema change** (PART 5): additive migration or a moved reset cutoff, never destructive-migrate
 - **ALWAYS keep credentials out of the database** — Android Keystore–backed storage only (PART 6)
 - **ALWAYS keep `minSdk` working** — new dependencies must respect the project's `minSdk` or be guarded by `Build.VERSION.SDK_INT` checks
 - **ALWAYS keep the F-Droid flavor reproducible** (PART 13) — no non-deterministic codegen, no proprietary services, no network-fetching Gradle plugins
@@ -369,8 +369,8 @@ Update these when their subject changes:
 ## Non-negotiables
 
 1. **`applicationId` never changes** after first release (see ⚠️ CRITICAL above).
-2. **Room schema changes always ship a numbered migration** (PART 5). SQLite < 3.35 has no `DROP COLUMN`; when Room's target schema removes a column, rebuild the table in the migration by creating the target table, copying retained columns and data, dropping the old table, then renaming the replacement. Do not retain a column absent from the committed Room schema.
-3. **Credentials never touch the database.** DB password columns, where they exist for schema-compat reasons, are always empty strings. Storage: Android Keystore AES-GCM (PART 6).
+2. **No migrations** (PART 5 → "No Migrations"): a Room schema change only adds, with a numbered additive migration, or moves the reset cutoff; nothing converts old data, and only the `SPEC.md`-gated reset deletes it.
+3. **Credentials never touch the database.** DB password columns, where a schema has one, are always empty strings. Storage: Android Keystore AES-GCM (PART 6).
 4. **All builds run in Docker** (PART 4). The host has no SDK, no Gradle, no JDK. Never `sdkmanager`/`gradle` on the host.
 5. **First run works with zero config.** No mandatory sign-in, no required server, no feature gating. Telemetry is opt-in only — default OFF.
 6. **Dark mode is the default**; support dark/light/auto. Never hardcode colors — Material theme attributes and a central theme definition only.
@@ -473,7 +473,7 @@ Getting code correct on the first try is much harder than iterating with feedbac
 | Kotlin / library logic | Run `make check` (JVM unit tests) inside the container, and `make test` as well when an emulator/device is reachable; compare output against expected |
 | Behavior-preserving refactor | Diff outputs of old vs. new path on representative inputs (don't trust that the diff "looks right") |
 | UI change | Build, run on an emulator (PART 11), capture a screenshot; compare against the canonical flow in IDEA.md |
-| Room schema change | Run the migration test (`MigrationTestHelper` against committed schemas, a JVM test that `make check` runs) — never ship an untested migration |
+| Room schema change | Run the schema test (`MigrationTestHelper` against committed schemas for each additive step, a JVM test that `make check` runs); never ship an untested step |
 | Bug fix | Reproduce the bug FIRST so you have a failing signal, then verify the fix makes it disappear; add a regression test where feasible |
 | Configuration / preferences | Exercise defaults on first run; verify validation rejects bad input with a useful error |
 | Build / Gradle / Docker change | `make check` + `make build`; confirm APKs land under `$PROJECT_TMP_DIR/android/build/` |
@@ -517,7 +517,7 @@ Getting code correct on the first try is much harder than iterating with feedbac
 
 1. **Comments above, never inline**; single line, ≤180 chars; no TODO/FIXME/HACK; no commented-out code.
 2. **Don't reimplement what's there** — compose the chosen libraries.
-3. **Schema change → migration protocol** (PART 5), same commit.
+3. **Schema change → "Schema changes"** (PART 5), same commit.
 4. **Crypto stays at the boundary** — the single Keystore-backed store (PART 6); never ad-hoc crypto or credential storage.
 5. **Threading discipline** per PART 0 → Non-negotiables rule 7.
 6. **Sync surface is opinionated** — new persisted entities update collector/applier/matrix (PART 10) or document the exclusion.
@@ -765,12 +765,15 @@ ABI splits ON for release. Rename outputs with simplified arch tags:
 
 ## Make targets (canonical set)
 
+**Eight targets (`help`, `check`, `build`, `release`, `lint`, `test`, `install`, `clean`). DO NOT ADD MORE.**
+
 | Target | Effect | Output |
 |---|---|---|
 | `help` | list targets | stdout |
 | `check` | compile + `ktlint`/`detekt` lint + JVM unit tests inside Docker (fast, device-free gate) | stdout |
 | `build` | debug APKs inside Docker | `$PROJECT_TMP_DIR/android/build/` |
 | `release` | release APKs inside Docker (local verification only — real releases are CI) | `$PROJECT_TMP_DIR/android/build/` |
+| `lint` | `ktlint`/`detekt` inside Docker, no tests | stdout |
 | `test` | everything in `check` plus instrumented/UI tests when an emulator/device is reachable | report |
 | `install` | `adb install -r` universal APK (device path — skip when adb absent) | device |
 | `clean` | remove `$PROJECT_TMP_DIR/android/build/` only; cache cleanup is separate | — |
@@ -849,22 +852,57 @@ The Room/database sections apply only if the IDEA.md `### Applicability` matrix 
 - DAOs are suspend-first; no `allowMainThreadQueries()`.
 - **Queries are always parameterized.** Use `@Query` with `:named` bind parameters; never build SQL by string concatenation or interpolation. `@RawQuery`/`SupportSQLiteQuery` is a last resort — when unavoidable, the SQL text is a fixed literal and every value goes through the `bindArgs` array; identifiers (table/column names) are never taken from user input.
 
-## Migration protocol (every schema change)
+## Schema changes
 
 1. Bump the `version` constant.
-2. Add a `Migration(N, N+1)` object for the step.
-3. Register it in the `databaseBuilder` migration chain.
-4. `make check` to trigger schema export.
-5. Commit the updated `app/schemas/` JSON in the same commit.
+2. A new table, a new nullable or defaulted column, or a new index ships as a `Migration(N, N+1)` that only adds it, registered in the `databaseBuilder` chain; it is deleted when the reset cutoff moves past its release. That is the only schema statement an existing database ever gets.
+3. Any other change (a rename, a removed column, a type or constraint change, moving data) moves the reset cutoff instead; there is no conversion code.
+4. `make check` to trigger schema export, and commit the updated `app/schemas/` JSON in the same commit.
 
-**Never destructive-migrate.** No `fallbackToDestructiveMigration()` in any variant. SQLite < 3.35 has no `DROP COLUMN`; a migration that removes a column must rebuild the table transactionally: create a replacement with the exact target schema, copy every retained column and its data, drop the old table, then rename the replacement. Room's post-migration schema must match the committed schema JSON exactly, so leaving the removed column in place is not allowed. Add or rename columns with ordinary `ALTER TABLE` only when the target schema permits that operation.
+**Never destructive-migrate.** No `fallbackToDestructiveMigration()` in any variant: only the reset of "No Migrations" deletes data. A database Room cannot open (reset off, install older than the cutoff) is left untouched; the app does not crash but shows an error screen that says the install is too old and that clearing app data or reinstalling starts fresh.
+
+## No Migrations
+
+**This specification carries migration support and, for now, no migrations.** No migration step, legacy preference key, legacy column, legacy table, renamed-file upgrade or older backup format exists, and none is added until the user declares that migrations start at a named specification version, which is when the reset is turned off.
+
+- **The app supports migrations:** it carries an ordered list of data-migration steps, a runner that applies the steps newer than `app.spec_version` once the database opens, and a test that runs a fixture step. The list is empty while migrations are off, and the runner then does nothing and writes nothing. The additive `Migration(N, N+1)` of "Schema changes" is Room's form of the additive schema step, not a data migration.
+- **Actual migrations are removed:** a project that carries any deletes them (data-migration steps, Room migrations for changes made before the reset cutoff, `SharedPreferencesMigration` and other key or store conversions, data conversions and backfills, legacy key, path and format handling, table rebuilds, older backup-format readers, and their tests and documentation); the list, the runner and its test stay, and every schema is written in its final form
+- **Unknown preference keys are removed:** a key neither this specification nor IDEA.md defines is deleted from the store when it is loaded
+- The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
+- The **reset cutoff** is `202612311211`. It moves only when a change to this specification alters a setting or the database schema. This specification's cutoff is never later than the timestamp of its title line, so an install made from this version is never below it; a project's `reset_cutoff` may be later, a future time included.
+- At first run the app records the title line's `%Y%m%d%H%M` as the preference `app.spec_version`. The value is the constant `BuildConfig.{PROJECT_NAME}_SPEC_VERSION`, and a test fails when it disagrees with the title line of `AI.md`. The value actually written is the later of it and a `reset_cutoff` of `SPEC.md` that has been reached; like every use of that line, it counts only while `app_reset` is truthy. A first run is a start that finds neither a record nor anything the application stored before (a database, or a file in its data directory); a missing config file alone does not make it one; it writes the record whether or not `app_reset` is on. An install that already exists gets a record written only by a reset, so with the reset off a missing or older record stays as it is and a later enabled reset still finds it.
+- **Reset is step 0 of startup, then startup runs as normal.** It exists only for a project whose `SPEC.md` sets `app_reset` (below); without that, none of the following happens. It runs in `Application.onCreate()` before anything opens the database or reads another preference (libraries that open a database of their own, WorkManager included, are initialized on demand, after it), and only in this order:
+  1. **Read the record.** An install that has run has a record, a database or stored files; a first start has none and is never wiped. The install is **stale** when its record is missing or older than the cutoff. When it is not stale, startup goes on.
+  2. **Wipe the app's own data.** Delete the app's Keystore entries, its databases, its other preference files and everything in its files, no-backup, cache, code-cache and app-specific external directories, device-protected storage included. **Kept, when they exist:** the `ssl/`, `tor/` and `i2p/` directories and an audit log kept as files; an audit log stored in a database is deleted with the database. A symbolic link is removed and never followed. Nothing outside app-private and app-specific storage is ever touched: exports, backups and every file the user chose through SAF, and shared storage (a file-manager-class app included), stay.
+  3. **Clear the record's store last,** in one atomic edit that also writes `app.spec_version` as at first run, so an interrupted wipe runs again.
+  4. **Continue as normal.** Log one WARN naming the recorded and required versions; everything after is an ordinary first run.
+- An install at or after the cutoff is never reset.
+- **The reset is destructive and asks for no confirmation.** When `SPEC.md` turns it on, it overrides the confirmation rules for destructive actions. The project's README and documentation say so plainly: what is deleted, what is kept, and that there is no backup to restore afterwards.
+- **The reset is off unless `SPEC.md` turns it on (NON-NEGOTIABLE).** These rules delete data, so they apply to a project only when its `SPEC.md` holds this override, and never otherwise:
+
+  ```markdown
+  ## App reset
+
+  app_reset: true
+  reset_cutoff: 202601311200
+  ```
+
+  - **Only this, only there.** The line `app_reset:` stands under the heading `## App reset` of `SPEC.md`, outside code blocks and comments, with a truthy value ("Boolean Handling"). No file, an absent section or line, a falsey, empty or unrecognized value, or two lines that disagree all mean off. `AI.md` (the example above included), `IDEA.md`, `TODO.AI.md`, a configuration key, an environment variable, a CLI flag and an API call can never turn it on.
+  - **The AI sets and removes it, for two reasons only.** The temporary rule below, and the user asking to turn the reset on or off or to force one; where the two differ the user's word wins. Beyond these, its only write is a newer `reset_cutoff` for a breaking change in a project that already has the reset on (below); it has no other ground to write these lines and never proposes a reset as a fix; the check of `SPEC.md` after a newer cutoff leaves it as it is.
+  - **Decided at build time.** The APK carries one constant, `BuildConfig.APP_RESET`, set from `SPEC.md` when it is built and `false` by default. With `false`, step 0 changes nothing: it only reads the record to give the one WARN below, and drops and deletes nothing. A test fails when the constant and `SPEC.md` disagree.
+  - **Off and behind the cutoff:** nothing is deleted; one WARN says the install is older than the cutoff and `app_reset` is not set, and startup continues.
+  - **On:** an install is still reset only when its record is older than the cutoff, so a restart never resets it twice.
+  - **`reset_cutoff` (optional).** A `%Y%m%d%H%M` under the same heading, read only while `app_reset` is truthy. The cutoff in force is the later of it and this specification's, and the value recorded at first run is the later of it and the title line's timestamp, so one value resets an install exactly once. The AI sets a newer value (the current time, `date -u +%Y%m%d%H%M`) when the user asks for another reset, or for the point the user names, and on its own, in the same commit, whenever it makes a breaking change in a project whose `app_reset` is truthy: a setting or the database schema changes in a way an existing install cannot take as it is (a rename, a removal, a type or constraint change, data that would have to move). An addition with a default is not one. A date or time the user gives in any form (`10pm two days from now`, `jan 16, 26`, `tonight`) is converted by the AI to `YYYYMMDDHHMM`: it is read as the user's local time and written in UTC, a date without a time means 00:00, a date without a year the current year, and the AI states the result back in both, asking only when the words fit two different moments. A value in the future is allowed and takes effect when that time is reached: until then it counts neither in the comparison nor in the value recorded at first run, so the first start after it resets an install made before it. A value that is not twelve digits fails the build. It is set at build time as the constant `BuildConfig.APP_RESET_CUTOFF`.
+  - **Turning it off:** `app_reset: false`, or removing the section once the temporary rule below is gone; the project is then built again, and no reset code runs.
+- **Temporary, while migrations are off: the AI turns the reset on.** A new project, one with no application code when the AI first works on it, has no install to reset: the AI adds nothing there. In every other project the AI adds the override to `SPEC.md` (creating the file when there is none) when it next works on the project, with the extra line `set_by: specification` under the same heading. It adds nothing when `SPEC.md` already has an `app_reset` line, and never changes a line the user decided, `app_reset: false` included. When this specification no longer holds this paragraph, the AI removes every `## App reset` section marked `set_by: specification`, and the next build carries no reset.
+- **A newer reset cutoff also regenerates the project's Markdown.** The AI reads and does everything in PARTS 0–4 again: every Markdown file this specification has the project generate (loaders, `.claude/rules/`, README, license notices) is regenerated from the current `AI.md`, and generated rules and files it no longer defines are removed; a hand-written document is brought up to date, not deleted. `AI.md` is never changed by this. `IDEA.md` is not regenerated but is updated wherever it relies on a rule, key, name or feature of an older `AI.md`, without changing the product it describes. `SPEC.md` is checked against the current `AI.md`: an entry that is now covered or contradicted is removed or corrected. `TODO.AI.md` keeps only items that still apply. The regenerated `CLAUDE.md` records the cutoff, so this happens once per cutoff.
 
 ## Preferences
 
 - A single typed preference wrapper owns all keys and defaults — no raw store access outside it.
-- **New apps:** Preferences DataStore behind that wrapper (Flow-based reads, suspend writes). **Existing apps:** keep `SharedPreferences` — migrate only as a declared IDEA.md task, one-way via DataStore's `SharedPreferencesMigration`; never read the same key from both stores.
+- **New apps:** Preferences DataStore behind that wrapper (Flow-based reads, suspend writes). **Existing apps** may keep `SharedPreferences`; switching stores is a declared IDEA.md task, values are not copied across ("No Migrations"), and the same key is never read from both stores.
 - **A `views` app binds `PreferenceFragmentCompat` to the wrapper, never around it:** the screen sets a `PreferenceDataStore` that is only an adapter onto the wrapper (it reads the wrapper's current values, writes through the wrapper's setters, and holds no key or default of its own), and the preference XML carries no `android:defaultValue` and no key that is not in the IDEA.md `### Preferences` table, so the default stays defined ONCE in the wrapper and the wrapper's DataStore stays the only store.
-- Preference keys are stable identifiers: never rename a shipped key; migrate values if semantics change. The one exception is the one-time migration to the key scheme below: an app whose shipped keys do not follow it renames them all once, in one versioned migration that copies each value to its new key, deletes the old key and is covered by a test with a fixture of the old keys; after it, the never-rename rule applies again.
+- Preference keys are stable identifiers: never rename a shipped key. A key that must change, or that does not follow the scheme below, is renamed without copying its value, the old key is removed as unknown, and the reset cutoff moves ("No Migrations").
 - Key names follow the template scheme: `{section}.{key}` or `{section}.{group}.{key}`, up to four levels when a group is well named, short singular sections (`ui`, `net`, `sync`), lower-case words, `_` only inside one setting's name. Every key, its type and its default is defined ONCE in the wrapper and listed ONCE in the IDEA.md `### Preferences` table; a wrapper test asserts each default against the table, and a key outside the table is a defect.
 - Runtime-only state (open tabs, per-device caches) never goes in synced/backed-up storage.
 
@@ -921,7 +959,7 @@ In doubt, do not delete: report the wrong type. The reverse never applies: a dir
 - One `SecurePasswordManager`-style class owns encrypt/decrypt/store/retrieve; no ad-hoc crypto anywhere else.
 - Key aliases are namespaced per credential type: `{type}_{entityId}`.
 - **DB columns never hold secrets** (PART 0). Backups/exports that include secrets encrypt them with a user-supplied password (PBKDF: Argon2id where available via BouncyCastle, else PBKDF2-HMAC-SHA256 with high iteration count) — the user decides whether to include them at all.
-- **Post-quantum readiness:** AES-256-GCM, SHA-256 and a 256-bit key derived from the user's password keep about 128 bits against a quantum attacker, so they stay; no AES-128 and no shorter key for anything that must last. Backups, exports and the sync package carry an algorithm and version tag, so the algorithm can change later without breaking an old file, and a post-quantum algorithm is used as a hybrid with the classical one.
+- **Post-quantum readiness:** AES-256-GCM, SHA-256 and a 256-bit key derived from the user's password keep about 128 bits against a quantum attacker, so they stay; no AES-128 and no shorter key for anything that must last. Backups, exports and the sync package carry an algorithm and version tag, so every file says what protected it, and a post-quantum algorithm is used as a hybrid with the classical one.
 
 ## Storage levels
 
@@ -1358,7 +1396,7 @@ Include only if the IDEA.md `### Applicability` matrix declares `backup_sync: ye
 
 - Format: ZIP with `manifest.json` (format version, app version, timestamp, content list) + one JSON per data domain.
 - Secrets in a separate `secrets.json`, included only with explicit user choice, encrypted per PART 6.
-- Restore path validates the manifest first (`validateBackup(uri)`), supports at least one prior format version, and reports per-domain restored counts.
+- Restore path validates the manifest first (`validateBackup(uri)`), accepts only the current format version (any other is refused with a message naming both, "No Migrations"), and reports per-domain restored counts.
 - Runtime-only tables are excluded (PART 5).
 - Export uses `ACTION_CREATE_DOCUMENT`; import uses `ACTION_OPEN_DOCUMENT` — both native SAF pickers, so the user chooses the destination/source path and filename. Never a hardcoded save location and never a custom in-app file browser as the only path — the same "user/OS owns the path, app only produces or consumes the file" principle as the web templates' Import/Export UI Convention.
 - **File-manager-class exception:** for the file-manager-class app defined in "Runtime permissions" (PART 2) and "Files" (PART 5), the app's own in-app path picker — the same one it already ships as its core feature, backed by `MANAGE_EXTERNAL_STORAGE` — is an equally valid destination/source for backup export/import, not just the SAF picker. The "user/OS owns the path" principle still holds: the user still explicitly chooses the path each time, through the app's own browsing UI instead of the system one, rather than a hardcoded location.
@@ -1381,11 +1419,11 @@ Include only if the IDEA.md `### Applicability` matrix declares `backup_sync: ye
 |---|---|---|
 | Unit (JVM) | `app/src/test/` | every `make check` — and therefore every commit and every CI run |
 | Instrumented/UI | `app/src/androidTest/` | on an emulator/device when reachable; in release CI only when the runner provides an emulator |
-| Migration tests | `app/src/test/` (JVM, Robolectric) + committed schemas | every `make check`, so every Room version bump is proven by the gate; an instrumented copy in `app/src/androidTest/` is optional |
+| Schema tests | `app/src/test/` (JVM, Robolectric) + committed schemas | every `make check`, so every Room version bump is proven by the gate; an instrumented copy in `app/src/androidTest/` is optional |
 
 - New behavior ships with a test that fails before and passes after.
 - Timestamp and Unix-time conversion tests use 64-bit values and cover epoch seconds `2147483647`, `2147483648`, `2208988800`, and `253402207200`; parsing, formatting, and serialization must preserve each value. These JVM unit tests run in the normal `make check` gate.
-- Room migrations are tested with `MigrationTestHelper` against the committed schema JSON, on the JVM under Robolectric in `app/src/test/` (the committed schema directory is a test asset source), so the device-free `make check` gate runs them; they need no emulator.
+- Additive Room migrations are tested with `MigrationTestHelper` against the committed schema JSON, on the JVM under Robolectric in `app/src/test/` (the committed schema directory is a test asset source), so the device-free `make check` gate runs them; they need no emulator. The reset has tests for off, on, an interrupted wipe and the kept directories.
 - Instrumented tests are **required** — not best-effort — before tagging a release and for changes touching crypto, storage, transport, or exported components whenever an emulator/device is reachable (PART 1 commit workflow).
 
 ## Spec-Driven Tests (What the Tests Must Catch)
@@ -1394,7 +1432,7 @@ Include only if the IDEA.md `### Applicability` matrix declares `backup_sync: ye
 
 | Spec element | Required test |
 |--------------|---------------|
-| Ordered sequence (startup and shutdown, first-run steps, migrations) | Assert the order, not only the end state. Example: the spec orders the Room migration before the first screen reads the database; a start that reads first fails the test. A unit test records the named steps with fakes; the integration or instrumented test confirms the real result |
+| Ordered sequence (startup and shutdown, first-run steps, the reset) | Assert the order, not only the end state. Example: the spec orders the reset check before the first screen reads the database; a start that reads first fails the test. A unit test records the named steps with fakes; the integration or instrumented test confirms the real result |
 | Checklist item (`□`, `- [ ]`) that describes observable behavior | One test per item that fails when the item is violated; an item no test can observe (wording, documentation) is checked in review |
 | MUST / NEVER rule | A positive and a negative test (a POST-only action rejects any other method; a value that must never be logged never appears in the log) |
 | Defined error, status, exit code or message | A test that triggers it and asserts the exact code and message |
@@ -1402,7 +1440,7 @@ Include only if the IDEA.md `### Applicability` matrix declares `backup_sync: ye
 | Every UI state (loading, empty, error, success, disabled, degraded) | A test that puts the app in that state and asserts what the user sees |
 | Layout by size class, forms, text and names | The tests of "Cards, switches, buttons and text": every screen kind at `compact`, `medium`, `expanded` and `large`, dark and light, right-to-left, font scale 2.0 |
 
-- Each test is named after the spec rule it proves (for example `startup_migratesDatabaseBeforeFirstScreen`), so a failure points at the rule
+- Each test is named after the spec rule it proves (for example `startup_checksResetBeforeFirstScreen`), so a failure points at the rule
 - Ordered steps are observable: the code runs an ordered sequence through named steps that a unit test can record, never one opaque function
 - A spec rule that cannot be tested as written is a spec defect: record it in `TODO.AI.md`; never guess
 - A failing test is fixed by fixing the code; a test is never skipped, deleted or loosened to make a change pass
@@ -1427,7 +1465,7 @@ Provider-specific file locations and syntax: the matching `*_conventions.md` glo
 
 ## Workflow set
 
-Every project targets all five CI/CD providers — same gates, different syntax, zero vendor lock-in. No `build-toolchain.yml` equivalent on any provider (`casjaysdev/android:latest` is maintained externally, see above).
+Every project targets all five CI/CD providers — same gates, different syntax, zero vendor lock-in. No `build-toolchain.yml` equivalent on any provider by default (`casjaysdev/android:latest` is maintained externally, see above).
 
 | Provider | Workflow location | Syntax / runner |
 |----------|------------------|-----------------|

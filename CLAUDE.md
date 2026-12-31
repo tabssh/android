@@ -31,3 +31,5 @@ protocol is named. Scope every fix, feature, and review to the whole class.
   scope: that protocol only.
 - A generic class word with no protocol named means the protocol is unknown or
   irrelevant — trace it to the actual protocol in code before scoping the work.
+
+Current app reset cutoff: `202701010400` UTC; reread `SPEC.md` before reset work.

@@ -5,8 +5,8 @@ enterprise security, hypervisor management, and cloud provider integration. Andr
 the reference implementation of the TabSSH ecosystem: [TabSSH Desktop](https://github.com/tabssh/desktop)
 (Windows/macOS/Linux/BSD) and [TabSSH Web](https://github.com/tabssh/web) (self-hosted
 browser client) are siblings that track this app's connection/backup/sync formats,
-QR pairing payload, and built-in theme catalogue byte-for-byte, so a connection vault
-created, synced, or paired on any one of the three works unmodified on the other two.
+QR pairing payload, and built-in theme catalogue. Shared data works across clients
+that implement the same format versions.
 
 [![Platform](https://img.shields.io/badge/Platform-Android-green.svg)](https://developer.android.com)
 [![License](https://img.shields.io/badge/License-MIT%20source%20%7C%20GPL--3.0%20app-blue.svg)](https://github.com/tabssh/android/blob/main/LICENSE.md)
@@ -96,7 +96,7 @@ created, synced, or paired on any one of the three works unmodified on the other
 - 📱 **Mosh Protocol** — Mobile shell for unstable connections with roaming support
 - 💾 **Backup & Restore** — Export/import everything as a ZIP, encrypted when you set a password
 - ☁️ **Cloud Sync** — Storage Access Framework (Google Drive, Dropbox, OneDrive, Nextcloud, local — no Google services dependency); AES-256-GCM + Argon2id + 3-way merge with explicit choices for conflicts and no timestamp-based silent winner; manual, periodic, and debounced sync-on-change modes
-- 🔗 **Cross-Platform Compatible** — sync blobs, encrypted backups, QR pairing payloads, and theme files are byte-compatible with [TabSSH Desktop](https://github.com/tabssh/desktop) and [TabSSH Web](https://github.com/tabssh/web); pair or restore on any of the three and pick up the exact same connections, keys, and settings
+- 🔗 **Cross-Platform Compatible** — current sync and backup versions are shared with [TabSSH Desktop](https://github.com/tabssh/desktop) and [TabSSH Web](https://github.com/tabssh/web); each client must implement the matching format version
 - 🏠 **Home Screen Widgets** — Quick-connect from launcher
 - 📂 **Connection Groups** — Create groups from the host editor, choose emoji or named icons, expand/collapse folders, drag groups into custom order, and see group badges in search
 - 🔍 **Search & Sort** — Real-time search, 8 sort options
@@ -273,8 +273,22 @@ Cloud          → Infra → Cloud → tap account → view live instances
 | Hypervisor backends | 4 (Proxmox, XCP-ng, VMware, QEMU/libvirt) |
 | Container engines | 4 (Docker, Incus, Podman, LXC/LXD) |
 | Cloud providers | 11 (DO, Hetzner, Linode, Vultr, AWS, GCP, Azure, OCI, Scaleway, UpCloud, Hostinger) |
-| Room DB version | 28 (25 forward migrations from v3) |
+| Room DB version | 1 (fresh baseline after the one-time reset) |
 | Trackers | 2 (Domain Tracker, VPS Hosting Tracker) |
+
+### One-time data reset
+
+This release resets stale on-device TabSSH data once because settings, storage
+and shared data formats are changing. The reset deletes profiles, identities,
+keys, accounts, preferences, databases (including the audit log), Keystore
+entries, scheduled work, app-private files, device-protected data and
+app-specific external files. It preserves `ssl/`, `tor/` and `i2p/` directories.
+Exports and files selected through SAF or shared storage are untouched. Users
+must reconfigure the app and create new backups and sync packages; previous
+data cannot be restored. Backup versions 3 and 4 and sync packages before
+`TABSSH_SYNC_V4` with payload `formatVersion` 3 are rejected. Room schema
+changes do not use migrations until the user declares a migration era at a
+named specification version.
 
 ---
 
@@ -351,13 +365,13 @@ android/
 │   ├── ssh/            # SSHConnection, SSHSessionManager, port forwarding, X11
 │   ├── sftp/           # SFTP browser and file transfer
 │   ├── terminal/       # TermuxBridge, TerminalView
-│   ├── storage/        # Room DB (v34), DAOs, entities
-│   ├── sync/           # SAF-based 3-way merge sync (TABSSH_SYNC_V3, shared
+│   ├── storage/        # Room DB (v1), DAOs, entities
+│   ├── sync/           # SAF-based 3-way merge sync (TABSSH_SYNC_V4, shared
 │                       #   with the Desktop and Web sibling apps)
 │   ├── backup/         # ZIP backup/restore (encrypted when a password is set)
 │   └── ui/             # Activities, Fragments, Adapters, ViewModels
 ├── app/src/main/res/   # Layouts, strings, themes, drawables
-├── app/schemas/        # Room migration JSON schemas
+├── app/schemas/        # Current Room schema baseline
 ├── .github/workflows/  # CI/CD (ci, security, devel, beta, release,
 │                       #        mosh-binaries, spice-libs, tor-binaries)
 ├── docker/             # docker-compose.yml (build/test services)
@@ -388,8 +402,9 @@ The `casjaysdev/android:latest` toolchain image contains the Android SDK, JDK 17
 ## 🌐 Sibling Apps
 
 TabSSH is a three-platform ecosystem; Android is the reference implementation.
-Every sync blob, encrypted backup, QR pairing payload, and built-in theme is
-byte-compatible across all three, so users can move between platforms freely:
+Shared sync and backup data is byte-compatible among clients implementing the
+current versions. The one-time reset intentionally rejects older sync and
+backup formats:
 
 - [**TabSSH Desktop**](https://github.com/tabssh/desktop) — a single static Rust
   binary for Windows, macOS, Linux, and BSD, with system tray, direct `~/.ssh/`
@@ -398,9 +413,9 @@ byte-compatible across all three, so users can move between platforms freely:
   (a self-hosted Termius/Termix alternative) for browser access with no install,
   plus server-blind end-to-end encrypted sync and device pairing for the native apps
 
-Changes to the shared sync wire format, QR pairing payload, backup schema, or
-theme catalogue must stay compatible with both siblings — see IDEA.md's
-"Must be compatible with" section.
+Changes to shared formats and the theme catalogue are specified in IDEA.md's
+"Must be compatible with" section. A breaking format change requires updating
+all clients that exchange that data.
 
 ---
 
