@@ -148,10 +148,8 @@ data class NetworkRoute(
         const val DIRECT = "DIRECT"
 
         /**
-         * Build a NetworkRoute from the legacy inline proxy columns on a
-         * ConnectionProfile. Returns null when the profile has no proxy
-         * configured (proxyType/proxyHost blank). Used by the one-time
-         * inline-proxy → route data migration.
+         * Build a NetworkRoute from inline proxy values supplied by an
+         * SSH-config import or temporary libvirt profile.
          */
         fun fromLegacyProfileProxy(profile: ConnectionProfile): NetworkRoute? {
             val legacyType = profile.proxyType?.trim()?.uppercase()

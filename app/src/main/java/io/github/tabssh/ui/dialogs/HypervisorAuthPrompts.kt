@@ -25,7 +25,10 @@ suspend fun Activity.promptProxmoxSecondFactor(): String? = suspendCancellableCo
         orientation = LinearLayout.VERTICAL
         val padding = (24 * resources.displayMetrics.density).toInt()
         setPadding(padding, 0, padding, 0)
-        addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(
+            DialogFields.clearableLayout(input),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
     }
     val dialog = MaterialAlertDialogBuilder(this)
         .setTitle(io.github.tabssh.R.string.proxmox_verification_title)
@@ -105,7 +108,7 @@ fun Activity.promptSshKeyboardInteractive(
             fields.forEach { (label, input) ->
                 addView(label)
                 addView(
-                    input,
+                    DialogFields.clearableLayout(input),
                     LinearLayout.LayoutParams(
                         android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                         android.view.ViewGroup.LayoutParams.WRAP_CONTENT

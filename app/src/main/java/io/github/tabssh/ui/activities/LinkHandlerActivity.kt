@@ -381,8 +381,8 @@ class LinkHandlerActivity : AppCompatActivity() {
         val layout = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(64, 32, 64, 0)
-            addView(hostInput)
-            addView(portInput)
+            addView(io.github.tabssh.ui.dialogs.DialogFields.clearableLayout(hostInput))
+            addView(io.github.tabssh.ui.dialogs.DialogFields.clearableLayout(portInput))
             addView(saveSwitch)
         }
 
@@ -678,7 +678,7 @@ class LinkHandlerActivity : AppCompatActivity() {
         val layout = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(64, 32, 64, 0)
-            addView(passwordInput)
+            addView(io.github.tabssh.ui.dialogs.DialogFields.clearableLayout(passwordInput))
         }
 
         MaterialAlertDialogBuilder(this)

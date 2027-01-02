@@ -5,10 +5,8 @@ import io.github.tabssh.storage.database.entities.ConnectionProfile
 import io.github.tabssh.storage.database.entities.HostKeyEntry
 import io.github.tabssh.storage.database.entities.StoredKey
 import io.github.tabssh.storage.database.entities.ThemeDefinition
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -51,12 +49,7 @@ data class SyncItemCounts(
     val portForwards: Int = 0,
     /** Reusable network routes (proxies and SSH jump hosts). */
     val networkRoutes: Int = 0,
-    /** Container subsystem: hosts, registry credentials, compose stacks, single-container
-     *  run configs, and auto-update policies.
-     *  `@JsonNames("dockerHosts")` accepts the development build's old field name on read;
-     *  writes always emit `containerHosts`. */
-    @OptIn(ExperimentalSerializationApi::class)
-    @JsonNames("dockerHosts")
+    /** Container subsystem: hosts, registry credentials, compose stacks, single-container run configs, and auto-update policies. */
     val containerHosts: Int = 0,
     val registryCredentials: Int = 0,
     val composeStacks: Int = 0,
@@ -90,10 +83,19 @@ data class SyncMetadata(
     val appVersion: String,
     val syncTimestamp: Long,
     val syncVersion: Long,
-    val formatVersion: Int = 2,
+    val formatVersion: Int,
     val encryptionVersion: Int = 1,
     val itemCounts: SyncItemCounts
 )
+
+/** Reject sync payloads that do not use the current wire format. */
+internal fun requireCurrentSyncFormat(metadata: SyncMetadata) {
+    require(metadata.formatVersion == CURRENT_SYNC_FORMAT_VERSION) {
+        "Unsupported sync format version: ${metadata.formatVersion}"
+    }
+}
+
+internal const val CURRENT_SYNC_FORMAT_VERSION = 1
 
 /**
  * Package of data to sync
@@ -152,15 +154,10 @@ data class SyncDataPackage(
     val portForwards: List<io.github.tabssh.storage.database.entities.PortForward> = emptyList(),
     /** Reusable network routes (proxies and SSH jump hosts), merged by UUID identity. */
     val networkRoutes: List<io.github.tabssh.storage.database.entities.NetworkRoute> = emptyList(),
-    /** Container subsystem — Long-PK rows use their documented stable natural keys
-     *  during three-way comparison and application.
+    /** Container subsystem — Long-PK rows use their documented stable natural keys during three-way comparison and application.
      *  ContainerHost's custom-endpoint SSH password and RegistryCredential's secret stay
      *  Keystore-bound under `container_host_{id}` / `registry_credential_{id}` and travel
-     *  via the secrets map only.
-     *  `@JsonNames("dockerHosts")` accepts the development build's old field name on read;
-     *  writes always emit `containerHosts`. */
-    @OptIn(ExperimentalSerializationApi::class)
-    @JsonNames("dockerHosts")
+     *  via the secrets map only. */
     val containerHosts: List<io.github.tabssh.storage.database.entities.ContainerHost> = emptyList(),
     val registryCredentials: List<io.github.tabssh.storage.database.entities.RegistryCredential> = emptyList(),
     val composeStacks: List<io.github.tabssh.storage.database.entities.ComposeStack> = emptyList(),

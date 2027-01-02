@@ -29,7 +29,7 @@
         android:layout_height="wrap_content"
         android:layout_marginBottom="@dimen/space_xs"
         android:hint="@string/pane_group_window_working_dir_placeholder"
-        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        style="@style/Widget.TabSSH.TextInputLayout">
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/edit_pane_window_working_dir"
             android:layout_width="match_parent"
@@ -42,7 +42,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="@string/pane_group_window_custom_title_placeholder"
-        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        style="@style/Widget.TabSSH.TextInputLayout">
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/edit_pane_window_custom_title"
             android:layout_width="match_parent"

@@ -30,6 +30,13 @@ class PastePayloadTest {
     }
 
     @Test
+    fun `large paste classification and joining preserve the full body`() {
+        val body = "x".repeat(1_000_000) + "\r\n\r\ny"
+        assertTrue(PastePayload.runsLines(body, bracketed = false))
+        assertEquals("x".repeat(1_000_000) + " y", PastePayload.joinLines(body))
+    }
+
+    @Test
     fun `bracketed paste wraps the text and keeps lines as carriage returns`() {
         assertEquals("\u001b[200~a\rb\u001b[201~", PastePayload.build("a\nb", bracketed = true))
     }

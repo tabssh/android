@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="@string/container_snapshot_instance_hint"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+        style="@style/Widget.TabSSH.TextInputLayout">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/edit_instance"
@@ -28,7 +28,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_md"
         android:hint="@string/xcpng_snapshot_name_hint"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+        style="@style/Widget.TabSSH.TextInputLayout">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/edit_name"

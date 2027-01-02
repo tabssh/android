@@ -224,7 +224,7 @@ class ImportExportActivity : TabSSHActivity() {
         val layout = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(64, 32, 64, 0)
-            addView(passwordInput)
+            addView(io.github.tabssh.ui.dialogs.DialogFields.clearableLayout(passwordInput))
         }
 
         MaterialAlertDialogBuilder(this)
@@ -875,19 +875,18 @@ class ImportExportActivity : TabSSHActivity() {
             hint = getString(R.string.import_export_confirm_password_hint)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
+        val confirmLayout = io.github.tabssh.ui.dialogs.DialogFields.clearableLayout(confirmInput).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 16 }
+        }
 
         val layout = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(64, 32, 64, 0)
-            addView(passwordInput)
-            addView(
-                confirmInput.apply {
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = 16 }
-                }
-            )
+            addView(io.github.tabssh.ui.dialogs.DialogFields.clearableLayout(passwordInput))
+            addView(confirmLayout)
         }
 
         MaterialAlertDialogBuilder(this)

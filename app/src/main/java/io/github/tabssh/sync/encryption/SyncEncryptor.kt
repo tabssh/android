@@ -29,13 +29,12 @@ import org.bouncycastle.crypto.params.Argon2Parameters
  * ```
  * offset  size  field
  * ------  ----  ---------------------------------------------------------
- *      0    14  magic, ASCII "TABSSH_SYNC_V3"
+ *      0    14  magic, ASCII "TABSSH_SYNC_V1"
  *     14     1  KDF identifier (0x01 = Argon2id, RFC 9106 version 1.3)
  *     15     4  Argon2id memory cost in KiB, big-endian uint32
  *     19     4  Argon2id passes (t), big-endian uint32
  *     23     1  Argon2id parallelism / lanes (p), uint8
- *     24     1  cipher identifier (0x01 = AES-256-GCM; 0x00 = files written before
- *               this field existed, read as AES-256-GCM)
+ *     24     1  cipher identifier (0x01 = AES-256-GCM)
  *     25     7  reserved, written as zero, ignored on read
  *     32    32  salt
  *     64    12  AES-GCM IV
@@ -162,7 +161,7 @@ class SyncEncryptor(
         // 14th byte is the ASCII version digit. There is exactly one supported
         // version — a file carrying any other digit is rejected outright.
         private const val MAGIC_PREFIX = "TABSSH_SYNC_V"
-        private const val VERSION_CURRENT = '3'
+        private const val VERSION_CURRENT = '1'
         private const val HEADER_MAGIC = "$MAGIC_PREFIX$VERSION_CURRENT"
 
         // KDF family recorded at KDF_ID_OFFSET. Argon2id, RFC 9106 version 1.3.
@@ -174,9 +173,7 @@ class SyncEncryptor(
         private const val ITERATIONS_OFFSET = 19
         private const val PARALLELISM_OFFSET = 23
 
-        // AEAD recorded at CIPHER_ID_OFFSET. 0x00 is a file written before the
-        // field existed (the byte was reserved zero) and is always AES-256-GCM.
-        private const val CIPHER_ID_LEGACY: Byte = 0x00
+        // AEAD recorded at CIPHER_ID_OFFSET.
         private const val CIPHER_ID_AES_256_GCM: Byte = 0x01
         private const val CIPHER_ID_OFFSET = 24
 
@@ -501,7 +498,7 @@ class SyncEncryptor(
             )
         }
 
-        if (data[CIPHER_ID_OFFSET] != CIPHER_ID_AES_256_GCM && data[CIPHER_ID_OFFSET] != CIPHER_ID_LEGACY) {
+        if (data[CIPHER_ID_OFFSET] != CIPHER_ID_AES_256_GCM) {
             throw SyncEncryptionException(
                 "Unsupported cipher: 0x${
                     (data[CIPHER_ID_OFFSET].toInt() and 0xFF).toString(16).padStart(2, '0')

@@ -157,18 +157,6 @@ class ClusterCommandActivity : TabSSHActivity() {
             } catch (_: org.json.JSONException) {
                 // Corrupt entry — start over rather than crash.
             }
-        } else {
-            // One-time migration from the old StringSet storage, which lost
-            // recency order. Order within the set is arbitrary but preserved
-            // from here on; the old key is removed after migrating.
-            val legacy = prefs.getStringSet("command_history", null)
-            if (legacy != null) {
-                commandHistory.addAll(legacy.take(10))
-                prefs.edit()
-                    .putString("command_history_ordered", org.json.JSONArray(commandHistory).toString())
-                    .remove("command_history")
-                    .apply()
-            }
         }
         // Keep last 10 commands
         while (commandHistory.size > 10) {

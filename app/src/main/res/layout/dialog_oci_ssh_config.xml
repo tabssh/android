@@ -31,7 +31,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="@dimen/space_sm"
-            android:hint="@string/username_hint">
+            android:hint="@string/username_hint"
+    style="@style/Widget.TabSSH.TextInputLayout"
+>
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/oci_ssh_username"
@@ -47,7 +49,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="@dimen/space_sm"
-            android:hint="@string/route_port_hint">
+            android:hint="@string/route_port_hint"
+    style="@style/Widget.TabSSH.TextInputLayout"
+>
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/oci_ssh_port"

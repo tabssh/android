@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * Direct Telnet host — split out of `connections` (ConnectionProfile) by
- * `MIGRATION_24_25` so telnet no longer shares SSH/Mosh's much larger schema.
+ * so telnet does not share SSH/Mosh's much larger connection schema.
  * Only the metadata SSH and telnet genuinely share is kept here; SSH-only
  * concerns (identity/key, mosh mode, jump host, port forwarding) stay on
  * ConnectionProfile.

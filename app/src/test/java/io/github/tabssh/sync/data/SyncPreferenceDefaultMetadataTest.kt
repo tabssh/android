@@ -23,6 +23,16 @@ class SyncPreferenceDefaultMetadataTest {
     }
 
     @Test
+    fun `all configurable default families are included in preference sync`() {
+        val mappings = SyncDataCollector.SYNC_PREFERENCE_KEYS.values.flatMap { it.keys }.toSet()
+
+        assertTrue(setOf("portKnockDefault", "prefixHerdr", "fallbackUrl").all { it in mappings })
+        assertTrue(setOf("asciinemaServerUrl", "autoTranscript", "includeCast", "videoQuality").all { it in mappings })
+        assertTrue(setOf("remindersEnabled", "updateAutoApply", "updateIntervalHours").all { it in mappings })
+        assertTrue(setOf("maxConcurrent", "timeoutMs").all { it in mappings })
+    }
+
+    @Test
     fun `collector marks default notification and monitoring values for reset`() {
         val manager = Mockito.mock(PreferenceManager::class.java)
         val notificationDefaults = SyncDataCollector.defaultFields("notifications", manager).toSet()
@@ -59,7 +69,7 @@ class SyncPreferenceDefaultMetadataTest {
     }
 
     @Test
-    fun `legacy category without metadata remains apply-as-custom`() {
+    fun `category without default metadata is applied as custom`() {
         val wire = Json.parseToJsonElement("""{"connectTimeout":45}""")
         val payload = SyncDataApplier.decodePreferenceCategory("connection", wire)!!
 

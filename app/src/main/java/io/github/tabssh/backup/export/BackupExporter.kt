@@ -1,5 +1,6 @@
 package io.github.tabssh.backup.export
 
+import io.github.tabssh.backup.BackupPreferenceProvenance
 import io.github.tabssh.crypto.keys.KeyStorage
 import io.github.tabssh.crypto.storage.SecurePasswordManager
 import io.github.tabssh.ssh.auth.AuthType
@@ -138,7 +139,7 @@ class BackupExporter(
         const val FILE_VNC_IDENTITIES = "vnc_identities.json"
 
         /**
-         * Direct Telnet hosts, split out of `connections` by MIGRATION_24_25.
+         * Direct Telnet hosts have a dedicated entity and backup section.
          * Password lives in secrets.json under `telnet_pw_{id}`.
          */
         const val FILE_TELNET_HOSTS = "telnet_hosts.json"
@@ -297,7 +298,7 @@ class BackupExporter(
     // in the encrypted secrets section.
     private suspend fun exportIdentities(): String = encodeEntities(
         ListSerializer(Identity.serializer()),
-        database.identityDao().getAllIdentitiesList().map { it.copy(password = "") }
+        database.identityDao().getAllIdentitiesList()
     )
 
     private suspend fun exportGroups(): String = encodeEntities(
@@ -597,9 +598,8 @@ class BackupExporter(
                 }
 
             // Pastebin API key — alias: pastebin_api_key. Read through
-            // PreferenceManager so any legacy plaintext value migrates into
-            // the Keystore first; secret, so it travels in this encrypted
-            // file, never in preferences.json.
+            // PreferenceManager reads the Keystore-backed secret; it travels
+            // in this encrypted file, never in preferences.json.
             preferenceManager.getPastebinApiKey()
                 .takeIf { it.isNotEmpty() }
                 ?.let { passwords["pastebin_api_key"] = it }
@@ -646,9 +646,16 @@ class BackupExporter(
         root.put(
             "general",
             JSONObject().apply {
-                put("autoBackup", preferenceManager.isAutoBackupEnabled())
                 put("startupBehavior", preferenceManager.getStartupBehavior())
                 put("language", preferenceManager.getLanguage())
+            }
+        )
+
+        root.put(
+            "cluster",
+            JSONObject().apply {
+                put("maxConcurrent", preferenceManager.getClusterMaxConcurrent())
+                put("timeoutMs", preferenceManager.getClusterTimeoutMs())
             }
         )
 
@@ -661,7 +668,6 @@ class BackupExporter(
                 put("clearClipboardTimeout", preferenceManager.getClearClipboardTimeout())
                 put("autoLockEnabled", preferenceManager.isAutoLockOnBackground())
                 put("lockTimeout", preferenceManager.getAutoLockTimeout())
-                put("preventScreenshots", preferenceManager.isPreventScreenshots())
                 put("screenshotMode", preferenceManager.getScreenshotMode())
             }
         )
@@ -731,6 +737,7 @@ class BackupExporter(
             "monitoring",
             JSONObject().apply {
                 put("monitoring_enabled", defaultPrefs.getBoolean("mon.enabled", true))
+                put("monitoring_notifications_enabled", defaultPrefs.getBoolean("mon.notifications_enabled", true))
                 put("monitoring_run_in_battery_saver", defaultPrefs.getBoolean("mon.run_in_battery_saver", false))
                 put("monitoring_notify_down", defaultPrefs.getBoolean("mon.notify_down", true))
                 put("monitoring_notify_recovery", defaultPrefs.getBoolean("mon.notify_recovery", true))
@@ -757,6 +764,7 @@ class BackupExporter(
                 put("fileOpenSizeLimitMb", preferenceManager.getFileOpenSizeLimitMb())
                 // Global default NetworkRoute id — empty string means "no default".
                 put("defaultRouteId", preferenceManager.getDefaultRouteId() ?: "")
+                put("portKnockDefault", preferenceManager.isPortKnockEnabledDefault())
             }
         )
 
@@ -840,6 +848,8 @@ class BackupExporter(
             "containers",
             JSONObject().apply {
                 put("updateCheckEnabled", preferenceManager.isContainerUpdateCheckEnabled())
+                put("updateAutoApply", preferenceManager.isContainerAutoApplyEnabled())
+                put("updateIntervalHours", preferenceManager.getContainerUpdateIntervalHours())
             }
         )
 
@@ -853,6 +863,7 @@ class BackupExporter(
                 put("prefixTmux", preferenceManager.getMultiplexerPrefix("tmux"))
                 put("prefixScreen", preferenceManager.getMultiplexerPrefix("screen"))
                 put("prefixZellij", preferenceManager.getMultiplexerPrefix("zellij"))
+                put("prefixHerdr", preferenceManager.getMultiplexerPrefix("herdr"))
             }
         )
 
@@ -879,8 +890,26 @@ class BackupExporter(
                 put("dpasteUrl", preferenceManager.getPasteUrl("dpaste"))
                 put("nullpointerUrl", preferenceManager.getPasteUrl("nullpointer"))
                 put("termbinUrl", preferenceManager.getPasteUrl("termbin"))
+                put("fallbackUrl", preferenceManager.getPasteFallbackUrl() ?: "")
                 // pastebinApiKey is a secret — it travels in the encrypted
                 // secrets.json payload (alias pastebin_api_key), never here
+            }
+        )
+
+        root.put(
+            "recording",
+            JSONObject().apply {
+                put("asciinemaServerUrl", preferenceManager.getAsciinemaServerUrl())
+                put("autoTranscript", preferenceManager.isAutoRecordSessions())
+                put("includeCast", preferenceManager.isVideoRecordingIncludeCastByDefault())
+                put("videoQuality", preferenceManager.getVideoRecordingQuality())
+            }
+        )
+
+        root.put(
+            "renewal",
+            JSONObject().apply {
+                put("remindersEnabled", preferenceManager.isRenewalRemindersPreferenceEnabled())
             }
         )
 
@@ -889,6 +918,7 @@ class BackupExporter(
         // drive any connection. They are not exported, not synced, and the
         // plaintext proxy_password key they carried is gone.
 
+        BackupPreferenceProvenance.addDefaultFields(root, preferenceManager)
         return root.toString(2)
     }
 

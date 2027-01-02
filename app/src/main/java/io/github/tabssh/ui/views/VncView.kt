@@ -100,12 +100,25 @@ class VncView @JvmOverloads constructor(
     /** Called when the Android soft keyboard (IME) commits text. */
     var onTextInput: ((String) -> Unit)? = null
 
-    /** A console cannot say whether it is at a shell, so lines that would be typed with Enter are confirmed first. */
+    /** Called for clipboard paste; returns false when the server's clipboard format cannot preserve it. */
+    var onPasteText: ((String) -> Boolean)? = null
+
+    /** Show the multiline review before transferring the text through the guest clipboard. */
     fun pasteText(text: String) {
+        if (text.isEmpty()) return
+        val paste = { value: String ->
+            if (onPasteText?.invoke(value) != true) {
+                com.google.android.material.snackbar.Snackbar.make(
+                    this,
+                    io.github.tabssh.R.string.paste_unsupported_vnc,
+                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+                ).show()
+            }
+        }
         if (PastePayload.runsLines(text, bracketed = false)) {
-            PastePreviewDialog.show(context, text) { onTextInput?.invoke(it) }
+            PastePreviewDialog.show(context, text, paste)
         } else {
-            onTextInput?.invoke(text)
+            paste(text)
         }
     }
 

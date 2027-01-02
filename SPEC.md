@@ -170,10 +170,10 @@ chain. AI.md's No Migrations rule remains in force until the user declares a
 migration era at a named specification version; incompatible schema changes
 move the reset cutoff while reset remains enabled. Backup version 5 is the only
 readable archive version; versions 3 and 4 are rejected. Encrypted SAF sync
-uses `TABSSH_SYNC_V4` and payload `formatVersion` 3; earlier encryption and
+uses `TABSSH_SYNC_V1` and payload `formatVersion` 1; other encryption and
 payload versions are rejected. Older Android, Desktop and Web clients cannot
 exchange backups or sync packages with this version. Current-format clients
-remain compatible with these new versions.
+must use these reset-baseline versions.
 
 **Why the override holds:** active settings, profile fields, storage records,
 credential handling, backups and sync contracts are changing together during
@@ -189,5 +189,5 @@ must be restored and a versioned migration era declared before migration work.
 ## App reset
 
 app_reset: true
-reset_cutoff: 202701010400
+reset_cutoff: 202701021145
 set_by: specification

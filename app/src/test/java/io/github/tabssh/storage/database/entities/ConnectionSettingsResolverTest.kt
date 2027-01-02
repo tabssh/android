@@ -88,21 +88,21 @@ class ConnectionSettingsResolverTest {
     }
 
     @Test
-    fun legacyHistoricalDefaultsAreInheritedAndDifferingValuesRemainCustom() {
-        val legacy = ConnectionProfile(
+    fun emptyOverrideStateInheritsAllCurrentGlobalDefaults() {
+        val profile = ConnectionProfile(
             name = "host",
             host = "example.test",
             username = "root",
             port = 2200,
             connectTimeout = 15,
             compression = true,
-            settingOverrides = null
+            settingOverrides = emptyList()
         )
 
-        assertEquals(setOf(ConnectionSettingsResolver.PORT), ConnectionSettingsResolver.explicitOverrides(legacy))
-        val resolved = ConnectionSettingsResolver.resolve(legacy, defaults)
+        assertEquals(emptySet<String>(), ConnectionSettingsResolver.explicitOverrides(profile))
+        val resolved = ConnectionSettingsResolver.resolve(profile, defaults)
         assertEquals("ops", resolved.username)
-        assertEquals(2200, resolved.port)
+        assertEquals(defaults.port, resolved.port)
         assertEquals(45, resolved.connectTimeout)
         assertFalse(resolved.compression)
     }

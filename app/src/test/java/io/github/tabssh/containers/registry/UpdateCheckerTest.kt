@@ -449,7 +449,7 @@ class UpdateCheckerTest {
         containerHostId = 10L,
         containerNameOrStackName = name,
         scope = "container",
-        enabled = true,
+        enabledOverride = true,
         lastDigestSeen = lastSeen,
         pendingUpdateDigest = pending
     )
@@ -488,7 +488,7 @@ private class FakePolicyDao(
 
     override fun getPoliciesForHost(hostId: Long): Flow<List<ContainerAutoUpdatePolicy>> = flowOf(listOf(stored))
 
-    override suspend fun getEnabledList(): List<ContainerAutoUpdatePolicy> = listOf(stored).filter { it.enabled }
+    override suspend fun getEnabledList(): List<ContainerAutoUpdatePolicy> = listOf(stored).filter { it.enabledOverride != false }
 
     override suspend fun getAllList(): List<ContainerAutoUpdatePolicy> = listOf(stored)
 

@@ -19,6 +19,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.tabssh.R
 import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.PendingSyncConflictCodec
+import io.github.tabssh.storage.preferences.PreferenceManager
 import io.github.tabssh.sync.SAFSyncManager
 import io.github.tabssh.sync.SyncDownload
 import io.github.tabssh.sync.SyncFileStatus
@@ -36,15 +37,26 @@ import io.github.tabssh.utils.showErrorSnackbar
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+
+internal fun resetSyncEnabledToDefault(
+    preferences: PreferenceManager,
+    updateSwitch: (Boolean) -> Unit
+): Boolean {
+    preferences.resetToDefault(PreferenceManager.KEY_SYNC_ENABLED)
+    val enabled = preferences.isSyncEnabled()
+    updateSwitch(enabled)
+    return enabled
+}
 
 class SyncSettingsActivity : TabSSHActivity() {
 
     companion object {
         private const val TAG = "SyncSettingsActivity"
-        private const val PREF_ENABLED = "sync.enabled"
+        private const val PREF_ENABLED = PreferenceManager.KEY_SYNC_ENABLED
         private const val PREF_WIFI_ONLY = "sync.wifi_only"
         private const val PREF_ON_CHANGE = "sync.on_change"
         private const val PREF_CONNECTIONS = "sync.items.connections"
@@ -88,7 +100,8 @@ class SyncSettingsActivity : TabSSHActivity() {
 
     private lateinit var syncManager: SAFSyncManager
     private lateinit var workScheduler: SyncWorkScheduler
-    private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var preferenceManager: PreferenceManager
+    private var updatingSyncEnabledSwitch = false
     private var resolvingDeferredConflicts = false
 
     private lateinit var createFileLauncher: ActivityResultLauncher<Intent>
@@ -111,6 +124,9 @@ class SyncSettingsActivity : TabSSHActivity() {
     private lateinit var textFrequencyValue: TextView
     private lateinit var switchWifiOnly: MaterialSwitch
     private lateinit var switchOnChange: MaterialSwitch
+    private var locationNameLookup: Job? = null
+    private var locationNameUri: Uri? = null
+    private var cachedLocationName: String? = null
 
     // What-to-sync rows
     // (row, prefKey, subtitle)
@@ -122,7 +138,7 @@ class SyncSettingsActivity : TabSSHActivity() {
 
         syncManager = SAFSyncManager(this)
         workScheduler = SyncWorkScheduler(this)
-        prefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
+        preferenceManager = PreferenceManager.of(this)
 
         // Toolbar
         setSupportActionBar(findViewById<Toolbar>(R.id.toolbar))
@@ -249,24 +265,51 @@ class SyncSettingsActivity : TabSSHActivity() {
             getString(R.string.sync_network_routes), getString(R.string.container_manager_tab_containers), getString(R.string.main_tab_panes), getString(R.string.sync_settings_title_telnet_hosts),
             getString(R.string.sync_settings_title_domains), getString(R.string.sync_settings_title_vps_hosts)
         )
-        val defaults = listOf(
-            true, true, true, true, true,
-            true, true, true, true, true,
-            true, true, true, true,
-            true, true,
-            false, true, true, true,
-            true, true,
-            true, true
-        )
         syncItems.forEachIndexed { i, (row, prefKey, subtitle) ->
             row.findViewById<TextView>(R.id.text_sync_item_title).text = titles[i]
             row.findViewById<TextView>(R.id.text_sync_item_subtitle).text = subtitle
             val sw = row.findViewById<MaterialSwitch>(R.id.switch_sync_item)
-            sw.isChecked = prefs.getBoolean(prefKey, defaults[i])
-            sw.setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean(prefKey, checked).apply()
+            val updateValue: (Boolean) -> Unit = { checked ->
+                preferenceManager.setBoolean(prefKey, checked)
+                renderSyncItemDefaultState(row, prefKey)
             }
+            sw.isChecked = preferenceManager.getBoolean(prefKey)
+            sw.setOnCheckedChangeListener { _, checked -> updateValue(checked) }
+            row.findViewById<View>(R.id.button_sync_item_reset).setOnClickListener {
+                preferenceManager.resetToDefault(prefKey)
+                sw.setOnCheckedChangeListener(null)
+                sw.isChecked = preferenceManager.getBoolean(prefKey)
+                sw.setOnCheckedChangeListener { _, checked -> updateValue(checked) }
+                renderSyncItemDefaultState(row, prefKey)
+            }
+            renderSyncItemDefaultState(row, prefKey)
         }
+    }
+
+    private fun renderSyncItemDefaultState(row: View, key: String) {
+        val wrapper = preferenceManager
+        val isCustom = wrapper.isUserOverride(key)
+        row.findViewById<TextView>(R.id.text_sync_item_state).setText(
+            if (isCustom) {
+                R.string.settings_preference_state_custom
+            } else {
+                R.string.settings_preference_state_default
+            }
+        )
+        row.findViewById<View>(R.id.button_sync_item_reset).visibility =
+            if (isCustom) View.VISIBLE else View.GONE
+    }
+
+    private fun renderRegisteredPreferenceState(key: String, state: TextView, reset: View) {
+        val isCustom = preferenceManager.isUserOverride(key)
+        state.setText(
+            if (isCustom) {
+                R.string.settings_preference_state_custom
+            } else {
+                R.string.settings_preference_state_default
+            }
+        )
+        reset.visibility = if (isCustom) View.VISIBLE else View.GONE
     }
 
     private fun wireListeners() {
@@ -278,9 +321,15 @@ class SyncSettingsActivity : TabSSHActivity() {
 
         // Enable switch — restore persisted state before wiring the listener
         // so that entering and leaving the screen doesn't flip it off.
-        switchEnabled.isChecked = prefs.getBoolean(PREF_ENABLED, false)
+        switchEnabled.isChecked = preferenceManager.isSyncEnabled()
         switchEnabled.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean(PREF_ENABLED, checked).apply()
+            if (updatingSyncEnabledSwitch) return@setOnCheckedChangeListener
+            preferenceManager.setSyncEnabled(checked)
+            renderRegisteredPreferenceState(
+                PREF_ENABLED,
+                findViewById(R.id.text_sync_enabled_state),
+                findViewById(R.id.button_sync_enabled_reset)
+            )
             if (checked) {
                 lifecycleScope.launch {
                     val status = withContext(Dispatchers.IO) { syncManager.checkSyncFile() }
@@ -290,7 +339,7 @@ class SyncSettingsActivity : TabSSHActivity() {
                             refresh()
                         } else {
                             switchEnabled.isChecked = false
-                            prefs.edit().putBoolean(PREF_ENABLED, false).apply()
+                            preferenceManager.setSyncEnabled(false)
                             showError(
                                 getString(R.string.sync_file_error_message, status.toString()),
                                 getString(R.string.sync_file_error_title)
@@ -303,23 +352,110 @@ class SyncSettingsActivity : TabSSHActivity() {
                 refresh()
             }
         }
+        findViewById<View>(R.id.button_sync_enabled_reset).setOnClickListener {
+            val enabled = resetSyncEnabledToDefault(preferenceManager) { defaultEnabled ->
+                updatingSyncEnabledSwitch = true
+                try {
+                    switchEnabled.isChecked = defaultEnabled
+                } finally {
+                    updatingSyncEnabledSwitch = false
+                }
+            }
+            if (enabled) {
+                workScheduler.schedulePeriodicSync()
+            } else {
+                workScheduler.cancelPeriodicSync()
+            }
+            renderRegisteredPreferenceState(
+                PREF_ENABLED,
+                findViewById(R.id.text_sync_enabled_state),
+                findViewById(R.id.button_sync_enabled_reset)
+            )
+            refresh()
+        }
+        renderRegisteredPreferenceState(
+            PREF_ENABLED,
+            findViewById(R.id.text_sync_enabled_state),
+            findViewById(R.id.button_sync_enabled_reset)
+        )
 
         // Sync Now
         btnSyncNow.setOnClickListener { performSync() }
 
         // Frequency row
         findViewById<View>(R.id.row_frequency).setOnClickListener { showFrequencyPicker() }
+        findViewById<View>(R.id.button_frequency_reset).setOnClickListener {
+            preferenceManager.resetToDefault(PREF_FREQUENCY)
+            refresh()
+            if (switchEnabled.isChecked) workScheduler.schedulePeriodicSync()
+            renderRegisteredPreferenceState(
+                PREF_FREQUENCY,
+                findViewById(R.id.text_frequency_state),
+                findViewById(R.id.button_frequency_reset)
+            )
+        }
+        renderRegisteredPreferenceState(
+            PREF_FREQUENCY,
+            findViewById(R.id.text_frequency_state),
+            findViewById(R.id.button_frequency_reset)
+        )
 
         // Options switches
-        switchWifiOnly.isChecked = prefs.getBoolean(PREF_WIFI_ONLY, false)
-        switchWifiOnly.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean(PREF_WIFI_ONLY, checked).apply()
+        switchWifiOnly.isChecked = preferenceManager.isSyncWifiOnly()
+        val updateWifiOnly: (Boolean) -> Unit = { checked ->
+            preferenceManager.setSyncWifiOnly(checked)
+            renderRegisteredPreferenceState(
+                PREF_WIFI_ONLY,
+                findViewById(R.id.text_wifi_only_state),
+                findViewById(R.id.button_wifi_only_reset)
+            )
             if (switchEnabled.isChecked) workScheduler.schedulePeriodicSync()
         }
-        switchOnChange.isChecked = prefs.getBoolean(PREF_ON_CHANGE, true)
-        switchOnChange.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean(PREF_ON_CHANGE, checked).apply()
+        switchWifiOnly.setOnCheckedChangeListener { _, checked -> updateWifiOnly(checked) }
+        findViewById<View>(R.id.button_wifi_only_reset).setOnClickListener {
+            preferenceManager.resetToDefault(PREF_WIFI_ONLY)
+            switchWifiOnly.setOnCheckedChangeListener(null)
+            switchWifiOnly.isChecked = preferenceManager.isSyncWifiOnly()
+            switchWifiOnly.setOnCheckedChangeListener { _, checked -> updateWifiOnly(checked) }
+            renderRegisteredPreferenceState(
+                PREF_WIFI_ONLY,
+                findViewById(R.id.text_wifi_only_state),
+                findViewById(R.id.button_wifi_only_reset)
+            )
+            if (switchEnabled.isChecked) workScheduler.schedulePeriodicSync()
         }
+        renderRegisteredPreferenceState(
+            PREF_WIFI_ONLY,
+            findViewById(R.id.text_wifi_only_state),
+            findViewById(R.id.button_wifi_only_reset)
+        )
+
+        switchOnChange.isChecked = preferenceManager.isSyncOnChangeEnabled()
+        val updateOnChange: (Boolean) -> Unit = { checked ->
+            preferenceManager.setSyncOnChangeEnabled(checked)
+            renderRegisteredPreferenceState(
+                PREF_ON_CHANGE,
+                findViewById(R.id.text_sync_on_change_state),
+                findViewById(R.id.button_sync_on_change_reset)
+            )
+        }
+        switchOnChange.setOnCheckedChangeListener { _, checked -> updateOnChange(checked) }
+        findViewById<View>(R.id.button_sync_on_change_reset).setOnClickListener {
+            preferenceManager.resetToDefault(PREF_ON_CHANGE)
+            switchOnChange.setOnCheckedChangeListener(null)
+            switchOnChange.isChecked = preferenceManager.isSyncOnChangeEnabled()
+            switchOnChange.setOnCheckedChangeListener { _, checked -> updateOnChange(checked) }
+            renderRegisteredPreferenceState(
+                PREF_ON_CHANGE,
+                findViewById(R.id.text_sync_on_change_state),
+                findViewById(R.id.button_sync_on_change_reset)
+            )
+        }
+        renderRegisteredPreferenceState(
+            PREF_ON_CHANGE,
+            findViewById(R.id.text_sync_on_change_state),
+            findViewById(R.id.button_sync_on_change_reset)
+        )
 
         // Advanced
         findViewById<View>(R.id.btn_force_upload).setOnClickListener {
@@ -362,14 +498,14 @@ class SyncSettingsActivity : TabSSHActivity() {
     // ── State refresh ────────────────────────────────────────────────────────
 
     private fun refresh() {
-        val hasLocation = syncManager.getSyncUri() != null
+        val syncUri = syncManager.getSyncUri()
+        val hasLocation = syncUri != null
         val hasPassword = syncManager.hasPassword()
         val isEnabled = syncManager.isConfigured() && switchEnabled.isChecked
 
         // Location badge
         badgeLocation.visibility = if (hasLocation) View.VISIBLE else View.GONE
-        textLocationSummary.text = syncManager.getSyncLocationName()
-            ?: getString(R.string.sync_settings_location_summary)
+        updateLocationName(syncUri)
 
         // Password badge
         badgePassword.visibility = if (hasPassword) View.VISIBLE else View.GONE
@@ -378,8 +514,30 @@ class SyncSettingsActivity : TabSSHActivity() {
         renderReadinessState(hasLocation, hasPassword, isEnabled)
 
         // Frequency label
-        val freqKey = prefs.getString(PREF_FREQUENCY, "1h") ?: "1h"
+        val freqKey = preferenceManager.getSyncFrequency()
         textFrequencyValue.text = FREQUENCY_LABELS[freqKey] ?: "Every hour"
+    }
+
+    private fun updateLocationName(syncUri: Uri?) {
+        val fallback = getString(R.string.sync_settings_location_summary)
+        if (syncUri == locationNameUri) {
+            textLocationSummary.text = cachedLocationName ?: fallback
+            return
+        }
+
+        locationNameLookup?.cancel()
+        locationNameUri = syncUri
+        cachedLocationName = null
+        textLocationSummary.text = fallback
+        if (syncUri == null) return
+
+        locationNameLookup = lifecycleScope.launch {
+            val name = withContext(Dispatchers.IO) { syncManager.getSyncLocationName() }
+            if (syncManager.getSyncUri() == syncUri) {
+                cachedLocationName = name
+                textLocationSummary.text = name ?: fallback
+            }
+        }
     }
 
     internal fun renderReadinessState(hasLocation: Boolean, hasPassword: Boolean, isEnabled: Boolean) {
@@ -561,12 +719,12 @@ class SyncSettingsActivity : TabSSHActivity() {
     }
 
     private fun showFrequencyPicker() {
-        val current = prefs.getString(PREF_FREQUENCY, "1h") ?: "1h"
+        val current = preferenceManager.getSyncFrequency()
         val currentIdx = FREQUENCY_KEYS.indexOf(current).coerceAtLeast(0)
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.sync_settings_frequency_dialog_title)
             .setSingleChoiceItems(FREQUENCY_VALUES, currentIdx) { d, which ->
-                prefs.edit().putString(PREF_FREQUENCY, FREQUENCY_KEYS[which]).apply()
+                preferenceManager.setSyncFrequency(FREQUENCY_KEYS[which])
                 textFrequencyValue.text = FREQUENCY_VALUES[which]
                 if (switchEnabled.isChecked) workScheduler.schedulePeriodicSync()
                 d.dismiss()

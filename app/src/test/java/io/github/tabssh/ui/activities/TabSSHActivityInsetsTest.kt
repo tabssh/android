@@ -19,7 +19,7 @@ class TabSSHActivityInsetsTest {
         val view = FrameLayout(context).apply {
             setPadding(2, 4, 6, 8)
         }
-        installSystemBarInsets(view)
+        installWindowInsets(view)
 
         dispatchInsets(view, Insets.of(10, 24, 12, 16))
 
@@ -34,7 +34,7 @@ class TabSSHActivityInsetsTest {
         val view = FrameLayout(context).apply {
             setPadding(2, 4, 6, 8)
         }
-        installSystemBarInsets(view)
+        installWindowInsets(view)
 
         dispatchInsets(view, Insets.of(0, 24, 0, 16))
         dispatchInsets(view, Insets.of(0, 12, 0, 8))
@@ -46,12 +46,33 @@ class TabSSHActivityInsetsTest {
         assertEquals(8, view.paddingBottom)
     }
 
-    private fun dispatchInsets(view: FrameLayout, systemInsets: Insets) {
+    @Test
+    fun imeInsetsMoveSharedContentAboveKeyboardAndRestoreWhenHidden() {
+        val view = FrameLayout(context).apply {
+            setPadding(2, 4, 6, 8)
+        }
+        installWindowInsets(view)
+
+        dispatchInsets(view, Insets.of(0, 24, 0, 16), Insets.of(0, 0, 0, 300))
+
+        assertEquals(308, view.paddingBottom)
+
+        dispatchInsets(view, Insets.of(0, 24, 0, 16))
+
+        assertEquals(24, view.paddingBottom)
+    }
+
+    private fun dispatchInsets(
+        view: FrameLayout,
+        systemInsets: Insets,
+        imeInsets: Insets = Insets.NONE
+    ) {
         val insets = WindowInsetsCompat.Builder()
             .setInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
                 systemInsets
             )
+            .setInsets(WindowInsetsCompat.Type.ime(), imeInsets)
             .build()
         ViewCompat.dispatchApplyWindowInsets(view, insets)
     }

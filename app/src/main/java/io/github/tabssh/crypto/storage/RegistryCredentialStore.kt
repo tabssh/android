@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
  * password or bearer token) — keeps them in `SecurePasswordManager`
  * (Keystore-backed prefs). The `registry_credentials` table deliberately
  * has NO secret column, so unlike `HypervisorPasswordStore` there is no
- * legacy plaintext to lazily migrate.
+ * legacy plaintext credentials.
  *
  * Keystore alias namespace: `registry_credential_${id}`. Mirrors the
  * hypervisor pattern (`hypervisor_${id}`) so future audit greps find

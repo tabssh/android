@@ -12,7 +12,16 @@ class ConflictResolverAutoResolveTest {
 
     private fun pkg(vararg connections: ConnectionProfile) = SyncDataPackage(
         connections = connections.toList(),
-        metadata = SyncMetadata("d", "device", "model", "version", 1L, 1L, itemCounts = SyncItemCounts())
+        metadata = SyncMetadata(
+            "d",
+            "device",
+            "model",
+            "version",
+            1L,
+            1L,
+            formatVersion = 1,
+            itemCounts = SyncItemCounts()
+        )
     )
 
     private fun connection(host: String, modifiedAt: Long) = ConnectionProfile(

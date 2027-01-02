@@ -44,18 +44,17 @@ class BackupFormatTest {
     }
 
     @Test
-    fun `the SyncEncryptor magic sniffs as a legacy encrypted archive`() {
-        val head = "TABSSH_SYNC_V3".toByteArray(Charsets.ISO_8859_1) + ByteArray(16)
-        assertEquals(
-            BackupManager.BackupFileFormat.LEGACY_ENCRYPTED,
-            BackupManager.sniffFormat(head)
-        )
+    fun `sync encryption headers are not archive containers`() {
+        for (version in 1..4) {
+            val head = "TABSSH_SYNC_V$version".toByteArray(Charsets.ISO_8859_1) + ByteArray(16)
+            assertEquals(BackupManager.BackupFileFormat.UNKNOWN, BackupManager.sniffFormat(head))
+        }
     }
 
     @Test
-    fun `a leading brace sniffs as a legacy plaintext JSON archive`() {
+    fun `a legacy plaintext JSON archive is not supported`() {
         val head = """{"v":3,"metadata":{}}""".toByteArray(Charsets.UTF_8)
-        assertEquals(BackupManager.BackupFileFormat.LEGACY_JSON, BackupManager.sniffFormat(head))
+        assertEquals(BackupManager.BackupFileFormat.UNKNOWN, BackupManager.sniffFormat(head))
     }
 
     @Test
@@ -97,7 +96,7 @@ class BackupFormatTest {
     fun `a malformed manifest is rejected, not parsed best-effort`() {
         assertFails { BackupManager.parseManifest("not json at all") }
         // Structurally valid JSON that is missing the required fields must also fail.
-        assertFails { BackupManager.parseManifest("""{"version":4}""") }
+        assertFails { BackupManager.parseManifest("""{"version":5}""") }
     }
 
     // ── ZIP writer and reader ────────────────────────────────────────────────
@@ -110,7 +109,7 @@ class BackupFormatTest {
             secretsIncluded = false
         )
         val entries = linkedMapOf(
-            "connections.json" to """{"v":4,"items":[]}""".toByteArray(Charsets.UTF_8),
+            "connections.json" to """{"v":5,"items":[]}""".toByteArray(Charsets.UTF_8),
             "blob.bin" to byteArrayOf(0, 1, 2, 3, -1, 127)
         )
         val out = ByteArrayOutputStream()
@@ -173,7 +172,7 @@ class BackupFormatTest {
         BackupManager.writeBackupZip(
             out,
             manifestJson,
-            linkedMapOf("connections.json" to """{"v":4,"items":[]}""".toByteArray(Charsets.UTF_8))
+            linkedMapOf("connections.json" to """{"v":5,"items":[]}""".toByteArray(Charsets.UTF_8))
         )
         val (_, entries) = BackupManager.readBackupZip(ByteArrayInputStream(out.toByteArray()))
         assertNull(entries[BackupExporter.FILE_SECRETS])
@@ -187,7 +186,7 @@ class BackupFormatTest {
             resolver,
             SyncEncryptor.Argon2Params(memoryKib = 8, iterations = 1, parallelism = 1)
         )
-        val secretsJson = """{"v":4,"passwords":{"identity_1":"hunter2"},"ssh_keys":{}}"""
+        val secretsJson = """{"v":5,"passwords":{"identity_1":"hunter2"},"ssh_keys":{}}"""
         val encrypted = encryptor.encrypt(secretsJson.toByteArray(Charsets.UTF_8), "pw")
 
         assertTrue(BackupManager.isSyncEncrypted(encrypted))

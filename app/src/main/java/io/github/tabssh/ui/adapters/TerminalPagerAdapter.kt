@@ -396,6 +396,7 @@ class TerminalPagerAdapter(
             // modifier bracketing via VncView.sendKey) never arrived held-down.
             vncView.onKeyEvent = { keysym, down -> ch.sendRawKeyEvent(keysym, down) }
             vncView.onTextInput = { text -> ch.sendText(text) }
+            vncView.onPasteText = ch::pasteText
             vncView.onBackspace = { ch.sendKey(RfbConstants.KEY_BACK_SPACE) }
             vncView.onViewSizeReady = { w, h -> ch.resizeToPixels(w, h) }
             vncView.onContextMenuRequested = onContextMenuRequested
@@ -447,6 +448,7 @@ class TerminalPagerAdapter(
             vncView.onPointerEvent = null
             vncView.onKeyEvent = null
             vncView.onTextInput = null
+            vncView.onPasteText = null
             vncView.onBackspace = null
             vncView.onViewSizeReady = null
             vncView.onContextMenuRequested = null
@@ -589,6 +591,7 @@ class TerminalPagerAdapter(
             // modifier bracketing via VncView.sendKey) never arrived held-down.
             vncView.onKeyEvent = { keysym, down -> ch.sendRawKeyEvent(keysym, down) }
             vncView.onTextInput = { text -> ch.sendText(text) }
+            vncView.onPasteText = ch::pasteText
             vncView.onBackspace = { ch.sendKey(RfbConstants.KEY_BACK_SPACE) }
             vncView.onViewSizeReady = { w, h -> ch.resizeToPixels(w, h) }
             vncView.onContextMenuRequested = onContextMenuRequested
@@ -651,6 +654,25 @@ class TerminalPagerAdapter(
                     holderScope.launch(spicePasteDispatcher) { sendSpiceText(client, spiceView, text, paced = true) }
                 } else {
                     sendSpiceText(client, spiceView, text, paced = false)
+                }
+            }
+            spiceView.onPasteText = { text ->
+                if (!client.clipboardAgentConnected) {
+                    false
+                } else {
+                    holderScope.launch(spicePasteDispatcher) {
+                        if (client.clipboardAgentConnected) {
+                            client.sendClipboardText(text)
+                            Thread.sleep(100L)
+                            if (client.clipboardAgentConnected) {
+                                client.sendKeyEvent(SpiceConstants.SC_LEFT_CTRL, true)
+                                client.sendKeyEvent(SpiceConstants.SC_V, true)
+                                client.sendKeyEvent(SpiceConstants.SC_V, false)
+                                client.sendKeyEvent(SpiceConstants.SC_LEFT_CTRL, false)
+                            }
+                        }
+                    }
+                    true
                 }
             }
             spiceView.onBackspace = {
@@ -719,6 +741,7 @@ class TerminalPagerAdapter(
             spiceView.onPointerMove = null
             spiceView.onPointerButton = null
             spiceView.onTextInput = null
+            spiceView.onPasteText = null
             spiceView.onBackspace = null
             spiceView.onViewSizeReady = null
             spiceView.onContextMenuRequested = null
@@ -739,6 +762,7 @@ class TerminalPagerAdapter(
             vncView.onPointerEvent = null
             vncView.onKeyEvent = null
             vncView.onTextInput = null
+            vncView.onPasteText = null
             vncView.onBackspace = null
             vncView.onViewSizeReady = null
             vncView.onContextMenuRequested = null

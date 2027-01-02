@@ -288,7 +288,6 @@ object PaneGroupEditDialog {
                 id = existing?.id ?: UUID.randomUUID().toString(),
                 name = name,
                 layout = existing?.layout ?: "",
-                memberHostIds = slots.map { it.hostId },
                 windows = slots.toList(),
                 splitDirection = splitDirection,
                 sortOrder = existing?.sortOrder ?: 0,

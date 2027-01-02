@@ -7,6 +7,7 @@ import androidx.documentfile.provider.DocumentFile
 import io.github.tabssh.R
 import io.github.tabssh.sync.encryption.SyncEncryptor
 import io.github.tabssh.sync.models.SyncDataPackage
+import io.github.tabssh.sync.models.requireCurrentSyncFormat
 import io.github.tabssh.utils.BoundedTextReader
 import io.github.tabssh.utils.UiTextResolver
 import io.github.tabssh.utils.createUiTextResolver
@@ -400,6 +401,7 @@ class SAFSyncManager(
 
             // Deserialize
             val payload = json.decodeFromString<SyncDataPackage>(jsonData)
+            requireCurrentSyncFormat(payload.metadata)
             Logger.i(TAG, "Successfully downloaded sync data")
 
             // Update last sync time

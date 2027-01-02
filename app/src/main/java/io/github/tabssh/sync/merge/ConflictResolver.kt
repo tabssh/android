@@ -11,6 +11,7 @@ import io.github.tabssh.sync.data.ApplyResult
 import io.github.tabssh.sync.data.SyncDataApplier
 import io.github.tabssh.sync.log.SyncLogManager
 import io.github.tabssh.sync.metadata.SyncMetadataManager
+import io.github.tabssh.sync.models.CURRENT_SYNC_FORMAT_VERSION
 import io.github.tabssh.sync.models.Conflict
 import io.github.tabssh.sync.models.ConflictResolution
 import io.github.tabssh.sync.models.ConflictResolutionOption
@@ -86,6 +87,7 @@ class ConflictResolver(
             appVersion = info.appVersion,
             syncTimestamp = System.currentTimeMillis(),
             syncVersion = SyncMetadataManager(context).getSyncVersion(),
+            formatVersion = CURRENT_SYNC_FORMAT_VERSION,
             itemCounts = SyncItemCounts()
         )
         val tombstone = if (conflict.remoteEntity == null) {

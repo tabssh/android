@@ -134,8 +134,7 @@ class ConnectionEditActivity : TabSSHActivity() {
     private var existingProfile: ConnectionProfile? = null
     private var editingVncHostId: String? = null
 
-    // Set when loadConnection() falls back to telnet_hosts (post-MIGRATION_24_25,
-    // telnet rows are no longer ConnectionProfile rows).
+    // Set when loadConnection() resolves the requested id in telnet_hosts.
     private var editingTelnetHostId: String? = null
     private var isEditMode = false
 
@@ -1355,10 +1354,8 @@ class ConnectionEditActivity : TabSSHActivity() {
                     supportActionBar?.title = getString(R.string.conn_edit_title_edit_named, profile.name)
                     return@launch
                 }
-                // Post-MIGRATION_24_25 telnet rows are no longer ConnectionProfile
-                // rows — callers (ConnectionsFragment, FrequentConnectionsFragment,
-                // TabTerminalActivity, LibvirtManagerActivity) pass a bare id without
-                // knowing its protocol, so fall back to telnet_hosts before failing.
+                // Callers pass a bare id without knowing its protocol, so check
+                // telnet_hosts before treating the id as missing.
                 val telnetHost = withContext(Dispatchers.IO) {
                     app.database.telnetHostDao().getById(connectionId)
                 }

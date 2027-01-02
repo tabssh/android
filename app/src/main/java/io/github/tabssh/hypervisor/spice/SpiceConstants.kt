@@ -40,6 +40,7 @@ object SpiceConstants {
     const val SC_TAB = 0x0F
     const val SC_ENTER = 0x1C
     const val SC_LEFT_CTRL = 0x1D
+    const val SC_V = 0x2F
     const val SC_LEFT_SHIFT = 0x2A
     const val SC_RIGHT_SHIFT = 0x36
     const val SC_LEFT_ALT = 0x38

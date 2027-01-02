@@ -2058,9 +2058,9 @@ class RfbClient(
     }
 
     /** Send ClientCutText so clipboard paste works from device → VM. */
-    fun sendClipboardText(text: String) {
+    fun sendClipboardText(text: String): Boolean {
         // Guard: same pre-handshake rule as sendKeyEvent/sendPointerEvent.
-        if (fbWidth <= 0 || fbHeight <= 0) return
+        if (fbWidth <= 0 || fbHeight <= 0 || !supportsClipboardText(text)) return false
         // RFC 6143 §7.5.6: the text is Latin-1 and an end of line is a single
         // LF; a CR is not allowed. Android clipboard content copied from a
         // Windows source carries CRLF, which the VM would paste as a stray
@@ -2075,7 +2075,11 @@ class RfbClient(
             dout.write(bytes)
             dout.flush()
         }
+        return true
     }
+
+    /** Standard RFB clipboard text is ISO-8859-1; refuse lossy conversion. */
+    fun supportsClipboardText(text: String): Boolean = text.all { it.code <= 0xFF }
 
     // ── Framebuffer dimensions (safe to read from any thread) ─────────────
 

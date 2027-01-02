@@ -3,6 +3,8 @@ package io.github.tabssh.ui.dialogs
 import android.content.Context
 import android.graphics.Typeface
 import android.text.InputType
+import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.google.android.material.textfield.TextInputEditText
@@ -57,7 +59,7 @@ object DialogFields {
         helper,
         inputType,
         singleLine = true,
-        endIcon = TextInputLayout.END_ICON_NONE,
+        endIcon = TextInputLayout.END_ICON_CLEAR_TEXT,
         monospace = monospace
     )
 
@@ -101,7 +103,7 @@ object DialogFields {
             helper,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
             singleLine = false,
-            endIcon = TextInputLayout.END_ICON_NONE,
+            endIcon = TextInputLayout.END_ICON_CLEAR_TEXT,
             monospace = monospace
         )
         edit.minLines = minLines
@@ -113,6 +115,27 @@ object DialogFields {
     fun layoutOf(edit: TextInputEditText): TextInputLayout? = generateSequence(edit.parent) { it.parent }
         .filterIsInstance<TextInputLayout>()
         .firstOrNull()
+
+    /** Wraps an existing form field with a trailing clear action and floating hint. */
+    fun clearableLayout(edit: EditText, hint: CharSequence? = edit.hint): TextInputLayout {
+        val context = edit.context
+        edit.hint = null
+        return TextInputLayout(
+            context,
+            null,
+            com.google.android.material.R.attr.textInputOutlinedStyle
+        ).apply {
+            this.hint = hint
+            endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
+            addView(
+                edit,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+    }
 
     private fun addField(
         form: Form,

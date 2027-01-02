@@ -124,6 +124,16 @@
         android:requestLegacyExternalStorage="true"
         tools:targetApi="33">
 
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+        </provider>
+
         <!-- Main activity - Connection list -->
         <activity
             android:name=".ui.activities.MainActivity"

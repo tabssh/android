@@ -10,18 +10,16 @@ import org.json.JSONObject
 /**
  * Validates backup data integrity and format.
  *
- * Two readable wire versions exist: the current ZIP format
- * ([BackupManager.BACKUP_VERSION]) and the previous single-JSON format
- * ([BackupManager.LEGACY_BACKUP_VERSION]). Any other version is an unsupported
- * archive and is rejected rather than best-effort parsed.
+ * Backup version [BackupManager.BACKUP_VERSION] is the only readable wire
+ * version. Any other version is rejected rather than best-effort parsed.
  */
 class BackupValidator(private val context: Context) {
 
     private companion object {
         private const val TAG = "BackupValidator"
 
-        /** Magic prefix written by SyncEncryptor on an encrypted archive. */
-        private const val ENCRYPTED_MAGIC = "TABSSH_SYNC_V3"
+        /** Magic prefix written by SyncEncryptor on encrypted backup secrets. */
+        private const val ENCRYPTED_MAGIC = "TABSSH_SYNC_V1"
     }
 
     data class ValidationResult(
@@ -44,16 +42,12 @@ class BackupValidator(private val context: Context) {
         if (metadata == null) {
             errors.add(context.localized(R.string.backup_missing_metadata))
         } else {
-            // One writer version, one supported legacy read version. Anything
-            // else — older or newer — is not a format this build can read.
-            if (metadata.version != BackupManager.BACKUP_VERSION &&
-                metadata.version != BackupManager.LEGACY_BACKUP_VERSION
-            ) {
+            // This release intentionally accepts only its current archive version.
+            if (metadata.version != BackupManager.BACKUP_VERSION) {
                 errors.add(
                     context.localized(
                         R.string.backup_unsupported_version,
                         metadata.version,
-                        BackupManager.LEGACY_BACKUP_VERSION,
                         BackupManager.BACKUP_VERSION
                     )
                 )
@@ -233,8 +227,7 @@ class BackupValidator(private val context: Context) {
     /**
      * Check whether a backup file is encrypted.
      *
-     * A backup produced by [BackupManager] is either plain UTF-8 JSON or an
-     * AES-GCM ciphertext carrying the [ENCRYPTED_MAGIC] header written by
+     * Encrypted backup secrets carry the [ENCRYPTED_MAGIC] header written by
      * [io.github.tabssh.sync.encryption.SyncEncryptor]. That output is raw
      * binary, so the check must be made on the bytes — a String view would
      * mangle them.

@@ -103,6 +103,7 @@
     <style name="Widget.TabSSH.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
         <item name="boxStrokeColor">?attr/colorOutline</item>
         <item name="hintTextColor">?attr/colorPrimary</item>
+        <item name="endIconMode">clear_text</item>
     </style>
     
     <!-- Tab styles -->
@@ -236,6 +237,7 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginBottom">8dp</item>
+        <item name="endIconMode">clear_text</item>
     </style>
 
     <style name="BulkEdit.Dropdown" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu">

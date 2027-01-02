@@ -1,9 +1,7 @@
 package io.github.tabssh.crypto.storage
 
 import android.content.Context
-import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.tabssh.TabSSHApplication
-import io.github.tabssh.storage.database.TabSSHDatabase
 import io.github.tabssh.storage.database.entities.HypervisorProfile
 import io.github.tabssh.utils.logging.Logger
 import kotlinx.coroutines.Dispatchers
@@ -15,22 +13,12 @@ import kotlinx.coroutines.withContext
  * backed prefs). The `hypervisors` table has no password column at all as
  * of schema v14; nothing here ever writes a secret to the database.
  *
- * The only legacy path left is the **carry-over table**. `MIGRATION_13_14`
- * could not reach the Keystore from inside a Room migration, so instead of
- * discarding the plaintext it moved every still-populated value into
- * [TabSSHDatabase.HYPERVISOR_PASSWORD_CARRYOVER_TABLE]. [sweepLegacyPlaintext]
- * runs at application startup and drains that table into the Keystore,
- * leaving the now-empty schema table in place; [retrieve] drains the single row it needs on a
- * Keystore miss in case a connect beats the sweep. A row whose Keystore
- * write fails survives to the next attempt, so nothing is ever lost.
- *
  * Keystore alias namespace: `hypervisor_${id}`. Mirrors the cloud-account
  * pattern (`cloud_token_${id}`) so future audit greps find both with the
  * same regex shape.
  */
 object HypervisorPasswordStore {
     private const val TAG = "HypervisorPwdStore"
-    private const val CARRYOVER = TabSSHDatabase.HYPERVISOR_PASSWORD_CARRYOVER_TABLE
     private const val KEY_PREFIX = "hypervisor_"
     private const val ACCOUNT_KEY_PREFIX = "hypervisor_account_"
     const val OCI_KEY_ACCOUNT_PREFIX = "oci_private_key_account_"
@@ -127,8 +115,7 @@ object HypervisorPasswordStore {
     /**
      * Legacy schema compatibility hook. Current infrastructure TLS clients
      * do not capture certificate pins, so callers pass null and this is a
-     * no-op. Keep accepting a value while old call sites and database rows
-     * are migrated without deleting the persisted column.
+     * no-op. Keep accepting a value while old call sites are removed.
      */
     suspend fun persistCapturedPinIfAny(
         context: Context,
@@ -147,11 +134,8 @@ object HypervisorPasswordStore {
     }
 
     /**
-     * Get the current password for this hypervisor. Always tries the
-     * Keystore first; on a miss, drains this row's v13→v14 carry-over entry
-     * (if the startup sweep has not reached it yet) and returns that.
-     * Returns `""` if nothing is stored anywhere — caller decides whether
-     * to prompt.
+     * Get the current password for this hypervisor from the Keystore.
+     * Returns `""` if no password is stored — caller decides whether to prompt.
      */
     suspend fun retrieve(context: Context, profile: HypervisorProfile): String = withContext(Dispatchers.IO) {
         val app = context.applicationContext as? TabSSHApplication
@@ -159,28 +143,17 @@ object HypervisorPasswordStore {
         val pm = app.securePasswordManager
         val alias = aliasFor(profile.id)
 
-        // Keystore-first.
         val fromKeystore = try {
             pm.retrievePassword(alias)
         } catch (e: Exception) {
-            Logger.w(TAG, "retrievePassword($alias) threw — trying the carry-over table", e)
+            Logger.w(TAG, "retrievePassword($alias) threw", e)
             null
         }
-        if (!fromKeystore.isNullOrEmpty()) return@withContext fromKeystore
-
-        val db = try {
-            app.database.openHelper.writableDatabase
-        } catch (e: Exception) {
-            Logger.w(TAG, "Could not open the database to drain the carry-over table", e)
-            return@withContext ""
-        }
-        drainCarryover(db, pm, profile.id)[profile.id] ?: ""
+        fromKeystore.orEmpty()
     }
 
     /**
-     * Persist a (possibly new) password for a hypervisor. Writes to the
-     * Keystore and discards any carry-over entry still held for this id,
-     * so a stale plaintext can never outlive the value the user just set.
+     * Persist a (possibly new) password for a hypervisor in the Keystore.
      * Returns true if the Keystore write succeeded.
      */
     suspend fun store(context: Context, id: Long, password: String): Boolean = withContext(Dispatchers.IO) {
@@ -194,131 +167,7 @@ object HypervisorPasswordStore {
             Logger.w(TAG, "storePassword($alias) threw", e)
             false
         }
-        discardCarryover(app, id)
         ok
-    }
-
-    /**
-     * Startup sweep: drain the v13→v14 carry-over table into the Keystore
-     * instead of waiting for each row's next [retrieve]. The empty schema
-     * table remains in place because Room validates it during upgrades. Runs
-     * on every cold start and costs one `sqlite_master` probe.
-     *
-     * Keystore wins: if an alias already holds a password (the user updated
-     * it since the plaintext was written), the carried-over value is dropped,
-     * not copied over the newer secret. A failed Keystore write leaves the
-     * row intact for the next sweep or for [retrieve].
-     */
-    suspend fun sweepLegacyPlaintext(context: Context) = withContext(Dispatchers.IO) {
-        val app = context.applicationContext as? TabSSHApplication ?: return@withContext
-        val db = try {
-            app.database.openHelper.writableDatabase
-        } catch (e: Exception) {
-            Logger.w(TAG, "Legacy plaintext sweep could not open the database", e)
-            return@withContext
-        }
-        try {
-            drainCarryover(db, app.securePasswordManager)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Keystore initialization itself can fail before drainCarryover handles
-            // individual writes. Preserve the carry-over rows for a later retry.
-            Logger.w(TAG, "Legacy plaintext sweep could not access secure storage", e)
-        }
-        Unit
-    }
-
-    /**
-     * Move carried-over plaintext into the Keystore. With [onlyId] set, only
-     * that row is considered; otherwise every row is drained. The empty table
-     * is retained as part of the Room schema.
-     *
-     * Returns the effective password for each id it successfully resolved, so
-     * [retrieve] can serve the value it just migrated without a second read.
-     * Rows that fail are left untouched for the next attempt.
-     */
-    internal suspend fun drainCarryover(
-        db: SupportSQLiteDatabase,
-        pm: SecurePasswordManager,
-        onlyId: Long? = null
-    ): Map<Long, String> {
-        val resolved = mutableMapOf<Long, String>()
-        if (!carryoverExists(db)) return resolved
-
-        val pending = mutableListOf<Pair<Long, String>>()
-        try {
-            val cursor = if (onlyId != null) {
-                db.query(
-                    "SELECT `id`, `password` FROM `$CARRYOVER` WHERE `id` = ?",
-                    arrayOf<Any>(onlyId)
-                )
-            } else {
-                db.query("SELECT `id`, `password` FROM `$CARRYOVER`")
-            }
-            cursor.use { rows ->
-                while (rows.moveToNext()) {
-                    val password = rows.getString(1) ?: ""
-                    if (password.isNotEmpty()) pending.add(rows.getLong(0) to password)
-                }
-            }
-        } catch (e: Exception) {
-            Logger.w(TAG, "Could not read the carry-over table", e)
-            return resolved
-        }
-
-        for ((id, password) in pending) {
-            val alias = aliasFor(id)
-            try {
-                val existing = try {
-                    pm.retrievePassword(alias)
-                } catch (e: Exception) {
-                    Logger.w(TAG, "Carry-over retrievePassword($alias) threw — leaving row for retry", e)
-                    continue
-                }
-                val effective: String
-                if (!existing.isNullOrEmpty()) {
-                    // Keystore already holds a newer secret — discard the carried value.
-                    effective = existing
-                } else {
-                    val ok = pm.storePassword(alias, password, SecurePasswordManager.StorageLevel.ENCRYPTED)
-                    if (!ok) {
-                        Logger.w(TAG, "Carry-over storePassword($alias) returned false — leaving row for retry")
-                        continue
-                    }
-                    effective = password
-                }
-                db.execSQL("DELETE FROM `$CARRYOVER` WHERE `id` = ?", arrayOf<Any>(id))
-                resolved[id] = effective
-                Logger.i(TAG, "Moved carried-over hypervisor password into the Keystore for id=$id")
-            } catch (e: Exception) {
-                Logger.w(TAG, "Carry-over migration failed for hypervisor id=$id — leaving row for retry", e)
-            }
-        }
-
-        return resolved
-    }
-
-    /** True when the v13→v14 carry-over table is still present on this database. */
-    private fun carryoverExists(db: SupportSQLiteDatabase): Boolean = try {
-        db.query(
-            "SELECT `name` FROM `sqlite_master` WHERE `type` = 'table' AND `name` = ?",
-            arrayOf<Any>(CARRYOVER)
-        ).use { it.moveToFirst() }
-    } catch (e: Exception) {
-        Logger.w(TAG, "Carry-over table probe failed", e)
-        false
-    }
-
-    /** Forget any carried-over plaintext for [id] without migrating it. */
-    private fun discardCarryover(app: TabSSHApplication, id: Long) {
-        try {
-            val db = app.database.openHelper.writableDatabase
-            if (!carryoverExists(db)) return
-            db.execSQL("DELETE FROM `$CARRYOVER` WHERE `id` = ?", arrayOf<Any>(id))
-        } catch (e: Exception) {
-            Logger.w(TAG, "Failed to discard carried-over plaintext for id=$id", e)
-        }
     }
 
     /** Delete the stored password — call from hypervisor delete paths. */
@@ -329,7 +178,6 @@ object HypervisorPasswordStore {
         } catch (e: Exception) {
             Logger.w(TAG, "clearPassword threw", e)
         }
-        discardCarryover(app, id)
     }
 
     // ─── OCI account-keyed Keystore operations ───────────────────────────────
@@ -355,10 +203,7 @@ object HypervisorPasswordStore {
     /**
      * Retrieve an OCI API private key PEM for an account.
      *
-     * The account alias is the only alias. Installs that still held the
-     * profile-keyed predecessor were moved forward once at startup by
-     * [LegacySecretMigrations.migrateProfileKeyedOciSecrets]; there is no
-     * legacy fallback here.
+     * The account alias is the only alias used by this release.
      */
     suspend fun retrieveOciAccountKey(context: Context, accountId: Long): String? = withContext(Dispatchers.IO) {
         val app = context.applicationContext as? TabSSHApplication ?: return@withContext null

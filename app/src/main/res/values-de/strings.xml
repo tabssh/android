@@ -1645,8 +1645,6 @@
     <string name="prefs_security_auto_lock_background_summary">Nach der Rückkehr aus dem Hintergrund Entsperren verlangen</string>
     <string name="prefs_security_auto_lock_timeout_title">Hintergrund-Sperr-Timeout</string>
     <string name="prefs_security_auto_lock_timeout_summary">Wie lange im Hintergrund, bevor Entsperren verlangt wird</string>
-    <string name="prefs_security_prevent_screenshots_title">Screenshots blockieren</string>
-    <string name="prefs_security_prevent_screenshots_summary">Screenshots und Bildschirmaufnahmen in der App verhindern</string>
     <string name="prefs_security_clear_clipboard_timeout_title">Zwischenablage automatisch leeren</string>
     <string name="prefs_security_clear_clipboard_timeout_summary">Zwischenablage nach dem Kopieren aus dem Terminal leeren</string>
     <string name="prefs_strict_host_key_checking_title">Strenge Hostschlüssel-Prüfung</string>
@@ -1737,6 +1735,10 @@
     <string name="prefs_monitoring_run_in_battery_saver_title">Im Energiesparmodus ausführen</string>
     <string name="prefs_monitoring_run_in_battery_saver_summary">Hosts weiter prüfen, wenn der Android-Energiesparmodus aktiv ist (verbraucht mehr Strom)</string>
     <string name="prefs_monitoring_notify_down_title">Warnen, wenn ein Host ausfällt</string>
+    <string name="settings_reset_route_default">Standardroute zurücksetzen</string>
+    <string name="settings_reset_preference_short">Zurücksetzen</string>
+    <string name="prefs_monitoring_notifications_enabled_title">Überwachungsbenachrichtigungen</string>
+    <string name="prefs_monitoring_notifications_enabled_summary">Überwachungswarnungen für alle Hosts zulassen, sofern ein Host keine eigene Benachrichtigungseinstellung hat</string>
     <string name="prefs_monitoring_notify_down_summary">Benachrichtigen, sobald ein überwachter Host nicht mehr antwortet</string>
     <string name="prefs_monitoring_notify_recovery_title">Warnen, wenn ein Host sich erholt</string>
     <string name="prefs_monitoring_notify_recovery_summary">Benachrichtigen, wenn ein ausgefallener Host wieder antwortet</string>
@@ -2449,6 +2451,13 @@
     <string name="renewal_reminders_check_title">Erinnerungen an Domain- &amp; VPS-Verlängerungen</string>
     <string name="renewal_reminders_check_summary">Benachrichtigen, wenn das Verlängerungsdatum einer verfolgten Domain oder eines VPS naht</string>
     <string name="cloud_manager_empty_hint">Instanzen erscheinen hier, sobald das Konto aktualisiert wird</string>
+    <string name="prefs_cluster_max_concurrent_title">Maximal parallele Hosts</string>
+    <string name="prefs_cluster_max_concurrent_summary">Begrenze, wie viele Hosts gleichzeitig einen Cluster-Befehl erhalten</string>
+    <string name="prefs_cluster_max_concurrent_value">Parallele Hosts: %1$d</string>
+    <string name="prefs_cluster_timeout_title">Zeitlimit für Cluster-Befehle</string>
+    <string name="prefs_cluster_timeout_summary">Nach dieser Zeit ohne Befehlsausgabe nicht weiter warten</string>
+    <string name="prefs_cluster_timeout_value">Keine Ausgabe seit %1$d Sekunden</string>
+    <string name="prefs_cluster_value_invalid">Gib eine ganze Zahl größer als null ein.</string>
     <string name="cluster_command_select_title">Verbindungen auswählen</string>
     <string name="cluster_command_selected_count_zero">0 ausgewählt</string>
     <string name="cluster_command_filter_hint">🔍 Verbindungen filtern...</string>
@@ -4225,7 +4234,7 @@
     <string name="backup_wrong_password">Falsches Sicherungspasswort</string>
     <string name="backup_restore_done">Wiederherstellung erfolgreich abgeschlossen</string>
     <string name="backup_restore_failed">Sicherung konnte nicht wiederhergestellt werden: %1$s</string>
-    <string name="backup_unsupported_version">Nicht unterstütztes Sicherungsformat: Version %1$d (diese App liest die Versionen %2$d und %3$d)</string>
+    <string name="backup_unsupported_version">Nicht unterstütztes Sicherungsformat: Version %1$d (nur Version %2$d wird unterstützt)</string>
     <string name="backup_missing_metadata">Die Metadaten der Sicherung fehlen</string>
     <string name="backup_missing_items">Keine Elementliste in %1$s</string>
     <string name="backup_missing_field">%1$s: Eintrag %2$d hat kein Feld %3$s</string>
@@ -4763,7 +4772,11 @@
 
     <!-- Paste confirmation -->
     <string name="paste_preview_title">Mehrere Zeilen einfügen?</string>
-    <string name="paste_preview_message">Hier führt jeder Zeilenumbruch die Zeile davor aus.</string>
+    <string name="paste_preview_message">Prüfe den gesamten Text. In einem Terminal ohne geklammertes Einfügen wird jeder Zeilenumbruch als Eingabetaste gesendet. In einer grafischen Konsole wird der gesamte Block über die Zwischenablage des Gasts eingefügt.</string>
     <string name="paste_preview_send">Senden</string>
     <string name="paste_preview_join">Zu einer Zeile verbinden</string>
+    <string name="paste_unsupported_vnc">Die VNC-Zwischenablage unterstützt nur Latin-1. Es wurde kein Text gesendet.</string>
+    <string name="paste_unavailable_spice">Für das Einfügen in SPICE ist der Gastagent erforderlich. Es wurde kein Text gesendet.</string>
+    <string name="hard_reset_notice_title">App-Daten zurückgesetzt</string>
+    <string name="hard_reset_notice_message">Diese Version löscht einmalig gespeicherte Profile, Schlüssel, Konten, Einstellungen, den Auditverlauf, Zugangsdaten und App-Dateien. Die Ordner ssl/, tor/ und i2p/ sowie exportierte und über SAF ausgewählte Dateien bleiben erhalten. Richte deine Daten neu ein; ältere Backups und Synchronisierungsdateien können sie nicht wiederherstellen.</string>
 </resources>

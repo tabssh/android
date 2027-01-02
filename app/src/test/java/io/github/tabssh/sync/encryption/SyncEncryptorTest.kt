@@ -17,7 +17,7 @@ import org.junit.Test
  * Pure JVM crypto (javax.crypto + BouncyCastle's lightweight Argon2id API) with
  * no Android Keystore dependency, so these run in the local
  * `testDebugUnitTest` gate. They lock in four guarantees:
- *   1. Files are written as V3 with an Argon2id KDF identifier and the exact
+ *   1. Files are written as V4 with an Argon2id KDF identifier and the exact
  *      cost parameters used, recorded in the header.
  *   2. Reads are driven by the header's stored cost, not a compiled-in
  *      constant, so raising the production defaults never strands a file.
@@ -55,14 +55,14 @@ class SyncEncryptorTest {
     }
 
     @Test
-    fun v3_roundTrip_recoversPlaintext() {
+    fun v1_roundTrip_recoversPlaintext() {
         val plaintext = "the quick brown fox — π ≈ 3.14159".toByteArray(Charsets.UTF_8)
         val password = "Correct-Horse-Battery-Staple-9"
 
         val blob = encryptor.encrypt(plaintext, password)
 
-        // Written as the current V3 magic.
-        assertEquals("TABSSH_SYNC_V3", String(blob, 0, 14, Charsets.ISO_8859_1))
+        // Written as the current V1 magic.
+        assertEquals("TABSSH_SYNC_V1", String(blob, 0, 14, Charsets.ISO_8859_1))
         // Header records Argon2id (0x01) and the exact cost used.
         assertEquals(0x01.toByte(), blob[14])
         assertEquals(cheapParams.memoryKib, readInt32(blob, 15))
@@ -107,7 +107,7 @@ class SyncEncryptorTest {
     }
 
     @Test
-    fun unsupportedVersion_isRejected() {
+    fun previousVersions_areRejected() {
         val plaintext = "older-format payload".toByteArray(Charsets.UTF_8)
         val password = "old-backup-pw"
 
@@ -123,11 +123,15 @@ class SyncEncryptorTest {
         val ciphertext = cipher.doFinal(plaintext)
 
         val header = ByteArray(32)
-        val magic = "TABSSH_SYNC_V2".toByteArray(Charsets.ISO_8859_1)
-        System.arraycopy(magic, 0, header, 0, magic.size)
+        for (version in listOf(2, 3, 4)) {
+            val magic = "TABSSH_SYNC_V$version".toByteArray(Charsets.ISO_8859_1)
+            System.arraycopy(magic, 0, header, 0, magic.size)
 
-        val blob = header + salt + iv + ciphertext
-        assertFailsWith<SyncEncryptionException> { encryptor.decrypt(blob, password) }
+            val blob = header + salt + iv + ciphertext
+            assertFailsWith<SyncEncryptionException>("version $version") {
+                encryptor.decrypt(blob, password)
+            }
+        }
     }
 
     @Test
@@ -199,10 +203,10 @@ class SyncEncryptorTest {
     }
 
     @Test
-    fun legacyFileWithZeroCipherByte_stillDecrypts() {
+    fun zeroCipherId_isRejected() {
         val blob = encryptor.encrypt("payload".toByteArray(), "pw123456").copyOf()
         blob[24] = 0
-        assertContentEquals("payload".toByteArray(), encryptor.decrypt(blob, "pw123456"))
+        assertFailsWith<SyncEncryptionException> { encryptor.decrypt(blob, "pw123456") }
     }
 
     @Test

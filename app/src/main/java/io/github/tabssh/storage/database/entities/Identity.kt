@@ -40,17 +40,6 @@ data class Identity(
     @ColumnInfo(name = "key_id")
     val keyId: String? = null,
 
-    /**
-     * Compatibility-only column for databases and sync/backup payloads from
-     * pre-Keystore versions. Runtime authentication never reads this value.
-     * Startup/import migration moves any legacy value to
-     * `SecurePasswordManager` under `identity_{id}` and clears this column.
-     * New rows always keep it empty; retain the column for minSdk 24 schema
-     * compatibility.
-     */
-    @ColumnInfo(name = "password")
-    val password: String? = "",
-
     @ColumnInfo(name = "description")
     val description: String? = null,
 

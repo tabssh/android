@@ -1,6 +1,5 @@
 package io.github.tabssh.ssh.auth
 
-import io.github.tabssh.storage.database.entities.Identity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -9,14 +8,7 @@ import org.junit.Test
 class IdentityPasswordPolicyTest {
 
     @Test
-    fun `legacy database password is ignored when secure store has no password`() {
-        val identity = Identity(
-            name = "legacy",
-            username = "admin",
-            authType = AuthType.PASSWORD,
-            password = "database-only-value"
-        )
-
+    fun `linked identity with no secure-store password has no password`() {
         assertNull(IdentityPasswordPolicy.fromSecureStore(identityPresent = true, secureStorePassword = null))
     }
 

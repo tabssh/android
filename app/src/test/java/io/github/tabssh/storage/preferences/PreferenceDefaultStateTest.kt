@@ -15,30 +15,15 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class)
 class PreferenceDefaultStateTest {
 
-    private fun namedPreferences() = NamedPreferences.open(
-        ApplicationProvider.getApplicationContext<Application>(),
-        "default_state_migration_test"
-    ).also { it.edit().clear().commit() }
-
     @Test
-    fun `migration removes values equal to defaults and preserves custom values once`() {
-        val prefs = namedPreferences()
-        prefs.edit()
-            .putInt("ssh.connect_timeout", 15)
-            .putString("ssh.server_alive_interval", "60")
-            .putString("ssh.default_username", "admin")
-            .putBoolean("ssh.auto_reconnect", false)
-            .commit()
+    fun `loading the wrapper removes keys outside the preference registry`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val backing = AndroidPreferenceManager.getDefaultSharedPreferences(context)
+        backing.edit().clear().putString("unregistered.preference", "stale").commit()
 
-        assertEquals(2, PreferenceDefaultMigration.run(prefs))
-        assertFalse(prefs.contains("ssh.connect_timeout"))
-        assertFalse(prefs.contains("ssh.server_alive_interval"))
-        assertEquals("admin", prefs.getString("ssh.default_username", null))
-        assertFalse(prefs.getBoolean("ssh.auto_reconnect", true))
+        PreferenceManager(context).getBoolean("ui.dynamic_colors")
 
-        prefs.edit().putInt("ssh.connect_timeout", 30).commit()
-        assertEquals(0, PreferenceDefaultMigration.run(prefs))
-        assertEquals(30, prefs.getInt("ssh.connect_timeout", 0))
+        assertFalse(backing.contains("unregistered.preference"))
     }
 
     @Test
@@ -56,5 +41,25 @@ class PreferenceDefaultStateTest {
         manager.resetToDefault("ssh.connect_timeout")
         assertFalse(manager.isUserOverride("ssh.connect_timeout"))
         assertEquals(15, manager.getInt("ssh.connect_timeout"))
+    }
+
+    @Test
+    fun `custom keyboard defaults and overrides survive wrapper initialization`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val backing = AndroidPreferenceManager.getDefaultSharedPreferences(context)
+        backing.edit().clear().commit()
+        val manager = PreferenceManager(context)
+
+        assertTrue(manager.isKeyboardBarVisible())
+        assertFalse(manager.isKeyboardBarShownWithHardware())
+
+        manager.setKeyboardBarVisible(false)
+        manager.setKeyboardBarShownWithHardware(true)
+
+        val reloaded = PreferenceManager(context)
+        assertFalse(reloaded.isKeyboardBarVisible())
+        assertTrue(reloaded.isKeyboardBarShownWithHardware())
+        assertTrue(reloaded.isUserOverride(PreferenceManager.KEY_KEYBOARD_BAR_VISIBLE))
+        assertTrue(reloaded.isUserOverride(PreferenceManager.KEY_KEYBOARD_BAR_SHOW_WITH_HARDWARE))
     }
 }

@@ -20,7 +20,6 @@ import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.pairing.PairingDecryptor
 import io.github.tabssh.utils.logging.Logger
 import io.github.tabssh.utils.tabSSHApp
-import java.security.MessageDigest
 import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -92,8 +91,7 @@ class PinLockActivity :
         fun setupIntent(context: Context): Intent = Intent(context, PinLockActivity::class.java).putExtra(EXTRA_MODE, MODE_SET)
 
         // Storage format for the app-lock PIN hash. "v2:" is salted Argon2id
-        // ("v2:<saltB64>:<hashB64>"); a bare 64-char SHA-256 hex string is the
-        // legacy scheme, kept only for transparent upgrade on next unlock.
+        // ("v2:<saltB64>:<hashB64>").
         private const val PIN_SCHEME_V2_PREFIX = "v2:"
         private const val PIN_SALT_BYTES = 16
         private const val B64_FLAGS = android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
@@ -109,11 +107,6 @@ class PinLockActivity :
             val hashB64 = android.util.Base64.encodeToString(digest, B64_FLAGS)
             return "$PIN_SCHEME_V2_PREFIX$saltB64:$hashB64"
         }
-
-        // Legacy unsalted single-round SHA-256 hex — verify-only, for migrating
-        // PINs set before the Argon2id scheme landed.
-        private fun legacyHashPin(pin: String): String = MessageDigest.getInstance("SHA-256").digest(pin.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
     }
 
     private lateinit var app: TabSSHApplication
@@ -197,6 +190,7 @@ class PinLockActivity :
         }
         val inputField = com.google.android.material.textfield.TextInputLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(match, ViewGroup.LayoutParams.WRAP_CONTENT)
+            endIconMode = com.google.android.material.textfield.TextInputLayout.END_ICON_CLEAR_TEXT
             addView(pinInput)
         }
         root.addView(inputField)
@@ -421,9 +415,7 @@ class PinLockActivity :
         }
     }
 
-    // Verify [pin] against the [stored] hash. Handles both the salted Argon2id
-    // "v2:" scheme and the legacy unsalted SHA-256 hex, transparently upgrading
-    // a matched legacy hash to Argon2id in place. Runs on a background thread.
+    // Verify [pin] against the salted Argon2id hash. Runs on a background thread.
     private fun verifyPin(pin: String, stored: String): Boolean {
         if (stored.startsWith(PIN_SCHEME_V2_PREFIX)) {
             val parts = stored.removePrefix(PIN_SCHEME_V2_PREFIX).split(":")
@@ -435,12 +427,6 @@ class PinLockActivity :
             }
             val candidate = hashPinV2(pin, salt)
             return constantTimeEquals(candidate, stored)
-        }
-        // Legacy unsalted SHA-256 — verify, then upgrade the stored hash to the
-        // salted Argon2id scheme so the weak form is never persisted again.
-        if (constantTimeEquals(legacyHashPin(pin), stored)) {
-            app.preferencesManager.setAppLockPinHash(hashPinV2(pin))
-            return true
         }
         return false
     }

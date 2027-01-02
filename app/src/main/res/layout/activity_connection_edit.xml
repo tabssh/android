@@ -627,7 +627,7 @@
                     <!-- Custom command text field — visible only when "Custom…" is selected -->
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/layout_mosh_custom_command"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        style="@style/Widget.TabSSH.TextInputLayout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_xs"
@@ -645,7 +645,7 @@
                     <!-- Custom description — optional; if blank the command text is used as label -->
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/layout_mosh_custom_desc"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        style="@style/Widget.TabSSH.TextInputLayout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_xs"
@@ -676,7 +676,7 @@
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/layout_connect_timeout"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        style="@style/Widget.TabSSH.TextInputLayout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_sm"
@@ -693,7 +693,7 @@
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/layout_read_timeout"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        style="@style/Widget.TabSSH.TextInputLayout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_sm"
@@ -710,7 +710,7 @@
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/layout_server_alive_interval"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        style="@style/Widget.TabSSH.TextInputLayout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_sm"
@@ -745,7 +745,7 @@
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/layout_port_knock_delay"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        style="@style/Widget.TabSSH.TextInputLayout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_xs"

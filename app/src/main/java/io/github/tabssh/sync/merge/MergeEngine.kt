@@ -512,7 +512,7 @@ class MergeEngine {
      * Merge single theme.
      *
      * usageCount is local-only — it never syncs, same treatment as
-     * ConnectionProfile.connectionCount (see TabSSHDatabase MIGRATION_23_24).
+     * ConnectionProfile.connectionCount, which stays device-local.
      * The base==null branch can pick remote wholesale as the winner, so
      * usageCount is force-restored to the local value afterward in every
      * branch, not just the local.copy() path.

@@ -41,7 +41,11 @@ class PreferenceDefaultsTest {
             }
     }
 
-    private fun expected(row: Row) = if (row.default == "BuildConfig.DEBUG_LOG") BuildConfig.DEBUG_LOG.toString() else row.default
+    private fun expected(row: Row) = when (row.default) {
+        "BuildConfig.DEBUG_LOG" -> BuildConfig.DEBUG_LOG.toString()
+        "BuildConfig.TABSSH_SPEC_VERSION" -> BuildConfig.TABSSH_SPEC_VERSION
+        else -> row.default
+    }
 
     @Test
     fun `every key is listed once`() {

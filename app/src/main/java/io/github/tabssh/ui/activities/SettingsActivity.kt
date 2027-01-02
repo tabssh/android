@@ -311,8 +311,7 @@ class SettingsMainFragment : SettingsPreferenceFragment() {
 }
 
 // Dedicated recording/transcript settings screen — the preference keys here
-// moved verbatim from preferences_terminal.xml so stored values, backup
-// archives, and sync payloads keep working with zero migration.
+// moved verbatim from preferences_terminal.xml and remain stable.
 class RecordingSettingsFragment : SettingsPreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         bindPreferencesToWrapper()
@@ -350,6 +349,7 @@ class GeneralSettingsFragment : SettingsPreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_general, rootKey)
+        val preferences = io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
 
         findPreference<SwitchPreferenceCompat>("notif.enabled")?.apply {
             isPersistent = false
@@ -423,6 +423,61 @@ class GeneralSettingsFragment : SettingsPreferenceFragment() {
             }
             true
         }
+
+        findPreference<Preference>("cluster.max_concurrent")?.apply {
+            summary = getString(R.string.prefs_cluster_max_concurrent_value, preferences.getClusterMaxConcurrent())
+            setOnPreferenceClickListener {
+                showClusterLimitEditor(
+                    title = R.string.prefs_cluster_max_concurrent_title,
+                    currentValue = preferences.getClusterMaxConcurrent(),
+                    onSave = preferences::setClusterMaxConcurrent
+                )
+                true
+            }
+        }
+        findPreference<Preference>("cluster.timeout")?.apply {
+            summary = getString(R.string.prefs_cluster_timeout_value, preferences.getClusterTimeoutMs() / 1000)
+            setOnPreferenceClickListener {
+                showClusterLimitEditor(
+                    title = R.string.prefs_cluster_timeout_title,
+                    currentValue = (preferences.getClusterTimeoutMs() / 1000).toInt(),
+                    onSave = { seconds -> preferences.setClusterTimeoutMs(seconds.toLong() * 1000L) }
+                )
+                true
+            }
+        }
+    }
+
+    private fun showClusterLimitEditor(title: Int, currentValue: Int, onSave: (Int) -> Unit) {
+        val input = com.google.android.material.textfield.TextInputEditText(requireContext()).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(currentValue.toString())
+            setSelection(text?.length ?: 0)
+        }
+        val inputLayout = com.google.android.material.textfield.TextInputLayout(requireContext()).apply {
+            endIconMode = com.google.android.material.textfield.TextInputLayout.END_ICON_CLEAR_TEXT
+            setPadding(
+                resources.getDimensionPixelSize(R.dimen.space_md),
+                resources.getDimensionPixelSize(R.dimen.space_sm),
+                resources.getDimensionPixelSize(R.dimen.space_md),
+                resources.getDimensionPixelSize(R.dimen.space_sm)
+            )
+            addView(input)
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(title)
+            .setView(inputLayout)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val value = input.text?.toString()?.toIntOrNull()
+                if (value == null || value < 1) {
+                    showErrorSnackbar(message = getString(R.string.prefs_cluster_value_invalid))
+                    return@setPositiveButton
+                }
+                onSave(value)
+                activity?.recreate()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     override fun onResume() {
@@ -860,6 +915,7 @@ class TerminalSettingsFragment : SettingsPreferenceFragment() {
                     app.preferencesManager.setKeyboardLayoutVersion(
                         io.github.tabssh.ui.keyboard.MultiRowKeyboardView.CURRENT_DEFAULT_LAYOUT_VERSION
                     )
+                    updateKeyboardLayoutState()
                     com.google.android.material.snackbar.Snackbar.make(requireView(), getString(R.string.settings_toast_keyboard_layout_reset), com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
                     Logger.i("Settings", "Keyboard layout reset to default")
                 }
@@ -869,6 +925,24 @@ class TerminalSettingsFragment : SettingsPreferenceFragment() {
         }
 
         wireMultiplexerPrefixSummary()
+        updateKeyboardLayoutState()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateKeyboardLayoutState()
+    }
+
+    private fun updateKeyboardLayoutState() {
+        val preference = findPreference<Preference>("reset_keyboard_layout") ?: return
+        val isCustom = io.github.tabssh.storage.preferences.PreferenceManager.of(requireContext())
+            .isKeyboardLayoutCustomized()
+        preference.isVisible = isCustom
+        preference.summary = buildString {
+            append(getString(R.string.prefs_reset_keyboard_layout_summary))
+            append("\n")
+            append(getString(if (isCustom) R.string.settings_preference_state_custom else R.string.settings_preference_state_default))
+        }
     }
 
     /**
@@ -1367,6 +1441,7 @@ class LoggingSettingsFragment : SettingsPreferenceFragment() {
         }
         val serverLayout = com.google.android.material.textfield.TextInputLayout(ctx).apply {
             hint = getString(R.string.paste_token_server_hint)
+            endIconMode = com.google.android.material.textfield.TextInputLayout.END_ICON_CLEAR_TEXT
         }
         val serverEdit = com.google.android.material.textfield.TextInputEditText(ctx).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
@@ -1796,10 +1871,6 @@ class LoggingSettingsFragment : SettingsPreferenceFragment() {
 class MonitoringSettingsFragment : SettingsPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: android.os.Bundle?, rootKey: String?) {
-        // Migrate any SeekBarPreference keys that a previous sync/backup restore
-        // incorrectly wrote as String. SeekBarPreference calls getInt() during
-        // inflation and throws ClassCastException if a String is found instead.
-        sanitizeSeekBarPrefs(requireContext())
         bindPreferencesToWrapper()
         setPreferencesFromResource(R.xml.preferences_monitoring, rootKey)
 
@@ -1922,34 +1993,5 @@ class MonitoringSettingsFragment : SettingsPreferenceFragment() {
 
     companion object {
         // Keys whose value must be an Int (SeekBarPreference). A previous bug in
-        // the sync/backup subsystem wrote them as String — remove the corrupt entry
-        // so the SeekBar can safely fall back to the wrapper default.
-        private val SEEK_BAR_KEYS = listOf(
-            "mon.default_cpu_threshold",
-            "mon.default_memory_threshold",
-            "mon.default_disk_threshold"
-        )
-
-        fun sanitizeSeekBarPrefs(context: android.content.Context) {
-            val prefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(context)
-            val edit = prefs.edit()
-            var dirty = false
-            for (key in SEEK_BAR_KEYS) {
-                try {
-                    prefs.getInt(key, 0)
-                } catch (_: ClassCastException) {
-                    val strVal = try {
-                        prefs.getString(key, "0") ?: "0"
-                    } catch (_: Exception) {
-                        "0"
-                    }
-                    val intVal = strVal.toIntOrNull() ?: 0
-                    edit.remove(key)
-                    if (intVal > 0) edit.putInt(key, intVal)
-                    dirty = true
-                }
-            }
-            if (dirty) edit.apply()
-        }
     }
 }

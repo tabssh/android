@@ -97,16 +97,13 @@ object PairingImporter {
                     authType = AuthType.fromString(exported.authType),
                     // user re-associates a key after import
                     keyId = null,
-                    // never carried over the wire
-                    password = "",
                     description = exported.description
                 )
             )
         }
 
-        // Build the connections — always fresh UUIDs. Telnet entries are split
-        // out to telnet_hosts by MIGRATION_24_25, so they build TelnetHost rows
-        // instead of ConnectionProfile rows (no password import either way).
+        // Build the connections — always fresh UUIDs. Telnet entries use their
+        // dedicated TelnetHost rows (no password import either way).
         val connectionRows = mutableListOf<ConnectionProfile>()
         val telnetRows = mutableListOf<TelnetHost>()
         if (payload.connections.isNotEmpty()) {

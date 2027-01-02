@@ -313,9 +313,8 @@ data class ConnectionProfile(
      *   null                  = inherit the global default route preference.
      *   NetworkRoute.DIRECT   = force a direct connection (opt out of default).
      *   any other value       = a `network_routes.id` to route through.
-     * The legacy inline `proxy_*` columns are migrated into a NetworkRoute row
-     * and this field on first launch after upgrade; they remain readable for
-     * backup/export back-compat only.
+     * Current route selection uses `network_routes`. Inline proxy fields remain
+     * available for SSH-config imports and temporary libvirt tunnel profiles.
      */
     @ColumnInfo(name = "route_id")
     val routeId: String? = null,
@@ -330,12 +329,10 @@ data class ConnectionProfile(
 
     /**
      * Connection settings explicitly changed from their current global defaults.
-     * Missing keys inherit live defaults. Null is reserved for legacy serialized
-     * profiles that predate tracked default state and is resolved by historical
-     * model-default comparison.
+     * Missing keys inherit live defaults.
      */
     @ColumnInfo(name = "setting_overrides")
-    val settingOverrides: List<String>? = null
+    val settingOverrides: List<String> = emptyList()
 ) {
     fun getAuthTypeEnum(): AuthType = AuthType.fromString(authType)
 

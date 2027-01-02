@@ -13,10 +13,23 @@ class SyncContentTest {
     private val first = ConnectionProfile(id = "a", name = "a", host = "a.example", username = "u")
     private val second = ConnectionProfile(id = "b", name = "b", host = "b.example", username = "u")
 
-    private fun payload(connections: List<ConnectionProfile>, version: Long, secrets: Map<String, String> = emptyMap()) = SyncDataPackage(
+    private fun payload(
+        connections: List<ConnectionProfile>,
+        version: Long,
+        secrets: Map<String, String> = emptyMap()
+    ) = SyncDataPackage(
         connections = connections,
         secrets = secrets,
-        metadata = SyncMetadata("d", "n", "m", "1", version, version, itemCounts = SyncItemCounts())
+        metadata = SyncMetadata(
+            "d",
+            "n",
+            "m",
+            "1",
+            version,
+            version,
+            formatVersion = 1,
+            itemCounts = SyncItemCounts()
+        )
     )
 
     @Test

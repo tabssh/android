@@ -132,12 +132,21 @@ class SpiceView @JvmOverloads constructor(
     /** Called when the Android soft keyboard (IME) commits text. */
     var onTextInput: ((String) -> Unit)? = null
 
-    /** A console cannot say whether it is at a shell, so lines that would be typed with Enter are confirmed first. */
+    /** Called for clipboard paste; returns false when guest clipboard sync is unavailable. */
+    var onPasteText: ((String) -> Boolean)? = null
+
+    /** Show the multiline review before transferring the text through the guest clipboard. */
     fun pasteText(text: String) {
+        if (text.isEmpty()) return
+        val paste = { value: String ->
+            if (onPasteText?.invoke(value) != true) {
+                Snackbar.make(this, R.string.paste_unavailable_spice, Snackbar.LENGTH_LONG).show()
+            }
+        }
         if (PastePayload.runsLines(text, bracketed = false)) {
-            PastePreviewDialog.show(context, text) { onTextInput?.invoke(it) }
+            PastePreviewDialog.show(context, text, paste)
         } else {
-            onTextInput?.invoke(text)
+            paste(text)
         }
     }
 

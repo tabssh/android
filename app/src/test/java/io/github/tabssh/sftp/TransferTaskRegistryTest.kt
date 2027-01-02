@@ -1,5 +1,6 @@
 package io.github.tabssh.sftp
 
+import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.R
 import io.github.tabssh.utils.NotificationHelper
@@ -12,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
+@Config(application = Application::class, sdk = [33])
 class TransferTaskRegistryTest {
     @Test
     fun notificationCancellationReachesActiveTransferAndCompletionRemovesIt() {

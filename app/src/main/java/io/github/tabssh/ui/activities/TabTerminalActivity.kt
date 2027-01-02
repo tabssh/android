@@ -200,16 +200,6 @@ class TabTerminalActivity : TabSSHActivity() {
         // chooses "New connection" from the reattach dialog.
         const val EXTRA_FORCE_NEW = "force_new"
 
-        // Preference key that persists whether the custom function-key bar is visible.
-        const val PREF_KEY_BAR_VISIBLE = "key_bar_visible"
-
-        // Set when the user explicitly shows the bar while a hardware keyboard is
-        // attached. Auto-hiding on HW-keyboard attach is only a default guess, and
-        // it guesses wrong on tablets whose cover/Bluetooth keyboard is reported
-        // even when the user still wants the CTRL/ALT/ESC row. This flag records
-        // that the user overruled the guess, so the bar stays put.
-        const val PREF_KEY_BAR_SHOW_WITH_HW = "key_bar_show_with_hw"
-
         // Set by LinkHandlerActivity for a tapped sftp:// link: once the transient
         // quick-connect profile embedded in this intent finishes connecting, open
         // SFTPActivity at this remote path instead of just landing on the terminal.
@@ -3024,8 +3014,8 @@ class TabTerminalActivity : TabSSHActivity() {
                         warningsJob = lifecycleScope.launch {
                             sshConnection.warnings.collect { message ->
                                 runOnUiThread {
-                                    val root = window.decorView.rootView
-                                    Snackbar.make(root, message, Snackbar.LENGTH_LONG).show()
+                                    val content = findViewById<View>(R.id.tabssh_content)
+                                    Snackbar.make(content, message, Snackbar.LENGTH_LONG).show()
                                 }
                             }
                         }
@@ -5730,11 +5720,6 @@ class TabTerminalActivity : TabSSHActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // Volume key action: font_size (default) / scroll / off.
-        // Migrate legacy boolean key on first run. The old key was a boolean
-        // stored by SwitchPreferenceCompat; migrate only if the new key has
-        // not been written yet (default returns "font_size" which is also the
-        // correct migrated value for "was enabled", so false→"off" is the
-        // only meaningful migration).
         val volumeAction = app.preferencesManager.getVolumeKeysAction()
         when (volumeAction) {
             "font_size" -> when (keyCode) {
@@ -6385,7 +6370,7 @@ class TabTerminalActivity : TabSSHActivity() {
      */
     private fun applyHardwareKeyboardPolicy() {
         val hw = hasHardwareKeyboard()
-        val showWithHw = app.preferencesManager.getBoolean(PREF_KEY_BAR_SHOW_WITH_HW, false)
+        val showWithHw = app.preferencesManager.isKeyboardBarShownWithHardware()
         // The auto-hide is a default, not a veto: an explicit show while a HW
         // keyboard is attached sticks. Without this a tablet that reports its
         // cover keyboard can never display the bar at all, which reads as the
@@ -7175,7 +7160,7 @@ class TabTerminalActivity : TabSSHActivity() {
 
     private fun setupCustomKeyboard() {
         // Restore the user's bar-visibility preference (default: visible).
-        val barVisible = app.preferencesManager.getBoolean(PREF_KEY_BAR_VISIBLE, true)
+        val barVisible = app.preferencesManager.isKeyboardBarVisible()
         customKeyboardVisible = barVisible
         binding.multiRowKeyboard.visibility =
             if (barVisible) View.VISIBLE else View.GONE
@@ -7557,23 +7542,23 @@ class TabTerminalActivity : TabSSHActivity() {
     private fun hideCustomKeyboardBar() {
         customKeyboardVisible = false
         binding.multiRowKeyboard.visibility = View.GONE
-        app.preferencesManager.setBoolean(PREF_KEY_BAR_VISIBLE, false)
+        app.preferencesManager.setKeyboardBarVisible(false)
         // Hiding while a HW keyboard is attached retires any previous override:
         // the user is back to agreeing with the auto-hide default.
         if (hasHardwareKeyboard()) {
-            app.preferencesManager.setBoolean(PREF_KEY_BAR_SHOW_WITH_HW, false)
+            app.preferencesManager.setKeyboardBarShownWithHardware(false)
         }
     }
 
     private fun showCustomKeyboardBar() {
         customKeyboardVisible = true
         binding.multiRowKeyboard.visibility = View.VISIBLE
-        app.preferencesManager.setBoolean(PREF_KEY_BAR_VISIBLE, true)
+        app.preferencesManager.setKeyboardBarVisible(true)
         // Showing while a HW keyboard is attached is the explicit override that
         // applyHardwareKeyboardPolicy() honours on every later resume and config
         // change — otherwise the next policy pass would immediately re-hide it.
         if (hasHardwareKeyboard()) {
-            app.preferencesManager.setBoolean(PREF_KEY_BAR_SHOW_WITH_HW, true)
+            app.preferencesManager.setKeyboardBarShownWithHardware(true)
         }
     }
 }

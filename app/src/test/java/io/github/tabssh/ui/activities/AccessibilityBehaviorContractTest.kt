@@ -24,7 +24,8 @@ class AccessibilityBehaviorContractTest {
         assertTrue(stateListener.contains("state == ConnectionState.CONNECTED"))
         assertTrue(stateListener.contains("state == ConnectionState.ERROR"))
         assertTrue(stateListener.contains("tab === tabManager.getActiveTab()"))
-        assertTrue(stateListener.contains("announceAccessibility("))
+        assertTrue(stateListener.contains("showAccessibleSnackbar("))
+        assertTrue(source.contains("Snackbar.make(content, message, Snackbar.LENGTH_LONG)"))
     }
 
     @Test

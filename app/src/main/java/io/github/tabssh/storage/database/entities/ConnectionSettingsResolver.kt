@@ -73,20 +73,8 @@ object ConnectionSettingsResolver {
         }
     }
 
-    /**
-     * Legacy database rows and backup payloads lack state metadata. Values equal
-     * to historical model defaults are classified as inherited during migration.
-     */
+    /** Returns the explicitly customized settings recorded on a profile. */
     fun explicitOverrides(profile: ConnectionProfile): Set<String> = profile.settingOverrides
-        ?.filter { it in keys }
-        ?.toSet()
-        ?: buildSet {
-            if (profile.username != "root") add(USERNAME)
-            if (profile.port != 22) add(PORT)
-            if (profile.connectTimeout != 15) add(CONNECT_TIMEOUT)
-            if (!profile.compression) add(COMPRESSION)
-            if (profile.theme != "dracula") add(THEME)
-            if (profile.x11Forwarding) add(X11_FORWARDING)
-            if (profile.agentForwarding) add(AGENT_FORWARDING)
-        }
+        .filter { it in keys }
+        .toSet()
 }

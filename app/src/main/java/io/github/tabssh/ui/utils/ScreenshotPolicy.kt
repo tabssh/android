@@ -14,7 +14,6 @@ import android.view.WindowManager
 object ScreenshotPolicy {
 
     const val KEY_MODE = "security.screenshots"
-    private const val LEGACY_KEY_PREVENT = "security_prevent_screenshots"
 
     const val MODE_DISABLED = "disabled"
     const val MODE_LIMITED = "limited"
@@ -22,7 +21,7 @@ object ScreenshotPolicy {
 
     enum class Screen { PIN, SECRET, APP_SECURITY, NORMAL }
 
-    /** The saved level; before one was ever chosen, the old "Prevent screenshots" switch decides. */
+    /** The saved level, defaulting to limited protection on a fresh install. */
     fun modeFrom(prefs: SharedPreferences): String {
         val stored = try {
             prefs.getString(KEY_MODE, null)
@@ -30,12 +29,7 @@ object ScreenshotPolicy {
             null
         }
         if (stored == MODE_DISABLED || stored == MODE_LIMITED || stored == MODE_ALLOW) return stored
-        val legacyPrevent = try {
-            prefs.getBoolean(LEGACY_KEY_PREVENT, false)
-        } catch (_: ClassCastException) {
-            false
-        }
-        return if (legacyPrevent) MODE_DISABLED else MODE_LIMITED
+        return MODE_LIMITED
     }
 
     fun shouldBlock(mode: String, screen: Screen): Boolean = when (screen) {

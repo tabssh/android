@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
-- **Breaking one-time data reset.** On first startup, stale installs are reset before WorkManager or Room starts. The app clears databases (including audit history), preferences, Keystore entries, scheduled work, app-private and app-specific external files, and device-protected data. It keeps `ssl/`, `tor/` and `i2p/`; SAF exports and shared storage remain untouched. Recreate profiles, identities, keys, accounts, settings and credentials. Older backup and sync formats are rejected; use backup v5 and `TABSSH_SYNC_V4` with payload `formatVersion` 3.
+- **Breaking one-time data reset.** On first startup, stale installs are reset before WorkManager or Room starts. The app clears databases (including audit history), preferences, Keystore entries, scheduled work, app-private and app-specific external files, and device-protected data. It keeps `ssl/`, `tor/` and `i2p/`; SAF exports and shared storage remain untouched. Recreate profiles, identities, keys, accounts, settings and credentials. Older backup and sync formats are rejected; use backup v5 and `TABSSH_SYNC_V1` with payload `formatVersion` 1.
 - **Built-in snippets stay current.** The Snippets manager includes the AI Project Alignment snippet in the AI category alongside the System, Networking, Files & Logs, Docker and Services categories. Built-in rows are reconciled on every app start; a missing row is restored and shipped fields are updated while usage and favorite state are preserved. The AI instructions are inserted as literal text.
 - **Live connection defaults.** Saved connections track which global values they still inherit; changing Settings updates inherited username, port, timeout, compression, theme and forwarding values. SSH config imports preserve explicit directives, including `no`, and Settings show Default/Custom state with per-setting and section reset actions.
 - **Status-bar safe content.** Shared app screens respect Android system bars and display cutouts when target SDK 37 enforces edge-to-edge layout.
@@ -164,6 +164,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Android system bars no longer cover the drawer or paste preview.** Drawer content and paste actions account for system and keyboard insets, and X11 warnings are retained until the terminal can show them.
 - **Cloud and hypervisor inventory errors stay visible.** Failed or malformed provider responses no longer appear as successful empty results.
 - **A copied paste server token is treated as a secret.** It is hidden from clipboard previews and follows the clear-clipboard timeout.
 - **Command output with progress bars is readable.** Multi-host commands, compose actions and package commands keep only the final state of a line redrawn with carriage returns, drop escape sequences, and no longer break characters split between two network reads.

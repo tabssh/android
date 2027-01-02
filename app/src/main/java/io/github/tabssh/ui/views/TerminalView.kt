@@ -16,6 +16,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import io.github.tabssh.R
+import io.github.tabssh.terminal.PastePayload
 import io.github.tabssh.terminal.TermuxBridge
 import io.github.tabssh.terminal.TermuxBridgeListener
 import io.github.tabssh.terminal.emulator.TerminalBuffer
@@ -1118,7 +1119,7 @@ class TerminalView @JvmOverloads constructor(
      */
     fun pasteText(text: String) {
         val bridge = termuxBridge
-        if (bridge != null && bridge.pasteRunsLines(text)) {
+        if (pasteRequiresConfirmation(text, bridge)) {
             PastePreviewDialog.show(context, text) { sendPaste(it) }
             return
         }
@@ -5046,6 +5047,11 @@ class TerminalView @JvmOverloads constructor(
         // final size is forwarded to the SSH server via SIGWINCH.
         private const val RESIZE_DEBOUNCE_MS = 80L
     }
+}
+
+internal fun pasteRequiresConfirmation(text: String, bridge: TermuxBridge?): Boolean {
+    val bridgeRequiresConfirmation = bridge?.pasteRunsLines(text)
+    return bridgeRequiresConfirmation ?: PastePayload.runsLines(text, bracketed = false)
 }
 
 /**

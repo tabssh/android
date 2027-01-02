@@ -4,6 +4,7 @@ import android.view.View
 import android.widget.TextView
 import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.tabssh.R
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -47,4 +48,20 @@ class SyncSettingsReadinessUiTest {
         assertEquals(activity.getString(R.string.sync_settings_status_ready_subtitle), status.text)
         assertEquals(View.GONE, options.visibility)
     }
+
+    @Test
+    fun syncLocationProviderLookupRunsOffMainThread() {
+        val sourcePath = "app/src/main/java/io/github/tabssh/ui/activities/SyncSettingsActivity.kt"
+        val source = projectFile(sourcePath).readText()
+        val refresh = source.substringAfter("private fun refresh() {")
+            .substringBefore("internal fun renderReadinessState(")
+        val lookup = source.substringAfter("private fun updateLocationName(")
+            .substringBefore("internal fun renderReadinessState(")
+
+        assertFalse("refresh must not synchronously query the SAF provider", refresh.contains("getSyncLocationName"))
+        assertTrue("SAF provider lookup must run on Dispatchers.IO", lookup.contains("withContext(Dispatchers.IO)"))
+    }
+
+    private fun projectFile(path: String): File = listOf(File(path), File("../$path")).firstOrNull { it.isFile }
+        ?: error("$path not found from ${File(".").absoluteFile}")
 }

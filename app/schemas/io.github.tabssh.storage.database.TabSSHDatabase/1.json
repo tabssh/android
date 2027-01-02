@@ -1,12 +1,12 @@
 {
   "formatVersion": 1,
   "database": {
-    "version": 26,
-    "identityHash": "d6eda70fd91acb380ad99fbb2e209995",
+    "version": 1,
+    "identityHash": "91e1bd1979034d11836620f19e34bd5d",
     "entities": [
       {
         "tableName": "connections",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `host` TEXT NOT NULL, `port` INTEGER NOT NULL, `username` TEXT NOT NULL, `protocol` TEXT NOT NULL, `auth_type` TEXT NOT NULL, `key_id` TEXT, `save_password` INTEGER NOT NULL, `terminal_type` TEXT NOT NULL, `encoding` TEXT NOT NULL, `compression` INTEGER NOT NULL, `keep_alive` INTEGER NOT NULL, `x11_forwarding` INTEGER NOT NULL, `mosh_mode` TEXT NOT NULL, `multiplexer_mode` TEXT NOT NULL, `multiplexer_session_name` TEXT, `multiplexer_override` TEXT, `multiplexer_prefix_tmux_override` TEXT, `multiplexer_prefix_screen_override` TEXT, `multiplexer_prefix_zellij_override` TEXT, `port_knock_enabled` INTEGER, `port_knock_sequence` TEXT, `port_knock_delay_ms` INTEGER NOT NULL, `connect_timeout` INTEGER NOT NULL, `read_timeout` INTEGER NOT NULL, `server_alive_interval` INTEGER, `proxy_host` TEXT, `proxy_port` INTEGER, `proxy_type` TEXT, `proxy_username` TEXT, `proxy_auth_type` TEXT, `proxy_key_id` TEXT, `identity_id` TEXT, `theme` TEXT NOT NULL, `post_connect_script` TEXT, `env_vars` TEXT, `agent_forwarding` INTEGER NOT NULL, `remote_command` TEXT, `ip_mode` TEXT NOT NULL, `font_size_override` INTEGER, `color_tag` INTEGER NOT NULL, `group_id` TEXT, `sort_order` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `last_connected` INTEGER NOT NULL, `connection_count` INTEGER NOT NULL, `advanced_settings` TEXT, `notif_sound_mode` INTEGER NOT NULL, `notif_vibrate_mode` INTEGER NOT NULL, `last_synced_at` INTEGER NOT NULL, `sync_version` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL, `sync_device_id` TEXT NOT NULL, `oci_instance_id` TEXT, `route_id` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `host` TEXT NOT NULL, `port` INTEGER NOT NULL, `username` TEXT NOT NULL, `protocol` TEXT NOT NULL, `auth_type` TEXT NOT NULL, `key_id` TEXT, `save_password` INTEGER NOT NULL, `terminal_type` TEXT NOT NULL, `encoding` TEXT NOT NULL, `compression` INTEGER NOT NULL, `keep_alive` INTEGER NOT NULL, `x11_forwarding` INTEGER NOT NULL, `mosh_mode` TEXT NOT NULL, `multiplexer_mode` TEXT NOT NULL, `multiplexer_session_name` TEXT, `multiplexer_override` TEXT, `multiplexer_prefix_tmux_override` TEXT, `multiplexer_prefix_screen_override` TEXT, `multiplexer_prefix_zellij_override` TEXT, `port_knock_enabled` INTEGER, `port_knock_sequence` TEXT, `port_knock_delay_ms` INTEGER NOT NULL, `connect_timeout` INTEGER NOT NULL, `read_timeout` INTEGER NOT NULL, `server_alive_interval` INTEGER, `proxy_host` TEXT, `proxy_port` INTEGER, `proxy_type` TEXT, `proxy_username` TEXT, `proxy_auth_type` TEXT, `proxy_key_id` TEXT, `identity_id` TEXT, `theme` TEXT NOT NULL, `post_connect_script` TEXT, `env_vars` TEXT, `agent_forwarding` INTEGER NOT NULL, `remote_command` TEXT, `ip_mode` TEXT NOT NULL, `font_size_override` INTEGER, `color_tag` INTEGER NOT NULL, `group_id` TEXT, `sort_order` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `last_connected` INTEGER NOT NULL, `connection_count` INTEGER NOT NULL, `advanced_settings` TEXT, `notif_sound_mode` INTEGER NOT NULL, `notif_vibrate_mode` INTEGER NOT NULL, `last_synced_at` INTEGER NOT NULL, `sync_version` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL, `sync_device_id` TEXT NOT NULL, `oci_instance_id` TEXT, `route_id` TEXT, `vps_link` TEXT, `setting_overrides` TEXT NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -319,6 +319,17 @@
             "fieldPath": "routeId",
             "columnName": "route_id",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "vpsLink",
+            "columnName": "vps_link",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "settingOverrides",
+            "columnName": "setting_overrides",
+            "affinity": "TEXT",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -1458,7 +1469,7 @@
       },
       {
         "tableName": "identities",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `username` TEXT NOT NULL, `auth_type` TEXT NOT NULL, `key_id` TEXT, `password` TEXT, `description` TEXT, `created_at` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL, `last_synced_at` INTEGER, `sync_version` INTEGER NOT NULL, `sync_device_id` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `username` TEXT NOT NULL, `auth_type` TEXT NOT NULL, `key_id` TEXT, `description` TEXT, `created_at` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL, `last_synced_at` INTEGER, `sync_version` INTEGER NOT NULL, `sync_device_id` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -1487,11 +1498,6 @@
           {
             "fieldPath": "keyId",
             "columnName": "key_id",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "password",
-            "columnName": "password",
             "affinity": "TEXT"
           },
           {
@@ -1685,7 +1691,7 @@
       },
       {
         "tableName": "hypervisors",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `host` TEXT NOT NULL, `port` INTEGER NOT NULL, `username` TEXT NOT NULL, `realm` TEXT, `verify_ssl` INTEGER NOT NULL, `pinned_cert_sha256` TEXT, `api_type_override` TEXT NOT NULL, `linked_connection_id` TEXT, `account_id` INTEGER, `notes` TEXT, `last_connected` INTEGER NOT NULL, `connection_count` INTEGER NOT NULL DEFAULT 0, `created_at` INTEGER NOT NULL, `auth_type` TEXT NOT NULL, `oci_tenancy_ocid` TEXT, `oci_user_ocid` TEXT, `oci_region` TEXT, `oci_fingerprint` TEXT, `oci_compartment_ocid` TEXT, `ssh_identity_id` TEXT, `modified_at` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `host` TEXT NOT NULL, `port` INTEGER NOT NULL, `username` TEXT NOT NULL, `realm` TEXT, `verify_ssl` INTEGER NOT NULL, `pinned_cert_sha256` TEXT, `api_type_override` TEXT NOT NULL, `linked_connection_id` TEXT, `account_id` INTEGER, `notes` TEXT, `last_connected` INTEGER NOT NULL, `connection_count` INTEGER NOT NULL DEFAULT 0, `created_at` INTEGER NOT NULL, `auth_type` TEXT NOT NULL, `oci_tenancy_ocid` TEXT, `oci_user_ocid` TEXT, `oci_region` TEXT, `oci_fingerprint` TEXT, `oci_compartment_ocid` TEXT, `ssh_identity_id` TEXT, `oauth_issuer_url` TEXT, `oauth_client_id` TEXT, `oauth_audience` TEXT, `modified_at` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -1813,6 +1819,21 @@
           {
             "fieldPath": "sshIdentityId",
             "columnName": "ssh_identity_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "oauthIssuerUrl",
+            "columnName": "oauth_issuer_url",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "oauthClientId",
+            "columnName": "oauth_client_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "oauthAudience",
+            "columnName": "oauth_audience",
             "affinity": "TEXT"
           },
           {
@@ -2617,7 +2638,7 @@
       },
       {
         "tableName": "container_hosts",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `linked_connection_id` TEXT, `custom_host` TEXT, `custom_port` INTEGER, `custom_username` TEXT, `custom_auth_type` TEXT, `custom_key_id` TEXT, `custom_identity_id` TEXT, `engine` TEXT NOT NULL DEFAULT 'docker', `socket_path` TEXT NOT NULL DEFAULT '', `transport_mode` TEXT NOT NULL, `engine_cli_path` TEXT, `compose_invocation` TEXT NOT NULL, `pinned_api_version` TEXT, `compose_base_path` TEXT NOT NULL, `run_config_base_path` TEXT NOT NULL, `update_check_enabled` INTEGER NOT NULL DEFAULT 1, `update_check_interval_hours` INTEGER, `last_update_check` INTEGER NOT NULL DEFAULT 0, `notes` TEXT, `last_connected` INTEGER NOT NULL, `connection_count` INTEGER NOT NULL DEFAULT 0, `created_at` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `linked_connection_id` TEXT, `custom_host` TEXT, `custom_port` INTEGER, `custom_username` TEXT, `custom_auth_type` TEXT, `custom_key_id` TEXT, `custom_identity_id` TEXT, `engine` TEXT NOT NULL DEFAULT 'docker', `socket_path` TEXT NOT NULL DEFAULT '', `transport_mode` TEXT NOT NULL, `engine_cli_path` TEXT, `compose_invocation` TEXT NOT NULL, `pinned_api_version` TEXT, `compose_base_path` TEXT NOT NULL, `run_config_base_path` TEXT NOT NULL, `update_enabled_override` INTEGER, `update_auto_apply` INTEGER, `update_check_interval_hours` INTEGER, `last_update_check` INTEGER NOT NULL DEFAULT 0, `notes` TEXT, `last_connected` INTEGER NOT NULL, `connection_count` INTEGER NOT NULL DEFAULT 0, `created_at` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -2715,11 +2736,14 @@
             "notNull": true
           },
           {
-            "fieldPath": "updateCheckEnabled",
-            "columnName": "update_check_enabled",
-            "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "1"
+            "fieldPath": "updateEnabledOverride",
+            "columnName": "update_enabled_override",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "updateAutoApply",
+            "columnName": "update_auto_apply",
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "updateCheckIntervalHours",
@@ -2942,7 +2966,7 @@
       },
       {
         "tableName": "container_auto_update_policies",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `container_host_id` INTEGER NOT NULL, `container_name_or_stack_name` TEXT NOT NULL, `scope` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `auto_recreate_on_update` INTEGER NOT NULL, `registry_credential_id` INTEGER, `last_checked_at` INTEGER NOT NULL, `last_digest_seen` TEXT, `pending_update_digest` TEXT, `modified_at` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `container_host_id` INTEGER NOT NULL, `container_name_or_stack_name` TEXT NOT NULL, `scope` TEXT NOT NULL, `enabled_override` INTEGER, `auto_apply_override` INTEGER, `registry_credential_id` INTEGER, `last_checked_at` INTEGER NOT NULL, `last_digest_seen` TEXT, `pending_update_digest` TEXT, `modified_at` INTEGER NOT NULL, `compose_project` TEXT)",
         "fields": [
           {
             "fieldPath": "id",
@@ -2969,16 +2993,14 @@
             "notNull": true
           },
           {
-            "fieldPath": "enabled",
-            "columnName": "enabled",
-            "affinity": "INTEGER",
-            "notNull": true
+            "fieldPath": "enabledOverride",
+            "columnName": "enabled_override",
+            "affinity": "INTEGER"
           },
           {
-            "fieldPath": "autoRecreateOnUpdate",
-            "columnName": "auto_recreate_on_update",
-            "affinity": "INTEGER",
-            "notNull": true
+            "fieldPath": "autoApplyOverride",
+            "columnName": "auto_apply_override",
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "registryCredentialId",
@@ -3006,6 +3028,11 @@
             "columnName": "modified_at",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "composeProject",
+            "columnName": "compose_project",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -3191,7 +3218,7 @@
       },
       {
         "tableName": "pending_sync_conflicts",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `entity_type` TEXT NOT NULL, `entity_id` TEXT NOT NULL, `conflict_type` TEXT NOT NULL, `field` TEXT, `local_value_text` TEXT, `remote_value_text` TEXT, `local_entity_json` TEXT, `remote_entity_json` TEXT, `local_timestamp` INTEGER NOT NULL, `remote_timestamp` INTEGER NOT NULL, `description` TEXT NOT NULL, `created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `entity_type` TEXT NOT NULL, `entity_id` TEXT NOT NULL, `conflict_type` TEXT NOT NULL, `field` TEXT, `local_value_text` TEXT, `remote_value_text` TEXT, `local_entity_json` TEXT, `remote_entity_json` TEXT, `base_entity_json` TEXT, `local_timestamp` INTEGER NOT NULL, `remote_timestamp` INTEGER NOT NULL, `description` TEXT NOT NULL, `created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -3240,6 +3267,11 @@
           {
             "fieldPath": "remoteEntityJson",
             "columnName": "remote_entity_json",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "baseEntityJson",
+            "columnName": "base_entity_json",
             "affinity": "TEXT"
           },
           {
@@ -3367,7 +3399,7 @@
       },
       {
         "tableName": "domains",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `domain_name` TEXT NOT NULL, `privacy_protection` TEXT NOT NULL, `status_at_registrar` TEXT NOT NULL, `auto_renew` TEXT NOT NULL, `expiration_date` INTEGER, `reminder_days_before` INTEGER NOT NULL DEFAULT 7, `last_reminder_sent_at` INTEGER, `notes` TEXT, `created_at` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `domain_name` TEXT NOT NULL, `privacy_protection` TEXT NOT NULL, `status_at_registrar` TEXT NOT NULL, `auto_renew` TEXT NOT NULL, `expiration_date` INTEGER, `reminder_days_before` INTEGER NOT NULL DEFAULT 7, `last_reminder_sent_at` INTEGER, `notes` TEXT, `canceled_at` INTEGER, `created_at` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL, `linked_host` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -3422,6 +3454,11 @@
             "affinity": "TEXT"
           },
           {
+            "fieldPath": "canceledAt",
+            "columnName": "canceled_at",
+            "affinity": "INTEGER"
+          },
+          {
             "fieldPath": "createdAt",
             "columnName": "created_at",
             "affinity": "INTEGER",
@@ -3432,6 +3469,11 @@
             "columnName": "modified_at",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "linkedHost",
+            "columnName": "linked_host",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -3443,7 +3485,7 @@
       },
       {
         "tableName": "vps_hosts",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `tenant` TEXT NOT NULL, `hostname` TEXT NOT NULL, `ipv4` TEXT, `ipv6` TEXT, `specs` TEXT, `linked_domain` TEXT, `renewal_raw` TEXT, `renewal_date` INTEGER, `billing_cycle` TEXT, `price` TEXT, `description` TEXT, `reminder_days_before` INTEGER NOT NULL DEFAULT 7, `last_reminder_sent_at` INTEGER, `created_at` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `tenant` TEXT NOT NULL, `hostname` TEXT NOT NULL, `ipv4` TEXT, `ipv6` TEXT, `specs` TEXT, `linked_domain` TEXT, `renewal_raw` TEXT, `renewal_date` INTEGER, `billing_cycle` TEXT, `price` TEXT, `description` TEXT, `reminder_days_before` INTEGER NOT NULL DEFAULT 7, `last_reminder_sent_at` INTEGER, `canceled_at` INTEGER, `created_at` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -3521,6 +3563,11 @@
             "affinity": "INTEGER"
           },
           {
+            "fieldPath": "canceledAt",
+            "columnName": "canceled_at",
+            "affinity": "INTEGER"
+          },
+          {
             "fieldPath": "createdAt",
             "columnName": "created_at",
             "affinity": "INTEGER",
@@ -3542,7 +3589,7 @@
       },
       {
         "tableName": "pane_groups",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `layout` TEXT NOT NULL, `member_host_ids` TEXT NOT NULL, `windows` TEXT NOT NULL DEFAULT '[]', `split_direction` TEXT NOT NULL DEFAULT 'horizontal', `sort_order` INTEGER NOT NULL DEFAULT 0, `created_at` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `layout` TEXT NOT NULL, `windows` TEXT NOT NULL DEFAULT '[]', `split_direction` TEXT NOT NULL DEFAULT 'horizontal', `sort_order` INTEGER NOT NULL DEFAULT 0, `created_at` INTEGER NOT NULL, `modified_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -3559,12 +3606,6 @@
           {
             "fieldPath": "layout",
             "columnName": "layout",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "memberHostIds",
-            "columnName": "member_host_ids",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -3766,11 +3807,256 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_telnet_hosts_group_id` ON `${TABLE_NAME}` (`group_id`)"
           }
         ]
+      },
+      {
+        "tableName": "paste_records",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `service` TEXT NOT NULL, `server_url` TEXT NOT NULL, `remote_id` TEXT NOT NULL, `url` TEXT NOT NULL, `title` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `delete_kind` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "service",
+            "columnName": "service",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serverUrl",
+            "columnName": "server_url",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "remoteId",
+            "columnName": "remote_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "url",
+            "columnName": "url",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deleteKind",
+            "columnName": "delete_kind",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_paste_records_server_url_remote_id",
+            "unique": true,
+            "columnNames": [
+              "server_url",
+              "remote_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_paste_records_server_url_remote_id` ON `${TABLE_NAME}` (`server_url`, `remote_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "cloud_instance_snapshots",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`account_id` TEXT NOT NULL, `instance_id` TEXT NOT NULL, `name` TEXT NOT NULL, `public_ip` TEXT, `private_ip` TEXT, `status` TEXT NOT NULL, `raw_status` TEXT NOT NULL, `region` TEXT, `metadata_json` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`account_id`, `instance_id`), FOREIGN KEY(`account_id`) REFERENCES `cloud_accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "accountId",
+            "columnName": "account_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "instanceId",
+            "columnName": "instance_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "publicIp",
+            "columnName": "public_ip",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "privateIp",
+            "columnName": "private_ip",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rawStatus",
+            "columnName": "raw_status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "region",
+            "columnName": "region",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "metadataJson",
+            "columnName": "metadata_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "account_id",
+            "instance_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_cloud_instance_snapshots_account_id",
+            "unique": false,
+            "columnNames": [
+              "account_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_cloud_instance_snapshots_account_id` ON `${TABLE_NAME}` (`account_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cloud_accounts",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "account_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "hypervisor_inventory_snapshots",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`profile_id` INTEGER NOT NULL, `provider` TEXT NOT NULL, `resource_id` TEXT NOT NULL, `position` INTEGER NOT NULL, `payload_json` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`profile_id`, `resource_id`), FOREIGN KEY(`profile_id`) REFERENCES `hypervisors`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "profileId",
+            "columnName": "profile_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "provider",
+            "columnName": "provider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resourceId",
+            "columnName": "resource_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadJson",
+            "columnName": "payload_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "profile_id",
+            "resource_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_hypervisor_inventory_snapshots_profile_id",
+            "unique": false,
+            "columnNames": [
+              "profile_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hypervisor_inventory_snapshots_profile_id` ON `${TABLE_NAME}` (`profile_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "hypervisors",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "profile_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd6eda70fd91acb380ad99fbb2e209995')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '91e1bd1979034d11836620f19e34bd5d')"
     ]
   }
 }

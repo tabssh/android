@@ -13,38 +13,18 @@ import kotlinx.coroutines.runBlocking
  */
 class PreferenceManager(private val context: Context) {
 
-    private val preferences: SharedPreferences by lazy {
+    private val templateStore: SharedPreferences by lazy {
         AndroidPreferenceManager.getDefaultSharedPreferences(context)
     }
 
-    init {
-        // Move every flat key to the {section}.{key} scheme before anything reads a value; the stamp makes it a no-op afterwards
-        PreferenceKeyMigration.run(preferences)
-        // Migrate old Integer preferences to String for ListPreference compatibility.
-        // These keys are backed by ListPreference which always stores a String; any
-        // slot that was previously written as an Int (via setInt / setAutoLockTimeout
-        // / setClearClipboardTimeout) must be converted so that (a) getStringAsInt
-        // can read them and (b) the ListPreference UI shows the correct selection.
-        migrateIntToStringPreference(KEY_KEYBOARD_ROW_COUNT)
-        migrateIntToStringPreference(KEY_AUTO_LOCK_TIMEOUT)
-        migrateIntToStringPreference(KEY_CLEAR_CLIPBOARD_TIMEOUT)
-        PreferenceDefaultMigration.run(preferences)
-    }
-
-    private fun migrateIntToStringPreference(key: String) {
-        try {
-            // Inspect the stored type without probing getInt, which throws once the value is already
-            // a String (the normal state) and logged a line per construction on every sync.
-            val raw = preferences.all[key]
-            if (raw is Int) {
-                preferences.edit()
-                    .remove(key)
-                    .putString(key, raw.toString())
-                    .apply()
-                Logger.d("PreferenceManager", "Migrated $key from Int to String: $raw")
+    private val preferences: SharedPreferences by lazy {
+        templateStore.also { store ->
+            val unknownKeys = store.all.keys - PreferenceRegistry.defaults.keys
+            if (unknownKeys.isNotEmpty()) {
+                val editor = store.edit()
+                unknownKeys.forEach(editor::remove)
+                check(editor.commit()) { "Could not remove unknown preference keys" }
             }
-        } catch (e: Exception) {
-            Logger.e("PreferenceManager", "Failed to migrate $key", e)
         }
     }
 
@@ -59,16 +39,14 @@ class PreferenceManager(private val context: Context) {
         fun of(context: Context): PreferenceManager = (context.applicationContext as? io.github.tabssh.TabSSHApplication)?.preferencesManager
             ?: PreferenceManager(context.applicationContext ?: context)
 
-        // Keystore alias + retired plaintext pref key for the Pastebin API key
+        // Keystore alias for the Pastebin API key
         private const val ALIAS_PASTEBIN_API_KEY = "pastebin_api_key"
         const val KEY_PASTE_FALLBACK_URL = "paste.fallback_url"
         internal const val KEY_PASTEBIN_API_KEY = "paste.pastebin_api_key"
-        private const val LEGACY_KEY_PASTEBIN_API_KEY = KEY_PASTEBIN_API_KEY
-        private const val PASTEBIN_API_KEY_OVERRIDE_MARKER = "app.internal.pastebin_api_key_custom"
+        internal const val KEY_SPEC_VERSION = "app.spec_version"
 
         // General preferences
         private const val KEY_STARTUP_BEHAVIOR = "ui.startup"
-        private const val KEY_AUTO_BACKUP = "backup.auto"
         private const val KEY_LANGUAGE = "ui.language"
 
         // Security preferences
@@ -104,8 +82,13 @@ class PreferenceManager(private val context: Context) {
         // Keyboard preferences
         private const val KEY_KEYBOARD_ROW_COUNT = "kbd.row_count"
         private const val KEY_KEYBOARD_LAYOUT = "kbd.layout"
+        internal const val KEY_KEYBOARD_BAR_VISIBLE = "kbd.bar_visible"
+        internal const val KEY_KEYBOARD_BAR_SHOW_WITH_HARDWARE = "kbd.bar_show_with_hardware"
         const val KEY_LAYOUT_VERSION = "kbd.layout_version"
         const val KEY_LAYOUT_CUSTOMIZED = "kbd.layout_customized"
+
+        // Sync preferences
+        internal const val KEY_SYNC_ENABLED = "sync.enabled"
 
         // UI preferences
         private const val KEY_MAX_TABS = "ui.max_tabs"
@@ -221,6 +204,27 @@ class PreferenceManager(private val context: Context) {
         const val DEFAULT_PREFIX_HERDR = "C-b"
     }
 
+    internal fun hasSpecVersionRecord(): Boolean = templateStore.contains(KEY_SPEC_VERSION)
+
+    internal fun specVersionRecord(): String? = if (hasSpecVersionRecord()) {
+        try {
+            templateStore.getString(KEY_SPEC_VERSION, null)
+        } catch (_: ClassCastException) {
+            null
+        }
+    } else {
+        null
+    }
+
+    internal fun recordSpecVersion(version: String): Boolean = templateStore.edit()
+        .putString(KEY_SPEC_VERSION, version)
+        .commit()
+
+    internal fun replacePreferencesWithSpecVersion(version: String): Boolean = templateStore.edit()
+        .clear()
+        .putString(KEY_SPEC_VERSION, version)
+        .commit()
+
     fun initialize() {
         Logger.d("PreferenceManager", "Initialized with ${preferences.all.size} preferences")
     }
@@ -228,9 +232,6 @@ class PreferenceManager(private val context: Context) {
     // General preferences
     fun getStartupBehavior(): String = getString(KEY_STARTUP_BEHAVIOR)
     fun setStartupBehavior(value: String) = setString(KEY_STARTUP_BEHAVIOR, value)
-
-    fun isAutoBackupEnabled(): Boolean = getBoolean(KEY_AUTO_BACKUP)
-    fun setAutoBackupEnabled(enabled: Boolean) = setBoolean(KEY_AUTO_BACKUP, enabled)
 
     fun getLanguage(): String = getString(KEY_LANGUAGE)
     fun setLanguage(language: String) = setString(KEY_LANGUAGE, language)
@@ -400,6 +401,12 @@ class PreferenceManager(private val context: Context) {
 
     fun isKeyboardLayoutCustomized(): Boolean = getBoolean(KEY_LAYOUT_CUSTOMIZED)
     fun setKeyboardLayoutCustomized(customized: Boolean) = setBoolean(KEY_LAYOUT_CUSTOMIZED, customized)
+
+    fun isKeyboardBarVisible(): Boolean = getBoolean(KEY_KEYBOARD_BAR_VISIBLE)
+    fun setKeyboardBarVisible(visible: Boolean) = setBoolean(KEY_KEYBOARD_BAR_VISIBLE, visible)
+
+    fun isKeyboardBarShownWithHardware(): Boolean = getBoolean(KEY_KEYBOARD_BAR_SHOW_WITH_HARDWARE)
+    fun setKeyboardBarShownWithHardware(shown: Boolean) = setBoolean(KEY_KEYBOARD_BAR_SHOW_WITH_HARDWARE, shown)
 
     fun getKeyboardLayoutJson(): String? {
         val json = getString(KEY_KEYBOARD_LAYOUT)
@@ -600,10 +607,8 @@ class PreferenceManager(private val context: Context) {
     /** True when a registered setting has a persisted user value instead of inheriting its registry default. */
     fun isUserOverride(key: String): Boolean {
         require(PreferenceRegistry.contains(key)) { "Unknown preference key: $key" }
-        if (key == LEGACY_KEY_PASTEBIN_API_KEY) {
-            return preferences.getBoolean(PASTEBIN_API_KEY_OVERRIDE_MARKER, false) ||
-                preferences.contains(LEGACY_KEY_PASTEBIN_API_KEY) ||
-                runBlocking { securePasswordManager.retrievePassword(ALIAS_PASTEBIN_API_KEY) != null }
+        if (key == KEY_PASTEBIN_API_KEY) {
+            return runBlocking { securePasswordManager.retrievePassword(ALIAS_PASTEBIN_API_KEY) != null }
         }
         return preferences.contains(key)
     }
@@ -611,12 +616,8 @@ class PreferenceManager(private val context: Context) {
     /** Removes a registered setting's stored value so reads use the current registry default. */
     fun resetToDefault(key: String) {
         require(PreferenceRegistry.contains(key)) { "Unknown preference key: $key" }
-        if (key == LEGACY_KEY_PASTEBIN_API_KEY) {
+        if (key == KEY_PASTEBIN_API_KEY) {
             runBlocking { securePasswordManager.clearPassword(ALIAS_PASTEBIN_API_KEY) }
-            preferences.edit()
-                .remove(LEGACY_KEY_PASTEBIN_API_KEY)
-                .remove(PASTEBIN_API_KEY_OVERRIDE_MARKER)
-                .apply()
             return
         }
         preferences.edit().remove(key).apply()
@@ -681,8 +682,6 @@ class PreferenceManager(private val context: Context) {
     }
 
     // Additional missing methods from compilation errors
-    fun setAutoBackup(enabled: Boolean) = setBoolean(KEY_AUTO_BACKUP, enabled)
-
     fun setCursorBlink(enabled: Boolean) = setBoolean(KEY_CURSOR_BLINK, enabled)
 
     /**
@@ -695,8 +694,8 @@ class PreferenceManager(private val context: Context) {
     fun setDefaultRouteId(routeId: String?) = setString("net.default_route", routeId ?: "")
 
     // Sync preferences
-    fun isSyncEnabled(): Boolean = getBoolean("sync.enabled")
-    fun setSyncEnabled(enabled: Boolean) = setBoolean("sync.enabled", enabled)
+    fun isSyncEnabled(): Boolean = getBoolean(KEY_SYNC_ENABLED)
+    fun setSyncEnabled(enabled: Boolean) = setBoolean(KEY_SYNC_ENABLED, enabled)
 
     fun getSyncFrequency(): String = getString("sync.frequency")
     fun setSyncFrequency(frequency: String) = setString("sync.frequency", frequency)
@@ -827,16 +826,8 @@ class PreferenceManager(private val context: Context) {
     // Signatures stay synchronous for the existing sync/backup/paste callers;
     // the underlying store/retrieve does no real suspension (Keystore AES +
     // SharedPreferences), so runBlocking here is a cheap bridge, not a stall.
-    fun getPastebinApiKey(): String {
-        // One-shot migration of any legacy plaintext value into the Keystore
-        val legacy = preferences.getString(LEGACY_KEY_PASTEBIN_API_KEY, "").orEmpty()
-        if (legacy.isNotEmpty()) {
-            setPastebinApiKey(legacy)
-            return legacy
-        }
-        return runBlocking {
-            securePasswordManager.retrievePassword(ALIAS_PASTEBIN_API_KEY) ?: ""
-        }
+    fun getPastebinApiKey(): String = runBlocking {
+        securePasswordManager.retrievePassword(ALIAS_PASTEBIN_API_KEY) ?: ""
     }
 
     fun setPastebinApiKey(key: String) {
@@ -850,11 +841,6 @@ class PreferenceManager(private val context: Context) {
                     SecurePasswordManager.StorageLevel.ENCRYPTED
                 )
             }
-            // Drop any legacy plaintext copy from the default prefs
-            preferences.edit()
-                .remove(LEGACY_KEY_PASTEBIN_API_KEY)
-                .putBoolean(PASTEBIN_API_KEY_OVERRIDE_MARKER, true)
-                .apply()
         }
     }
 
@@ -1033,7 +1019,9 @@ class PreferenceManager(private val context: Context) {
     // --- Keys the settings screens own, read elsewhere in the app (one default each, listed in IDEA.md) ---
 
     fun getAsciinemaServerUrl(): String = getString("asciinema.server_url")
+    fun setAsciinemaServerUrl(url: String) = setString("asciinema.server_url", url.trim())
     fun isAutoRecordSessions(): Boolean = getBoolean("rec.auto_transcript")
+    fun setAutoRecordSessions(enabled: Boolean) = setBoolean("rec.auto_transcript", enabled)
     fun isConfirmExit(): Boolean = getBoolean("ui.confirm_exit")
     fun isDetectUrls(): Boolean = getBoolean("terminal.detect_urls")
     fun getGestureMultiplexerType(): String = getString("mux.type")
@@ -1042,6 +1030,7 @@ class PreferenceManager(private val context: Context) {
     fun getZellijPrefix(): String = getMultiplexerPrefix("zellij")
     fun getHerdrPrefix(): String = getMultiplexerPrefix("herdr")
     fun isPortKnockEnabledDefault(): Boolean = getBoolean("ssh.port_knock")
+    fun setPortKnockEnabledDefault(enabled: Boolean) = setBoolean("ssh.port_knock", enabled)
     fun isSecurityLockEnabled(): Boolean = getBoolean("security.lock")
     fun getSecurityLockTimeoutSec(): Int = getStringAsInt("security.lock_timeout")
     fun isShowBottomNav(): Boolean = getBoolean("ui.bottom_nav")
@@ -1049,20 +1038,18 @@ class PreferenceManager(private val context: Context) {
     fun isSwipeBetweenTabs(): Boolean = getBoolean("ui.swipe_tabs")
     fun getTabSwipeEdgeDp(): Int = getStringAsInt("ui.swipe_edge_dp")
 
-    // Older builds stored a boolean (volume_keys_font_size); the first read after the upgrade turns it into the new choice.
-    fun getVolumeKeysAction(): String {
-        val current = preferences.getString("terminal.volume_keys", null).orEmpty()
-        if (current.isNotEmpty()) return current
-        val migrated = if (preferences.getBoolean("terminal.volume_keys_font_size", true)) "font_size" else "off"
-        if (preferences.contains("terminal.volume_keys_font_size")) setString("terminal.volume_keys", migrated)
-        return migrated
-    }
+    fun getVolumeKeysAction(): String = getString("terminal.volume_keys")
     fun setVolumeKeysAction(action: String) = setString("terminal.volume_keys", action)
     fun getVideoRecordingQuality(): String = getString("rec.video_quality")
+    fun setVideoRecordingQuality(quality: String) = setString("rec.video_quality", quality)
     fun isVideoRecordingIncludeCastByDefault(): Boolean = getBoolean("rec.include_cast")
+    fun setVideoRecordingIncludeCastByDefault(enabled: Boolean) = setBoolean("rec.include_cast", enabled)
     fun getFontSizeSp(): Int = getFontSize().toInt()
     fun getLineSpacingPercent(): Int = (getLineSpacing() * 100).toInt()
     fun isMonitoringNotificationsEnabled(): Boolean = getBoolean("mon.notifications_enabled")
+    fun setMonitoringNotificationsEnabled(enabled: Boolean) = setBoolean("mon.notifications_enabled", enabled)
+    fun setPasteFallbackUrl(url: String) = setString(KEY_PASTE_FALLBACK_URL, url)
+    fun isRenewalRemindersPreferenceEnabled(): Boolean = getBoolean(KEY_RENEWAL_REMINDERS_ENABLED)
 
     // Paste service picker and the per-service server URLs
     fun getPasteAutoUrl(): String = getString("paste.auto_url")
@@ -1083,7 +1070,9 @@ class PreferenceManager(private val context: Context) {
     // --- Runtime state: the last choice the user made on a screen (never synced) ---
 
     fun getClusterTimeoutMs(): Long = getLong("cluster.timeout")
+    fun setClusterTimeoutMs(timeoutMs: Long) = setLong("cluster.timeout", timeoutMs.coerceAtLeast(1L))
     fun getClusterMaxConcurrent(): Int = getInt("cluster.max_concurrent")
+    fun setClusterMaxConcurrent(maxConcurrent: Int) = setInt("cluster.max_concurrent", maxConcurrent.coerceAtLeast(1))
 
     fun getLastMainTab(default: Int): Int = getInt("ui.last_main_tab_index", default)
     fun setLastMainTab(index: Int) = setInt("ui.last_main_tab_index", index)

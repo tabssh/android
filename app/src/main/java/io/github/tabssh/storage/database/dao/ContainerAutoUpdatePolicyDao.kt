@@ -22,7 +22,7 @@ interface ContainerAutoUpdatePolicyDao {
     @Query("SELECT * FROM container_auto_update_policies WHERE pending_update_digest IS NOT NULL AND scope != 'stack' AND container_host_id IN (SELECT id FROM container_hosts)")
     suspend fun getPendingList(): List<ContainerAutoUpdatePolicy>
 
-    /** Every policy regardless of [ContainerAutoUpdatePolicy.enabled] — backup export and sync collection. */
+    /** Every stored policy for backup export and sync collection. */
     @Query("SELECT * FROM container_auto_update_policies")
     suspend fun getAllList(): List<ContainerAutoUpdatePolicy>
 

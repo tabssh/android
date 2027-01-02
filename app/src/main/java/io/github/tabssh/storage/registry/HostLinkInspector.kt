@@ -30,7 +30,7 @@ object HostLinkInspector {
         db.portForwardDao().getByConnection(connectionId)
             .forEach { links += Link(Kind.PORT_FORWARD, it.name.ifBlank { it.id }) }
         db.paneGroupDao().getAllList()
-            .filter { g -> connectionId in g.memberHostIds || g.windows.any { it.hostId == connectionId } }
+            .filter { g -> g.windows.any { it.hostId == connectionId } }
             .forEach { links += Link(Kind.PANE_GROUP, it.name) }
         dashboardGroupsContaining(app, connectionId).forEach { links += Link(Kind.DASHBOARD, it) }
         return links
@@ -64,7 +64,7 @@ object HostLinkInspector {
         val memberId = io.github.tabssh.storage.database.entities.ContainerHost.ALIAS_PREFIX + hostRowId
         val links = mutableListOf<Link>()
         app.database.paneGroupDao().getAllList()
-            .filter { g -> memberId in g.memberHostIds || g.windows.any { it.hostId == memberId } }
+            .filter { g -> g.windows.any { it.hostId == memberId } }
             .forEach { links += Link(Kind.PANE_GROUP, it.name) }
         dashboardGroupsContaining(app, memberId).forEach { links += Link(Kind.DASHBOARD, it) }
         return links

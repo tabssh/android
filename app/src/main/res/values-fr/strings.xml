@@ -1655,8 +1655,6 @@
     <string name="prefs_security_auto_lock_background_summary">Exiger le déverrouillage au retour de l’arrière-plan</string>
     <string name="prefs_security_auto_lock_timeout_title">Délai de verrouillage en arrière-plan</string>
     <string name="prefs_security_auto_lock_timeout_summary">Durée en arrière-plan avant d’exiger le déverrouillage</string>
-    <string name="prefs_security_prevent_screenshots_title">Bloquer les captures d’écran</string>
-    <string name="prefs_security_prevent_screenshots_summary">Empêcher les captures et enregistrements d’écran dans l’appli</string>
     <string name="prefs_security_clear_clipboard_timeout_title">Effacer automatiquement le presse-papiers</string>
     <string name="prefs_security_clear_clipboard_timeout_summary">Effacer le presse-papiers après une copie depuis le terminal</string>
     <string name="prefs_strict_host_key_checking_title">Vérification stricte des clés d’hôte</string>
@@ -1747,6 +1745,10 @@
     <string name="prefs_monitoring_run_in_battery_saver_title">Fonctionner en mode économie d’énergie</string>
     <string name="prefs_monitoring_run_in_battery_saver_summary">Continuer à sonder les hôtes quand l’économiseur de batterie d’Android est actif (consomme plus)</string>
     <string name="prefs_monitoring_notify_down_title">Alerter quand un hôte tombe</string>
+    <string name="settings_reset_route_default">Réinitialiser la route par défaut</string>
+    <string name="settings_reset_preference_short">Réinitialiser</string>
+    <string name="prefs_monitoring_notifications_enabled_title">Notifications de surveillance</string>
+    <string name="prefs_monitoring_notifications_enabled_summary">Autoriser les alertes de surveillance pour tous les hôtes, sauf si un hôte a son propre réglage de notification</string>
     <string name="prefs_monitoring_notify_down_summary">Notifier dès qu’un hôte surveillé cesse de répondre</string>
     <string name="prefs_monitoring_notify_recovery_title">Alerter quand un hôte revient</string>
     <string name="prefs_monitoring_notify_recovery_summary">Notifier quand un hôte qui était tombé répond de nouveau</string>
@@ -2502,6 +2504,13 @@
     <string name="renewal_reminders_check_title">Rappels de renouvellement de domaines &amp; VPS</string>
     <string name="renewal_reminders_check_summary">Notifier quand la date de renouvellement d’un domaine ou d’un VPS suivi approche</string>
     <string name="cloud_manager_empty_hint">Les instances apparaîtront ici quand le compte sera actualisé</string>
+    <string name="prefs_cluster_max_concurrent_title">Nombre maximal d’hôtes en parallèle</string>
+    <string name="prefs_cluster_max_concurrent_summary">Limite le nombre d’hôtes recevant une commande de cluster à la fois</string>
+    <string name="prefs_cluster_max_concurrent_value">Hôtes en parallèle : %1$d</string>
+    <string name="prefs_cluster_timeout_title">Délai des commandes de cluster</string>
+    <string name="prefs_cluster_timeout_summary">Arrêter d’attendre après ce délai sans sortie de commande</string>
+    <string name="prefs_cluster_timeout_value">Aucune sortie depuis %1$d secondes</string>
+    <string name="prefs_cluster_value_invalid">Saisissez un nombre entier supérieur à zéro.</string>
     <string name="cluster_command_select_title">Sélectionner des connexions</string>
     <string name="cluster_command_selected_count_zero">0 sélectionnée</string>
     <string name="cluster_command_filter_hint">🔍 Filtrer les connexions...</string>
@@ -4285,7 +4294,7 @@
     <string name="backup_wrong_password">Mot de passe de sauvegarde incorrect</string>
     <string name="backup_restore_done">Restauration terminée</string>
     <string name="backup_restore_failed">Impossible de restaurer la sauvegarde : %1$s</string>
-    <string name="backup_unsupported_version">Format de sauvegarde non pris en charge : version %1$d (cette version lit les versions %2$d et %3$d)</string>
+    <string name="backup_unsupported_version">Format de sauvegarde non pris en charge : version %1$d (seule la version %2$d est prise en charge)</string>
     <string name="backup_missing_metadata">Les métadonnées de la sauvegarde sont absentes</string>
     <string name="backup_missing_items">Aucune liste d\'éléments dans %1$s</string>
     <string name="backup_missing_field">%1$s : l\'entrée %2$d n\'a pas de champ %3$s</string>
@@ -4823,7 +4832,11 @@
 
     <!-- Paste confirmation -->
     <string name="paste_preview_title">Coller plusieurs lignes ?</string>
-    <string name="paste_preview_message">Ici, chaque saut de ligne exécute la ligne qui le précède.</string>
+    <string name="paste_preview_message">Vérifiez tout le texte. Dans un terminal sans collage entre crochets, chaque saut de ligne est envoyé comme Entrée. Dans une console graphique, le bloc entier est collé via le presse-papiers de l’invité.</string>
     <string name="paste_preview_send">Envoyer</string>
     <string name="paste_preview_join">Réunir sur une ligne</string>
+    <string name="paste_unsupported_vnc">Le presse-papiers VNC prend uniquement en charge le texte Latin-1. Aucun texte n’a été envoyé.</string>
+    <string name="paste_unavailable_spice">Le collage SPICE nécessite l’agent invité. Aucun texte n’a été envoyé.</string>
+    <string name="hard_reset_notice_title">Réinitialisation des données de l’application</string>
+    <string name="hard_reset_notice_message">Cette version efface une fois les profils, clés, comptes, paramètres, historique d’audit, identifiants et fichiers de l’application. Les dossiers ssl/, tor/ et i2p/, ainsi que les fichiers exportés ou choisis via SAF, sont conservés. Recréez vos données ; les anciennes sauvegardes et synchronisations ne peuvent pas les restaurer.</string>
 </resources>

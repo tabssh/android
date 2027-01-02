@@ -32,6 +32,7 @@ class RfbClientKeyInputEndToEndTest {
     private data class Key(val keysym: Long, val down: Boolean)
 
     private val receivedKeys = LinkedBlockingQueue<Key>()
+    private val receivedClipboard = LinkedBlockingQueue<String>()
     private val handshakeDone = CountDownLatch(1)
 
     // Server → client and client → server transports.
@@ -154,7 +155,10 @@ class RfbClientKeyInputEndToEndTest {
                 // ClientCutText: 3 pad + u32 length + text.
                 6 -> {
                     din.skipFully(3)
-                    din.skipFully(din.readInt().toLong())
+                    val length = din.readInt()
+                    val text = ByteArray(length)
+                    din.readFully(text)
+                    receivedClipboard.put(String(text, Charsets.ISO_8859_1))
                 }
 
                 // EnableContinuousUpdates: enable + x + y + w + h.
@@ -259,6 +263,26 @@ class RfbClientKeyInputEndToEndTest {
         assertEquals(Key(RfbConstants.KEY_SHIFT_L, false), nextKey())
         assertEquals(Key(0x69L, true), nextKey())
         assertEquals(Key(0x69L, false), nextKey())
+    }
+
+    @Test
+    fun pasteSendsWholeMultilineClipboardThenOnePasteShortcut() {
+        val ch = connect()
+        assertTrue(ch.pasteText("first\nsecond"))
+        assertEquals("first\nsecond", receivedClipboard.poll(2, TimeUnit.SECONDS))
+        assertEquals(Key(RfbConstants.KEY_CTRL_L, true), nextKey())
+        assertEquals(Key(VncConsoleChannel.charToKeysym('v'), true), nextKey())
+        assertEquals(Key(VncConsoleChannel.charToKeysym('v'), false), nextKey())
+        assertEquals(Key(RfbConstants.KEY_CTRL_L, false), nextKey())
+        assertNull(receivedKeys.poll(200, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun vncClipboardPasteRejectsTextThatLatin1WouldCorrupt() {
+        connect()
+        val client = requireNotNull(client)
+        assertTrue(client.supportsClipboardText("ASCII café"))
+        assertFalse(client.supportsClipboardText("AI prompt 🧪"))
     }
 
     @Test

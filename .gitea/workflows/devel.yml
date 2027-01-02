@@ -307,8 +307,8 @@ jobs:
 
         ## Reporting Issues
 
-        Found a bug? Report it: $ISSUES_URL
         EOF
+        printf '\nFound a bug? Report it: %s\n' "$ISSUES_URL" >> "$NOTES_FILE"
         bash scripts/append-release-changelog.sh "$NOTES_FILE" unreleased "" devel "$CHANGELOG_URL"
 
     - name: Publish devel release (delete and recreate)

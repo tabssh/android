@@ -143,7 +143,10 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
             ctx,
             null,
             com.google.android.material.R.attr.textInputOutlinedStyle
-        ).apply { hint = ctx.getString(io.github.tabssh.R.string.report_issue_paste_url_hint) }
+        ).apply {
+            hint = ctx.getString(io.github.tabssh.R.string.report_issue_paste_url_hint)
+            endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
+        }
         var urlProgrammatic = false
         val urlEdit = TextInputEditText(ctx).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
@@ -183,6 +186,7 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
         ).apply {
             hint = ctx.getString(io.github.tabssh.R.string.report_issue_title_hint)
             helperText = ctx.getString(io.github.tabssh.R.string.report_issue_title_helper)
+            endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
         }
         val titleEdit = TextInputEditText(ctx).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
@@ -201,6 +205,7 @@ class ReportIssueDialog : BottomSheetDialogFragment() {
         ).apply {
             hint = ctx.getString(io.github.tabssh.R.string.report_issue_description_hint)
             visibility = View.GONE
+            endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
         }
         val descEdit = TextInputEditText(ctx).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or

@@ -26,18 +26,6 @@ interface IdentityDao {
     @Query("SELECT * FROM identities WHERE username = :username LIMIT 1")
     suspend fun getIdentityByUsername(username: String): Identity?
 
-    /** Legacy rows are read only by the startup migration that moves passwords to Keystore. */
-    @Query("SELECT * FROM identities WHERE password IS NOT NULL AND password != ''")
-    suspend fun getIdentitiesWithLegacyPasswords(): List<Identity>
-
-    /** Clear a migrated value only if it has not changed since it was read. */
-    @Query("UPDATE identities SET password = '' WHERE id = :identityId AND password = :expectedPassword")
-    suspend fun clearLegacyPassword(identityId: String, expectedPassword: String): Int
-
-    /** Normalize pre-compatibility nulls without touching any non-empty secret. */
-    @Query("UPDATE identities SET password = '' WHERE password IS NULL")
-    suspend fun normalizeEmptyPasswords()
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(identity: Identity)
 

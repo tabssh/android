@@ -15,7 +15,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="@dimen/space_sm"
             android:hint="@string/item_pane_group_name_placeholder"
-            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+            style="@style/Widget.TabSSH.TextInputLayout">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/edit_pane_group_name"
                 android:layout_width="match_parent"

@@ -48,27 +48,6 @@ class TabSSHApplication : Application() {
         private const val BYTES_PER_MB = 1024L * 1024L
         private const val SCROLLBACK_HEAP_DIVISOR = 4L
 
-        // One-time migration guard + legacy pref key for the removed global
-        // "Enable PRE Key" toggle — see migrateLegacyPrefixKeyPref().
-        private const val KEY_PRE_KEY_GLOBAL_MIGRATED = "pre_key_global_migrated"
-        private const val KEY_INLINE_PROXY_ROUTE_MIGRATED = "inline_proxy_route_migrated"
-        private const val KEY_CONNECTION_PASSWORDS_MIGRATED = "connection_passwords_keystore_migrated"
-        private const val KEY_OCI_ACCOUNT_SECRETS_MIGRATED = "oci_account_secrets_migrated"
-        private const val KEY_CONTAINER_HOST_ALIASES_MIGRATED = "container_host_aliases_migrated"
-        private const val KEY_CONTAINER_NAMING_MIGRATED = "container_naming_migrated"
-        private const val KEY_VPS_RENEWAL_CYCLE_MIGRATED = "vps_renewal_cycle_migrated"
-        private const val KEY_VPS_RENEWAL_NORMALIZED = "vps_renewal_normalized"
-        private const val KEY_LEGACY_CONTAINER_WORK_CANCELLED = "legacy_docker_update_work_cancelled"
-        private const val LEGACY_KEY_PREFIX_KEY_ENABLED = "terminal_prefix_key_enabled"
-
-        // Docker-only identifiers replaced by the engine-agnostic container
-        // naming — see migrateDockerNamingToContainer().
-        private const val LEGACY_KEY_DOCKER_UPDATE_CHECK = "docker_update_check_enabled"
-        private const val KEY_CONTAINER_UPDATE_CHECK = "container.update_check_enabled"
-        private const val LEGACY_KEY_SYNC_DOCKER = "sync_docker"
-        private const val KEY_SYNC_CONTAINERS = "sync.items.containers"
-        private const val LEGACY_TOMBSTONE_DOCKER_HOST = "docker_host"
-
         // Intent extras used to pass crash data directly to CrashReportActivity.
         // Preferred over SharedPreferences because they are in-process and not
         // subject to disk-write races; SharedPreferences is kept as a fallback.
@@ -175,11 +154,12 @@ class TabSSHApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        io.github.tabssh.network.SharedHttpClient.initialize(this)
-        // Rename the shipped preference keys to the {section}.{key} scheme before any code reads them
-        io.github.tabssh.storage.preferences.PreferenceKeyMigration.run(
-            io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
+        HardResetCoordinator.run(this)
+        androidx.work.WorkManager.initialize(
+            this,
+            androidx.work.Configuration.Builder().build()
         )
+        io.github.tabssh.network.SharedHttpClient.initialize(this)
 
         // Android ships a stripped "BC" provider that is missing KeyFactory/RSA
         // and other algorithms. Replace it with the full external BouncyCastle
@@ -326,18 +306,6 @@ class TabSSHApplication : Application() {
                     )
                 }
             }
-            // Drain the v13->v14 hypervisor password carry-over table into the
-            // Keystore now instead of waiting for each row's next retrieve().
-            io.github.tabssh.crypto.storage.HypervisorPasswordStore
-                .sweepLegacyPlaintext(this@TabSSHApplication)
-            migrateLegacyPrefixKeyPref()
-            migrateInlineProxiesToRoutes()
-            migratePlaintextConnectionPasswords()
-            migrateLegacyIdentityPasswords()
-            migrateProfileKeyedOciSecrets()
-            migrateContainerHostAliases()
-            migrateDockerNamingToContainer()
-            migrateVpsRenewalCycles()
             seedDefaultSnippets()
             dedupeSnippets()
             // Re-register periodic sync work on every cold start. WorkManager's
@@ -351,157 +319,6 @@ class TabSSHApplication : Application() {
             }
             Logger.i("TabSSHApplication", "Application initialized successfully (background)")
         }
-    }
-
-    /**
-     * One-time migration for the removed global "Enable PRE Key" toggle
-     * (`terminal_prefix_key_enabled`, PreferenceManager). PRE key
-     * enablement is now per-connection only (SSHTab.isPrefixKeyEnabled /
-     * ConnectionProfile.multiplexerOverride == "off"). A user who had
-     * turned the global toggle off expects every connection that never had
-     * its own override set to keep behaving as "off"; connections with an
-     * explicit override (including a pinned multiplexer type) are left
-     * untouched. Guarded by a flag so this runs at most once, and is a
-     * no-op on every later launch — including for users who never had the
-     * legacy pref set (defaulted true, nothing to migrate).
-     */
-    private suspend fun migrateLegacyPrefixKeyPref() {
-        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
-        if (prefs.getBoolean(KEY_PRE_KEY_GLOBAL_MIGRATED, false)) return
-        val legacyPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
-        val legacyEnabled = legacyPrefs.getBoolean(LEGACY_KEY_PREFIX_KEY_ENABLED, true)
-        if (!legacyEnabled) {
-            val migratedCount = database.connectionDao().disablePrefixKeyForProfilesWithNullOverride()
-            Logger.i(
-                "TabSSHApplication",
-                "Migrated legacy global PRE key off-toggle to $migratedCount profile(s)"
-            )
-        }
-        prefs.edit().putBoolean(KEY_PRE_KEY_GLOBAL_MIGRATED, true).apply()
-    }
-
-    /**
-     * One-time Routing & Forwarding migration: copy each connection's legacy
-     * inline proxy/jump config into a reusable NetworkRoute and link it via
-     * route_id (see InlineProxyRouteMigration). Guarded by a flag so it runs at
-     * most once; the underlying query is itself idempotent (already-routed
-     * rows are skipped), so this is a belt-and-suspenders no-op on later
-     * launches and for users who never configured a proxy.
-     */
-    private suspend fun migrateInlineProxiesToRoutes() {
-        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
-        if (prefs.getBoolean(KEY_INLINE_PROXY_ROUTE_MIGRATED, false)) return
-        try {
-            io.github.tabssh.storage.database.InlineProxyRouteMigration.run(database)
-        } catch (e: Exception) {
-            Logger.e("TabSSHApplication", "Inline proxy → route migration failed", e)
-            return
-        }
-        prefs.edit().putBoolean(KEY_INLINE_PROXY_ROUTE_MIGRATED, true).apply()
-    }
-
-    /**
-     * One-time VPS tracker migration (see VpsRenewalCycleMigration): split the
-     * billing cycle out of stored renewal text, store cycles in canonical form,
-     * store readable dates as "Month d, yyyy", and turn free hosts into a
-     * yearly January 1st renewal. It runs once under
-     * [KEY_VPS_RENEWAL_NORMALIZED]; [KEY_VPS_RENEWAL_CYCLE_MIGRATED] marked the
-     * older cycle-split-only pass and is kept so it is still written.
-     */
-    private suspend fun migrateVpsRenewalCycles() {
-        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
-        if (prefs.getBoolean(KEY_VPS_RENEWAL_NORMALIZED, false)) return
-        try {
-            io.github.tabssh.storage.database.VpsRenewalCycleMigration.run(database)
-        } catch (e: Exception) {
-            Logger.e("TabSSHApplication", "VPS renewal migration failed", e)
-            return
-        }
-        prefs.edit()
-            .putBoolean(KEY_VPS_RENEWAL_CYCLE_MIGRATED, true)
-            .putBoolean(KEY_VPS_RENEWAL_NORMALIZED, true)
-            .apply()
-    }
-
-    /**
-     * One-time secret migration: move every plaintext
-     * `password_{connectionId}` value the old backup/sync layer wrote into
-     * the default SharedPreferences file over to the Keystore, then delete
-     * the plaintext key. The runtime SSH path has always read the Keystore
-     * under the bare connection id, so this only reunites the two copies —
-     * it never changes which password authenticates.
-     *
-     * The done-flag is only set once every legacy key is gone, so a Keystore
-     * failure defers the affected entries to the next launch rather than
-     * dropping them.
-     */
-    private suspend fun migratePlaintextConnectionPasswords() {
-        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
-        if (prefs.getBoolean(KEY_CONNECTION_PASSWORDS_MIGRATED, false)) return
-        val complete = try {
-            io.github.tabssh.crypto.storage.LegacySecretMigrations
-                .migratePlaintextConnectionPasswords(
-                    io.github.tabssh.storage.preferences.NamedPreferences.settings(this),
-                    securePasswordManager
-                )
-        } catch (e: Exception) {
-            Logger.e("TabSSHApplication", "Plaintext connection password migration failed", e)
-            false
-        }
-        if (complete) prefs.edit().putBoolean(KEY_CONNECTION_PASSWORDS_MIGRATED, true).apply()
-    }
-
-    /** Move compatibility-column identity passwords into Keystore before UI use. */
-    private suspend fun migrateLegacyIdentityPasswords() {
-        try {
-            io.github.tabssh.crypto.storage.LegacySecretMigrations
-                .migrateIdentityPasswords(database, securePasswordManager)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.e("TabSSHApplication", "Legacy identity password migration failed", e)
-        }
-    }
-
-    /**
-     * One-time secret migration: move profile-keyed OCI API-key secrets onto
-     * the account-scoped aliases, creating and linking the HypervisorAccount
-     * when the profile has none. Nothing writes the profile-keyed aliases any
-     * more and no read path is left for them, so this is the only way a
-     * dev-build install keeps its OCI key.
-     */
-    private suspend fun migrateProfileKeyedOciSecrets() {
-        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
-        if (prefs.getBoolean(KEY_OCI_ACCOUNT_SECRETS_MIGRATED, false)) return
-        val complete = try {
-            io.github.tabssh.crypto.storage.LegacySecretMigrations
-                .migrateProfileKeyedOciSecrets(database, securePasswordManager)
-        } catch (e: Exception) {
-            Logger.e("TabSSHApplication", "Profile-keyed OCI secret migration failed", e)
-            false
-        }
-        if (complete) prefs.edit().putBoolean(KEY_OCI_ACCOUNT_SECRETS_MIGRATED, true).apply()
-    }
-
-    /**
-     * One-time secret migration for the Docker → container rename: move every
-     * custom-endpoint host password from the `docker_host_{id}` Keystore alias
-     * onto `container_host_{id}`, the only alias the auth path reads now.
-     *
-     * The done-flag is set only once no legacy alias remains, so a Keystore
-     * failure retries on the next launch instead of dropping the password.
-     */
-    private suspend fun migrateContainerHostAliases() {
-        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
-        if (prefs.getBoolean(KEY_CONTAINER_HOST_ALIASES_MIGRATED, false)) return
-        val complete = try {
-            io.github.tabssh.crypto.storage.LegacySecretMigrations
-                .migrateContainerHostAliases(securePasswordManager)
-        } catch (e: Exception) {
-            Logger.e("TabSSHApplication", "Container host alias migration failed", e)
-            false
-        }
-        if (complete) prefs.edit().putBoolean(KEY_CONTAINER_HOST_ALIASES_MIGRATED, true).apply()
     }
 
     /**
@@ -585,87 +402,6 @@ class TabSSHApplication : Application() {
         } catch (e: Exception) {
             Logger.e("TabSSHApplication", "Built-in snippet seed failed", e)
         }
-    }
-
-    /**
-     * One-time rename migration for the non-Keystore Docker-only identifiers
-     * the engine-agnostic container feature replaced:
-     *
-     *  - the `docker_update_check_enabled` preference, whose value is copied to
-     *    `container_update_check_enabled` before the old key is removed, so a
-     *    user who turned the update checker off keeps it off;
-     *  - the `sync_docker` preference, copied to `sync_containers` the same way
-     *    so a user who excluded container data from sync keeps it excluded;
-     *  - persisted `sync_tombstones` rows still typed `docker_host`, re-recorded
-     *    under `container_host` with their original deletedAt/deviceId so the
-     *    deletion keeps winning last-write-wins against a stale peer copy.
-     *
-     * Every part is idempotent; the done-flag is set only when all of them complete.
-     */
-    private suspend fun migrateDockerNamingToContainer() {
-        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
-        if (prefs.getBoolean(KEY_CONTAINER_NAMING_MIGRATED, false)) return
-        val complete = try {
-            migrateDockerUpdateCheckPref()
-            migrateSyncDockerPref()
-            migrateDockerHostTombstones()
-            true
-        } catch (e: Exception) {
-            Logger.e("TabSSHApplication", "Docker → container naming migration failed", e)
-            false
-        }
-        if (complete) prefs.edit().putBoolean(KEY_CONTAINER_NAMING_MIGRATED, true).apply()
-    }
-
-    private fun migrateDockerUpdateCheckPref() {
-        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
-        if (!defaultPrefs.contains(LEGACY_KEY_DOCKER_UPDATE_CHECK)) return
-        val enabled = defaultPrefs.getBoolean(LEGACY_KEY_DOCKER_UPDATE_CHECK, true)
-        defaultPrefs.edit()
-            .putBoolean(KEY_CONTAINER_UPDATE_CHECK, enabled)
-            .remove(LEGACY_KEY_DOCKER_UPDATE_CHECK)
-            .apply()
-        Logger.i("TabSSHApplication", "Migrated update-check preference to container_update_check_enabled")
-    }
-
-    private fun migrateSyncDockerPref() {
-        val defaultPrefs = io.github.tabssh.storage.preferences.NamedPreferences.settings(this)
-        if (!defaultPrefs.contains(LEGACY_KEY_SYNC_DOCKER)) return
-        val enabled = defaultPrefs.getBoolean(LEGACY_KEY_SYNC_DOCKER, true)
-        defaultPrefs.edit()
-            .putBoolean(KEY_SYNC_CONTAINERS, enabled)
-            .remove(LEGACY_KEY_SYNC_DOCKER)
-            .apply()
-        Logger.i("TabSSHApplication", "Migrated sync toggle preference to sync_containers")
-    }
-
-    /**
-     * Cancel the periodic update-check work still registered under the development build's
-     * unique name. Renaming [io.github.tabssh.background.ContainerUpdateCheckWorker.WORK_NAME]
-     * alone would leave that registration enqueued forever, running a second checker cycle
-     * beside the new one. Runs before the new work is enqueued and is guarded by its own
-     * one-time flag so a normal cold start does not touch the WorkManager DB.
-     */
-    private fun cancelLegacyDockerUpdateWork() {
-        val prefs = io.github.tabssh.storage.preferences.NamedPreferences.open(this, STARTUP_PREFS)
-        if (prefs.getBoolean(KEY_LEGACY_CONTAINER_WORK_CANCELLED, false)) return
-        androidx.work.WorkManager.getInstance(this)
-            .cancelUniqueWork(io.github.tabssh.background.ContainerUpdateCheckWorker.LEGACY_WORK_NAME)
-        prefs.edit().putBoolean(KEY_LEGACY_CONTAINER_WORK_CANCELLED, true).apply()
-        Logger.i("TabSSHApplication", "Cancelled legacy docker_update_check periodic work")
-    }
-
-    private suspend fun migrateDockerHostTombstones() {
-        val dao = database.syncTombstoneDao()
-        val legacy = dao.getByType(LEGACY_TOMBSTONE_DOCKER_HOST)
-        if (legacy.isEmpty()) return
-        dao.recordAll(
-            legacy.map {
-                it.copy(entityType = io.github.tabssh.sync.tombstone.TombstoneRecorder.CONTAINER_HOST)
-            }
-        )
-        legacy.forEach { dao.clear(LEGACY_TOMBSTONE_DOCKER_HOST, it.entityKey) }
-        Logger.i("TabSSHApplication", "Retyped ${legacy.size} docker_host tombstones to container_host")
     }
 
     private fun wireGlobalNotifications() {
@@ -795,10 +531,8 @@ class TabSSHApplication : Application() {
         tryInit("KeyStorage") { keyStorage.initialize() }
         tryInit("SSHSession") { sshSessionManager.initialize() }
         tryInit("Performance") { performanceManager.initialize() }
-        // Issue #158 — pre-open the Room DB on the background scope so the
-        // first Flow subscription from ConnectionsFragment doesn't pay for
-        // open + migrations on the main thread. Touching writableDatabase
-        // forces SupportSQLiteOpenHelper to run the migration chain now.
+        // Pre-open the Room database on the background scope so the first
+        // Flow subscription does not pay the database-open cost on the main thread.
         tryInit("Database") { database.openHelper.writableDatabase }
 
         // Schedule background host availability checks via WorkManager.
@@ -807,13 +541,6 @@ class TabSSHApplication : Application() {
         // inside the worker itself so we don't need to conditionalize here.
         tryInit("HostMonitor") {
             io.github.tabssh.background.HostAvailabilityWorker.schedule(this)
-        }
-
-        // Must run BEFORE the scheduling below: the periodic work registered
-        // under the old unique name would otherwise keep firing alongside the
-        // new one for the lifetime of the install.
-        tryInit("LegacyContainerWorkCancel") {
-            cancelLegacyDockerUpdateWork()
         }
 
         // Schedule periodic container image update checks (12 h cycle). Same

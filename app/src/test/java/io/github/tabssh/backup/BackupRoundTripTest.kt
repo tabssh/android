@@ -21,13 +21,12 @@ import org.robolectric.RobolectricTestRunner
 /**
  * End-to-end backup behaviour over the ZIP wire format.
  *
- * Covers both output modes, the no-credentials guarantee, legacy-format
- * compatibility, and the rejection path:
+ * Covers both output modes, the no-credentials guarantee, and rejection paths:
  *  - password mode → ZIP with an encrypted secrets entry, round-trips with the
  *    password and will not restore without it;
  *  - passwordless mode → ZIP with NO secrets entry at all, restores freely;
- *  - a legacy single-JSON v3 archive → still restores;
- *  - an archive in any other version, or junk bytes → refused with a clear error.
+ *  - prior single-JSON and ZIP versions, or junk bytes → refused;
+ *  - current ZIP archives retain their data restore behavior.
  *
  * Everything runs inside one test method on purpose: [BackupManager] resolves
  * the Room database through its process-wide singleton, so spreading these
@@ -117,45 +116,182 @@ class BackupRoundTripTest {
             "passwordless archive failed to restore"
         )
 
-        // ── Legacy single-JSON v3 archive ────────────────────────────────────
-        archive.writeText(
-            """
-            {"v":3,"metadata":{"version":3,"createdAt":0,"appVersion":"legacy",
-             "deviceModel":"legacy","androidVersion":33,"itemCounts":{}},
-             "data":{"connections.json":"{\"v\":3,\"items\":[]}"}}
-            """.trimIndent(),
-            Charsets.UTF_8
-        )
-        assertTrue(
-            manager.restoreBackup(uri).success,
-            "a legacy v3 single-JSON archive must still restore"
-        )
+        // ── Preference default provenance round trips with its value ─────────
+        val preferences = PreferenceManager(context)
+        val connectionTimeoutKey = "ssh.connect_timeout"
+        fun defaultFields(category: org.json.JSONObject): List<String> {
+            val fields = category.optJSONArray("_defaultFields") ?: return emptyList()
+            return (0 until fields.length()).map { fields.getString(it) }
+        }
+        fun exportedPreferences(): org.json.JSONObject {
+            val (_, entries) = BackupManager.readBackupZip(
+                ByteArrayInputStream(archive.readBytes())
+            )
+            return org.json.JSONObject(
+                String(entries.getValue(BackupExporter.FILE_PREFERENCES), Charsets.UTF_8)
+            )
+        }
 
-        // ── Missing paste server ─────────────────────────────────────────────
-        archive.writeText(
-            """
-            {"v":3,"metadata":{"version":3,"createdAt":0,"appVersion":"legacy",
-             "deviceModel":"legacy","androidVersion":33,"itemCounts":{}},
-             "data":{"preferences.json":"{\"paste\":{}}"}}
-            """.trimIndent(),
-            Charsets.UTF_8
+        preferences.resetToDefault(connectionTimeoutKey)
+        assertTrue(manager.createBackup(uri).success, "default-provenance export failed")
+        val inheritedBackup = exportedPreferences()
+        assertTrue(
+            "connectTimeout" in defaultFields(inheritedBackup.getJSONObject("connection")),
+            "an inherited timeout must be marked Default in the backup"
         )
-        assertTrue(manager.restoreBackup(uri).success, "a preferences-only archive must restore")
+        preferences.setConnectTimeout(45)
+        assertTrue(manager.restoreBackup(uri).success, "default-provenance restore failed")
+        assertEquals(15, preferences.getConnectTimeout())
+        assertFalse(preferences.isUserOverride(connectionTimeoutKey))
+
+        preferences.setConnectTimeout(15)
+        assertTrue(manager.createBackup(uri).success, "custom-provenance export failed")
+        val customBackup = exportedPreferences()
+        assertFalse(
+            "connectTimeout" in defaultFields(customBackup.getJSONObject("connection")),
+            "a user-set value equal to the default must be marked Custom"
+        )
+        preferences.resetToDefault(connectionTimeoutKey)
+        assertTrue(manager.restoreBackup(uri).success, "custom-provenance restore failed")
+        assertEquals(15, preferences.getConnectTimeout())
+        assertTrue(preferences.isUserOverride(connectionTimeoutKey))
+
+        preferences.setClusterMaxConcurrent(4)
+        preferences.setClusterTimeoutMs(45000L)
+        preferences.setPortKnockEnabledDefault(true)
+        preferences.setMultiplexerPrefix("herdr", "C-a")
+        preferences.setPasteFallbackUrl("https://backup-test.example")
+        preferences.setAsciinemaServerUrl("https://recording-test.example")
+        preferences.setAutoRecordSessions(true)
+        preferences.setVideoRecordingIncludeCastByDefault(true)
+        preferences.setVideoRecordingQuality("high")
+        preferences.setRenewalRemindersEnabled(false)
+        preferences.setMonitoringNotificationsEnabled(false)
+        preferences.setContainerUpdateCheckEnabled(false)
+        preferences.setContainerAutoApplyEnabled(true)
+        preferences.setContainerUpdateIntervalHours(6)
+        assertTrue(manager.createBackup(uri).success, "global-settings export failed")
+        val settingsBackup = exportedPreferences()
+        assertEquals(4, settingsBackup.getJSONObject("cluster").getInt("maxConcurrent"))
+        assertEquals(45000L, settingsBackup.getJSONObject("cluster").getLong("timeoutMs"))
+        assertEquals("C-a", settingsBackup.getJSONObject("multiplexer").getString("prefixHerdr"))
+        assertEquals(
+            "https://backup-test.example",
+            settingsBackup.getJSONObject("paste").getString("fallbackUrl")
+        )
+        assertEquals(
+            "https://recording-test.example",
+            settingsBackup.getJSONObject("recording").getString("asciinemaServerUrl")
+        )
+        assertEquals(6, settingsBackup.getJSONObject("containers").getInt("updateIntervalHours"))
+
+        preferences.setClusterMaxConcurrent(9)
+        preferences.setClusterTimeoutMs(90000L)
+        preferences.setPortKnockEnabledDefault(false)
+        preferences.setMultiplexerPrefix("herdr", "C-b")
+        preferences.setPasteFallbackUrl("https://changed-test.example")
+        preferences.setAsciinemaServerUrl("https://changed-recording.example")
+        preferences.setAutoRecordSessions(false)
+        preferences.setVideoRecordingIncludeCastByDefault(false)
+        preferences.setVideoRecordingQuality("low")
+        preferences.setRenewalRemindersEnabled(true)
+        preferences.setMonitoringNotificationsEnabled(true)
+        preferences.setContainerUpdateCheckEnabled(true)
+        preferences.setContainerAutoApplyEnabled(false)
+        preferences.setContainerUpdateIntervalHours(12)
+        assertTrue(manager.restoreBackup(uri).success, "global-settings restore failed")
+        assertEquals(4, preferences.getClusterMaxConcurrent())
+        assertEquals(45000L, preferences.getClusterTimeoutMs())
+        assertTrue(preferences.isPortKnockEnabledDefault())
+        assertEquals("C-a", preferences.getMultiplexerPrefix("herdr"))
+        assertEquals("https://backup-test.example", preferences.getPasteFallbackUrl())
+        assertEquals("https://recording-test.example", preferences.getAsciinemaServerUrl())
+        assertTrue(preferences.isAutoRecordSessions())
+        assertTrue(preferences.isVideoRecordingIncludeCastByDefault())
+        assertEquals("high", preferences.getVideoRecordingQuality())
+        assertFalse(preferences.isRenewalRemindersPreferenceEnabled())
+        assertFalse(preferences.isMonitoringNotificationsEnabled())
+        assertFalse(preferences.isContainerUpdateCheckEnabled())
+        assertTrue(preferences.isContainerAutoApplyEnabled())
+        assertEquals(6, preferences.getContainerUpdateIntervalHours())
+
+        // ── Prior archive formats are rejected ──────────────────────────────
+        for (version in listOf(3, 4)) {
+            archive.writeText(
+                """
+                {"v":$version,"metadata":{"version":$version,"createdAt":0,"appVersion":"old",
+                 "deviceModel":"old","androidVersion":33,"itemCounts":{}},
+                 "data":{"connections.json":"{\"v\":$version,\"items\":[]}"}}
+                """.trimIndent(),
+                Charsets.UTF_8
+            )
+            assertFalse(manager.validateBackup(uri).success, "single-JSON v$version was accepted")
+            assertFalse(manager.restoreBackup(uri).success, "single-JSON v$version restored")
+        }
+
+        for (version in listOf(3, 4)) {
+            val oldManifest = BackupManager.buildManifest(
+                BackupManager.BackupMetadata(
+                    version = version,
+                    createdAt = 0,
+                    appVersion = "old",
+                    deviceModel = "old",
+                    androidVersion = 33,
+                    itemCounts = emptyMap()
+                ),
+                contents = emptyList(),
+                secretsIncluded = false
+            )
+            val out = java.io.ByteArrayOutputStream()
+            BackupManager.writeBackupZip(out, oldManifest, emptyMap())
+            archive.writeBytes(out.toByteArray())
+            assertFalse(manager.validateBackup(uri).success, "ZIP v$version was accepted")
+            assertFalse(manager.restoreBackup(uri).success, "ZIP v$version restored")
+        }
+
+        // ── Current version preferences retain their restore behavior ────────
+        val currentManifest = BackupManager.buildManifest(
+            BackupManager.BackupMetadata(
+                version = BackupManager.BACKUP_VERSION,
+                createdAt = 0,
+                appVersion = "current",
+                deviceModel = "current",
+                androidVersion = 33,
+                itemCounts = emptyMap()
+            ),
+            contents = listOf(BackupExporter.FILE_PREFERENCES),
+            secretsIncluded = false
+        )
+        val currentArchive = java.io.ByteArrayOutputStream()
+        BackupManager.writeBackupZip(
+            currentArchive,
+            currentManifest,
+            mapOf(BackupExporter.FILE_PREFERENCES to "{\"paste\":{}}".toByteArray(Charsets.UTF_8))
+        )
+        archive.writeBytes(currentArchive.toByteArray())
+        assertTrue(manager.restoreBackup(uri).success, "a current preferences-only archive must restore")
         assertEquals(
             PasteServices.defaultUrl(PasteServices.STIKKED),
             PreferenceManager(context).getPasteStikkedUrl(),
             "a backup without a Stikked URL must restore the Stikked default"
         )
 
-        // ── Unsupported format ───────────────────────────────────────────────
-        archive.writeText(
-            """
-            {"v":1,"metadata":{"version":1,"createdAt":0,"appVersion":"old",
-             "deviceModel":"old","androidVersion":21,"itemCounts":{}},
-             "data":{"connections.json":"{\"connections\":[]}"}}
-            """.trimIndent(),
-            Charsets.UTF_8
+        // ── Unsupported manifest version ─────────────────────────────────────
+        val staleManifest = BackupManager.buildManifest(
+            BackupManager.BackupMetadata(
+                version = 1,
+                createdAt = 0,
+                appVersion = "old",
+                deviceModel = "old",
+                androidVersion = 21,
+                itemCounts = emptyMap()
+            ),
+            contents = emptyList(),
+            secretsIncluded = false
         )
+        val staleBytes = java.io.ByteArrayOutputStream()
+        BackupManager.writeBackupZip(staleBytes, staleManifest, emptyMap())
+        archive.writeBytes(staleBytes.toByteArray())
         val stale = manager.restoreBackup(uri)
         assertFalse(stale.success, "an older-format archive was accepted")
         assertTrue(

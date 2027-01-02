@@ -10,16 +10,40 @@ object PastePayload {
 
     private const val START = "\u001b[200~"
     private const val END = "\u001b[201~"
-    private val LINE_BREAKS = Regex("[\r\n]+")
 
     /** True when sending [text] would press Enter between lines, so the user has to choose first. */
     fun runsLines(text: String, bracketed: Boolean): Boolean {
         if (bracketed) return false
-        return text.trim('\r', '\n').any { it == '\r' || it == '\n' }
+        var start = 0
+        var end = text.length
+        while (start < end && (text[start] == '\r' || text[start] == '\n')) start++
+        while (end > start && (text[end - 1] == '\r' || text[end - 1] == '\n')) end--
+        for (index in start until end) {
+            if (text[index] == '\r' || text[index] == '\n') return true
+        }
+        return false
     }
 
     /** [text] as a single line: every run of line breaks becomes one space. */
-    fun joinLines(text: String): String = text.trim('\r', '\n').replace(LINE_BREAKS, " ")
+    fun joinLines(text: String): String {
+        var start = 0
+        var end = text.length
+        while (start < end && (text[start] == '\r' || text[start] == '\n')) start++
+        while (end > start && (text[end - 1] == '\r' || text[end - 1] == '\n')) end--
+        val result = StringBuilder(end - start)
+        var inLineBreak = false
+        for (index in start until end) {
+            val char = text[index]
+            if (char == '\r' || char == '\n') {
+                if (!inLineBreak) result.append(' ')
+                inLineBreak = true
+            } else {
+                result.append(char)
+                inLineBreak = false
+            }
+        }
+        return result.toString()
+    }
 
     fun build(text: String, bracketed: Boolean): String {
         // A pasted end marker would close the bracket early and let the rest run as typed input.

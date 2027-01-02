@@ -285,8 +285,8 @@ entries, scheduled work, app-private files, device-protected data and
 app-specific external files. It preserves `ssl/`, `tor/` and `i2p/` directories.
 Exports and files selected through SAF or shared storage are untouched. Users
 must reconfigure the app and create new backups and sync packages; previous
-data cannot be restored. Backup versions 3 and 4 and sync packages before
-`TABSSH_SYNC_V4` with payload `formatVersion` 3 are rejected. Room schema
+data cannot be restored. Backup versions 3 and 4 and sync packages other than
+`TABSSH_SYNC_V1` with payload `formatVersion` 1 are rejected. Room schema
 changes do not use migrations until the user declares a migration era at a
 named specification version.
 
@@ -366,7 +366,7 @@ android/
 │   ├── sftp/           # SFTP browser and file transfer
 │   ├── terminal/       # TermuxBridge, TerminalView
 │   ├── storage/        # Room DB (v1), DAOs, entities
-│   ├── sync/           # SAF-based 3-way merge sync (TABSSH_SYNC_V4, shared
+│   ├── sync/           # SAF-based 3-way merge sync (TABSSH_SYNC_V1, shared
 │                       #   with the Desktop and Web sibling apps)
 │   ├── backup/         # ZIP backup/restore (encrypted when a password is set)
 │   └── ui/             # Activities, Fragments, Adapters, ViewModels

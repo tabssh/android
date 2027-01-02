@@ -45,8 +45,8 @@ import org.json.JSONObject
  * AES-256-GCM). A backup created without a password contains no credentials
  * at all.
  *
- * The previous single-JSON format ([LEGACY_BACKUP_VERSION]), plain or
- * whole-file encrypted, remains fully readable on restore.
+ * Version 5 is the only supported backup version. Earlier formats must be
+ * recreated from the current app.
  */
 class BackupManager(private val context: Context) {
 
@@ -129,7 +129,7 @@ class BackupManager(private val context: Context) {
     )
 
     /** File-level container a backup archive was written in, detected by magic bytes. */
-    enum class BackupFileFormat { ZIP, LEGACY_ENCRYPTED, LEGACY_JSON, UNKNOWN }
+    enum class BackupFileFormat { ZIP, UNKNOWN }
 
     companion object {
         /**
@@ -137,19 +137,13 @@ class BackupManager(private val context: Context) {
          * [MANIFEST_ENTRY], followed by one JSON entry per data domain and an
          * optional SyncEncryptor-encrypted secrets entry.
          */
-        const val BACKUP_VERSION = 4
-
-        /**
-         * The previous single-JSON `.tabssh` format. Still fully readable on
-         * restore; never written anymore.
-         */
-        const val LEGACY_BACKUP_VERSION = 3
+        const val BACKUP_VERSION = 5
 
         /** Manifest entry name inside the ZIP archive — always written first. */
         const val MANIFEST_ENTRY = "manifest.json"
 
         /** Magic prefix written by [SyncEncryptor] on encrypted bytes. */
-        private const val ENCRYPTED_MAGIC = "TABSSH_SYNC_V3"
+        private const val ENCRYPTED_MAGIC = "TABSSH_SYNC_V1"
 
         private const val TAG = "BackupManager"
 
@@ -171,11 +165,6 @@ class BackupManager(private val context: Context) {
             // ZIP local-file-header magic "PK\x03\x04" — the current archive format.
             head.size >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte() &&
                 head[2].toInt() == 3 && head[3].toInt() == 4 -> BackupFileFormat.ZIP
-
-            isSyncEncrypted(head) -> BackupFileFormat.LEGACY_ENCRYPTED
-
-            // Legacy plaintext archives are a single JSON object.
-            head.isNotEmpty() && head[0] == '{'.code.toByte() -> BackupFileFormat.LEGACY_JSON
 
             else -> BackupFileFormat.UNKNOWN
         }
@@ -401,8 +390,7 @@ class BackupManager(private val context: Context) {
 
     /**
      * Validate a backup file by reading only its manifest — no data entry is
-     * parsed and no password is needed. Legacy single-JSON archives have no
-     * separate manifest, so their embedded metadata is read instead.
+     * parsed and no password is needed.
      */
     suspend fun validateBackup(inputUri: Uri): BackupResult = withContext(Dispatchers.IO) {
         try {
@@ -415,19 +403,6 @@ class BackupManager(private val context: Context) {
                     val manifestJson = readManifestOnly(ByteArrayInputStream(allBytes))
                         ?: return@withContext BackupResult(false, context.localized(R.string.backup_missing_manifest))
                     val metadata = parseManifest(manifestJson)
-                    unsupportedVersionMessage(metadata.version)?.let {
-                        return@withContext BackupResult(false, it)
-                    }
-                    BackupResult(true, context.localized(R.string.backup_valid), metadata)
-                }
-
-                BackupFileFormat.LEGACY_ENCRYPTED ->
-                    // Whole-file encryption hides even the metadata; the archive is
-                    // plausible but cannot be inspected without the password.
-                    BackupResult(true, context.localized(R.string.backup_legacy_encrypted))
-
-                BackupFileFormat.LEGACY_JSON -> {
-                    val metadata = parseLegacyRoot(allBytes).first
                     unsupportedVersionMessage(metadata.version)?.let {
                         return@withContext BackupResult(false, it)
                     }
@@ -519,36 +494,6 @@ class BackupManager(private val context: Context) {
                     }
                 }
 
-                BackupFileFormat.LEGACY_ENCRYPTED -> {
-                    if (password == null) {
-                        return@withContext RestoreResult(
-                            success = false,
-                            message = context.localized(R.string.backup_encrypted),
-                            needsPassword = true
-                        )
-                    }
-                    val plainBytes = try {
-                        encryptor.decrypt(allBytes, password)
-                    } catch (e: Exception) {
-                        Logger.w("BackupManager", "restoreBackup failed: ${e.javaClass.simpleName}: ${e.message}")
-                        return@withContext RestoreResult(
-                            success = false,
-                            message = context.localized(R.string.backup_wrong_password),
-                            needsPassword = true,
-                            errors = listOf(e.message ?: "Decryption failed")
-                        )
-                    }
-                    val (meta, data) = parseLegacyRoot(plainBytes)
-                    metadata = meta
-                    backupData.putAll(data)
-                }
-
-                BackupFileFormat.LEGACY_JSON -> {
-                    val (meta, data) = parseLegacyRoot(allBytes)
-                    metadata = meta
-                    backupData.putAll(data)
-                }
-
                 BackupFileFormat.UNKNOWN -> {
                     return@withContext RestoreResult(
                         success = false,
@@ -596,31 +541,10 @@ class BackupManager(private val context: Context) {
     }
 
     /** Error message for a version this build cannot read, or null when supported. */
-    private fun unsupportedVersionMessage(version: Int): String? = if (version != BACKUP_VERSION && version != LEGACY_BACKUP_VERSION) {
-        context.localized(R.string.backup_unsupported_version, version, LEGACY_BACKUP_VERSION, BACKUP_VERSION)
+    private fun unsupportedVersionMessage(version: Int): String? = if (version != BACKUP_VERSION) {
+        context.localized(R.string.backup_unsupported_version, version, BACKUP_VERSION)
     } else {
         null
-    }
-
-    /** Parse the legacy single-JSON root into its metadata and name→JSON data map. */
-    private fun parseLegacyRoot(plainBytes: ByteArray): Pair<BackupMetadata, Map<String, String>> {
-        val root = JSONObject(String(plainBytes, Charsets.UTF_8))
-        val metaObj = root.getJSONObject("metadata")
-        val itemCountsObj = metaObj.getJSONObject("itemCounts")
-        val itemCounts = mutableMapOf<String, Int>()
-        itemCountsObj.keys().forEach { key -> itemCounts[key] = itemCountsObj.getInt(key) }
-        val metadata = BackupMetadata(
-            version = metaObj.getInt("version"),
-            createdAt = metaObj.getLong("createdAt"),
-            appVersion = metaObj.getString("appVersion"),
-            deviceModel = metaObj.getString("deviceModel"),
-            androidVersion = metaObj.getInt("androidVersion"),
-            itemCounts = itemCounts
-        )
-        val data = mutableMapOf<String, String>()
-        val dataObj = root.getJSONObject("data")
-        dataObj.keys().forEach { key -> data[key] = dataObj.getString(key) }
-        return metadata to data
     }
 
     /**

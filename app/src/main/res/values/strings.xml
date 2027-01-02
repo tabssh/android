@@ -82,6 +82,8 @@
     <string name="settings_preference_state_default">Default</string>
     <string name="settings_preference_state_custom">Custom</string>
     <string name="settings_reset_action">Reset</string>
+    <string name="hard_reset_notice_title">App data reset</string>
+    <string name="hard_reset_notice_message">This release clears saved profiles, keys, accounts, settings, audit history, credentials, and app files once. The ssl/, tor/, and i2p/ folders and files exported or selected through SAF remain. Recreate your data; older backups and sync files cannot restore it.</string>
     <string name="settings_reset_preference_title_fmt">Reset %1$s to default</string>
     <string name="settings_reset_preference_summary">Restore this setting’s current default.</string>
     <string name="connection_edit_setting_sources_title">Connection setting sources</string>
@@ -1716,8 +1718,6 @@
     <string name="prefs_security_auto_lock_background_summary">Require unlock after returning from background</string>
     <string name="prefs_security_auto_lock_timeout_title">Background Lock Timeout</string>
     <string name="prefs_security_auto_lock_timeout_summary">How long backgrounded before requiring unlock</string>
-    <string name="prefs_security_prevent_screenshots_title">Block Screenshots</string>
-    <string name="prefs_security_prevent_screenshots_summary">Prevent screenshots and screen recording in the app</string>
     <string name="prefs_security_clear_clipboard_timeout_title">Auto-Clear Clipboard</string>
     <string name="prefs_security_clear_clipboard_timeout_summary">Clear clipboard after copying from terminal</string>
     <string name="prefs_strict_host_key_checking_title">Strict Host Key Checking</string>
@@ -1814,6 +1814,10 @@
     <string name="prefs_monitoring_run_in_battery_saver_title">Run in battery saver mode</string>
     <string name="prefs_monitoring_run_in_battery_saver_summary">Continue probing hosts when Android Battery Saver is active (uses more power)</string>
     <string name="prefs_monitoring_notify_down_title">Alert when host goes down</string>
+    <string name="settings_reset_route_default">Reset default route</string>
+    <string name="settings_reset_preference_short">Reset</string>
+    <string name="prefs_monitoring_notifications_enabled_title">Monitoring notifications</string>
+    <string name="prefs_monitoring_notifications_enabled_summary">Allow monitoring alerts for all hosts unless a host has its own notification setting</string>
     <string name="prefs_monitoring_notify_down_summary">Notify as soon as a monitored host stops responding</string>
     <string name="prefs_monitoring_notify_recovery_title">Alert when host recovers</string>
     <string name="prefs_monitoring_notify_recovery_summary">Notify when a host that was down starts responding again</string>
@@ -2611,6 +2615,13 @@
     <string name="cloud_manager_empty_hint">Instances will appear here when the account is refreshed</string>
 
     <!-- activity_cluster_command.xml -->
+    <string name="prefs_cluster_max_concurrent_title">Maximum parallel hosts</string>
+    <string name="prefs_cluster_max_concurrent_summary">Limit how many hosts receive a cluster command at once</string>
+    <string name="prefs_cluster_max_concurrent_value">Parallel hosts: %1$d</string>
+    <string name="prefs_cluster_timeout_title">Cluster command timeout</string>
+    <string name="prefs_cluster_timeout_summary">Stop waiting after this many seconds without command output</string>
+    <string name="prefs_cluster_timeout_value">No output for %1$d seconds</string>
+    <string name="prefs_cluster_value_invalid">Enter a whole number greater than zero.</string>
     <string name="cluster_command_select_title">Select Connections</string>
     <string name="cluster_command_selected_count_zero">0 selected</string>
     <string name="cluster_command_filter_hint">🔍 Filter connections...</string>
@@ -4689,7 +4700,7 @@
     <string name="backup_wrong_password">Incorrect backup password</string>
     <string name="backup_restore_done">Restore completed successfully</string>
     <string name="backup_restore_failed">Failed to restore backup: %1$s</string>
-    <string name="backup_unsupported_version">Unsupported backup format: version %1$d (this build reads versions %2$d and %3$d)</string>
+    <string name="backup_unsupported_version">Unsupported backup format: version %1$d (only version %2$d is supported)</string>
     <string name="backup_missing_metadata">Missing backup metadata</string>
     <string name="backup_missing_items">No item list in %1$s</string>
     <string name="backup_missing_field">%1$s: entry %2$d has no %3$s</string>
@@ -5227,7 +5238,9 @@
 
     <!-- Paste confirmation -->
     <string name="paste_preview_title">Paste several lines?</string>
-    <string name="paste_preview_message">Each line break here runs the line before it.</string>
+    <string name="paste_preview_message">Review the whole paste. In a terminal without bracketed paste, Send delivers each line break as Enter. In a graphical console, Send pastes the entire block through the guest clipboard.</string>
     <string name="paste_preview_send">Send</string>
     <string name="paste_preview_join">Join into one line</string>
+    <string name="paste_unsupported_vnc">VNC clipboard paste supports Latin-1 text only. No text was sent.</string>
+    <string name="paste_unavailable_spice">SPICE clipboard paste needs the guest agent. No text was sent.</string>
 </resources>

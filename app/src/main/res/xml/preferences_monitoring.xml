@@ -37,6 +37,11 @@
     android:key="category_monitoring_alerts"
     android:title="@string/prefcat_monitoring_alerts">
 
+    <SwitchPreferenceCompat
+      android:key="mon.notifications_enabled"
+      android:title="@string/prefs_monitoring_notifications_enabled_title"
+      android:summary="@string/prefs_monitoring_notifications_enabled_summary" />
+
     <!-- Global notification on/off. Per-host flags live in MonitorSlot. -->
     <SwitchPreferenceCompat
       android:key="mon.notify_down"

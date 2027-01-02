@@ -54,6 +54,16 @@
     android:key="category_behavior"
     android:title="@string/prefcat_general_tabs">
 
+    <Preference
+      android:key="cluster.max_concurrent"
+      android:title="@string/prefs_cluster_max_concurrent_title"
+      android:summary="@string/prefs_cluster_max_concurrent_summary" />
+
+    <Preference
+      android:key="cluster.timeout"
+      android:title="@string/prefs_cluster_timeout_title"
+      android:summary="@string/prefs_cluster_timeout_summary" />
+
     <SwitchPreferenceCompat
       android:key="ui.swipe_tabs"
       android:title="@string/prefs_swipe_between_tabs_title"

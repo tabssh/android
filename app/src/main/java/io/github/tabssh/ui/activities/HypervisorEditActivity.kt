@@ -801,10 +801,7 @@ class HypervisorEditActivity : TabSSHActivity() {
                     editHost.setText(hypervisor.host)
                     editPort.setText(hypervisor.port.toString())
                     editUsername.setText(hypervisor.username)
-                    // P1 fix: hypervisor passwords now live in the
-                    // Keystore-backed SecurePasswordManager. The DB
-                    // column is empty for migrated rows; legacy rows
-                    // are auto-migrated on first read by the helper.
+                    // Hypervisor passwords live in the Keystore-backed store.
                     editPassword.setText(
                         HypervisorPasswordStore.retrieve(this@HypervisorEditActivity, hypervisor)
                     )

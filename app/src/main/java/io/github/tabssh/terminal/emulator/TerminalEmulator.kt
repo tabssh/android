@@ -184,9 +184,9 @@ class TerminalEmulator(private val buffer: TerminalBuffer) {
             return
         }
         val bracketed = buffer.isBracketedPasteModeActive()
-        val payload = PastePayload.build(text, bracketed)
         postWrite {
             try {
+                val payload = PastePayload.build(text, bracketed)
                 // One write()/flush() so the markers and body reach the remote in order.
                 stream.write(payload.toByteArray(currentCharset))
                 stream.flush()

@@ -13,7 +13,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="@string/container_name_hint"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+            style="@style/Widget.TabSSH.TextInputLayout">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/name_input"
@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:hint="@string/route_host_hint"
             android:layout_marginTop="@dimen/space_sm"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+            style="@style/Widget.TabSSH.TextInputLayout">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/host_input"
@@ -43,7 +43,7 @@
             android:layout_height="wrap_content"
             android:hint="@string/route_port_hint"
             android:layout_marginTop="@dimen/space_sm"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+            style="@style/Widget.TabSSH.TextInputLayout">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/port_input"
@@ -58,7 +58,7 @@
             android:layout_height="wrap_content"
             android:hint="@string/username_hint"
             android:layout_marginTop="@dimen/space_sm"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+            style="@style/Widget.TabSSH.TextInputLayout">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/username_input"
@@ -74,7 +74,7 @@
             android:layout_height="wrap_content"
             android:hint="@string/password_hint"
             android:layout_marginTop="@dimen/space_sm"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+            style="@style/Widget.TabSSH.TextInputLayout">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/password_input"
@@ -90,7 +90,7 @@
             android:layout_height="wrap_content"
             android:hint="@string/hypervisor_add_realm_hint"
             android:layout_marginTop="@dimen/space_sm"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+            style="@style/Widget.TabSSH.TextInputLayout">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/realm_input"

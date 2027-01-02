@@ -39,10 +39,6 @@ data class ContainerAutoUpdatePolicy(
     @ColumnInfo(name = "scope")
     val scope: String,
 
-    /** Legacy flag, superseded by [enabledOverride] (migration 29→30). Never read. */
-    @ColumnInfo(name = "enabled")
-    val enabled: Boolean = true,
-
     /** Image/stack tier of the update settings: checks on/off. NULL = inherit host/global. */
     @ColumnInfo(name = "enabled_override")
     val enabledOverride: Boolean? = null,
@@ -50,10 +46,6 @@ data class ContainerAutoUpdatePolicy(
     /** Image/stack tier of the update settings: apply unattended. NULL = inherit host/global. */
     @ColumnInfo(name = "auto_apply_override")
     val autoApplyOverride: Boolean? = null,
-
-    /** Legacy flag, superseded by [autoApplyOverride] (migration 29→30). Never read. */
-    @ColumnInfo(name = "auto_recreate_on_update")
-    val autoRecreateOnUpdate: Boolean = false,
 
     /** Optional RegistryCredential.id for private registries. NULL = anonymous pulls. */
     @ColumnInfo(name = "registry_credential_id")

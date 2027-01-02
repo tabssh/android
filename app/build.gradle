@@ -18,6 +18,60 @@ plugins {
 // sources and the TERMINAL_EMULATOR_VERSION BuildConfig field shown in About.
 def termuxTerminalVersion = 'v0.118.1'
 
+def readSpecVersion = {
+    def match = rootProject.file('AI.md').getText('UTF-8') =~ /(?m)^# .*? - \d+\.\d+\.(\d{12})\s*$/
+    if (!match.find()) throw new GradleException('AI.md title must end in {major}.{minor}.{YYYYMMDDHHMM}')
+    return match.group(1)
+}
+
+def readAppResetSettings = {
+    def spec = rootProject.file('SPEC.md')
+    def inSection = false
+    def inFence = false
+    def inComment = false
+    def values = []
+    def cutoffs = []
+    if (spec.isFile()) spec.getText('UTF-8').eachLine { line ->
+        if (line.trim().startsWith('```')) {
+            inFence = !inFence
+        } else if (!inFence) {
+            if (!inComment && line.contains('<!--')) inComment = true
+            if (inComment) {
+                if (line.contains('-->')) inComment = false
+            } else if (line ==~ /^##\s+App reset\s*$/) {
+                inSection = true
+            } else if (inSection && line ==~ /^##\s+.*$/) {
+                inSection = false
+            } else if (inSection) {
+                def resetMatch = line =~ /^\s*app_reset\s*:\s*(.*?)\s*$/
+                if (resetMatch.matches()) values << resetMatch.group(1).trim().toLowerCase(Locale.ROOT)
+                def cutoffMatch = line =~ /^\s*reset_cutoff\s*:\s*(.*?)\s*$/
+                if (cutoffMatch.matches()) cutoffs << cutoffMatch.group(1).trim()
+            }
+        }
+    }
+    def truthy = ['1', 'y', 't', 'yes', 'true', 'on', 'ok', 'okay', 'enable', 'enabled', 'yep', 'yup', 'yeah', 'ja', 'aye', 'si', 'oui', 'da', 'hai', 'affirmative', 'accept', 'allow', 'grant', 'agree', 'approve', 'confirm', 'permit', 'include', 'active', 'sure', 'totally', 'always'] as Set
+    def falsey = ['0', 'n', 'f', 'no', 'false', 'off', 'disable', 'disabled', 'nope', 'nah', 'nay', 'nee', 'nix', 'nein', 'non', 'niet', 'iie', 'lie', 'negative', 'reject', 'block', 'revoke', 'deny', 'disagree', 'decline', 'cancel', 'forbid', 'exclude', 'inactive', 'noway', 'never', 'none'] as Set
+    def reset = !values.isEmpty() && values.every { truthy.contains(it) } && !values.any { falsey.contains(it) }
+    if (values.size() > 1 && values.unique().size() > 1) reset = false
+    def cutoff = null
+    if (reset && cutoffs) {
+        if (cutoffs.size() > 1 && cutoffs.unique().size() > 1) throw new GradleException('SPEC.md has disagreeing reset_cutoff values under ## App reset')
+        cutoff = cutoffs.last()
+        if (!(cutoff ==~ /\d{12}/)) throw new GradleException('SPEC.md reset_cutoff must be twelve digits (YYYYMMDDHHMM)')
+    }
+    return [enabled: reset, cutoff: cutoff]
+}
+
+def specVersion = readSpecVersion()
+def projectSpecVersionField = "${rootProject.name.replaceAll(/[^A-Za-z0-9_]/, '_').toUpperCase(Locale.ROOT)}_SPEC_VERSION"
+def appResetSettings = readAppResetSettings()
+def aiResetCutoffMatch = rootProject.file('AI.md').getText('UTF-8') =~ /(?m)^- The \*\*reset cutoff\*\* is `(\d{12})`\./
+if (!aiResetCutoffMatch.find()) throw new GradleException('AI.md must define a twelve-digit reset cutoff')
+def aiResetCutoff = aiResetCutoffMatch.group(1)
+if (aiResetCutoff > specVersion) throw new GradleException('AI.md reset cutoff cannot be later than its title version')
+def resetCutoff = [aiResetCutoff, appResetSettings.cutoff ?: specVersion].max()
+
 // Resolve a build-time identifier for the current source. Preference:
 //   1. `git rev-parse --short=7 HEAD` — works on dev machines AND F-Droid's
 //      builder (fdroidserver clones via git and checks out the recipe's
@@ -203,6 +257,10 @@ android {
         // Termux terminal-emulator version, surfaced in the About dialog's
         // bundled-components list. Sourced from termuxTerminalVersion above.
         buildConfigField "String", "TERMINAL_EMULATOR_VERSION", "\"${termuxTerminalVersion}\""
+        buildConfigField "String", "${projectSpecVersionField}", "\"${specVersion}\""
+        buildConfigField "boolean", "APP_RESET", "${appResetSettings.enabled}"
+        buildConfigField "String", "AI_RESET_CUTOFF", "\"${aiResetCutoff}\""
+        buildConfigField "String", "APP_RESET_CUTOFF", "\"${resetCutoff}\""
     }
 
     signingConfigs {
@@ -356,12 +414,6 @@ android {
         }
     }
 
-    // MigrationTest drives Room's MigrationTestHelper, which loads the
-    // exported schema JSON for each version out of the androidTest APK's
-    // assets. room.schemaLocation (see the ksp block) only writes those
-    // files to $projectDir/schemas — it does not package them — so without
-    // this the helper fails every test with FileNotFoundException on
-    // TabSSHDatabase/<version>.json.
     sourceSets {
         main {
             assets.srcDir file("${System.getenv('PROJECT_TMP_DIR')}/android/build/generated/assets")
@@ -431,6 +483,7 @@ android {
         unitTests.all {
             // Robolectric Android 16+ requires Java 21; the maintained image uses Java 17.
             systemProperty 'robolectric.enabledSdks', '33,34,35'
+            systemProperty 'tabssh.projectDir', rootProject.projectDir.absolutePath
             // Argon2id derivations in the sync/backup tests each claim 64 MiB of
             // Java heap; the default fork heap is too small to run them
             // The one fork also keeps a Robolectric SDK sandbox for the whole suite;
@@ -504,9 +557,9 @@ gradle.taskGraph.whenReady { graph ->
 
 ksp {
     // Tell Room where to write the exported schema JSON files.
-    // With exportSchema = true in @Database, KSP writes one JSON file per
-    // DB version so migrations can be verified at compile time against the
-    // expected schema. The files are committed to source control.
+    // Keep a reviewable schema snapshot for the current reset baseline.
+    // Historical migration tests resume only after the user declares a
+    // migration era.
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 

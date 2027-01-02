@@ -55,6 +55,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
+internal fun applyPreferredCiphers(config: java.util.Properties) {
+    val ciphers =
+        "chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr"
+    config["cipher.s2c"] = ciphers
+    config["cipher.c2s"] = ciphers
+}
+
 /**
  * Represents a single SSH connection with its session and channels
  */
@@ -196,10 +203,9 @@ class SSHConnection(
 
     /**
      * Routing & Forwarding — the effective NetworkRoute this connect() resolved
-     * (per-connection route, global default, or a back-compat route synthesized
-     * from the legacy inline proxy columns). Null = direct connection. Populated
-     * by [resolveEffectiveRoute] before jump-host / proxy setup, so both read
-     * from the route instead of the legacy `profile.proxy*` columns.
+     * (per-connection route, global default, or a route synthesized from SSH
+     * config / temporary libvirt profile fields). Null = direct connection.
+     * Populated by [resolveEffectiveRoute] before jump-host / proxy setup.
      */
     @Volatile
     private var resolvedRoute: io.github.tabssh.storage.database.entities.NetworkRoute? = null
@@ -230,8 +236,12 @@ class SSHConnection(
 
     // Non-fatal advisory messages (e.g. X11 server not found). Observers can
     // show a Snackbar or Toast without treating the event as a connection failure.
-    private val _warnings = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val _warnings = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 4)
     val warnings: SharedFlow<String> = _warnings.asSharedFlow()
+
+    internal fun reportWarning(message: String) {
+        if (message.isNotBlank()) _warnings.tryEmit(message)
+    }
 
     @Volatile
     private var connectJob: Job? = null
@@ -831,8 +841,7 @@ class SSHConnection(
      */
     private fun putPinnedAlgorithms(config: java.util.Properties) {
         config["PreferredAuthentications"] = "publickey,keyboard-interactive,password"
-        config["cipher.s2c"] = "aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr"
-        config["cipher.c2s"] = "aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr"
+        applyPreferredCiphers(config)
         config["mac.s2c"] = "hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha2-256,hmac-sha2-512"
         config["mac.c2s"] = "hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha2-256,hmac-sha2-512"
 
@@ -1064,7 +1073,7 @@ class SSHConnection(
                     // message is a compile-time constant passed to the
                     // Exception constructor, but the platform type is nullable;
                     // orEmpty() keeps the warning flow fed either way.
-                    _warnings.tryEmit(X11NoServerException().message.orEmpty())
+                    reportWarning(X11NoServerException().message.orEmpty())
                 })
                 proxy.start()
                 x11Proxy = proxy
@@ -1360,10 +1369,8 @@ class SSHConnection(
      * Resolve which NetworkRoute (if any) governs this connection, following
      * the precedence: an explicit per-connection route_id wins; the sentinel
      * "DIRECT" forces a direct connection; a null route_id inherits the global
-     * default route preference. As a back-compat backstop, a profile that still
-     * carries legacy inline proxy columns and has no route_id yet is routed
-     * through a route synthesized from those columns (so upgrades keep working
-     * even before the one-time data migration runs). A built-in Tor route
+     * default route preference. SSH-config imports and temporary libvirt
+     * profiles can also provide inline proxy fields. A built-in Tor route
      * starts the embedded tor process and captures its loopback SOCKS port.
      */
     private suspend fun resolveEffectiveRoute(
@@ -1372,11 +1379,8 @@ class SSHConnection(
         val routeDao = app?.database?.networkRouteDao()
         val perConn = profile.routeId
 
-        // The global default route preference, consulted only when the
-        // connection carries no explicit per-connection route_id. Captured up
-        // front so the legacy backstop below can distinguish "user set a global
-        // default" (a deliberate routing intent that must win) from "no routing
-        // intent anywhere" (the only case where legacy inline columns apply).
+        // The global default route preference is consulted only when the
+        // connection carries no explicit per-connection route_id.
         val defaultId: String? = if (perConn.isNullOrBlank()) {
             io.github.tabssh.storage.preferences.PreferenceManager(context)
                 .getDefaultRouteId()
@@ -1409,11 +1413,8 @@ class SSHConnection(
                 "chosen=${chosen?.let { "${it.routeType} enabled=${it.enabled} builtInTor=${it.builtInTor}" } ?: "none"}"
         )
 
-        // Back-compat backstop: synthesize a route from the legacy inline proxy
-        // columns ONLY for a profile with no routing intent at any level — no
-        // per-connection route_id AND no global default preference set. If a
-        // global default exists (including DIRECT or a route since deleted),
-        // that intent wins and stale legacy proxy config is never resurfaced.
+        // SSH-config imports and temporary libvirt profiles still arrive with
+        // inline proxy fields, so synthesize their route when no route is set.
         val effective = chosen ?: run {
             if (perConn.isNullOrBlank() && defaultId.isNullOrBlank() &&
                 !profile.proxyType.isNullOrBlank()
@@ -1681,7 +1682,6 @@ class SSHConnection(
         Logger.d("SSHConnection", "setupAuthentication: effectiveKeyId=$effectiveKeyId")
 
         // Identity passwords authenticate only from the Keystore-backed store.
-        // Legacy identity.password values are migrated out of Room at startup.
         val secureIdentityPassword = linkedIdentity?.let {
             app?.securePasswordManager?.retrievePassword("identity_${it.id}")
         }

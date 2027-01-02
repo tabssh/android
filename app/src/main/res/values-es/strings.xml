@@ -1655,8 +1655,6 @@
     <string name="prefs_security_auto_lock_background_summary">Exigir desbloqueo al volver del segundo plano</string>
     <string name="prefs_security_auto_lock_timeout_title">Tiempo de espera del bloqueo en segundo plano</string>
     <string name="prefs_security_auto_lock_timeout_summary">Cuánto tiempo en segundo plano antes de exigir el desbloqueo</string>
-    <string name="prefs_security_prevent_screenshots_title">Bloquear capturas de pantalla</string>
-    <string name="prefs_security_prevent_screenshots_summary">Impedir capturas y grabaciones de pantalla en la app</string>
     <string name="prefs_security_clear_clipboard_timeout_title">Borrar el portapapeles automáticamente</string>
     <string name="prefs_security_clear_clipboard_timeout_summary">Borrar el portapapeles tras copiar desde el terminal</string>
     <string name="prefs_strict_host_key_checking_title">Comprobación estricta de claves de host</string>
@@ -1747,6 +1745,10 @@
     <string name="prefs_monitoring_run_in_battery_saver_title">Ejecutar en modo de ahorro de batería</string>
     <string name="prefs_monitoring_run_in_battery_saver_summary">Seguir sondeando hosts cuando el Ahorro de batería de Android está activo (consume más energía)</string>
     <string name="prefs_monitoring_notify_down_title">Avisar cuando un host caiga</string>
+    <string name="settings_reset_route_default">Restablecer ruta predeterminada</string>
+    <string name="settings_reset_preference_short">Restablecer</string>
+    <string name="prefs_monitoring_notifications_enabled_title">Notificaciones de supervisión</string>
+    <string name="prefs_monitoring_notifications_enabled_summary">Permitir alertas de supervisión para todos los hosts, salvo que un host tenga su propia configuración de notificaciones</string>
     <string name="prefs_monitoring_notify_down_summary">Notificar en cuanto un host monitorizado deje de responder</string>
     <string name="prefs_monitoring_notify_recovery_title">Avisar cuando un host se recupere</string>
     <string name="prefs_monitoring_notify_recovery_summary">Notificar cuando un host que estaba caído vuelva a responder</string>
@@ -2502,6 +2504,13 @@
     <string name="renewal_reminders_check_title">Recordatorios de renovación de dominios y VPS</string>
     <string name="renewal_reminders_check_summary">Notificar cuando se acerque la fecha de renovación de un dominio o VPS en seguimiento</string>
     <string name="cloud_manager_empty_hint">Las instancias aparecerán aquí cuando se refresque la cuenta</string>
+    <string name="prefs_cluster_max_concurrent_title">Máximo de hosts en paralelo</string>
+    <string name="prefs_cluster_max_concurrent_summary">Limita cuántos hosts reciben un comando de clúster a la vez</string>
+    <string name="prefs_cluster_max_concurrent_value">Hosts en paralelo: %1$d</string>
+    <string name="prefs_cluster_timeout_title">Tiempo de espera del comando de clúster</string>
+    <string name="prefs_cluster_timeout_summary">Dejar de esperar tras estos segundos sin salida del comando</string>
+    <string name="prefs_cluster_timeout_value">Sin salida durante %1$d segundos</string>
+    <string name="prefs_cluster_value_invalid">Introduce un número entero mayor que cero.</string>
     <string name="cluster_command_select_title">Seleccionar conexiones</string>
     <string name="cluster_command_selected_count_zero">0 seleccionadas</string>
     <string name="cluster_command_filter_hint">🔍 Filtrar conexiones...</string>
@@ -4285,7 +4294,7 @@
     <string name="backup_wrong_password">Contraseña de la copia incorrecta</string>
     <string name="backup_restore_done">Restauración completada</string>
     <string name="backup_restore_failed">No se pudo restaurar la copia: %1$s</string>
-    <string name="backup_unsupported_version">Formato de copia no admitido: versión %1$d (esta compilación lee las versiones %2$d y %3$d)</string>
+    <string name="backup_unsupported_version">Formato de copia no admitido: versión %1$d (solo se admite la versión %2$d)</string>
     <string name="backup_missing_metadata">Faltan los metadatos de la copia</string>
     <string name="backup_missing_items">No hay lista de elementos en %1$s</string>
     <string name="backup_missing_field">%1$s: la entrada %2$d no tiene %3$s</string>
@@ -4823,7 +4832,11 @@
 
     <!-- Paste confirmation -->
     <string name="paste_preview_title">¿Pegar varias líneas?</string>
-    <string name="paste_preview_message">Aquí cada salto de línea ejecuta la línea anterior.</string>
+    <string name="paste_preview_message">Revisa todo el texto. En un terminal sin pegado entre corchetes, cada salto de línea se envía como Intro. En una consola gráfica, se pega el bloque completo mediante el portapapeles del invitado.</string>
     <string name="paste_preview_send">Enviar</string>
     <string name="paste_preview_join">Unir en una línea</string>
+    <string name="paste_unsupported_vnc">El portapapeles VNC solo admite texto Latin-1. No se envió ningún texto.</string>
+    <string name="paste_unavailable_spice">Para pegar en SPICE se necesita el agente invitado. No se envió ningún texto.</string>
+    <string name="hard_reset_notice_title">Restablecimiento de datos de la aplicación</string>
+    <string name="hard_reset_notice_message">Esta versión borra una vez los perfiles, claves, cuentas, ajustes, historial de auditoría, credenciales y archivos de la aplicación. Se conservan las carpetas ssl/, tor/ e i2p/, y los archivos exportados o seleccionados mediante SAF. Configura tus datos de nuevo; las copias y sincronizaciones antiguas no pueden restaurarlos.</string>
 </resources>

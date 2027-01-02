@@ -266,7 +266,6 @@ class AuthSshFragment : Fragment() {
                                 name = name,
                                 username = username,
                                 authType = authType,
-                                password = "",
                                 keyId = selectedKeyId,
                                 description = description.ifBlank { null },
                                 modifiedAt = System.currentTimeMillis()
@@ -400,7 +399,6 @@ class AuthSshFragment : Fragment() {
                 name = name,
                 username = username,
                 authType = authType,
-                password = "",
                 keyId = keyId,
                 description = description
             )
@@ -449,7 +447,7 @@ class AuthSshFragment : Fragment() {
 
     private fun updateIdentity(identity: Identity, passwordWasEdited: Boolean, password: String?) {
         lifecycleScope.launch(Dispatchers.IO) {
-            val updated = identity.copy(password = "")
+            val updated = identity
             try {
                 when {
                     passwordWasEdited && !password.isNullOrBlank() -> {

@@ -3,6 +3,7 @@ package io.github.tabssh.backup.import
 import android.content.Context
 import androidx.room.withTransaction
 import io.github.tabssh.R
+import io.github.tabssh.backup.BackupPreferenceProvenance
 import io.github.tabssh.backup.export.BackupExporter
 import io.github.tabssh.crypto.keys.KeyStorage
 import io.github.tabssh.crypto.storage.SecurePasswordManager
@@ -56,8 +57,8 @@ import org.json.JSONObject
  * Handles importing data from backup.
  *
  * Reads the entity-serialised name→JSON map emitted by [BackupExporter]. The
- * archive container (current ZIP or legacy single-JSON) is unpacked upstream
- * by [io.github.tabssh.backup.BackupManager]; unsupported formats never reach
+ * archive container (current ZIP only) is unpacked upstream by
+ * [io.github.tabssh.backup.BackupManager]; unsupported formats never reach
  * this class.
  */
 class BackupImporter(
@@ -70,14 +71,6 @@ class BackupImporter(
 
     companion object {
         private const val TAG = "BackupImporter"
-
-        /**
-         * Read-only fallback: a backup taken by the development build, before the
-         * container feature was made engine-agnostic, names the container-host
-         * table `docker_hosts.json`. Import still accepts that entry and restores
-         * it into container_hosts; export only ever writes the new name.
-         */
-        private const val LEGACY_FILE_DOCKER_HOSTS = "docker_hosts.json"
     }
 
     private val json = Json {
@@ -94,7 +87,6 @@ class BackupImporter(
     // Per-item failures collected during a restore run so the caller can report
     // a qualified result instead of an unconditional success.
     private val restoreErrors = mutableListOf<String>()
-    private val legacyIdentityPasswords = linkedMapOf<String, String>()
 
     /**
      * Restore everything present in [backupData]. Returns a per-table count of
@@ -119,15 +111,14 @@ class BackupImporter(
     ): RestoreOutcome = withContext(Dispatchers.IO) {
         val out = mutableMapOf<String, Int>()
         restoreErrors.clear()
-        legacyIdentityPasswords.clear()
         val effectiveOverwrite = overwriteExisting || replaceMode
 
         // One transaction around the wipe and every row insert: a failure
         // mid-restore rolls the database back instead of leaving it wiped or
         // half-populated by replace mode's delete-then-insert sequence.
         database.withTransaction {
-            // Legacy archives carry connections but no audit_log/tab_sessions
-            // section, so those tables are never cleared directly — but
+            // Archives may omit audit_log or tab_sessions sections, so those
+            // tables are never cleared directly — but
             // deleteAllConnections CASCADEs their rows away anyway. Snapshot
             // them first and re-insert (after restore) the rows whose parent
             // connection/VNC host exists again, instead of silently losing them.
@@ -181,7 +172,7 @@ class BackupImporter(
             val n = restoreDashboardConfig(it, effectiveOverwrite)
             out["dashboard_config"] = n
             Logger.d(TAG, "Restored $n dashboard config keys")
-        } ?: Logger.d(TAG, "Skipping dashboard config — not in backup (pre-v4)")
+        } ?: Logger.d(TAG, "Skipping dashboard config — not included in this backup")
         backupData[BackupExporter.FILE_PREFS_TABSSH]?.let {
             val n = restoreSharedPrefs("TabSSH", it, effectiveOverwrite)
             out["prefs_tabssh"] = n
@@ -198,29 +189,12 @@ class BackupImporter(
             Logger.d(TAG, "Restored $n snippet_var_recall prefs keys")
         } ?: Logger.d(TAG, "Skipping snippet_var_recall prefs — not in backup")
 
-        // Old backup versions serialized identity passwords inline in the row.
-        // Move those values to Keystore before the portable secret section so
-        // the explicit secret section remains authoritative when both exist.
-        var failedLegacyIdentityPasswords = 0
-        legacyIdentityPasswords.forEach { (alias, value) ->
-            if (!restorePassword(alias, value, effectiveOverwrite)) failedLegacyIdentityPasswords++
-        }
-        if (failedLegacyIdentityPasswords > 0) {
-            restoreErrors.add(
-                context.localizedQuantity(
-                    R.plurals.restore_passwords_failed,
-                    failedLegacyIdentityPasswords,
-                    failedLegacyIdentityPasswords
-                )
-            )
-        }
-
         // Secrets must be restored AFTER entity rows so all IDs are present.
         backupData[BackupExporter.FILE_SECRETS]?.let {
             restoreSecrets(it, effectiveOverwrite)
             out["secrets"] = 1
             Logger.d(TAG, "Restored credentials from secrets file")
-        } ?: Logger.d(TAG, "Skipping secrets — not in backup (pre-v3 or unencrypted backup)")
+        } ?: Logger.d(TAG, "Skipping secrets — this backup does not include credentials")
 
         RestoreOutcome(out.toMap(), restoreErrors.toList())
     }
@@ -422,16 +396,8 @@ class BackupImporter(
             out["vps_hosts"] = it
             Logger.d(TAG, "Restored $it VPS hosts")
         }
-        // Prefer the current entry name; fall back to the development build's
-        // docker_hosts.json so an old archive still restores into container_hosts.
-        val containerHostsKey =
-            if (backupData.containsKey(BackupExporter.FILE_CONTAINER_HOSTS)) {
-                BackupExporter.FILE_CONTAINER_HOSTS
-            } else {
-                LEGACY_FILE_DOCKER_HOSTS
-            }
         table(
-            containerHostsKey,
+            BackupExporter.FILE_CONTAINER_HOSTS,
             "container_hosts",
             { restoreContainerHosts(it, effectiveOverwrite) }
         ) {
@@ -546,9 +512,7 @@ class BackupImporter(
         if (backupData.containsKey(BackupExporter.FILE_VPS_HOSTS)) {
             database.vpsHostDao().getAllList().forEach { database.vpsHostDao().delete(it) }
         }
-        if (backupData.containsKey(BackupExporter.FILE_CONTAINER_HOSTS) ||
-            backupData.containsKey(LEGACY_FILE_DOCKER_HOSTS)
-        ) {
+        if (backupData.containsKey(BackupExporter.FILE_CONTAINER_HOSTS)) {
             database.containerHostDao().getAllList().forEach { database.containerHostDao().delete(it) }
         }
         if (backupData.containsKey(BackupExporter.FILE_REGISTRY_CREDENTIALS)) {
@@ -721,15 +685,10 @@ class BackupImporter(
             ListSerializer(Identity.serializer()),
             itemsArr
         )
-        // Older backup versions may have carried this compatibility column
-        // inline. Keep the value out of Room and migrate it to Keystore below.
         for (id in items) {
             val existing = database.identityDao().getIdentityById(id.id)
             if (existing != null && !overwriteExisting) continue
-            id.password?.takeIf { it.isNotEmpty() }?.let {
-                legacyIdentityPasswords["identity_${id.id}"] = it
-            }
-            database.identityDao().insert(id.copy(password = ""))
+            database.identityDao().insert(id)
             count++
         }
         return count
@@ -1073,9 +1032,12 @@ class BackupImporter(
     private suspend fun restorePreferences(data: String) {
         val root = JSONObject(data)
         root.optJSONObject("general")?.let { g ->
-            preferenceManager.setAutoBackupEnabled(g.optBoolean("autoBackup", true))
             preferenceManager.setStartupBehavior(g.optString("startupBehavior", "last_session"))
             preferenceManager.setLanguage(g.optString("language", "system"))
+        }
+        root.optJSONObject("cluster")?.let { c ->
+            preferenceManager.setClusterMaxConcurrent(c.optInt("maxConcurrent", 10))
+            preferenceManager.setClusterTimeoutMs(c.optLong("timeoutMs", 60000L))
         }
         root.optJSONObject("security")?.let { s ->
             preferenceManager.setPasswordStorageLevel(s.optString("passwordStorageLevel", "encrypted"))
@@ -1084,12 +1046,8 @@ class BackupImporter(
             preferenceManager.setClearClipboardTimeout(s.optInt("clearClipboardTimeout", 60))
             preferenceManager.setAutoLockOnBackground(s.optBoolean("autoLockEnabled", false))
             preferenceManager.setAutoLockTimeout(s.optInt("lockTimeout", 300))
-            // "passwordTTLHours" from pre-removal archives is deliberately read-and-ignored:
-            // ENCRYPTED credentials never expire (AI.md PART 5, Storage levels — no TTL)
             if (s.has("screenshotMode")) {
                 preferenceManager.setScreenshotMode(s.optString("screenshotMode"))
-            } else {
-                preferenceManager.setPreventScreenshots(s.optBoolean("preventScreenshots", false))
             }
         }
         root.optJSONObject("terminal")?.let { t ->
@@ -1149,6 +1107,7 @@ class BackupImporter(
         root.optJSONObject("monitoring")?.let { m ->
             defaultPrefs.edit().apply {
                 putBoolean("mon.enabled", m.optBoolean("monitoring_enabled", true))
+                putBoolean("mon.notifications_enabled", m.optBoolean("monitoring_notifications_enabled", true))
                 putBoolean("mon.run_in_battery_saver", m.optBoolean("monitoring_run_in_battery_saver", false))
                 putBoolean("mon.notify_down", m.optBoolean("monitoring_notify_down", true))
                 putBoolean("mon.notify_recovery", m.optBoolean("monitoring_notify_recovery", true))
@@ -1175,6 +1134,9 @@ class BackupImporter(
             )
             // Empty string means "no default route".
             preferenceManager.setDefaultRouteId(c.optString("defaultRouteId", "").takeIf { it.isNotBlank() })
+            if (c.has("portKnockDefault")) {
+                preferenceManager.setPortKnockEnabledDefault(c.optBoolean("portKnockDefault"))
+            }
         }
         root.optJSONObject("sync")?.let { s ->
             preferenceManager.setSyncFrequency(s.optString("frequency", "hourly"))
@@ -1199,15 +1161,10 @@ class BackupImporter(
             preferenceManager.setSyncCloudAccountsEnabled(s.optBoolean("syncCloudAccounts", true))
             preferenceManager.setSyncCertificatesEnabled(s.optBoolean("syncCertificates", true))
             preferenceManager.setSyncDashboardEnabled(s.optBoolean("syncDashboard", false))
-            // `syncDocker` is the development build's old key, read as the fallback only.
-            preferenceManager.setSyncContainersEnabled(s.optBoolean("syncContainers", s.optBoolean("syncDocker", true)))
+            preferenceManager.setSyncContainersEnabled(s.optBoolean("syncContainers", true))
             preferenceManager.setSyncPortForwardsEnabled(s.optBoolean("syncPortForwards", true))
             preferenceManager.setSyncNetworkRoutesEnabled(s.optBoolean("syncNetworkRoutes", true))
             preferenceManager.setSyncPaneGroupsEnabled(s.optBoolean("syncPaneGroups", true))
-            // syncRegistryCredentials/syncComposeStacks/syncSingleContainerConfigs/
-            // syncContainerAutoUpdatePolicies were removed: those entities always
-            // followed syncContainers and had no toggle of their own. A backup
-            // written by an older version may still carry these keys; ignore them.
         }
         root.optJSONObject("multiplexer")?.let { m ->
             defaultPrefs.edit().apply {
@@ -1216,6 +1173,9 @@ class BackupImporter(
             preferenceManager.setMultiplexerPrefix("tmux", m.optString("prefixTmux", PreferenceManager.DEFAULT_PREFIX_TMUX))
             preferenceManager.setMultiplexerPrefix("screen", m.optString("prefixScreen", PreferenceManager.DEFAULT_PREFIX_SCREEN))
             preferenceManager.setMultiplexerPrefix("zellij", m.optString("prefixZellij", PreferenceManager.DEFAULT_PREFIX_ZELLIJ))
+            if (m.has("prefixHerdr")) {
+                preferenceManager.setMultiplexerPrefix("herdr", m.optString("prefixHerdr"))
+            }
         }
         root.optJSONObject("accessibility")?.let { a ->
             preferenceManager.setHighContrastMode(a.optBoolean("highContrast", false))
@@ -1227,7 +1187,7 @@ class BackupImporter(
             preferenceManager.setPasteMicrobinUrl(p.optString("microbinUrl", "https://mb.pste.us"))
             preferenceManager.setPasteLenpasteUrl(p.optString("lenpasteUrl", "https://lp.pste.us"))
             preferenceManager.setPasteStikkedUrl(p.optString("stikkedUrl", io.github.tabssh.utils.paste.PasteServices.defaultUrl(io.github.tabssh.utils.paste.PasteServices.STIKKED)))
-            // Newer services: absent in older backups, so only write what is present
+            // Leave service URLs untouched when this partial category omits them.
             for ((id, key) in listOf(
                 "pastebin" to "pastebinUrl",
                 "auto" to "autoUrl",
@@ -1239,13 +1199,28 @@ class BackupImporter(
             )) {
                 p.optString(key, "").takeIf { it.isNotEmpty() }?.let { preferenceManager.setPasteUrl(id, it) }
             }
-            // Legacy backups only — current exports carry the key in the
-            // encrypted secrets.json (alias pastebin_api_key). Never write
-            // the empty default: it would wipe a locally stored key when
-            // restoring a new-format backup.
-            p.optString("pastebinApiKey", "")
-                .takeIf { it.isNotEmpty() }
-                ?.let { preferenceManager.setPastebinApiKey(it) }
+            if (p.has("fallbackUrl")) {
+                preferenceManager.setPasteFallbackUrl(p.optString("fallbackUrl"))
+            }
+        }
+        root.optJSONObject("recording")?.let { r ->
+            if (r.has("asciinemaServerUrl")) {
+                preferenceManager.setAsciinemaServerUrl(r.optString("asciinemaServerUrl"))
+            }
+            if (r.has("autoTranscript")) {
+                preferenceManager.setAutoRecordSessions(r.optBoolean("autoTranscript"))
+            }
+            if (r.has("includeCast")) {
+                preferenceManager.setVideoRecordingIncludeCastByDefault(r.optBoolean("includeCast"))
+            }
+            if (r.has("videoQuality")) {
+                preferenceManager.setVideoRecordingQuality(r.optString("videoQuality"))
+            }
+        }
+        root.optJSONObject("renewal")?.let { r ->
+            if (r.has("remindersEnabled")) {
+                preferenceManager.setRenewalRemindersEnabled(r.optBoolean("remindersEnabled"))
+            }
         }
         root.optJSONObject("audit")?.let { a ->
             preferenceManager.setAuditLogEnabled(a.optBoolean("enabled", false))
@@ -1274,14 +1249,24 @@ class BackupImporter(
             preferenceManager.setHostLoggingEnabled(l.optBoolean("hostLogging", false))
             preferenceManager.setHostLogMaxSizeMb(l.optInt("hostLogMaxSizeMb", 1))
         }
-        // "docker" is the group name the development build's exporter wrote;
-        // export only ever emits "containers" now.
-        (root.optJSONObject("containers") ?: root.optJSONObject("docker"))?.let { d ->
+        root.optJSONObject("containers")?.let { d ->
             preferenceManager.setContainerUpdateCheckEnabled(d.optBoolean("updateCheckEnabled", true))
+            if (d.has("updateAutoApply")) {
+                preferenceManager.setContainerAutoApplyEnabled(d.optBoolean("updateAutoApply"))
+            }
+            if (d.has("updateIntervalHours")) {
+                preferenceManager.setContainerUpdateIntervalHours(d.optInt("updateIntervalHours", 12))
+            }
         }
 
         // Proxy configuration lives on NetworkRoute rows, which are restored as
         // entities; there is no separate global-proxy preference group.
+        val resetKeys = BackupPreferenceProvenance.restoreDefaultFields(root, preferenceManager)
+        if ("terminal.theme" in resetKeys) {
+            (context.applicationContext as? io.github.tabssh.TabSSHApplication)
+                ?.themeManager
+                ?.applyTheme(preferenceManager.getTheme())
+        }
     }
 
     // ── Dashboard config ──────────────────────────────────────────────────────

@@ -37,13 +37,12 @@ class ScreenshotPolicyTest {
 
     private class Prefs(private val values: Map<String, Any?>) : android.content.SharedPreferences by org.mockito.Mockito.mock(android.content.SharedPreferences::class.java) {
         override fun getString(key: String?, defValue: String?) = values[key] as? String ?: defValue
-        override fun getBoolean(key: String?, defValue: Boolean) = values[key] as? Boolean ?: defValue
     }
 
     @Test
-    fun `before a level is saved the old switch decides`() {
-        assertEquals(MODE_DISABLED, ScreenshotPolicy.modeFrom(Prefs(mapOf("security_prevent_screenshots" to true))))
+    fun `an absent or invalid saved level uses the current default`() {
         assertEquals(MODE_LIMITED, ScreenshotPolicy.modeFrom(Prefs(emptyMap())))
-        assertEquals(MODE_ALLOW, ScreenshotPolicy.modeFrom(Prefs(mapOf("security.screenshots" to MODE_ALLOW, "security_prevent_screenshots" to true))))
+        assertEquals(MODE_LIMITED, ScreenshotPolicy.modeFrom(Prefs(mapOf("security.screenshots" to "unknown"))))
+        assertEquals(MODE_ALLOW, ScreenshotPolicy.modeFrom(Prefs(mapOf("security.screenshots" to MODE_ALLOW))))
     }
 }

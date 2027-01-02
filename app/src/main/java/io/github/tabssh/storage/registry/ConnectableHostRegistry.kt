@@ -350,8 +350,8 @@ object ConnectableHostRegistry {
     /**
      * Eager cascade for a deleted Hosts-tab connection: removes its
      * `connectable_hosts` row and strips its id out of every saved
-     * [io.github.tabssh.storage.database.entities.PaneGroup]'s
-     * `memberHostIds`. Deleting a pane group never deletes a connection, but
+     * [io.github.tabssh.storage.database.entities.PaneGroup]'s windows.
+     * Deleting a pane group never deletes a connection, but
      * the reverse must stay accurate — a deleted connection must not linger
      * as a dangling pane-group member. Call this immediately after every
      * `ConnectionDao` delete (single, bulk, sync-tombstone, sync merge-loss,
@@ -361,32 +361,32 @@ object ConnectableHostRegistry {
      */
     suspend fun removeConnectionProfile(db: TabSSHDatabase, connectionId: String) {
         db.connectableHostDao().deleteById(connectionId)
-        stripMemberHostId(db, connectionId)
+        stripPaneGroupHostId(db, connectionId)
         Logger.d(TAG, "Removed connection-profile-backed connectable host id=$connectionId")
     }
 
     /**
      * Eager cascade for a deleted [io.github.tabssh.storage.database.entities
      * .TelnetHost]: removes its `connectable_hosts` row and strips its id out
-     * of every saved PaneGroup's `memberHostIds`. Same call-site rule as
+     * of every saved PaneGroup's windows. Same call-site rule as
      * [removeConnectionProfile].
      */
     suspend fun removeTelnetHost(db: TabSSHDatabase, telnetHostId: String) {
         db.connectableHostDao().deleteById(telnetHostId)
-        stripMemberHostId(db, telnetHostId)
+        stripPaneGroupHostId(db, telnetHostId)
         Logger.d(TAG, "Removed telnet-host-backed connectable host id=$telnetHostId")
     }
 
     /**
      * Eager cascade for a deleted [io.github.tabssh.storage.database.entities
      * .ContainerHost]: removes its `connectable_hosts` row and strips its id
-     * out of every saved PaneGroup's `memberHostIds`. Same call-site rule as
+     * out of every saved PaneGroup's windows. Same call-site rule as
      * [removeConnectionProfile]. Takes the ContainerHost's numeric row id.
      */
     suspend fun removeContainerHost(db: TabSSHDatabase, containerHostRowId: Long) {
         val registryId = io.github.tabssh.storage.database.entities.ContainerHost.ALIAS_PREFIX + containerHostRowId
         db.connectableHostDao().deleteById(registryId)
-        stripMemberHostId(db, registryId)
+        stripPaneGroupHostId(db, registryId)
         Logger.d(TAG, "Removed container-host-backed connectable host id=$registryId")
     }
 
@@ -394,7 +394,7 @@ object ConnectableHostRegistry {
      * Eager cascade for a deleted Cloud Account: removes every
      * `connectable_hosts` row sourced from that account and strips each of
      * their ids out of every saved [io.github.tabssh.storage.database
-     * .entities.PaneGroup]'s `memberHostIds`. Same call-site rule as
+     * .entities.PaneGroup]'s windows. Same call-site rule as
      * [removeConnectionProfile].
      */
     suspend fun removeCloudAccount(db: TabSSHDatabase, cloudAccountId: String) {
@@ -403,25 +403,20 @@ object ConnectableHostRegistry {
             .map { it.id }
         db.connectableHostDao().deleteByCloudAccount(cloudAccountId)
         for (id in staleIds) {
-            stripMemberHostId(db, id)
+            stripPaneGroupHostId(db, id)
         }
         Logger.d(TAG, "Removed ${staleIds.size} cloud-instance-backed connectable hosts for account=$cloudAccountId")
     }
 
-    private suspend fun stripMemberHostId(db: TabSSHDatabase, hostId: String) {
+    private suspend fun stripPaneGroupHostId(db: TabSSHDatabase, hostId: String) {
         val allGroups = db.paneGroupDao().getAllList()
         val affectedGroups = allGroups.filter { group ->
-            hostId in group.memberHostIds || group.windows.any { it.hostId == hostId }
+            group.windows.any { it.hostId == hostId }
         }
         for (group in affectedGroups) {
-            // Strip every window referencing this host (a host may appear in
-            // more than one window), plus the legacy flat list so
-            // resolvedWindows() compat synthesis doesn't resurrect it.
+            // Strip every window referencing this host (a host may appear in more than one window).
             db.paneGroupDao().update(
-                group.copy(
-                    memberHostIds = group.memberHostIds - hostId,
-                    windows = group.windows.filterNot { it.hostId == hostId }
-                )
+                group.copy(windows = group.windows.filterNot { it.hostId == hostId })
             )
         }
     }

@@ -13,6 +13,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
+import io.github.tabssh.HardResetCoordinator
 import io.github.tabssh.R
 import io.github.tabssh.TabSSHApplication
 import io.github.tabssh.hypervisor.console.ConsoleErrorClassifier
@@ -50,6 +51,17 @@ class MainActivity : TabSSHActivity() {
         Logger.d("MainActivity", "onCreate - New 5-tab layout")
 
         app = tabSSHApp
+
+        if (HardResetCoordinator.hasPendingNotice(this)) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.hard_reset_notice_title)
+                .setMessage(R.string.hard_reset_notice_message)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    HardResetCoordinator.acknowledgeNotice(this)
+                }
+                .setOnCancelListener { HardResetCoordinator.acknowledgeNotice(this) }
+                .show()
+        }
 
         // Sweep any per-host SSH notifications that were orphaned by a prior
         // force-stop or OOM kill (onDestroy never ran → notifications survived
@@ -116,7 +128,7 @@ class MainActivity : TabSSHActivity() {
         intent.getIntExtra("start_sub_tab", -1).takeIf { it >= 0 }?.let { subTab ->
             app.preferencesManager.setLastAuthSubTab(subTab)
         }
-        viewPager.setCurrentItem(initialTabIndex, /* smoothScroll = */ false)
+        viewPager.setCurrentItem(initialTabIndex, false)
         Logger.d("MainActivity", "Startup behavior: $startup → tab $initialTabIndex")
 
         // Persist whichever tab is showing so "last_tab" startup mode has
@@ -287,7 +299,7 @@ class MainActivity : TabSSHActivity() {
         intent.getIntExtra("start_sub_tab", -1).takeIf { it >= 0 }?.let { subTab ->
             app.preferencesManager.setLastAuthSubTab(subTab)
         }
-        if (tab != null) viewPager.setCurrentItem(tab, /* smoothScroll = */ true)
+        if (tab != null) viewPager.setCurrentItem(tab, true)
         handleNavAction(intent)
     }
 

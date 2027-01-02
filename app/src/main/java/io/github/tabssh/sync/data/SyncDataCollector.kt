@@ -50,9 +50,12 @@ class SyncDataCollector {
         /** Wire fields that correspond to registered, user-overridable preference keys. */
         internal val SYNC_PREFERENCE_KEYS: Map<String, Map<String, String>> = mapOf(
             "general" to mapOf(
-                "autoBackup" to "backup.auto",
                 "startupBehavior" to "ui.startup",
                 "language" to "ui.language"
+            ),
+            "cluster" to mapOf(
+                "maxConcurrent" to "cluster.max_concurrent",
+                "timeoutMs" to "cluster.timeout"
             ),
             "security" to mapOf(
                 "passwordStorageLevel" to "security.password_storage",
@@ -97,7 +100,8 @@ class SyncDataCollector {
                 "x11ForwardingDefault" to "ssh.x11_forwarding",
                 "agentForwardingDefault" to "ssh.agent_forwarding",
                 "fileOpenSizeLimitMb" to "sftp.open_size_limit_mb",
-                "defaultRouteId" to "net.default_route"
+                "defaultRouteId" to "net.default_route",
+                "portKnockDefault" to "ssh.port_knock"
             ),
             "sync" to mapOf(
                 "frequency" to "sync.frequency",
@@ -157,7 +161,8 @@ class SyncDataCollector {
                 "gestureType" to "mux.type",
                 "prefixTmux" to "mux.prefix_tmux",
                 "prefixScreen" to "mux.prefix_screen",
-                "prefixZellij" to "mux.prefix_zellij"
+                "prefixZellij" to "mux.prefix_zellij",
+                "prefixHerdr" to "mux.prefix_herdr"
             ),
             "accessibility" to mapOf(
                 "highContrast" to "a11y.high_contrast",
@@ -175,7 +180,17 @@ class SyncDataCollector {
                 "hastebinUrl" to "paste.hastebin_url",
                 "dpasteUrl" to "paste.dpaste_url",
                 "nullpointerUrl" to "paste.nullpointer_url",
-                "termbinUrl" to "paste.termbin_url"
+                "termbinUrl" to "paste.termbin_url",
+                "fallbackUrl" to "paste.fallback_url"
+            ),
+            "recording" to mapOf(
+                "asciinemaServerUrl" to "asciinema.server_url",
+                "autoTranscript" to "rec.auto_transcript",
+                "includeCast" to "rec.include_cast",
+                "videoQuality" to "rec.video_quality"
+            ),
+            "renewal" to mapOf(
+                "remindersEnabled" to "renewal.reminders"
             ),
             "audit" to mapOf(
                 "enabled" to "audit.enabled",
@@ -200,7 +215,9 @@ class SyncDataCollector {
                 "hostLogMaxSizeMb" to "log.host_max_size_mb"
             ),
             "containers" to mapOf(
-                "updateCheckEnabled" to "container.update_check_enabled"
+                "updateCheckEnabled" to "container.update_check_enabled",
+                "updateAutoApply" to "container.update_auto_apply",
+                "updateIntervalHours" to "container.update_interval_hours"
             )
         )
 
@@ -485,7 +502,7 @@ class SyncDataCollector {
     }
 
     private suspend fun collectIdentities(): List<io.github.tabssh.storage.database.entities.Identity> = try {
-        database.identityDao().getAllIdentitiesList().map { it.copy(password = "") }
+        database.identityDao().getAllIdentitiesList()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -521,7 +538,7 @@ class SyncDataCollector {
         throw SyncCollectException(uiTextResolver, "port forwards", e)
     }
 
-    /** Direct Telnet hosts, split out of `connections` by MIGRATION_24_25. Password
+    /** Direct Telnet hosts use their dedicated entity. Password
      *  (when saved) stays Keystore-bound under the bare host id and travels via the
      *  secrets map only (see collectSecrets' `telnet_pw_` block). */
     private suspend fun collectTelnetHosts(): List<io.github.tabssh.storage.database.entities.TelnetHost> = try {
@@ -1405,6 +1422,7 @@ class SyncDataCollector {
         try {
             val categories = linkedMapOf(
                 "general" to collectGeneralPreferences(),
+                "cluster" to collectClusterPreferences(),
                 "security" to collectSecurityPreferences(),
                 "terminal" to collectTerminalPreferences(),
                 "ui" to collectUIPreferences(),
@@ -1416,6 +1434,8 @@ class SyncDataCollector {
                 "multiplexer" to collectMultiplexerPreferences(),
                 "accessibility" to collectAccessibilityPreferences(),
                 "paste" to collectPastePreferences(),
+                "recording" to collectRecordingPreferences(),
+                "renewal" to collectRenewalPreferences(),
                 "audit" to collectAuditPreferences(),
                 "tasker" to collectTaskerPreferences(),
                 "logging" to collectLoggingPreferences(),
@@ -1450,7 +1470,6 @@ class SyncDataCollector {
     }
 
     private fun collectGeneralPreferences(): Map<String, Any> = mapOf(
-        "autoBackup" to preferenceManager.isAutoBackupEnabled(),
         "startupBehavior" to preferenceManager.getStartupBehavior(),
         "language" to preferenceManager.getLanguage()
     )
@@ -1502,7 +1521,13 @@ class SyncDataCollector {
         "agentForwardingDefault" to preferenceManager.isAgentForwardingDefault(),
         "fileOpenSizeLimitMb" to preferenceManager.getFileOpenSizeLimitMb(),
         // Empty string means "no default route".
-        "defaultRouteId" to (preferenceManager.getDefaultRouteId() ?: "")
+        "defaultRouteId" to (preferenceManager.getDefaultRouteId() ?: ""),
+        "portKnockDefault" to preferenceManager.isPortKnockEnabledDefault()
+    )
+
+    private fun collectClusterPreferences(): Map<String, Any> = mapOf(
+        "maxConcurrent" to preferenceManager.getClusterMaxConcurrent(),
+        "timeoutMs" to preferenceManager.getClusterTimeoutMs()
     )
 
     private fun collectSyncPreferences(): Map<String, Any> = mapOf(
@@ -1582,7 +1607,8 @@ class SyncDataCollector {
             "gestureType" to (defaultPrefs.getString("mux.type", "tmux") ?: "tmux"),
             "prefixTmux" to preferenceManager.getMultiplexerPrefix("tmux"),
             "prefixScreen" to preferenceManager.getMultiplexerPrefix("screen"),
-            "prefixZellij" to preferenceManager.getMultiplexerPrefix("zellij")
+            "prefixZellij" to preferenceManager.getMultiplexerPrefix("zellij"),
+            "prefixHerdr" to preferenceManager.getMultiplexerPrefix("herdr")
         )
     }
 
@@ -1604,7 +1630,19 @@ class SyncDataCollector {
         "dpasteUrl" to preferenceManager.getPasteUrl("dpaste"),
         "nullpointerUrl" to preferenceManager.getPasteUrl("nullpointer"),
         "termbinUrl" to preferenceManager.getPasteUrl("termbin"),
+        "fallbackUrl" to (preferenceManager.getPasteFallbackUrl() ?: ""),
         "pastebinApiKey" to preferenceManager.getPastebinApiKey()
+    )
+
+    private fun collectRecordingPreferences(): Map<String, Any> = mapOf(
+        "asciinemaServerUrl" to preferenceManager.getAsciinemaServerUrl(),
+        "autoTranscript" to preferenceManager.isAutoRecordSessions(),
+        "includeCast" to preferenceManager.isVideoRecordingIncludeCastByDefault(),
+        "videoQuality" to preferenceManager.getVideoRecordingQuality()
+    )
+
+    private fun collectRenewalPreferences(): Map<String, Any> = mapOf(
+        "remindersEnabled" to preferenceManager.isRenewalRemindersPreferenceEnabled()
     )
 
     /** Audit-log policy (preferences_audit.xml) — user policy, so it syncs. */
@@ -1642,7 +1680,9 @@ class SyncDataCollector {
     )
 
     private fun collectContainerPreferences(): Map<String, Any> = mapOf(
-        "updateCheckEnabled" to preferenceManager.isContainerUpdateCheckEnabled()
+        "updateCheckEnabled" to preferenceManager.isContainerUpdateCheckEnabled(),
+        "updateAutoApply" to preferenceManager.isContainerAutoApplyEnabled(),
+        "updateIntervalHours" to preferenceManager.getContainerUpdateIntervalHours()
     )
 
     /**

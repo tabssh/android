@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import io.github.tabssh.BuildConfig
+import io.github.tabssh.sync.models.CURRENT_SYNC_FORMAT_VERSION
 import io.github.tabssh.sync.models.DeviceInfo
 import io.github.tabssh.sync.models.SyncItemCounts
 import io.github.tabssh.sync.models.SyncMetadata
@@ -89,6 +90,7 @@ class SyncMetadataManager(private val context: Context) {
         appVersion = getAppVersion(),
         syncTimestamp = System.currentTimeMillis(),
         syncVersion = incrementSyncVersion(),
+        formatVersion = CURRENT_SYNC_FORMAT_VERSION,
         itemCounts = itemCounts
     )
 

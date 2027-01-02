@@ -1,7 +1,9 @@
 package io.github.tabssh.ssh.connection
 
+import com.jcraft.jsch.JSch
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import java.util.Properties
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -24,6 +26,21 @@ class SSHConnectionTest {
             port = 22,
             username = "testuser",
             authType = AuthType.PASSWORD.name
+        )
+    }
+
+    @Test
+    fun `preferred cipher list includes the JSch ChaCha20 Poly1305 implementation`() {
+        val config = Properties()
+        applyPreferredCiphers(config)
+
+        val preferred = config.getProperty("cipher.c2s").split(',')
+        assertEquals(preferred, config.getProperty("cipher.s2c").split(','))
+        assertEquals("chacha20-poly1305@openssh.com", preferred.first())
+        assertTrue("chacha20-poly1305@openssh.com" in preferred)
+        assertEquals(
+            "com.jcraft.jsch.bc.ChaCha20Poly1305",
+            JSch.getConfig("chacha20-poly1305@openssh.com")
         )
     }
 

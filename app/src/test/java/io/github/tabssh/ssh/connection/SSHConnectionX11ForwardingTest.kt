@@ -4,10 +4,13 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.ssh.auth.AuthType
 import io.github.tabssh.storage.database.entities.ConnectionProfile
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,5 +53,15 @@ class SSHConnectionX11ForwardingTest {
     fun `wantsX11Forwarding is false when the profile does not enable X11 forwarding`() {
         val connection = newConnection(x11Forwarding = false)
         assertFalse(connection.wantsX11Forwarding())
+    }
+
+    @Test
+    fun `X11 warning emitted before the UI collector starts is retained`() = runBlocking {
+        val connection = newConnection(x11Forwarding = true)
+        val warning = "X11 server not found"
+
+        connection.reportWarning(warning)
+
+        assertEquals(warning, connection.warnings.first())
     }
 }

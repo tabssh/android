@@ -10,7 +10,9 @@
         android:id="@+id/input_layout_import"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:boxBackgroundMode="outline">
+        app:boxBackgroundMode="outline"
+    style="@style/Widget.TabSSH.TextInputLayout"
+>
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/edit_text_import"

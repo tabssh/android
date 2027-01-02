@@ -115,9 +115,14 @@ class SyncDataApplier {
             value: JsonElement?
         ): PreferenceCategoryPayload? {
             val obj = value as? JsonObject ?: return null
-            val fields = (obj["_defaultFields"] as? JsonArray)
-                ?.mapNotNull { item -> (item as? JsonPrimitive)?.takeIf { it.isString }?.content }
-                .orEmpty()
+            val fields = if ("_defaultFields" in obj) {
+                val defaultFields = obj["_defaultFields"] as? JsonArray ?: return null
+                defaultFields.map { item ->
+                    (item as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+                }
+            } else {
+                emptyList()
+            }
             val values = obj.filterKeys { it != "_defaultFields" }.mapValues { (_, item) ->
                 when (item) {
                     is JsonPrimitive -> item.booleanOrNull ?: item.intOrNull ?: item.doubleOrNull ?: item.content
@@ -185,16 +190,6 @@ class SyncDataApplier {
             var appliedCount = 0
             val remoteIsStale: (Long?, Long) -> Boolean = { local, remote ->
                 shouldSkipRemote(local, remote, forceSelectedRemote)
-            }
-
-            if (database.identityDao().getIdentitiesWithLegacyPasswords().isNotEmpty()) {
-                val passwordManager = app?.securePasswordManager
-                    ?: throw IllegalStateException("Keystore password manager is unavailable")
-                if (!io.github.tabssh.crypto.storage.LegacySecretMigrations
-                        .migrateIdentityPasswords(database, passwordManager)
-                ) {
-                    throw IllegalStateException("Could not migrate legacy identity credentials before sync")
-                }
             }
 
             // Self-healing pass — collapse any pre-existing duplicate rows the
@@ -411,22 +406,7 @@ class SyncDataApplier {
                             if (suppressed(TombstoneRecorder.IDENTITY, id.id, id.modifiedAt)) return@forEach
                             val existing = database.identityDao().getIdentityById(id.id)
                             if (remoteIsStale(existing?.modifiedAt, id.modifiedAt)) return@forEach
-                            val legacyPassword = id.password
-                            if (!legacyPassword.isNullOrEmpty()) {
-                                val passwordManager = app?.securePasswordManager
-                                    ?: throw IllegalStateException("Keystore password manager is unavailable")
-                                val alias = "identity_${id.id}"
-                                if (!passwordManager.hasStoredPassword(alias) &&
-                                    !passwordManager.storePassword(
-                                        alias,
-                                        legacyPassword,
-                                        io.github.tabssh.crypto.storage.SecurePasswordManager.StorageLevel.ENCRYPTED
-                                    )
-                                ) {
-                                    throw IllegalStateException("Could not migrate legacy identity credential")
-                                }
-                            }
-                            if (writeIfChanged(existing, id.copy(password = "")) {
+                            if (writeIfChanged(existing, id) {
                                     database.identityDao().insert(it)
                                 }
                             ) {
@@ -1792,6 +1772,7 @@ class SyncDataApplier {
 
         try {
             applyCategory("general") { applyGeneralPreferences(it) }
+            applyCategory("cluster") { applyClusterPreferences(it) }
             applyCategory("security") { applySecurityPreferences(it) }
             applyCategory("terminal") { applyTerminalPreferences(it) }
             applyCategory("ui") { applyUIPreferences(it) }
@@ -1804,15 +1785,12 @@ class SyncDataApplier {
             applyCategory("multiplexer") { applyMultiplexerPreferences(it) }
             applyCategory("accessibility") { applyAccessibilityPreferences(it) }
             applyCategory("paste") { applyPastePreferences(it) }
+            applyCategory("recording") { applyRecordingPreferences(it) }
+            applyCategory("renewal") { applyRenewalPreferences(it) }
             applyCategory("audit") { applyAuditPreferences(it) }
             applyCategory("tasker") { applyTaskerPreferences(it) }
             applyCategory("logging") { applyLoggingPreferences(it) }
-            // Development-build read compatibility: older payloads used `docker`.
-            if (preferences["containers"] !is JsonObject) {
-                applyCategory("containers", "docker") { applyContainerPreferences(it) }
-            } else {
-                applyCategory("containers") { applyContainerPreferences(it) }
-            }
+            applyCategory("containers") { applyContainerPreferences(it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1883,9 +1861,6 @@ class SyncDataApplier {
 
                     "syncContainers" -> preferenceManager.setSyncContainersEnabled(value as Boolean)
 
-                    // Development-build read compatibility: payloads written before the container rename used `syncDocker`.
-                    "syncDocker" -> preferenceManager.setSyncContainersEnabled(value as Boolean)
-
                     "syncTelnetHosts" -> preferenceManager.setSyncTelnetHostsEnabled(value as Boolean)
 
                     "syncDomains" -> preferenceManager.setSyncDomainsEnabled(value as Boolean)
@@ -1897,6 +1872,24 @@ class SyncDataApplier {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "Failed to apply sync preference: $key", e)
+            }
+        }
+        return count
+    }
+
+    private fun applyClusterPreferences(prefs: Map<String, Any>): Int {
+        var count = 0
+        prefs.forEach { (key, value) ->
+            try {
+                when (key) {
+                    "maxConcurrent" -> preferenceManager.setClusterMaxConcurrent((value as Number).toInt())
+                    "timeoutMs" -> preferenceManager.setClusterTimeoutMs((value as Number).toLong())
+                }
+                count++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(TAG, "Failed to apply cluster preference: $key", e)
             }
         }
         return count
@@ -1943,6 +1936,15 @@ class SyncDataApplier {
                                 is String -> value
                                 is Number -> value.toString()
                                 else -> io.github.tabssh.storage.preferences.PreferenceManager.DEFAULT_PREFIX_ZELLIJ
+                            }
+                        )
+
+                        "prefixHerdr" -> preferenceManager.setMultiplexerPrefix(
+                            "herdr",
+                            when (value) {
+                                is String -> value
+                                is Number -> value.toString()
+                                else -> io.github.tabssh.storage.preferences.PreferenceManager.DEFAULT_PREFIX_HERDR
                             }
                         )
                     }
@@ -1996,6 +1998,7 @@ class SyncDataApplier {
                     "dpasteUrl" -> preferenceManager.setPasteUrl("dpaste", value as String)
                     "nullpointerUrl" -> preferenceManager.setPasteUrl("nullpointer", value as String)
                     "termbinUrl" -> preferenceManager.setPasteUrl("termbin", value as String)
+                    "fallbackUrl" -> preferenceManager.setPasteFallbackUrl(value as String)
                     "pastebinApiKey" -> preferenceManager.setPastebinApiKey(value as String)
                 }
                 count++
@@ -2003,6 +2006,43 @@ class SyncDataApplier {
                 throw e
             } catch (e: Exception) {
                 Logger.e(TAG, "Failed to apply paste preference: $key", e)
+            }
+        }
+        return count
+    }
+
+    private fun applyRecordingPreferences(prefs: Map<String, Any>): Int {
+        var count = 0
+        prefs.forEach { (key, value) ->
+            try {
+                when (key) {
+                    "asciinemaServerUrl" -> preferenceManager.setAsciinemaServerUrl(value as String)
+                    "autoTranscript" -> preferenceManager.setAutoRecordSessions(value as Boolean)
+                    "includeCast" -> preferenceManager.setVideoRecordingIncludeCastByDefault(value as Boolean)
+                    "videoQuality" -> preferenceManager.setVideoRecordingQuality(value as String)
+                }
+                count++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(TAG, "Failed to apply recording preference: $key", e)
+            }
+        }
+        return count
+    }
+
+    private fun applyRenewalPreferences(prefs: Map<String, Any>): Int {
+        var count = 0
+        prefs.forEach { (key, value) ->
+            try {
+                if (key == "remindersEnabled") {
+                    preferenceManager.setRenewalRemindersEnabled(value as Boolean)
+                }
+                count++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(TAG, "Failed to apply renewal preference: $key", e)
             }
         }
         return count
@@ -2089,6 +2129,12 @@ class SyncDataApplier {
             try {
                 when (key) {
                     "updateCheckEnabled" -> preferenceManager.setContainerUpdateCheckEnabled(value as Boolean)
+
+                    "updateAutoApply" -> preferenceManager.setContainerAutoApplyEnabled(value as Boolean)
+
+                    "updateIntervalHours" -> preferenceManager.setContainerUpdateIntervalHours(
+                        (value as Number).toInt()
+                    )
                 }
                 count++
             } catch (e: CancellationException) {
@@ -2120,7 +2166,6 @@ class SyncDataApplier {
         prefs.forEach { (key, value) ->
             try {
                 when (key) {
-                    "autoBackup" -> preferenceManager.setAutoBackupEnabled(value as Boolean)
                     "startupBehavior" -> preferenceManager.setStartupBehavior(value as String)
                     "language" -> preferenceManager.setLanguage(value as String)
                 }
@@ -2346,6 +2391,8 @@ class SyncDataApplier {
                     "defaultRouteId" -> preferenceManager.setDefaultRouteId(
                         (value as? String)?.takeIf { it.isNotBlank() }
                     )
+
+                    "portKnockDefault" -> preferenceManager.setPortKnockEnabledDefault(value as Boolean)
                 }
                 count++
             } catch (e: CancellationException) {
@@ -2405,7 +2452,7 @@ class SyncDataApplier {
                     "show_connection_notifications",
                     "show_error_notifications",
                     "show_file_transfer_notifications",
-                    "notification_vibrate" -> editor.putBoolean(io.github.tabssh.storage.preferences.PreferenceKeys.current(key), value as Boolean)
+                    "notification_vibrate" -> editor.putBoolean(io.github.tabssh.storage.preferences.SyncPreferenceKeys.current(key), value as Boolean)
                 }
                 count++
             } catch (e: CancellationException) {
@@ -2429,12 +2476,12 @@ class SyncDataApplier {
                     "monitoring_notifications_enabled",
                     "monitoring_run_in_battery_saver",
                     "monitoring_notify_down",
-                    "monitoring_notify_recovery" -> editor.putBoolean(io.github.tabssh.storage.preferences.PreferenceKeys.current(key), value as Boolean)
+                    "monitoring_notify_recovery" -> editor.putBoolean(io.github.tabssh.storage.preferences.SyncPreferenceKeys.current(key), value as Boolean)
 
                     // ListPreference value — stored as String, but toAnyMap() may have
                     // parsed a numeric string like "60" as Int. Coerce back to String.
                     "monitoring_alert_cooldown_minutes" -> editor.putString(
-                        io.github.tabssh.storage.preferences.PreferenceKeys.current(key),
+                        io.github.tabssh.storage.preferences.SyncPreferenceKeys.current(key),
                         when (value) {
                             is String -> value
                             is Number -> value.toInt().toString()
@@ -2452,7 +2499,7 @@ class SyncDataApplier {
                             is String -> value.toIntOrNull() ?: 0
                             else -> 0
                         }
-                        editor.putInt(io.github.tabssh.storage.preferences.PreferenceKeys.current(key), intVal)
+                        editor.putInt(io.github.tabssh.storage.preferences.SyncPreferenceKeys.current(key), intVal)
                     }
                 }
                 count++

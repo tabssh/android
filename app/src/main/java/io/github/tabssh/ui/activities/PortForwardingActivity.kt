@@ -50,6 +50,8 @@ class PortForwardingActivity : TabSSHActivity() {
     private lateinit var routeAdapter: NetworkRouteAdapter
     private lateinit var cardDefaultRoute: MaterialCardView
     private lateinit var textDefaultRouteValue: TextView
+    private lateinit var textDefaultRouteState: TextView
+    private lateinit var buttonResetDefaultRoute: com.google.android.material.button.MaterialButton
     private lateinit var btnAddRoute: MaterialButton
 
     // Forwards section
@@ -103,6 +105,8 @@ class PortForwardingActivity : TabSSHActivity() {
         emptyRoutes = findViewById(R.id.empty_routes)
         cardDefaultRoute = findViewById(R.id.card_default_route)
         textDefaultRouteValue = findViewById(R.id.text_default_route_value)
+        textDefaultRouteState = findViewById(R.id.text_default_route_state)
+        buttonResetDefaultRoute = findViewById(R.id.button_reset_default_route)
         btnAddRoute = findViewById(R.id.btn_add_route)
 
         recyclerRoutes.layoutManager = LinearLayoutManager(this)
@@ -117,6 +121,10 @@ class PortForwardingActivity : TabSSHActivity() {
 
         btnAddRoute.setOnClickListener { openRouteEditor(null) }
         cardDefaultRoute.setOnClickListener { chooseDefaultRoute() }
+        buttonResetDefaultRoute.setOnClickListener {
+            app.preferencesManager.resetToDefault("net.default_route")
+            renderDefaultRoute()
+        }
     }
 
     /** What the built-in Tor is, its live state, and a check that starts it briefly to prove it works. */
@@ -183,6 +191,15 @@ class PortForwardingActivity : TabSSHActivity() {
         val name = defaultId
             ?.let { id -> currentRoutes.firstOrNull { it.id == id }?.name }
         textDefaultRouteValue.text = name ?: getString(R.string.route_default_direct)
+        val isCustom = app.preferencesManager.isUserOverride("net.default_route")
+        textDefaultRouteState.setText(
+            if (isCustom) {
+                R.string.settings_preference_state_custom
+            } else {
+                R.string.settings_preference_state_default
+            }
+        )
+        buttonResetDefaultRoute.visibility = if (isCustom) View.VISIBLE else View.GONE
     }
 
     private fun chooseDefaultRoute() {

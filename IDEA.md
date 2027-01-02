@@ -82,7 +82,8 @@ Host key emoji table: the Matrix specification's SAS verification emoji (Apache-
 - Quick horizontal split — open a second SSH/Telnet/Mosh host below the active terminal; terminal touches and the focus control select the input target for IME, hardware, and custom-keyboard input; keep a visible close control while the split is open; close the split after a clean shell exit and keep unexpected disconnects visible for inspection or manual close.
 - Full VT100/ANSI/xterm-256color terminal emulation
 - Touch text selection (double-tap or long-press a word, drag the handles) with Copy, Select All, Paste and a Block button on the selection bar. A selection is confined to the border-to-border pane it starts in (a column holding a vertical-line glyph on an unbroken run of at least a sixth of the screen rows is a border, and only in a full-screen program on the alternate screen), so selecting in vim, neovim, tmux or herdr never takes in the pane beside it; with no borders on screen it is ordinary running text, Select All takes the whole screen, and Block selects a plain rectangle
-- Pasted text arrives as it was copied, and a paste never runs a command the user did not choose to run. When the program has turned on bracketed paste the text goes in as one block with its line breaks intact, to be run by pressing Enter; a single line never presses Enter. Where line breaks would run each line (several lines without bracketed paste, and in VNC and SPICE consoles) the text is first shown in an editable preview: Send (or Ctrl+Enter) sends it as shown, Join into one line replaces the breaks with spaces, Cancel sends nothing. Under Sync Input the preview appears if any pane would run lines, and each pane gets the paste in its own mode. This holds for every way of pasting, including keyboard clipboard suggestions, and a pasted end-of-paste marker is dropped
+- Pasted text arrives as it was copied, and a paste never runs a command the user did not choose to run. When the program has turned on bracketed paste the text goes in as one block with its line breaks intact, to be run by pressing Enter; a single line never presses Enter. A multiline terminal paste without bracketed paste is shown in an editable preview: Send (or Ctrl+Enter) sends it as shown, Join into one line replaces the breaks with spaces, Cancel sends nothing. VNC and SPICE multiline pastes also show the preview, then Send transfers the whole block through the guest clipboard and one paste shortcut so line breaks are not sent as Enter keys; VNC clipboard text must fit ISO-8859-1 and SPICE requires a connected guest agent. Under Sync Input the preview appears if any pane would run lines, and each pane gets the paste in its own mode. This holds for every way of pasting, including keyboard clipboard suggestions, and a pasted end-of-paste marker is dropped
+- Editable form fields show a trailing clear action when they contain text. The clear icon has its own Material end-icon area, so it does not cover text, selection handles, or copy gestures; password visibility, dropdown, and other specialized end actions keep their existing controls
 - Copying keeps real line breaks and joins rows the terminal wrapped; a long link, path or hash that a full-screen program cut at the screen edge is rejoined
 - Host pickers list one machine once: a container host linked to a saved connection or cloud instance, and a cloud instance whose address or name is a saved connection's host, are left out in favour of the saved connection, which then carries the Cloud badge (a saved selection is never dropped)
 - Link detection reads each pane on its own in a full-screen program: a link the program wraps at its pane edge (the row reaches the pane's right edge and the next row resumes at its left edge) is one link, underlined on every row and tappable from any, and a pane border beside it is never part of it
@@ -149,7 +150,7 @@ Host key emoji table: the Matrix specification's SAS verification emoji (Apache-
 - A paste uploaded without a title is named `TabSSH {version} {date}`, and runs of empty lines in it are reduced to one
 - Restoring a backup in merge mode keeps the passwords and key material already on the device; every secret that cannot be restored is reported
 - Backup and restore intentionally leave out the paste records (see the matrix); everything else the app stores is covered
-- Encrypted sync files and backups carry a version tag (`TABSSH_SYNC_V4` with payload `formatVersion` 3; backup archive version 5), a key-derivation tag (Argon2id) and a cipher tag (AES-256-GCM, 256-bit key, byte 24 of the header). Unsupported versions and algorithm tags are refused.
+- Encrypted sync files and backups carry a version tag (`TABSSH_SYNC_V1` with payload `formatVersion` 1; backup archive version 5), a key-derivation tag (Argon2id) and a cipher tag (AES-256-GCM, 256-bit key, byte 24 of the header). Unsupported versions and algorithm tags are refused.
 - End-to-end encrypted sync — a user passphrase is required, there are no server-side keys, and sync data is never readable by the storage provider
 - Backup and restore as a portable archive covering everything the app stores — encrypted when the user sets a password, plaintext when they do not. Backup version 5 is the only accepted version; older archives are rejected.
 - Stored secrets (SSH private keys and passphrases, connection, identity, hypervisor, VNC, telnet, container host and registry credentials, cloud API tokens, OCI private keys) are exported only in a password-encrypted backup, as a separate encrypted section; a backup made without a password contains no credentials at all, and choosing one shows a warning naming what is left out
@@ -270,7 +271,7 @@ Android is authoritative for every shared format below — Desktop and Web must
 track it, never fork it. A PR that changes one of these without a matching
 compatibility note here (and a heads-up to the sibling repos) is incomplete:
 
-- `TABSSH_SYNC_V4` sync wire format with payload `formatVersion` 3 — AES-256-GCM + Argon2id key derivation
+- `TABSSH_SYNC_V1` sync wire format with payload `formatVersion` 1 — AES-256-GCM + Argon2id key derivation
   with a self-describing KDF-parameter header; Desktop and Web read/write the
   same encrypted blob so a device can sync against any storage provider
   regardless of which app last wrote to it
@@ -303,8 +304,8 @@ Compatibility notes:
   entries, scheduled work, app-private and app-specific external files, and
   device-protected data; it preserves `ssl/`, `tor/` and `i2p/`. SAF exports
   and shared storage remain untouched. Users recreate their data and
-  credentials. Backup v5 and sync `TABSSH_SYNC_V4` with payload `formatVersion`
-  3 are the only accepted formats. No older format readers remain.
+  credentials. Backup v5 and sync `TABSSH_SYNC_V1` with payload `formatVersion`
+  1 are the only accepted formats. No older format readers remain.
 
 - While the project is under the AI.md No Migrations rule, schema changes
   require a reset cutoff update; numbered additive migrations resume only
@@ -486,12 +487,13 @@ One row per preference key. The wrapper keeps each key's type and default once, 
 | `audit.max_age_days` | Int | `30` | `getAuditLogMaxAgeDays` | audit log max age days |
 | `audit.max_size_mb` | Int | `100` | `getAuditLogMaxSizeMb` | audit log max size mb |
 | `audit.output` | Boolean | `false` | `isAuditLogOutputEnabled` | audit log output enabled |
-| `backup.auto` | Boolean | `true` | `isAutoBackupEnabled` | auto backup enabled |
 | `cluster.max_concurrent` | Int | `10` | `getClusterMaxConcurrent` | hosts a cluster command runs on at once |
 | `cluster.timeout` | Long | `60000` | `getClusterTimeoutMs` | cluster command timeout in milliseconds |
 | `container.update_auto_apply` | Boolean | `false` | `isContainerAutoApplyEnabled` | container auto apply enabled |
 | `container.update_check_enabled` | Boolean | `true` | `isContainerUpdateCheckEnabled` | container update check enabled |
 | `container.update_interval_hours` | String | `12` | `getContainerUpdateIntervalHours` | Check interval |
+| `kbd.bar_show_with_hardware` | Boolean | `false` | `isKeyboardBarShownWithHardware` | show custom key bar with a hardware keyboard |
+| `kbd.bar_visible` | Boolean | `true` | `isKeyboardBarVisible` | custom key bar visible |
 | `kbd.layout_customized` | Boolean | `false` | `isKeyboardLayoutCustomized` | keyboard layout customized |
 | `kbd.layout_version` | Int | `0` | `getKeyboardLayoutVersion` | keyboard layout version |
 | `kbd.layout` | String | `` | - | custom keyboard layout (JSON) |

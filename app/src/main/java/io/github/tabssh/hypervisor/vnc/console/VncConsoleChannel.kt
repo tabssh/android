@@ -415,6 +415,20 @@ class VncConsoleChannel internal constructor(
         rfbClient.sendKeyEvent(RfbConstants.KEY_CTRL_L, false)
     }
 
+    /** Send one clipboard transaction and paste shortcut; line breaks never become Return keys. */
+    fun pasteText(text: String): Boolean {
+        if (!rfbClient.supportsClipboardText(text)) return false
+        io {
+            if (rfbClient.sendClipboardText(text)) {
+                Thread.sleep(CLIPBOARD_PASTE_DELAY_MS)
+                rfbClient.sendKeyEvent(RfbConstants.KEY_CTRL_L, true)
+                sendCharDirect('v')
+                rfbClient.sendKeyEvent(RfbConstants.KEY_CTRL_L, false)
+            }
+        }
+        return true
+    }
+
     /**
      * Forward a pointer (touch/mouse) event to the VM.
      * [x] and [y] are framebuffer-space coordinates.
@@ -701,6 +715,7 @@ class VncConsoleChannel internal constructor(
     companion object {
         // Gap between characters of a multi-character paste — see sendText().
         private const val PASTE_CHAR_DELAY_MS = 5L
+        private const val CLIPBOARD_PASTE_DELAY_MS = 100L
 
         private val MODIFIER_KEYS = setOf(
             KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT,

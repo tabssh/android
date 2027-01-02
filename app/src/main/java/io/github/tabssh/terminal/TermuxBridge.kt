@@ -1364,17 +1364,31 @@ class TermuxBridge(
      * built for its own bracketed paste mode, never a copy of this one's bytes.
      */
     fun pasteText(text: String) {
-        val bracketed = bracketedPasteActive
-        val payload = PastePayload.build(text, bracketed)
-        val peers = broadcastTargets
-        if (peers.isEmpty()) {
-            writeString(payload)
-        } else {
-            macroRecording?.write(payload.toByteArray(Charsets.UTF_8))
-            broadcastSink.writeToPeer(payload.toByteArray(Charsets.UTF_8))
-            peers.forEach { it.writeToPeer(PastePayload.build(text, it.bracketedPaste).toByteArray(Charsets.UTF_8)) }
+        writeScope.launch {
+            val bracketed = bracketedPasteActive
+            val payload = PastePayload.build(text, bracketed).toByteArray(Charsets.UTF_8)
+            writeLock.withLock {
+                try {
+                    val ms = moshSession
+                    if (ms != null) {
+                        ms.write(payload, 0, payload.size)
+                    } else {
+                        outputStream?.let { stream ->
+                            stream.write(payload)
+                            stream.flush()
+                        }
+                    }
+                    macroRecording?.write(payload)
+                    broadcastSink.writeToPeer(payload)
+                    broadcastTargets.forEach { peer ->
+                        peer.writeToPeer(PastePayload.build(text, peer.bracketedPaste).toByteArray(Charsets.UTF_8))
+                    }
+                } catch (e: Exception) {
+                    Logger.e(TAG, "Error writing paste payload", e)
+                }
+            }
+            Logger.d(TAG, "Pasted ${text.length} chars (bracketed=$bracketed)")
         }
-        Logger.d(TAG, "Pasted ${text.length} chars (bracketed=$bracketed)")
     }
 
     /** True when pasting [text] would run lines here or in any pane Sync Input mirrors it to. */

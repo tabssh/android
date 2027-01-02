@@ -80,13 +80,6 @@ class ContainerUpdateCheckWorker(
         /** Unique work name used with [ExistingPeriodicWorkPolicy.UPDATE]. */
         const val WORK_NAME = "container_update_check"
 
-        /**
-         * Unique work name this worker used in the development build. Still referenced so the
-         * startup sweep can cancel the orphaned periodic registration before the new one is
-         * enqueued — see TabSSHApplication.cancelLegacyDockerUpdateWork().
-         */
-        const val LEGACY_WORK_NAME = "docker_update_check"
-
         /** Default check cadence (twice daily) — registry digests move slowly; 12 h is plenty. */
         const val INTERVAL_HOURS = 12L
 

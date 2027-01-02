@@ -136,7 +136,7 @@ class ThemeEditorActivity : TabSSHActivity() {
                 hasUnsavedChanges = true
             }
         })
-        content.addView(nameInput)
+        content.addView(io.github.tabssh.ui.dialogs.DialogFields.clearableLayout(requireNotNull(nameInput)))
 
         // ── Live preview ───────────────────────────────────────────────
         content.addView(sectionHeader(getString(io.github.tabssh.R.string.theme_editor_section_preview)))
@@ -234,9 +234,11 @@ class ThemeEditorActivity : TabSSHActivity() {
         val hexEdit = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT
             setText(toHex(getColor(key)))
+        }
+        val hexInput = io.github.tabssh.ui.dialogs.DialogFields.clearableLayout(hexEdit).apply {
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 3f)
         }
-        row.addView(hexEdit)
+        row.addView(hexInput)
         hexEdits[key] = hexEdit
 
         val swatch = View(this).apply {

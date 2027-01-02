@@ -80,6 +80,10 @@ class SpiceClient(
 
     private val running = AtomicBoolean(false)
 
+    @Volatile
+    var clipboardAgentConnected: Boolean = false
+        private set
+
     /**
      * Session-end hook for the tab close-policy gate. Fired exactly once when
      * the native layer ends the session while it was still running — i.e. any
@@ -166,6 +170,7 @@ class SpiceClient(
      */
     fun stop() {
         if (!running.compareAndSet(true, false)) return
+        clipboardAgentConnected = false
         val handle = nativeHandle.getAndSet(0L)
         if (handle == 0L) return
         stopAndDestroyOwned(handle)
@@ -369,6 +374,7 @@ class SpiceClient(
     @Suppress("unused")
     @JvmName("onNativeAgentConnected")
     internal fun onNativeAgentConnected() {
+        clipboardAgentConnected = true
         listener?.onAgentConnected()
     }
 
@@ -381,6 +387,7 @@ class SpiceClient(
     @Suppress("unused")
     @JvmName("onNativeError")
     internal fun onNativeError(message: String) {
+        clipboardAgentConnected = false
         // A native error is terminal; claim the handle so subsequent
         // calls are no-ops even before the caller notices. getAndSet is
         // what makes this safe against a concurrent stop() — only one of
@@ -403,6 +410,7 @@ class SpiceClient(
     @Suppress("unused")
     @JvmName("onNativeDisconnected")
     internal fun onNativeDisconnected(reason: String) {
+        clipboardAgentConnected = false
         val handle = nativeHandle.getAndSet(0L)
         // CAS instead of set: only a still-running session reports CLEAN —
         // the disconnect triggered by stop()'s own nativeStopSession is

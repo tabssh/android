@@ -1,5 +1,6 @@
 package io.github.tabssh.services
 
+import android.app.Application
 import android.app.Notification
 import androidx.test.core.app.ApplicationProvider
 import io.github.tabssh.R
@@ -11,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
+@Config(application = Application::class, sdk = [33])
 class VncKeepAliveNotificationTest {
     @Test
     fun idleSessionSweepDoesNotExceedTheForegroundServiceGracePeriod() {

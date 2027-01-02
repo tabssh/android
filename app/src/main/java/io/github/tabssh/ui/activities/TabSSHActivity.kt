@@ -136,7 +136,9 @@ abstract class TabSSHActivity :
     override fun setContentView(view: View?, params: ViewGroup.LayoutParams?) {
         val scaffold = layoutInflater.inflate(R.layout.activity_tabssh_scaffold, null) as DrawerLayout
         val container = scaffold.findViewById<FrameLayout>(R.id.tabssh_content)
-        installSystemBarInsets(container)
+        val drawer = scaffold.findViewById<NavigationView>(R.id.tabssh_nav_view)
+        installWindowInsets(container)
+        drawer?.let(::installWindowInsets)
         if (view != null) {
             val childParams = params ?: ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -151,12 +153,12 @@ abstract class TabSSHActivity :
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-        ViewCompat.requestApplyInsets(container)
+        ViewCompat.requestApplyInsets(scaffold)
 
         ContainerFocusHighlight.suppressUnder(scaffold)
 
         drawerLayout = scaffold
-        navigationView = scaffold.findViewById(R.id.tabssh_nav_view)
+        navigationView = drawer
         navigationView?.setNavigationItemSelectedListener(this)
         observeUpdatesBadge()
 
@@ -658,20 +660,21 @@ abstract class TabSSHActivity :
 }
 
 /**
- * Keeps shared screen content inside visible system bars and display cutouts.
+ * Keeps shared screen content inside system bars, display cutouts, and the IME.
  * Baseline padding is captured once so repeated inset dispatches do not stack.
  */
-internal fun installSystemBarInsets(view: View) {
+internal fun installWindowInsets(view: View) {
     val baseline = Insets.of(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
     ViewCompat.setOnApplyWindowInsetsListener(view) { target, windowInsets ->
         val safeInsets = windowInsets.getInsets(
             WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         )
+        val imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
         target.setPadding(
             baseline.left + safeInsets.left,
             baseline.top + safeInsets.top,
             baseline.right + safeInsets.right,
-            baseline.bottom + safeInsets.bottom
+            baseline.bottom + maxOf(safeInsets.bottom, imeInsets.bottom)
         )
         windowInsets
     }

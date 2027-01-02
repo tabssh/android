@@ -381,8 +381,8 @@ jobs:
 
         ## Reporting Issues
 
-        Found a bug? Report it: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/issues
         EOF
+        printf '\nFound a bug? Report it: %s\n' "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/issues" >> "$NOTES_FILE"
         bash scripts/append-release-changelog.sh "$NOTES_FILE" unreleased "" devel "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/devel/CHANGELOG.md"
 
     - name: Delete existing devel release

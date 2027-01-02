@@ -614,7 +614,11 @@ class CloudAccountManagerActivity : TabSSHActivity() {
                         android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
                     ).also { it.bottomMargin = (8 * dp).toInt() }
-                    if (password) endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+                    endIconMode = if (password) {
+                        TextInputLayout.END_ICON_PASSWORD_TOGGLE
+                    } else {
+                        TextInputLayout.END_ICON_CLEAR_TEXT
+                    }
                 }
                 val edit = TextInputEditText(til.context).apply {
                     layoutParams = android.widget.LinearLayout.LayoutParams(

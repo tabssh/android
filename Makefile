@@ -119,18 +119,8 @@ test: check ## Everything in check, plus instrumented + UI tests when a device i
 		-e "ANDROID_SERIAL=$(ANDROID_SERIAL)" \
 		-e "UI_TESTS=$(if $(TEST),$(TEST),all)" \
 		-e "ADB_SERVER_SOCKET=$(ADB_SERVER_SOCKET)" \
-		$(BUILD_IMAGE) sh -c 'set -e; \
-		SERIAL="$${ANDROID_SERIAL:-$$(adb devices 2>/dev/null | awk '\''/\tdevice$$/{print $$1; exit}'\'')}"; \
-		if [ -z "$$SERIAL" ]; then \
-			echo -e "$(YELLOW)No device/emulator reachable — instrumented and UI tests skipped$(NC)"; \
-			exit 0; \
-		fi; \
-		export ANDROID_SERIAL="$$SERIAL"; \
-		echo -e "$(BLUE)🧪 Instrumented tests on $$SERIAL...$(NC)"; \
-		$(GRADLE_SEED); \
-		./gradlew connectedDebugAndroidTest $(GRADLE_ARGS); \
-		echo -e "$(GREEN)✅ Instrumented tests passed$(NC)"; \
-		bash scripts/ui-test.sh --serial "$$SERIAL" --apk $(CONTAINER_DEBUG_DIR)/tabssh-android-universal.apk $$UI_TESTS'
+		-e "BUILD_MAX_MB=$(BUILD_MAX_MB)" \
+		$(BUILD_IMAGE) bash scripts/test-android-device.sh
 
 fetch-mosh: ## Fetch mosh-client binaries from latest GH release
 	@scripts/fetch-mosh-binaries.sh

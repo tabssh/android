@@ -11,9 +11,8 @@ import org.robolectric.RobolectricTestRunner
 /**
  * Format-gate tests for [BackupValidator].
  *
- * Two wire versions are readable: the current ZIP format and the legacy
- * single-JSON format. These lock in the rejection path: an archive written in
- * any other version — older or newer — must fail validation with an
+ * Only the current ZIP wire version is readable. An archive written in any
+ * other version — older or newer — must fail validation with an
  * "unsupported backup format" error rather than be parsed best-effort against
  * a shape that no longer exists.
  */
@@ -48,19 +47,20 @@ class BackupValidatorTest {
     }
 
     @Test
-    fun `the legacy single-JSON version still validates`() {
+    fun `version 3 is rejected as an unsupported format`() {
         val result = validator.validateBackup(
             mapOf("connections.json" to validConnections),
-            metadata(BackupManager.LEGACY_BACKUP_VERSION)
+            metadata(3)
         )
-        assertTrue(result.isValid, "errors: ${result.errors}")
+        assertFalse(result.isValid)
+        assertTrue(result.errors.any { it.contains("Unsupported backup format") })
     }
 
     @Test
-    fun `a version older than the legacy one is rejected as an unsupported format`() {
+    fun `version 4 is rejected as an unsupported format`() {
         val result = validator.validateBackup(
             mapOf("connections.json" to validConnections),
-            metadata(BackupManager.LEGACY_BACKUP_VERSION - 1)
+            metadata(4)
         )
         assertFalse(result.isValid)
         assertTrue(result.errors.any { it.contains("Unsupported backup format") })
@@ -114,13 +114,15 @@ class BackupValidatorTest {
 
     @Test
     fun `an encrypted archive is detected by its magic header`() {
-        val encrypted = "TABSSH_SYNC_V3".toByteArray(Charsets.ISO_8859_1) + ByteArray(64)
+        val encrypted = "TABSSH_SYNC_V1".toByteArray(Charsets.ISO_8859_1) + ByteArray(64)
         assertTrue(validator.isBackupEncrypted(encrypted))
         assertFalse(validator.isBackupEncrypted("""{"v":3}""".toByteArray(Charsets.UTF_8)))
-        assertFalse(
-            validator.isBackupEncrypted(
-                "TABSSH_SYNC_V2".toByteArray(Charsets.ISO_8859_1) + ByteArray(64)
+        for (version in listOf(2, 3, 4)) {
+            assertFalse(
+                validator.isBackupEncrypted(
+                    "TABSSH_SYNC_V$version".toByteArray(Charsets.ISO_8859_1) + ByteArray(64)
+                )
             )
-        )
+        }
     }
 }
